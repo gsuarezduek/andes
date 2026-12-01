@@ -13,9 +13,14 @@ import type { CurrencyTotals } from "@/lib/currency";
 export type CashCountLast = {
   countedByName: string;
   when: string;
-  /** Solo para admins: el resultado de un arqueo no lo ve el resto del equipo. */
+  /** Solo para admins: el resultado de un arqueo no lo ve el resto del equipo. `diffText` con signo ("−$ 12.000"). */
   result?: { matches: boolean; diffText: string };
 };
+
+function lastText(last: CashCountLast): string {
+  const result = last.result ? (last.result.matches ? " · ✓ coincidía" : ` · ✗ ${last.result.diffText}`) : "";
+  return `Último: ${last.countedByName} · ${last.when}${result}`;
+}
 
 /**
  * Arqueo de efectivo (Home, arriba a la derecha): muestra la Billetera
@@ -114,13 +119,17 @@ export function CashCountCard({ balance, last }: { balance: CurrencyTotals; last
       {cardError && <FormError>{cardError}</FormError>}
       {done && !cardError && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">¡Gracias! Arqueo registrado.</p>}
       {last && !done && (
-        <p className="text-xs text-foreground/50">
-          Último: {last.countedByName} · {last.when}
+        // Un solo renglón: si no entra, se corta "quién · cuándo" con "…"
+        // (texto completo en el tooltip), nunca el resultado.
+        <p className="flex gap-1 whitespace-nowrap text-xs text-foreground/50" title={lastText(last)}>
+          <span className="min-w-0 truncate">
+            Último: {last.countedByName} · {last.when}
+          </span>
           {last.result &&
             (last.result.matches ? (
-              <span className="whitespace-nowrap text-emerald-700 dark:text-emerald-400"> · ✓ coincidía</span>
+              <span className="shrink-0 text-emerald-700 dark:text-emerald-400">· ✓ coincidía</span>
             ) : (
-              <span className="whitespace-nowrap font-medium text-red-700 dark:text-red-400"> · ✗ {last.result.diffText}</span>
+              <span className="shrink-0 font-medium text-red-700 dark:text-red-400">· ✗ {last.result.diffText}</span>
             ))}
         </p>
       )}

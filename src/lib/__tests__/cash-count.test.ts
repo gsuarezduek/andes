@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashCountDiff, describeCashCountDiff, roundTotals, sameTotals } from "@/lib/cash-count";
+import { cashCountDiff, compactCashCountDiff, describeCashCountDiff, roundTotals, sameTotals, shortCountWhen } from "@/lib/cash-count";
 import { formatMoney } from "@/lib/contract";
 
 describe("arqueo de efectivo", () => {
@@ -19,5 +19,16 @@ describe("arqueo de efectivo", () => {
       `Faltan ${formatMoney(12_000, "ars")} · Sobran ${formatMoney(20, "usd")}`,
     );
     expect(describeCashCountDiff({ ars: 0, usd: 0 })).toBe("");
+    expect(compactCashCountDiff({ ars: -12_000, usd: 20 })).toBe(
+      `−${formatMoney(12_000, "ars")} · +${formatMoney(20, "usd")}`,
+    );
+  });
+
+  it("fecha corta en hora de Mendoza: hoy, ayer o día/mes", () => {
+    const now = new Date("2026-12-01T17:00:00Z"); // 14:00 en Mendoza
+    expect(shortCountWhen(new Date("2026-12-01T12:03:00Z"), now)).toBe("hoy 09:03");
+    // 00:30 UTC del 1/12 todavía es el 30/11 en Mendoza (UTC−3): "ayer".
+    expect(shortCountWhen(new Date("2026-12-01T00:30:00Z"), now)).toBe("ayer 21:30");
+    expect(shortCountWhen(new Date("2026-11-28T21:15:00Z"), now)).toBe("28/11 18:15");
   });
 });

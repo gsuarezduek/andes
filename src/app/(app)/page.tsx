@@ -4,7 +4,7 @@ import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { getDashboardData } from "@/lib/dashboard";
 import { getRentalPickerOptions, getWalletBalance } from "@/lib/cash";
 import { getCashAccountHref, getLastCashCount, getUnreviewedCashCountIssues } from "@/lib/cash-count-queries";
-import { cashCountDiff, describeCashCountDiff, roundTotals } from "@/lib/cash-count";
+import { cashCountDiff, compactCashCountDiff, describeCashCountDiff, roundTotals, shortCountWhen } from "@/lib/cash-count";
 import { CashCountCard } from "@/components/home/cash-count-card";
 import { formatMoney } from "@/lib/contract";
 import { getHomeTasks, isTaskOverdue, isTaskDueToday } from "@/lib/tasks";
@@ -69,12 +69,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // Arqueo de efectivo: el resultado (coincidía / diferencia) solo lo ven los admins.
   const lastCashCountView = lastCashCount
     ? {
-        countedByName: lastCashCount.countedByName,
-        when: formatDateTime(lastCashCount.createdAt),
+        // Primer nombre y fecha corta: la línea "Último: …" va en un renglón.
+        countedByName: lastCashCount.countedByName.split(" ")[0],
+        when: shortCountWhen(lastCashCount.createdAt, now),
         result: isAdmin
           ? {
               matches: lastCashCount.matches,
-              diffText: describeCashCountDiff(cashCountDiff(lastCashCount.expected, lastCashCount.counted)),
+              diffText: compactCashCountDiff(cashCountDiff(lastCashCount.expected, lastCashCount.counted)),
             }
           : undefined,
       }
