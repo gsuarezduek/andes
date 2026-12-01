@@ -85,7 +85,7 @@ export function CashCountCard({ balance, last }: { balance: CurrencyTotals; last
   }
 
   return (
-    <section className="flex w-full flex-col gap-2 rounded-xl border border-foreground/10 p-3 sm:w-80">
+    <section className="flex h-full w-full flex-col justify-between gap-2 rounded-xl border border-foreground/10 p-3">
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-foreground/60">Arqueo de efectivo</h2>
         <div className="text-right">
@@ -93,19 +93,23 @@ export function CashCountCard({ balance, last }: { balance: CurrencyTotals; last
           {balance.usd !== 0 && <p className="text-sm font-semibold">{formatMoney(balance.usd, "usd")}</p>}
         </div>
       </div>
-      <p className="text-xs text-foreground/60">¿Coincide con el efectivo que hay?</p>
       <div className="flex gap-2">
         <button
           type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-50"
+          className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg bg-emerald-600 px-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-50"
           onClick={confirmMatch}
           disabled={pending}
         >
           ✓ Coincide
         </button>
-        <Button variant="secondary" className="h-10 flex-1" onClick={openMismatch} disabled={pending}>
+        <button
+          type="button"
+          className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg border border-foreground/15 px-2 text-sm font-semibold transition-colors hover:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50"
+          onClick={openMismatch}
+          disabled={pending}
+        >
           ✗ No coincide
-        </Button>
+        </button>
       </div>
       {cardError && <FormError>{cardError}</FormError>}
       {done && !cardError && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">¡Gracias! Arqueo registrado.</p>}

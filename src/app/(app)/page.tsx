@@ -99,23 +99,30 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
+      {/* Encabezado en dos columnas desde md: a la izquierda (~70%) saludo +
+          buscador/alquiler manual, a la derecha el arqueo de efectivo, que
+          ocupa el alto de las dos filas (el buscador queda alineado abajo con
+          la tarjeta). En el celular se apila: saludo, arqueo, buscador. */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-[1fr_auto] md:gap-x-6">
+        <div className="md:col-start-1 md:row-start-1">
           <h1 className="text-2xl font-bold tracking-tight">Hola, {user.name?.split(" ")[0] ?? "equipo"}</h1>
           <p className="text-sm text-foreground/60">Agenda del día y estado de la flota.</p>
         </div>
-        {cashAccountHref && <CashCountCard balance={roundTotals(walletBalance)} last={lastCashCountView} />}
-      </div>
-
-      {/* Buscador + acceso rápido: la pantalla más usada del día no debería
-          obligar a pasar por /rentals para nada que no sea "hoy". */}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="flex-1">
-          <HomeSearch options={rentalOptions} />
+        {cashAccountHref && (
+          <div className="md:col-start-2 md:row-span-2 md:row-start-1">
+            <CashCountCard balance={roundTotals(walletBalance)} last={lastCashCountView} />
+          </div>
+        )}
+        {/* Buscador + acceso rápido: la pantalla más usada del día no debería
+            obligar a pasar por /rentals para nada que no sea "hoy". */}
+        <div className="flex flex-col gap-2 sm:flex-row md:col-start-1 md:row-start-2">
+          <div className="flex-1">
+            <HomeSearch options={rentalOptions} />
+          </div>
+          <ButtonLink href="/rentals/new" className="shrink-0">
+            + Alquiler manual
+          </ButtonLink>
         </div>
-        <ButtonLink href="/rentals/new" className="shrink-0">
-          + Alquiler manual
-        </ButtonLink>
       </div>
 
       {/* ALERTAS: arriba de todo — es lo que más necesita atención al entrar.
