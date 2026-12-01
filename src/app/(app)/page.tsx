@@ -3,8 +3,8 @@ import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { getDashboardData } from "@/lib/dashboard";
 import { getRentalPickerOptions } from "@/lib/cash";
-import { getCashAccountHref, getCashCountBalance, getLastCashCount, getUnreviewedCashCountIssues } from "@/lib/cash-count-queries";
-import { cashCountDiff, compactCashCountDiff, describeCashCountDiff, roundTotals, shortCountWhen } from "@/lib/cash-count";
+import { getCashAccountHref, getCashCountBalanceArs, getLastCashCount, getUnreviewedCashCountIssues } from "@/lib/cash-count-queries";
+import { cashCountDiff, compactCashCountDiff, describeCashCountDiff, roundCents, shortCountWhen } from "@/lib/cash-count";
 import { CashCountCard } from "@/components/home/cash-count-card";
 import { formatMoney } from "@/lib/contract";
 import { getHomeTasks, isTaskOverdue, isTaskDueToday } from "@/lib/tasks";
@@ -61,7 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       getHomeTasks(user.id),
       getWeekSchedule(weekStart),
       getAgenda(agendaDay, now),
-      getCashCountBalance(canSeeFinanceOnly),
+      getCashCountBalanceArs(canSeeFinanceOnly),
       getLastCashCount(),
       getCashAccountHref(canSeeFinanceOnly),
       isAdmin ? getUnreviewedCashCountIssues() : Promise.resolve([]),
@@ -111,7 +111,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
         {cashAccountHref && (
           <div className="md:col-start-2 md:row-span-2 md:row-start-1">
-            <CashCountCard balance={roundTotals(cashBalance)} last={lastCashCountView} />
+            <CashCountCard balance={roundCents(cashBalance)} last={lastCashCountView} />
           </div>
         )}
         {/* Buscador + acceso rápido: la pantalla más usada del día no debería

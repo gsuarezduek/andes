@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { financeOnlyAccountIds } from "@/lib/finance-only";
 import { getOwnAccountBalances } from "@/lib/cash";
-import { emptyCurrencyTotals, type CurrencyTotals } from "@/lib/currency";
+import type { CurrencyTotals } from "@/lib/currency";
 
 /** Un arqueo de efectivo ya guardado (ver `CashCount`), con los montos como number. */
 export type CashCountItem = {
@@ -74,25 +74,19 @@ export async function getCashAccountHref(canSeeFinanceOnly: boolean): Promise<st
 }
 
 /**
- * Saldo que se arquea: el mismo que muestra la tarjeta de la cuenta de
- * efectivo en Caja → Saldos (`getOwnAccountBalances`, ajuste manual incluido),
- * sumando las cuentas principales que son de efectivo (o tienen una
- * subcuenta `isCash`) — normalmente una sola, "Efectivo". A propósito NO es
- * la "Billetera" (`getWalletBalance`): esa no suma el ajuste manual y resta
- * los movimientos viejos de la Caja fuerte, así que no coincidía con lo que
- * el dueño ve en Saldos (v128).
+ * Saldo que se arquea, en pesos (los dólares no se arquean, pedido del
+ * dueño): el mismo que muestra la tarjeta de la cuenta de efectivo en Caja →
+ * Saldos (`getOwnAccountBalances`, ajuste manual incluido), sumando las
+ * cuentas principales que son de efectivo (o tienen una subcuenta `isCash`) —
+ * normalmente una sola, "Efectivo". A propósito NO es la "Billetera"
+ * (`getWalletBalance`): esa no suma el ajuste manual y resta los movimientos
+ * viejos de la Caja fuerte, así que no coincidía con Saldos (v128).
  */
-export async function getCashCountBalance(canSeeFinanceOnly: boolean): Promise<CurrencyTotals> {
+export async function getCashCountBalanceArs(canSeeFinanceOnly: boolean): Promise<number> {
   const [accounts, cashMethods] = await Promise.all([
     getOwnAccountBalances(canSeeFinanceOnly),
     prisma.paymentMethod.findMany({ where: { isCash: true, active: true }, select: { id: true, parentId: true } }),
   ]);
   const cashPrincipalIds = new Set(cashMethods.map((m) => m.parentId ?? m.id));
-  const total = emptyCurrencyTotals();
-  for (const a of accounts) {
-    if (!cashPrincipalIds.has(a.id)) continue;
-    total.ars += a.balance.ars;
-    total.usd += a.balance.usd;
-  }
-  return total;
+  return accounts.filter((a) => cashPrincipalIds.has(a.id)).reduce((sum, a) => sum + a.balance.ars, 0);
 }

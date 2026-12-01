@@ -6,17 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { displayName } from "@/lib/user-display";
-import { getCashCountBalance } from "@/lib/cash-count-queries";
-import { roundTotals, sameTotals } from "@/lib/cash-count";
-
-const amount = z.number().min(0).max(1_000_000_000_000);
-const totals = z.object({ ars: z.number(), usd: z.number() });
+import { getCashCountBalanceArs } from "@/lib/cash-count-queries";
+import { roundCents } from "@/lib/cash-count";
 
 const submitSchema = z.object({
-  /** El saldo que vio quien arquea: si cambió mientras contaba, se le pide que mire de nuevo. */
-  seen: totals,
-  /** null = "Coincide"; si no, lo que contó, por moneda. */
-  counted: z.object({ ars: amount, usd: amount }).nullable(),
+  /** El saldo en pesos que vio quien arquea: si cambió mientras contaba, se le pide que mire de nuevo. */
+  seen: z.number(),
+  /** null = "Coincide"; si no, los pesos que contó. */
+  counted: z.number().min(0).max(1_000_000_000_000).nullable(),
   note: z.string().trim().max(1000).optional(),
 });
 
@@ -27,15 +24,15 @@ function revalidateCashCount() {
 
 /**
  * Arqueo de efectivo desde el Home (cualquier rol): guarda el saldo de
- * efectivo que calcula Andes en este momento (`getCashCountBalance`, el mismo
- * de Caja → Saldos) y, si no coincide, lo contado.
+ * efectivo en pesos que calcula Andes en este momento
+ * (`getCashCountBalanceArs`, el mismo de Caja → Saldos) y, si no coincide, lo contado.
  * El saldo se recalcula acá (no se confía en el del cliente): si cambió desde
  * que se cargó la tarjeta (alguien cargó un movimiento), no se guarda nada y
  * se avisa para que vuelva a contar contra el número nuevo.
  */
 export async function submitCashCount(input: {
-  seen: { ars: number; usd: number };
-  counted: { ars: number; usd: number } | null;
+  seen: number;
+  counted: number | null;
   note?: string;
 }): Promise<{ error?: string; stale?: boolean }> {
   const user = await requireUser();
@@ -43,8 +40,8 @@ export async function submitCashCount(input: {
   if (!parsed.success) return { error: "Revisá los montos." };
   const { seen, counted, note } = parsed.data;
 
-  const expected = roundTotals(await getCashCountBalance(hasFinanceAccess(user.role, user.owner)));
-  if (!sameTotals(expected, seen)) {
+  const expected = roundCents(await getCashCountBalanceArs(hasFinanceAccess(user.role, user.owner)));
+  if (expected !== roundCents(seen)) {
     revalidateCashCount();
     return {
       error: "El saldo cambió mientras contabas (alguien cargó un movimiento). Revisá el monto nuevo y volvé a marcar.",
@@ -52,10 +49,10 @@ export async function submitCashCount(input: {
     };
   }
 
-  const finalCounted = counted ? roundTotals(counted) : expected;
-  const matches = sameTotals(expected, finalCounted);
-  if (counted && matches) {
-    return { error: "Los montos que cargaste son iguales a los de Andes: si está bien, tocá «Coincide»." };
+  const finalCounted = counted != null ? roundCents(counted) : expected;
+  const matches = finalCounted === expected;
+  if (counted != null && matches) {
+    return { error: "El monto que cargaste es igual al de Andes: si está bien, tocá «Coincide»." };
   }
 
   await prisma.cashCount.create({
@@ -63,10 +60,11 @@ export async function submitCashCount(input: {
       countedById: user.id,
       countedByName: displayName(user),
       matches,
-      expectedArs: expected.ars,
-      expectedUsd: expected.usd,
-      countedArs: finalCounted.ars,
-      countedUsd: finalCounted.usd,
+      expectedArs: expected,
+      countedArs: finalCounted,
+      // Solo se arquean pesos (pedido del dueño): los dólares quedan en 0.
+      expectedUsd: 0,
+      countedUsd: 0,
       note: note || null,
     },
   });

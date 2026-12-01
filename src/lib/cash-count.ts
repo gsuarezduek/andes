@@ -12,15 +12,6 @@ export function roundCents(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-export function roundTotals(t: CurrencyTotals): CurrencyTotals {
-  return { ars: roundCents(t.ars), usd: roundCents(t.usd) };
-}
-
-/** ¿Los dos montos son iguales al centavo, en las dos monedas? */
-export function sameTotals(a: CurrencyTotals, b: CurrencyTotals): boolean {
-  return CURRENCIES.every((c) => roundCents(a[c]) === roundCents(b[c]));
-}
-
 /** Contado − esperado, por moneda (negativo = falta plata). */
 export function cashCountDiff(expected: CurrencyTotals, counted: CurrencyTotals): CurrencyTotals {
   return { ars: roundCents(counted.ars - expected.ars), usd: roundCents(counted.usd - expected.usd) };

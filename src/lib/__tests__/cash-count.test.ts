@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cashCountDiff, compactCashCountDiff, describeCashCountDiff, roundTotals, sameTotals, shortCountWhen } from "@/lib/cash-count";
+import { cashCountDiff, compactCashCountDiff, describeCashCountDiff, roundCents, shortCountWhen } from "@/lib/cash-count";
 import { formatMoney } from "@/lib/contract";
 
 describe("arqueo de efectivo", () => {
   it("compara al centavo, sin arrastrar errores de punto flotante", () => {
-    expect(sameTotals({ ars: 0.1 + 0.2, usd: 5 }, { ars: 0.3, usd: 5 })).toBe(true);
-    expect(sameTotals({ ars: 100, usd: 5 }, { ars: 100, usd: 5.01 })).toBe(false);
-    expect(roundTotals({ ars: 10.005, usd: 1.234 })).toEqual({ ars: 10.01, usd: 1.23 });
+    expect(roundCents(0.1 + 0.2)).toBe(roundCents(0.3));
+    expect(roundCents(100)).not.toBe(roundCents(100.01));
+    expect(roundCents(1.234)).toBe(1.23);
   });
 
   it("la diferencia es contado − esperado, por moneda (nunca se mezclan)", () => {
