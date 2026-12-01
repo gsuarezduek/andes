@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
-import { hasAdminAccess } from "@/lib/user-permissions";
+import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { getDashboardData } from "@/lib/dashboard";
-import { getRentalPickerOptions } from "@/lib/cash";
+import { getRentalPickerOptions, getWalletBalance } from "@/lib/cash";
+import { getCashAccountHref, getLastCashCount, getUnreviewedCashCountIssues } from "@/lib/cash-count-queries";
+import { cashCountDiff, describeCashCountDiff, roundTotals } from "@/lib/cash-count";
+import { CashCountCard } from "@/components/home/cash-count-card";
 import { formatMoney } from "@/lib/contract";
 import { getHomeTasks, isTaskOverdue, isTaskDueToday } from "@/lib/tasks";
 import { ButtonLink } from "@/components/ui/button";
@@ -49,13 +52,33 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const currentWeek = normalizeWeek(undefined, todayKey);
   const weekStart = normalizeWeek(params.week, todayKey);
   const agendaDay = normalizeAgendaDay(params.day, todayKey);
-  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda] = await Promise.all([
-    getDashboardData(),
-    getRentalPickerOptions(),
-    getHomeTasks(user.id),
-    getWeekSchedule(weekStart),
-    getAgenda(agendaDay, now),
-  ]);
+  const isAdmin = hasAdminAccess(user.role);
+  const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
+  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, walletBalance, lastCashCount, cashAccountHref, cashCountIssues] =
+    await Promise.all([
+      getDashboardData(),
+      getRentalPickerOptions(),
+      getHomeTasks(user.id),
+      getWeekSchedule(weekStart),
+      getAgenda(agendaDay, now),
+      getWalletBalance(canSeeFinanceOnly),
+      getLastCashCount(),
+      getCashAccountHref(canSeeFinanceOnly),
+      isAdmin ? getUnreviewedCashCountIssues() : Promise.resolve([]),
+    ]);
+  // Arqueo de efectivo: el resultado (coincidía / diferencia) solo lo ven los admins.
+  const lastCashCountView = lastCashCount
+    ? {
+        countedByName: lastCashCount.countedByName,
+        when: formatDateTime(lastCashCount.createdAt),
+        result: isAdmin
+          ? {
+              matches: lastCashCount.matches,
+              diffText: describeCashCountDiff(cashCountDiff(lastCashCount.expected, lastCashCount.counted)),
+            }
+          : undefined,
+      }
+    : null;
   // La agenda (`?day=`) y los horarios (`?week=`) navegan por separado: cada
   // link conserva lo que el otro tenga elegido.
   const homeHref = (next: { day?: string; week?: string }) => {
@@ -71,13 +94,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     alerts.overdueReturns.length > 0 ||
     alerts.upcomingServices.length > 0 ||
     alerts.unassigned.length > 0 ||
-    alerts.unpaidFinished.length > 0;
+    alerts.unpaidFinished.length > 0 ||
+    cashCountIssues.length > 0;
 
   return (
     <div className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Hola, {user.name?.split(" ")[0] ?? "equipo"}</h1>
-        <p className="text-sm text-foreground/60">Agenda del día y estado de la flota.</p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Hola, {user.name?.split(" ")[0] ?? "equipo"}</h1>
+          <p className="text-sm text-foreground/60">Agenda del día y estado de la flota.</p>
+        </div>
+        {cashAccountHref && <CashCountCard balance={roundTotals(walletBalance)} last={lastCashCountView} />}
       </div>
 
       {/* Buscador + acceso rápido: la pantalla más usada del día no debería
@@ -96,6 +123,18 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {hasAlerts && (
         <Section title="Alertas">
           <div className="flex flex-col gap-3">
+            {cashCountIssues.map((c) => (
+              <Link
+                key={c.id}
+                href={cashAccountHref ?? "/caja"}
+                className="flex items-center justify-between gap-3 rounded-lg border-2 border-red-500 bg-red-500/10 px-4 py-3 text-sm"
+              >
+                <span className="font-bold text-red-700 dark:text-red-400">Arqueo de efectivo con diferencia</span>
+                <span className="text-right text-foreground/70">
+                  {describeCashCountDiff(cashCountDiff(c.expected, c.counted))} · {c.countedByName} · {formatDateTime(c.createdAt)}
+                </span>
+              </Link>
+            ))}
             {alerts.unpaidFinished.map((r) => (
               <Link key={r.id} href={`/rentals/${r.id}`} className="flex items-center justify-between gap-3 rounded-lg border-2 border-red-500 bg-red-500/10 px-4 py-3 text-sm">
                 <span className="font-bold text-red-700 dark:text-red-400">Urgente: reserva terminada con pago pendiente</span>

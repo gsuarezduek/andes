@@ -304,6 +304,8 @@ model User {
   deletedPermits                 Permit[]                    @relation("PermitDeleter")
   permitEdits                    PermitEdit[]                @relation("PermitEditor")
   competitorCarPrices            CompetitorCarPrice[]        @relation("CompetitorCarPriceCreator")
+  cashCounts                     CashCount[]                 @relation("CashCountCounter")
+  reviewedCashCounts             CashCount[]                 @relation("CashCountReviewer")
 
   @@map("users")
 }
@@ -3210,4 +3212,38 @@ model AccessCredentialReveal {
 
   @@index([accessCredentialId])
   @@map("access_credential_reveals")
+}
+
+/// Arqueo de efectivo (tarjeta del Home): alguien del equipo contó la
+/// Billetera (`getWalletBalance`, efectivo en mano) y marcó si coincide con
+/// lo que calcula Andes. Cualquier rol arquea; el resultado (y el historial,
+/// en Caja → Saldos → cuenta de efectivo) solo lo ven los admins. Guarda el
+/// saldo que mostraba Andes en ese momento (`expected*`): el de hoy ya no
+/// sirve para comparar. Si coincide, `counted* = expected*`. Una diferencia
+/// queda como alerta en el Home de los admins hasta que uno la marca revisada.
+model CashCount {
+  id String @id @default(cuid())
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  countedById   String? @map("counted_by_id")
+  countedBy     User?   @relation("CashCountCounter", fields: [countedById], references: [id], onDelete: SetNull)
+  countedByName String  @map("counted_by_name")
+
+  matches     Boolean
+  expectedArs Decimal @map("expected_ars") @db.Decimal(14, 2)
+  expectedUsd Decimal @map("expected_usd") @db.Decimal(14, 2)
+  countedArs  Decimal @map("counted_ars") @db.Decimal(14, 2)
+  countedUsd  Decimal @map("counted_usd") @db.Decimal(14, 2)
+  note        String? @db.Text
+
+  reviewedAt     DateTime? @map("reviewed_at")
+  reviewedById   String?   @map("reviewed_by_id")
+  reviewedBy     User?     @relation("CashCountReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedByName String?   @map("reviewed_by_name")
+  reviewNote     String?   @map("review_note") @db.Text
+
+  @@index([createdAt])
+  @@index([matches, reviewedAt])
+  @@map("cash_counts")
 }

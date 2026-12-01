@@ -36,6 +36,8 @@ import { FundsSection } from "@/components/cash/funds-section";
 import { getFundMovements } from "@/lib/investment-funds-queries";
 import { fundBalance } from "@/lib/investment-funds";
 import { BalanceHistoryChart } from "@/components/cash/balance-history-chart";
+import { CashCountHistory } from "@/components/cash/cash-count-history";
+import { getCashCounts } from "@/lib/cash-count-queries";
 import {
   BALANCE_HISTORY_PERIOD_OPTIONS,
   type BalanceHistoryGranularity,
@@ -142,6 +144,10 @@ export default async function AccountLedgerPage({
   );
   const transferOptions = buildTransferOptions(accounts, safeBalance, bitcoinAccounts);
   const btcPrice = bitcoinAccounts.length > 0 ? await getBtcPrice() : null;
+  // Cuenta de efectivo (ella o una subcuenta): suma el historial de arqueos del Home.
+  const isCashAccount =
+    (await prisma.paymentMethod.count({ where: { isCash: true, id: { in: perspectiveAccountIds } } })) > 0;
+  const cashCounts = isCashAccount ? await getCashCounts() : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -192,6 +198,8 @@ export default async function AccountLedgerPage({
         usdRate={usdRate?.rate ?? null}
         btcUsdPrice={btcPrice?.usd ?? null}
       />
+
+      {cashCounts && <CashCountHistory items={cashCounts} />}
 
       <BalanceHistorySection points={balanceHistory} period={period} granularity={granularity} />
 
