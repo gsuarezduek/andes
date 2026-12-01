@@ -2,8 +2,8 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { getDashboardData } from "@/lib/dashboard";
-import { getRentalPickerOptions, getWalletBalance } from "@/lib/cash";
-import { getCashAccountHref, getLastCashCount, getUnreviewedCashCountIssues } from "@/lib/cash-count-queries";
+import { getRentalPickerOptions } from "@/lib/cash";
+import { getCashAccountHref, getCashCountBalance, getLastCashCount, getUnreviewedCashCountIssues } from "@/lib/cash-count-queries";
 import { cashCountDiff, compactCashCountDiff, describeCashCountDiff, roundTotals, shortCountWhen } from "@/lib/cash-count";
 import { CashCountCard } from "@/components/home/cash-count-card";
 import { formatMoney } from "@/lib/contract";
@@ -54,14 +54,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const agendaDay = normalizeAgendaDay(params.day, todayKey);
   const isAdmin = hasAdminAccess(user.role);
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
-  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, walletBalance, lastCashCount, cashAccountHref, cashCountIssues] =
+  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, cashBalance, lastCashCount, cashAccountHref, cashCountIssues] =
     await Promise.all([
       getDashboardData(),
       getRentalPickerOptions(),
       getHomeTasks(user.id),
       getWeekSchedule(weekStart),
       getAgenda(agendaDay, now),
-      getWalletBalance(canSeeFinanceOnly),
+      getCashCountBalance(canSeeFinanceOnly),
       getLastCashCount(),
       getCashAccountHref(canSeeFinanceOnly),
       isAdmin ? getUnreviewedCashCountIssues() : Promise.resolve([]),
@@ -111,7 +111,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
         {cashAccountHref && (
           <div className="md:col-start-2 md:row-span-2 md:row-start-1">
-            <CashCountCard balance={roundTotals(walletBalance)} last={lastCashCountView} />
+            <CashCountCard balance={roundTotals(cashBalance)} last={lastCashCountView} />
           </div>
         )}
         {/* Buscador + acceso rápido: la pantalla más usada del día no debería

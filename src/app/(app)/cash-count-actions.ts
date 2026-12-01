@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { displayName } from "@/lib/user-display";
-import { getWalletBalance } from "@/lib/cash";
+import { getCashCountBalance } from "@/lib/cash-count-queries";
 import { roundTotals, sameTotals } from "@/lib/cash-count";
 
 const amount = z.number().min(0).max(1_000_000_000_000);
@@ -26,8 +26,9 @@ function revalidateCashCount() {
 }
 
 /**
- * Arqueo de efectivo desde el Home (cualquier rol): guarda el saldo de la
- * Billetera que calcula Andes en este momento y, si no coincide, lo contado.
+ * Arqueo de efectivo desde el Home (cualquier rol): guarda el saldo de
+ * efectivo que calcula Andes en este momento (`getCashCountBalance`, el mismo
+ * de Caja → Saldos) y, si no coincide, lo contado.
  * El saldo se recalcula acá (no se confía en el del cliente): si cambió desde
  * que se cargó la tarjeta (alguien cargó un movimiento), no se guarda nada y
  * se avisa para que vuelva a contar contra el número nuevo.
@@ -42,7 +43,7 @@ export async function submitCashCount(input: {
   if (!parsed.success) return { error: "Revisá los montos." };
   const { seen, counted, note } = parsed.data;
 
-  const expected = roundTotals(await getWalletBalance(hasFinanceAccess(user.role, user.owner)));
+  const expected = roundTotals(await getCashCountBalance(hasFinanceAccess(user.role, user.owner)));
   if (!sameTotals(expected, seen)) {
     revalidateCashCount();
     return {

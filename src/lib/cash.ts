@@ -691,8 +691,9 @@ export async function getDeletedCashMovements(period: CashPeriod): Promise<Delet
  * antes se restaban de la Billetera directo). Los traspasos nuevos hacia/desde
  * la caja fuerte ya bajan/suben la cuenta de efectivo, así que NO se restan de
  * nuevo acá (sería contarlos dos veces) — ver `getLegacySafeBalance`.
- * La ve todo el equipo en el arqueo de efectivo del Home (pedido del dueño,
- * v128); el resto de Saldos y la Caja fuerte siguen siendo solo admin.
+ * Info sensible — solo para admin (mismo criterio que la Caja fuerte). El
+ * arqueo del Home NO usa esto, sino `getCashCountBalance` (el saldo de la
+ * cuenta en Saldos).
  */
 export async function getWalletBalance(canSeeFinanceOnly = true): Promise<CurrencyTotals> {
   // Para quien no tiene acceso de Finanzas, una cuenta de efectivo reservada

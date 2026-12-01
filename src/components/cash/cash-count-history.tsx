@@ -50,7 +50,7 @@ export function CashCountHistory({ items }: { items: CashCountItem[] }) {
     <section id="arqueos" className="flex scroll-mt-20 flex-col gap-2">
       <SectionTitle>Arqueos de efectivo</SectionTitle>
       <p className="text-xs text-foreground/50">
-        Lo que marca el equipo desde el Home. El saldo es el de la Billetera (efectivo en mano) en ese momento.
+        Lo que marca el equipo desde el Home. «Andes» es el saldo de esta cuenta en ese momento.
       </p>
       {items.length === 0 ? (
         <p className="rounded-lg border border-foreground/10 px-4 py-3 text-sm text-foreground/50">

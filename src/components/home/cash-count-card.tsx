@@ -23,8 +23,8 @@ function lastText(last: CashCountLast): string {
 }
 
 /**
- * Arqueo de efectivo (Home, arriba a la derecha): muestra la Billetera
- * (efectivo en mano) y deja marcar si coincide con lo que hay. "No coincide"
+ * Arqueo de efectivo (Home, arriba a la derecha): muestra el saldo de
+ * efectivo (el mismo de Caja → Saldos, ver `getCashCountBalance`) y deja marcar si coincide con lo que hay. "No coincide"
  * pide cuánto se contó, por moneda, y una nota. Cualquier rol, cuando
  * quiera (sin frecuencia fija).
  */
