@@ -57,7 +57,10 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
                       </td>
                     );
                   }
-                  const display = priceCheckStatusDisplay(cell.status);
+                  const display =
+                    cell.source === "manual"
+                      ? { label: "Manual", tone: "violet" as const }
+                      : priceCheckStatusDisplay(cell.status);
                   return (
                     <td key={c.id} className="px-4 py-3 text-right">
                       <button
@@ -76,7 +79,7 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
             {data.rows.length === 0 ? (
               <tr>
                 <td colSpan={2 + data.competitors.length} className="px-4 py-6 text-center text-sm text-foreground/50">
-                  No hay categorías configuradas todavía.
+                  No hay categorías configuradas todavía — creálas en Categorías.
                 </td>
               </tr>
             ) : null}
@@ -95,10 +98,22 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
               label="Precio"
               value={detail.cell.price != null ? formatMoney(detail.cell.price, detail.cell.currency ?? "ars") : "—"}
             />
-            <Row label="Estado" value={priceCheckStatusDisplay(detail.cell.status).label} />
-            <Row label="Fecha de consulta" value={formatDateTime(detail.cell.checkedAt)} />
-            <Row label="Retiro" value={formatDateTime(detail.cell.pickupDate)} />
-            <Row label="Devolución" value={formatDateTime(detail.cell.returnDate)} />
+            {detail.cell.carLabel ? <Row label="Auto" value={detail.cell.carLabel} /> : null}
+            {detail.cell.source === "manual" ? (
+              <>
+                <Row label="Cargado" value={`${formatDateTime(detail.cell.checkedAt)} · ${detail.cell.createdByName ?? ""}`} />
+                {detail.cell.note ? <Row label="Nota" value={detail.cell.note} /> : null}
+              </>
+            ) : (
+              <>
+                <Row label="Estado" value={priceCheckStatusDisplay(detail.cell.status).label} />
+                <Row label="Fecha de consulta" value={formatDateTime(detail.cell.checkedAt)} />
+                {detail.cell.pickupDate ? <Row label="Retiro" value={formatDateTime(detail.cell.pickupDate)} /> : null}
+                {detail.cell.returnDate ? (
+                  <Row label="Devolución" value={formatDateTime(detail.cell.returnDate)} />
+                ) : null}
+              </>
+            )}
             {detail.cell.sourceUrl ? (
               <a
                 href={detail.cell.sourceUrl}

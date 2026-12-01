@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import type { Competitor, CompetitorPriceStatus } from "@prisma/client";
 import { getCompetitorPriceSettings, resolveOffsetsToWindows } from "./settings";
 import { getAdapter } from "./adapters";
+import { MANUAL_ADAPTER_KEY } from "./manual";
 import { suggestCategory, extractPriceCitation } from "./llm";
 import { resolveGroundedPrice } from "./grounding";
 import { startRun, finishRun, buildRunMessage, errMsg, hasRunInProgress } from "./log";
@@ -73,7 +74,9 @@ export async function runCompetitorPriceCheck(
   const runId = await startRun(triggeredBy);
 
   const [competitors, categories, settings] = await Promise.all([
-    prisma.competitor.findMany({ where: { active: true } }),
+    // Los competidores "manual" no tienen sitio que consultar: sus precios
+    // se cargan a mano (CompetitorCarPrice).
+    prisma.competitor.findMany({ where: { active: true, adapterKey: { not: MANUAL_ADAPTER_KEY } } }),
     prisma.competitorCategory.findMany({ select: { id: true, label: true } }),
     getCompetitorPriceSettings(),
   ]);

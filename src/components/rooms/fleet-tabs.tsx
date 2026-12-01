@@ -1,12 +1,16 @@
 import Link from "next/link";
 
-/** Alterna entre Vehículos, Terceros, Permisos, GPS y Habitaciones (mismo lugar del menú, cinco listados). */
-export function FleetTabs({ active }: { active: "vehicles" | "thirdParty" | "permits" | "gps" | "rooms" }) {
+/** Alterna entre Vehículos, Terceros, Permisos, GPS, Competencia y Habitaciones (mismo lugar del menú, seis listados). En el celular pasa a dos líneas si no entra. */
+export function FleetTabs({
+  active,
+}: {
+  active: "vehicles" | "thirdParty" | "permits" | "gps" | "competitors" | "rooms";
+}) {
   const tab = (href: string, label: string, isActive: boolean) => (
     <Link
       href={href}
       aria-current={isActive ? "page" : undefined}
-      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+      className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
         isActive ? "bg-foreground text-background" : "text-foreground/60 hover:bg-foreground/5"
       }`}
     >
@@ -14,11 +18,12 @@ export function FleetTabs({ active }: { active: "vehicles" | "thirdParty" | "per
     </Link>
   );
   return (
-    <div className="inline-flex w-fit gap-1 rounded-lg border border-foreground/15 p-1">
+    <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-foreground/15 p-1">
       {tab("/vehicles", "Vehículos", active === "vehicles")}
       {tab("/third-party-vehicles", "Terceros", active === "thirdParty")}
       {tab("/permits", "Permisos", active === "permits")}
       {tab("/gps", "GPS", active === "gps")}
+      {tab("/competitor-prices", "Competencia", active === "competitors")}
       {tab("/rooms", "Habitaciones", active === "rooms")}
     </div>
   );

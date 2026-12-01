@@ -31,8 +31,7 @@ const COMMANDS: Command[] = [
   { id: "caja", label: "Caja", href: "/caja", group: "Ir a", keywords: ["plata", "cobros", "pagos", "ingresos", "egresos", "saldos", "garantias", "proveedores", "asociados"] },
   { id: "tasks", label: "Tareas", href: "/tasks", group: "Ir a", keywords: ["pendientes", "todo"] },
   { id: "reports", label: "Reportes", href: "/reports", group: "Ir a", keywords: ["estadisticas", "ocupacion", "ingresos", "metricas"], adminOnly: true },
-  // "Precios de la competencia" se saca de la paleta junto con el menú de
-  // cuenta (ver app-nav.tsx) mientras se sigue puliendo la feature.
+  { id: "competitor-prices", label: "Precios de la competencia", href: "/competitor-prices", group: "Ir a", keywords: ["competencia", "competidores", "tarifas", "comparar"] },
   { id: "gps", label: "GPS", href: "/gps", group: "Ir a", keywords: ["dispositivos", "rastreo"] },
   { id: "horarios", label: "Horarios", href: "/horarios", group: "Ir a", keywords: ["turnos", "equipo", "guardia"] },
   { id: "access", label: "Accesos", href: "/access", group: "Ir a", keywords: ["contraseñas", "passwords", "credenciales", "usuarios"] },

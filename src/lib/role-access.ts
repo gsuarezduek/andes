@@ -21,7 +21,7 @@ export const ROLE_ACCESS: RoleAccessInfo[] = [
     role: "empleado",
     label: "Empleado",
     access: [
-      "Todo el flujo operativo: entregas/devoluciones, reservas, Calendario, vehículos, habitaciones, WhatsApp, Tareas, Horarios.",
+      "Todo el flujo operativo: entregas/devoluciones, reservas, Calendario, vehículos, habitaciones, precios de la competencia (cargar y editar), WhatsApp, Tareas, Horarios.",
       'Caja: ve los Ingresos completos y solo sus propios Egresos ("Mis movimientos"); puede cargar/editar/eliminar movimientos, Garantías, Facturación y cuentas corrientes de Proveedores.',
       'No ve: Configuración, Usuarios, Reportes, Saldos/Caja fuerte, Asociados, exportar CSV, ni credenciales marcadas "solo admin".',
     ],

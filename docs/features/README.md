@@ -163,3 +163,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v124 — Caja → Movimientos: filtro por varias cuentas a la vez | [caja](caja.md) |
 | v125 — Reportes: resumen de autos de terceros en "Ocupación y rentabilidad" | [reportes](reportes.md) |
 | v126 — Garantías: corregir lo devuelto o cobrado ajusta la otra parte | [caja](caja.md) |
+| v127 — Competencia de vuelta como pestaña de Vehículos, abierta a todos, con precios por día cargados a mano | [vehiculos](vehiculos.md) |

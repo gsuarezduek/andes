@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
-import { requireAdmin } from "@/lib/auth-helpers";
+import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { TextField } from "@/components/ui/fields";
+import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
 import { createCompetitorCategory, confirmCategoryMapping } from "../actions";
 
 export const metadata: Metadata = { title: "Categorías — Precios de la competencia — Andes" };
 
 export default async function CompetitorCategoriesPage() {
-  await requireAdmin();
+  await requireUser();
 
   const [categories, pendingMappings] = await Promise.all([
     prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" } }),
@@ -22,6 +23,7 @@ export default async function CompetitorCategoriesPage() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
+      <FleetTabs active="competitors" />
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Categorías</h1>

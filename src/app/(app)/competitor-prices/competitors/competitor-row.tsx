@@ -2,12 +2,22 @@
 
 import { useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
-import type { Competitor } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toggleCompetitorActive, deleteCompetitor } from "../actions";
 
-export function CompetitorRow({ competitor: c }: { competitor: Competitor }) {
+export type CompetitorHeaderData = {
+  id: string;
+  name: string;
+  url: string | null;
+  active: boolean;
+  /** null = carga manual (sin búsqueda automática). */
+  adapterKey: string | null;
+  notes: string | null;
+};
+
+/** Encabezado de la tarjeta de un competidor: nombre, estado, tipo de carga y acciones (desactivar/borrar). */
+export function CompetitorHeader({ competitor: c }: { competitor: CompetitorHeaderData }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
@@ -27,9 +37,9 @@ export function CompetitorRow({ competitor: c }: { competitor: Competitor }) {
 
   if (confirmDelete) {
     return (
-      <li className="flex items-center justify-between gap-3 bg-red-500/5 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-red-500/5 px-4 py-3">
         <span className="text-sm text-red-700 dark:text-red-400">
-          ¿Borrar &quot;{c.name}&quot; y todo su historial de precios? No se puede deshacer.
+          ¿Borrar &quot;{c.name}&quot; con sus autos y todo su historial de precios? No se puede deshacer.
         </span>
         <div className="flex shrink-0 items-center gap-3">
           <button type="button" onClick={() => setConfirmDelete(false)} className="text-xs text-foreground/50" disabled={deleting}>
@@ -44,19 +54,31 @@ export function CompetitorRow({ competitor: c }: { competitor: Competitor }) {
             {deleting ? "Borrando…" : "Sí, borrar"}
           </button>
         </div>
-      </li>
+      </div>
     );
   }
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <div>
-        <p className="flex items-center gap-2 text-sm font-medium">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 text-base font-semibold">
           {c.name}
-          <Badge tone={c.active ? "emerald" : "neutral"}>{c.active ? "activo" : "inactivo"}</Badge>
+          {!c.active ? <Badge tone="neutral">inactivo</Badge> : null}
         </p>
-        <p className="text-xs text-foreground/50">
-          {c.url} · adaptador: <code>{c.adapterKey}</code>
+        <p className="truncate text-xs text-foreground/50">
+          {c.url ? (
+            <a href={c.url} target="_blank" rel="noreferrer" className="hover:underline">
+              {c.url.replace(/^https?:\/\//, "")}
+            </a>
+          ) : null}
+          {c.url ? " · " : null}
+          {c.adapterKey ? (
+            <>
+              búsqueda automática (<code>{c.adapterKey}</code>)
+            </>
+          ) : (
+            "carga manual"
+          )}
         </p>
         {c.notes ? <p className="mt-1 text-xs text-foreground/60">{c.notes}</p> : null}
         {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
@@ -75,6 +97,6 @@ export function CompetitorRow({ competitor: c }: { competitor: Competitor }) {
           Borrar
         </button>
       </div>
-    </li>
+    </div>
   );
 }

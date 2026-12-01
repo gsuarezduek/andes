@@ -252,57 +252,58 @@ model User {
   inspections                    Inspection[]
   rentalDocuments                RentalDocument[]
   signatureRequests              SignatureRequest[]
-  reportedDamages                Damage[]                  @relation("DamageReporter")
-  repairedDamages                Damage[]                  @relation("DamageRepairer")
-  createdVehicleNotes            VehicleNote[]             @relation("VehicleNoteCreator")
-  resolvedVehicleNotes           VehicleNote[]             @relation("VehicleNoteResolver")
-  createdRentalNotes             RentalNote[]              @relation("RentalNoteCreator")
-  resolvedRentalNotes            RentalNote[]              @relation("RentalNoteResolver")
-  verifiedRentals                Rental[]                  @relation("RentalVerifier")
-  createdRoomBookings            RoomBooking[]             @relation("RoomBookingCreator")
-  verifiedRoomBookings           RoomBooking[]             @relation("RoomBookingVerifier")
-  roomBookingVerifications       RoomBookingVerification[] @relation("RoomBookingVerificationActor")
+  reportedDamages                Damage[]                    @relation("DamageReporter")
+  repairedDamages                Damage[]                    @relation("DamageRepairer")
+  createdVehicleNotes            VehicleNote[]               @relation("VehicleNoteCreator")
+  resolvedVehicleNotes           VehicleNote[]               @relation("VehicleNoteResolver")
+  createdRentalNotes             RentalNote[]                @relation("RentalNoteCreator")
+  resolvedRentalNotes            RentalNote[]                @relation("RentalNoteResolver")
+  verifiedRentals                Rental[]                    @relation("RentalVerifier")
+  createdRoomBookings            RoomBooking[]               @relation("RoomBookingCreator")
+  verifiedRoomBookings           RoomBooking[]               @relation("RoomBookingVerifier")
+  roomBookingVerifications       RoomBookingVerification[]   @relation("RoomBookingVerificationActor")
   shiftAssignments               ShiftAssignment[]
-  shiftChangesAsTarget           ShiftChange[]             @relation("ShiftChangeTarget")
-  shiftChangesMade               ShiftChange[]             @relation("ShiftChangeActor")
-  createdSpecialDates            SpecialDate[]             @relation("SpecialDateCreator")
-  rentalVerifications            RentalVerification[]      @relation("RentalVerificationActor")
-  rentalExtensions               RentalExtension[]         @relation("RentalExtensionActor")
-  createdCashMovements           CashMovement[]            @relation("CashMovementCreator")
-  deletedCashMovements           CashMovement[]            @relation("CashMovementDeleter")
-  cashMovementEdits              CashMovementEdit[]        @relation("CashMovementEditor")
+  shiftChangesAsTarget           ShiftChange[]               @relation("ShiftChangeTarget")
+  shiftChangesMade               ShiftChange[]               @relation("ShiftChangeActor")
+  createdSpecialDates            SpecialDate[]               @relation("SpecialDateCreator")
+  rentalVerifications            RentalVerification[]        @relation("RentalVerificationActor")
+  rentalExtensions               RentalExtension[]           @relation("RentalExtensionActor")
+  createdCashMovements           CashMovement[]              @relation("CashMovementCreator")
+  deletedCashMovements           CashMovement[]              @relation("CashMovementDeleter")
+  cashMovementEdits              CashMovementEdit[]          @relation("CashMovementEditor")
   cashChangeRequests             CashMovementChangeRequest[] @relation("CashChangeRequester")
   resolvedCashChangeRequests     CashMovementChangeRequest[] @relation("CashChangeResolver")
-  resolvedGuarantees             CashMovement[]            @relation("GuaranteeResolver")
-  invoicedCashMovements          CashMovement[]            @relation("CashMovementInvoicer")
-  createdInvoices                Invoice[]                 @relation("InvoiceCreator")
-  createdSafeMovements           SafeMovement[]            @relation("SafeMovementCreator")
-  deletedSafeMovements           SafeMovement[]            @relation("SafeMovementDeleter")
-  safeMovementEdits              SafeMovementEdit[]        @relation("SafeMovementEditor")
+  resolvedGuarantees             CashMovement[]              @relation("GuaranteeResolver")
+  invoicedCashMovements          CashMovement[]              @relation("CashMovementInvoicer")
+  createdInvoices                Invoice[]                   @relation("InvoiceCreator")
+  createdSafeMovements           SafeMovement[]              @relation("SafeMovementCreator")
+  deletedSafeMovements           SafeMovement[]              @relation("SafeMovementDeleter")
+  safeMovementEdits              SafeMovementEdit[]          @relation("SafeMovementEditor")
   conditionSettingsEdits         ConditionSettingsEdit[]
-  contractVersions               ContractVersion[]         @relation("ContractVersionCreatedBy")
-  ownerContractVersions          OwnerContractVersion[]    @relation("OwnerContractVersionCreatedBy")
-  ownerContracts                 OwnerContract[]           @relation("OwnerContractCreatedBy")
+  contractVersions               ContractVersion[]           @relation("ContractVersionCreatedBy")
+  ownerContractVersions          OwnerContractVersion[]      @relation("OwnerContractVersionCreatedBy")
+  ownerContracts                 OwnerContract[]             @relation("OwnerContractCreatedBy")
   loginEvents                    LoginEvent[]
   storageCleanupRuns             StorageCleanupRun[]
   storageExports                 StorageExport[]
   passwordResetTokens            PasswordResetToken[]
-  createdTasks                   Task[]                    @relation("TaskCreator")
-  assignedTasks                  Task[]                    @relation("TaskAssignee")
-  completedTasks                 Task[]                    @relation("TaskCompleter")
-  createdTaskRecurrences         TaskRecurrence[]          @relation("TaskRecurrenceCreator")
-  assignedTaskRecurrences        TaskRecurrence[]          @relation("TaskRecurrenceAssignee")
+  createdTasks                   Task[]                      @relation("TaskCreator")
+  assignedTasks                  Task[]                      @relation("TaskAssignee")
+  completedTasks                 Task[]                      @relation("TaskCompleter")
+  createdTaskRecurrences         TaskRecurrence[]            @relation("TaskRecurrenceCreator")
+  assignedTaskRecurrences        TaskRecurrence[]            @relation("TaskRecurrenceAssignee")
   assignedWhatsappConversations  WhatsAppConversation[]
   sentWhatsappMessages           WhatsAppMessage[]
-  resolvedWhatsappBotEscalations WhatsAppBotEscalation[]   @relation("WhatsAppBotEscalationResolver")
+  resolvedWhatsappBotEscalations WhatsAppBotEscalation[]     @relation("WhatsAppBotEscalationResolver")
   rentalQuotes                   RentalQuote[]
   createdQuickReplies            WhatsAppQuickReply[]
-  createdAccessCredentials       AccessCredential[]        @relation("AccessCredentialCreator")
-  updatedAccessCredentials       AccessCredential[]        @relation("AccessCredentialUpdater")
+  createdAccessCredentials       AccessCredential[]          @relation("AccessCredentialCreator")
+  updatedAccessCredentials       AccessCredential[]          @relation("AccessCredentialUpdater")
   accessCredentialReveals        AccessCredentialReveal[]
-  createdPermits                 Permit[]                  @relation("PermitCreator")
-  deletedPermits                 Permit[]                  @relation("PermitDeleter")
-  permitEdits                    PermitEdit[]              @relation("PermitEditor")
+  createdPermits                 Permit[]                    @relation("PermitCreator")
+  deletedPermits                 Permit[]                    @relation("PermitDeleter")
+  permitEdits                    PermitEdit[]                @relation("PermitEditor")
+  competitorCarPrices            CompetitorCarPrice[]        @relation("CompetitorCarPriceCreator")
 
   @@map("users")
 }
@@ -1723,9 +1724,9 @@ model CashMovementEdit {
   action  CashMovementEditAction
   changes Json?
 
-  editedById   String? @map("edited_by_id")
-  editedBy     User?   @relation("CashMovementEditor", fields: [editedById], references: [id])
-  editedByName String? @map("edited_by_name")
+  editedById     String? @map("edited_by_id")
+  editedBy       User?   @relation("CashMovementEditor", fields: [editedById], references: [id])
+  editedByName   String? @map("edited_by_name")
   // Si el cambio lo pidió un empleado y lo aprobó un admin/finanzas (ver
   // `CashMovementChangeRequest`): `editedBy*` es quien lo pidió y acá queda
   // quien lo aprobó. Nulo = lo hizo directo un admin.
@@ -2121,8 +2122,10 @@ model SyncLog {
 model Competitor {
   id         String  @id @default(cuid())
   name       String
-  url        String
+  url        String? // opcional desde v127: un competidor manual puede no tener web
   active     Boolean @default(true)
+  // "manual" = sin búsqueda automática (precios cargados a mano en
+  // CompetitorCar/CompetitorCarPrice); el motor de scraping lo saltea.
   adapterKey String  @map("adapter_key")
   config     Json? // parámetros propios del adaptador (sucursal, ids de formulario, etc.)
   notes      String? @db.Text
@@ -2133,8 +2136,56 @@ model Competitor {
   categoryMappings CompetitorCategoryMapping[]
   priceChecks      CompetitorPriceCheck[]
   currentPrices    CompetitorCurrentPrice[]
+  cars             CompetitorCar[]
 
   @@map("competitors")
+}
+
+/// Auto de un competidor con precio por día cargado A MANO (v127) —
+/// alternativa simple al scraping (CompetitorPriceCheck), que no se logró
+/// dejar confiable en todos los sitios. `categoryId` opcional: sin
+/// categoría el auto se lista igual en Competidores, pero no entra en la
+/// tabla comparativa.
+model CompetitorCar {
+  id String @id @default(cuid())
+
+  competitorId String     @map("competitor_id")
+  competitor   Competitor @relation(fields: [competitorId], references: [id])
+
+  label String // ej. "Fiat Cronos 1.3"
+
+  categoryId String?             @map("category_id")
+  category   CompetitorCategory? @relation(fields: [categoryId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  prices CompetitorCarPrice[]
+
+  @@unique([competitorId, label])
+  @@map("competitor_cars")
+}
+
+/// Historial APPEND-ONLY de precios por día cargados a mano para un
+/// CompetitorCar. El precio "actual" es la fila más reciente (`quotedAt`).
+model CompetitorCarPrice {
+  id String @id @default(cuid())
+
+  carId String        @map("car_id")
+  car   CompetitorCar @relation(fields: [carId], references: [id])
+
+  dailyPrice Decimal  @map("daily_price") @db.Decimal(12, 2)
+  currency   Currency @default(ars)
+  note       String?  @db.Text
+
+  quotedAt DateTime @default(now()) @map("quoted_at")
+
+  createdById   String? @map("created_by_id")
+  createdBy     User?   @relation("CompetitorCarPriceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String  @map("created_by_name")
+
+  @@index([carId, quotedAt])
+  @@map("competitor_car_prices")
 }
 
 /// Catálogo fijo de categorías de mercado para comparar contra la
@@ -2152,6 +2203,7 @@ model CompetitorCategory {
   priceChecks         CompetitorPriceCheck[]
   currentPrices       CompetitorCurrentPrice[]
   vehicles            Vehicle[]
+  cars                CompetitorCar[]
 
   @@map("competitor_categories")
 }

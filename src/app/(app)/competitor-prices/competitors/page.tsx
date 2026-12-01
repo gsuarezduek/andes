@@ -1,60 +1,100 @@
 import type { Metadata } from "next";
-import { requireAdmin } from "@/lib/auth-helpers";
+import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { ADAPTER_KEYS } from "@/lib/competitor-prices/adapters";
-import { Button, ButtonLink } from "@/components/ui/button";
-import { TextField, SelectField } from "@/components/ui/fields";
+import { MANUAL_ADAPTER_KEY } from "@/lib/competitor-prices/manual";
+import { ButtonLink } from "@/components/ui/button";
+import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
-import { createCompetitor } from "../actions";
-import { CompetitorRow } from "./competitor-row";
+import { CompetitorHeader } from "./competitor-row";
+import { CompetitorCars, type CarView } from "./competitor-cars";
+import { NewCompetitorForm } from "./new-competitor-form";
 
 export const metadata: Metadata = { title: "Competidores — Precios de la competencia — Andes" };
 
+// Historial visible por auto en el modal (el resto queda en la base).
+const PRICE_HISTORY_LIMIT = 20;
+
 export default async function CompetitorsPage() {
-  await requireAdmin();
-  const competitors = await prisma.competitor.findMany({ orderBy: { name: "asc" } });
+  await requireUser();
+  const [competitors, categories] = await Promise.all([
+    prisma.competitor.findMany({
+      orderBy: [{ active: "desc" }, { name: "asc" }],
+      include: {
+        cars: {
+          orderBy: { label: "asc" },
+          include: {
+            category: { select: { label: true } },
+            prices: { orderBy: { quotedAt: "desc" }, take: PRICE_HISTORY_LIMIT },
+          },
+        },
+      },
+    }),
+    prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" }, select: { id: true, label: true } }),
+  ]);
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
+      <FleetTabs active="competitors" />
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Competidores</h1>
           <p className="text-sm text-foreground/60">
-            Rentadoras a trackear. Desactivar saca al competidor de las corridas sin borrar su historial.
+            Cada rentadora con sus autos y el precio por día. Tocá un auto para ver el historial o corregirlo.
           </p>
         </div>
-        <ButtonLink href="/competitor-prices" variant="secondary">
+        <ButtonLink href="/competitor-prices" variant="secondary" className="shrink-0">
           ← Comparación
         </ButtonLink>
       </div>
 
       <CompetitorPricesNav active="/competitor-prices/competitors" />
 
-      <ul className="flex flex-col divide-y divide-foreground/10 overflow-hidden rounded-xl border border-foreground/10">
-        {competitors.map((c) => (
-          <CompetitorRow key={c.id} competitor={c} />
-        ))}
-        {competitors.length === 0 ? (
-          <li className="px-4 py-6 text-center text-sm text-foreground/50">Todavía no hay competidores cargados.</li>
-        ) : null}
-      </ul>
+      {competitors.map((c) => {
+        const cars: CarView[] = c.cars.map((car) => ({
+          id: car.id,
+          label: car.label,
+          categoryId: car.categoryId,
+          categoryLabel: car.category?.label ?? null,
+          prices: car.prices.map((p) => ({
+            id: p.id,
+            dailyPrice: Number(p.dailyPrice),
+            currency: p.currency,
+            quotedAt: p.quotedAt,
+            createdByName: p.createdByName,
+            note: p.note,
+          })),
+        }));
+        return (
+          <section
+            key={c.id}
+            className={`overflow-hidden rounded-xl border border-foreground/10 ${c.active ? "" : "opacity-60"}`}
+          >
+            <CompetitorHeader
+              competitor={{
+                id: c.id,
+                name: c.name,
+                url: c.url,
+                active: c.active,
+                adapterKey: c.adapterKey === MANUAL_ADAPTER_KEY ? null : c.adapterKey,
+                notes: c.notes,
+              }}
+            />
+            <div className="border-t border-foreground/10">
+              <CompetitorCars competitorId={c.id} cars={cars} categories={categories} />
+            </div>
+          </section>
+        );
+      })}
+      {competitors.length === 0 ? (
+        <p className="rounded-xl border border-foreground/10 px-4 py-6 text-center text-sm text-foreground/50">
+          Todavía no hay competidores cargados.
+        </p>
+      ) : null}
 
       <section className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">Agregar competidor</h2>
-        <form action={createCompetitor} className="flex flex-col gap-3">
-          <TextField id="name" label="Nombre" placeholder="Ej. Rentar Low Cost" required />
-          <TextField id="url" label="Sitio web" type="url" placeholder="https://…" required />
-          <SelectField id="adapterKey" label="Adaptador" hint="Qué módulo de código lo maneja (se agregan al implementar cada competidor real).">
-            {ADAPTER_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {key}
-              </option>
-            ))}
-          </SelectField>
-          <Button type="submit" className="self-start">
-            Agregar
-          </Button>
-        </form>
+        <NewCompetitorForm manualKey={MANUAL_ADAPTER_KEY} adapterKeys={ADAPTER_KEYS.filter((k) => k !== "mock")} />
       </section>
     </div>
   );
