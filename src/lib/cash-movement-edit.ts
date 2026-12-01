@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import type { CashMovementFieldChange } from "@/lib/cash";
 import { diffDescriptionAndAmount } from "@/lib/movement-audit";
 import { currencyLabels } from "@/lib/currency";
+import { formatMoney, roundMoney } from "@/lib/contract";
+import { guaranteeSideOf, rebalanceGuarantee, type CounterpartAction } from "@/lib/guarantee-rebalance";
 import { syncCommission, syncExpenseCommission, deleteCommissionOf } from "@/lib/commissions-sync";
 import { syncAutoInvoice } from "@/lib/auto-invoice";
 import { invoicedChangeError } from "@/lib/invoicing-rules";
@@ -36,12 +38,98 @@ export function movementSnapshot(m: CashMovement): MovementEditSnapshot {
   };
 }
 
+/**
+ * Corrección del importe de un movimiento que salió de resolver una garantía
+ * (la devolución o lo que la empresa se quedó): el otro lado se ajusta para
+ * que la suma siga siendo lo tomado (ver `rebalanceGuarantee`).
+ */
+type GuaranteeAdjustment = {
+  source: CashMovement;
+  /** Cómo está repartida hoy, según los movimientos (no el resumen guardado, que pudo quedar viejo). */
+  before: { returned: number; kept: number };
+  returned: number;
+  kept: number;
+  counterpart: CashMovement | null;
+  counterpartAction: CounterpartAction;
+  counterpartSide: "returned" | "kept";
+};
+
 export type ResolvedMovementEdit = {
   data: Prisma.CashMovementUncheckedUpdateInput;
   changes: CashMovementFieldChange[];
   commissionInputsChanged: boolean;
   accountChanged: boolean;
+  guarantee: GuaranteeAdjustment | null;
 };
+
+function guaranteeSummary(returned: number, kept: number, currency: CashMovement["currency"]) {
+  return `Devuelto ${formatMoney(returned, currency)} · Cobrado ${formatMoney(kept, currency)}`;
+}
+
+/** Ver `GuaranteeAdjustment`. Null si el movimiento no es de una garantía o no cambió el importe. */
+async function resolveGuaranteeAdjustment(
+  existing: CashMovement,
+  amount: number,
+  currency: CashMovement["currency"],
+): Promise<GuaranteeAdjustment | null> {
+  const amountChanged = Number(existing.amount) !== amount;
+  const currencyChanged = existing.currency !== currency;
+
+  // La toma de una garantía ya resuelta: su importe está repartido en lo
+  // devuelto/cobrado, que es lo que se corrige.
+  if (existing.isGuarantee && existing.type === "income" && existing.guaranteeResolvedAt) {
+    if (amountChanged || currencyChanged) {
+      throw new MovementEditError(
+        "Esta garantía ya se resolvió: corregí el importe devuelto o cobrado en su historial (Caja → Garantías).",
+      );
+    }
+    return null;
+  }
+
+  if (!existing.guaranteeSourceId || (!amountChanged && !currencyChanged)) return null;
+  if (currencyChanged) throw new MovementEditError("La moneda tiene que ser la de la garantía.");
+
+  const [source, siblings] = await Promise.all([
+    prisma.cashMovement.findUnique({ where: { id: existing.guaranteeSourceId } }),
+    prisma.cashMovement.findMany({
+      where: { guaranteeSourceId: existing.guaranteeSourceId, deletedAt: null, id: { not: existing.id } },
+    }),
+  ]);
+  if (!source || source.deletedAt) return null;
+
+  const side = guaranteeSideOf(existing);
+  const sameSide = siblings.filter((m) => guaranteeSideOf(m) === side);
+  const otherSide = siblings.filter((m) => guaranteeSideOf(m) !== side);
+  if (otherSide.length > 1) {
+    throw new MovementEditError("Esta garantía tiene varios movimientos: corregilos uno por uno sin cambiar el importe.");
+  }
+  const counterpart = otherSide[0] ?? null;
+  const sum = (list: CashMovement[]) => list.reduce((s, m) => s + Number(m.amount), 0);
+  const sameSideNow = roundMoney(sum(sameSide) + Number(existing.amount));
+  const otherSideNow = roundMoney(sum(otherSide));
+
+  const plan = rebalanceGuarantee({
+    total: Number(source.amount),
+    side,
+    newAmount: amount,
+    sameSideOthers: sum(sameSide),
+    counterpartAmount: counterpart ? Number(counterpart.amount) : null,
+  });
+  if (!plan.ok) throw new MovementEditError(plan.error);
+
+  return {
+    source,
+    before:
+      side === "returned"
+        ? { returned: sameSideNow, kept: otherSideNow }
+        : { returned: otherSideNow, kept: sameSideNow },
+    returned: plan.returned,
+    kept: plan.kept,
+    counterpart,
+    counterpartAction: plan.counterpart,
+    counterpartSide: side === "returned" ? "kept" : "returned",
+  };
+}
 
 /** Valida lo pedido contra el movimiento y calcula qué cambia (sin escribir nada). */
 export async function resolveMovementEdit(existing: CashMovement, input: MovementEditInput): Promise<ResolvedMovementEdit> {
@@ -88,6 +176,15 @@ export async function resolveMovementEdit(existing: CashMovement, input: Movemen
   if (existing.currency !== currency) {
     changes.push({ field: "Moneda", from: currencyLabels[existing.currency], to: currencyLabels[currency] });
   }
+  const guarantee = await resolveGuaranteeAdjustment(existing, amount, currency);
+  if (guarantee) {
+    const { source } = guarantee;
+    changes.push({
+      field: "Garantía",
+      from: guaranteeSummary(guarantee.before.returned, guarantee.before.kept, source.currency),
+      to: guaranteeSummary(guarantee.returned, guarantee.kept, source.currency),
+    });
+  }
   if (existing.paymentMethodName !== method.name) {
     const field = existing.type === "expense" ? "Origen" : "Medio de pago";
     changes.push({ field, from: existing.paymentMethodName, to: method.name });
@@ -130,6 +227,7 @@ export async function resolveMovementEdit(existing: CashMovement, input: Movemen
     commissionInputsChanged:
       Number(existing.amount) !== amount || existing.currency !== currency || existing.paymentMethodId !== method.id,
     accountChanged: existing.paymentMethodId !== method.id,
+    guarantee,
   };
 }
 
@@ -157,16 +255,80 @@ export async function applyMovementEdit(
       approvedByName: approver?.name ?? null,
     },
   });
-  if (resolved.commissionInputsChanged && actor.id) {
+  // Lo que sale de resolver una garantía no lleva comisión (decisión del
+  // dueño, ver caja-cuentas.md).
+  if (resolved.commissionInputsChanged && actor.id && !existing.guaranteeSourceId) {
     const commissionActor = { id: actor.id, name: actor.name };
     if (existing.type === "income") await syncCommission(tx, existing.id, commissionActor);
     else if (existing.type === "expense") await syncExpenseCommission(tx, existing.id, commissionActor);
   }
   // Solo si cambió la cuenta: entra o sale de Facturación según la nueva.
   if (resolved.accountChanged) await syncAutoInvoice(tx, existing.id);
+  if (resolved.guarantee) await applyGuaranteeAdjustment(tx, resolved.guarantee, editor, approver);
   if (existing.rentalId) await autoUnverifyRental(tx, existing.rentalId, "Se editó un movimiento de Caja de la reserva.");
   if (existing.roomBookingId) {
     await autoUnverifyRoomBooking(tx, existing.roomBookingId, "Se editó un movimiento de Caja de la reserva.");
+  }
+}
+
+/**
+ * Ajusta el otro lado de la garantía y el resumen guardado en la toma
+ * (`guaranteeReturnedAmount`/`guaranteeChargedAmount`), igual que si se
+ * hubiera resuelto con el importe corregido. Sin comisión ni facturación
+ * automática: no aplican a garantías (igual que en `applyGuaranteeResolution`).
+ */
+async function applyGuaranteeAdjustment(tx: Tx, g: GuaranteeAdjustment, editor: Actor, approver?: Actor) {
+  const actor = approver ?? editor;
+  const { source, counterpart, counterpartAction } = g;
+  const note = `Se corrigió la garantía: ${guaranteeSummary(g.returned, g.kept, source.currency)}`;
+
+  await tx.cashMovement.update({
+    where: { id: source.id },
+    data: { guaranteeReturnedAmount: g.returned, guaranteeChargedAmount: g.kept },
+  });
+
+  if (counterpartAction.action === "create") {
+    const isReturn = g.counterpartSide === "returned";
+    await tx.cashMovement.create({
+      data: {
+        type: isReturn ? "expense" : "income",
+        description: isReturn
+          ? `Devolución de garantía (parcial) — ${source.description}`
+          : `Diferencia no devuelta de garantía — ${source.description}`,
+        amount: counterpartAction.amount,
+        currency: source.currency,
+        // Misma cuenta donde se tomó la garantía (una devolución creada acá se
+        // puede corregir después si salió de otra).
+        paymentMethodId: source.paymentMethodId,
+        paymentMethodName: source.paymentMethodName,
+        rentalId: source.rentalId,
+        isGuarantee: isReturn,
+        guaranteeSourceId: source.id,
+        createdById: actor.id,
+        createdByName: actor.name,
+      },
+    });
+  } else if (counterpartAction.action === "update" && counterpart) {
+    await tx.cashMovement.update({ where: { id: counterpart.id }, data: { amount: counterpartAction.amount } });
+    await tx.cashMovementEdit.create({
+      data: {
+        cashMovementId: counterpart.id,
+        action: "updated",
+        changes: [
+          {
+            field: "Monto",
+            from: formatMoney(Number(counterpart.amount), counterpart.currency),
+            to: formatMoney(counterpartAction.amount, counterpart.currency),
+          },
+          { field: "Motivo", from: "—", to: note },
+        ],
+        editedById: editor.id,
+        editedByName: editor.name,
+        approvedByName: approver?.name ?? null,
+      },
+    });
+  } else if (counterpartAction.action === "delete" && counterpart) {
+    await applyMovementDelete(tx, counterpart, note, editor, approver);
   }
 }
 
