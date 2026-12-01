@@ -6,6 +6,7 @@ import { TextField } from "@/components/ui/fields";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
 import { createCompetitorCategory, confirmCategoryMapping } from "../actions";
+import { CategoryRow } from "./category-row";
 
 export const metadata: Metadata = { title: "Categorías — Precios de la competencia — Andes" };
 
@@ -13,7 +14,10 @@ export default async function CompetitorCategoriesPage() {
   await requireUser();
 
   const [categories, pendingMappings] = await Promise.all([
-    prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" } }),
+    prisma.competitorCategory.findMany({
+      orderBy: { ordering: "asc" },
+      include: { _count: { select: { vehicles: true, cars: true } } },
+    }),
     prisma.competitorCategoryMapping.findMany({
       where: { categoryId: null },
       include: { competitor: { select: { name: true } }, suggestedCategory: { select: { label: true } } },
@@ -91,9 +95,10 @@ export default async function CompetitorCategoriesPage() {
         <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">Categorías</h2>
         <ul className="flex flex-col divide-y divide-foreground/10 overflow-hidden rounded-xl border border-foreground/10">
           {categories.map((c) => (
-            <li key={c.id} className="px-4 py-3 text-sm font-medium">
-              {c.label}
-            </li>
+            <CategoryRow
+              key={`${c.id}-${c.label}`}
+              category={{ id: c.id, label: c.label, vehicles: c._count.vehicles, competitorCars: c._count.cars }}
+            />
           ))}
           {categories.length === 0 ? (
             <li className="px-4 py-6 text-center text-sm text-foreground/50">Todavía no hay categorías cargadas.</li>

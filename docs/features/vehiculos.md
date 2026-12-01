@@ -104,3 +104,12 @@ Pedido del dueño: volver a habilitar la sección (oculta en v94) **como una pes
 - Autos sin categoría se listan igual pero no entran en la comparación. "Nosotros" sigue siendo el `dailyRate` de los autos propios con "Categoría de competencia" en su ficha.
 - **Navegación:** pestaña "Competencia" en `FleetTabs` (Vehículos | Terceros | Permisos | GPS | Competencia | Habitaciones), en las tres páginas de `/competitor-prices` (que conservan su sub-navegación Comparación/Competidores/Categorías). `/competitor-prices` resalta "Vehículos" en la barra (`isActive`). No está en el menú de cuenta. Las pestañas de `FleetTabs` pasan a dos líneas en el celular (con seis ya no entraban a 375px).
 - **Permisos:** abierta a cualquier usuario (`requireUser` en páginas y acciones, incluido "Actualizar precios ahora", altas/bajas de competidores y categorías); la paleta ya no la marca `adminOnly`. Actualizado `ROLE_ACCESS`.
+
+## v129 — Competencia: renombrar y borrar categorías
+
+Pedido del dueño: en Categorías solo se podía agregar. tsc/lint/build/1105 tests en verde; **verificado con Playwright a 375px como empleado contra la base local**: renombrar (el auto del competidor muestra el nombre nuevo), nombre repetido rechazado con aviso, borrar con confirmación que dice qué queda sin categoría, y el auto queda "sin categoría" (datos de prueba borrados). Sin migración.
+
+- **Cada fila** (`categories/category-row.tsx`) muestra cuántos autos nuestros y de competidores la usan, con "Renombrar" (en el lugar) y "Borrar" (confirmación con esos números).
+- **Renombrar** (`renameCompetitorCategory`): todo lo que la usa la sigue usando con el nombre nuevo.
+- **Borrar** (`deleteCompetitorCategory`, transacción a mano porque el schema no tiene `onDelete`): los vehículos propios y los autos de competidores quedan sin categoría; los rótulos del scraping confirmados en ella vuelven a la cola de revisión (y se limpia la sugerencia); el historial de precios automáticos queda sin categoría; su "precio actual" automático se descarta.
+- Abierto a cualquier usuario, como el resto de la sección. Agregar una categoría con un nombre que ya existe ya no rompe la página.

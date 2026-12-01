@@ -165,3 +165,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v126 — Garantías: corregir lo devuelto o cobrado ajusta la otra parte | [caja](caja.md) |
 | v127 — Competencia de vuelta como pestaña de Vehículos, abierta a todos, con precios por día cargados a mano | [vehiculos](vehiculos.md) |
 | v128 — Arqueo de efectivo desde el Home (todos arquean, solo admins ven diferencias e historial) | [caja-cuentas](caja-cuentas.md) |
+| v129 — Competencia: renombrar y borrar categorías | [vehiculos](vehiculos.md) |

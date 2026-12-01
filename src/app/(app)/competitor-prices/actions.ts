@@ -84,7 +84,12 @@ export async function createCompetitorCategory(formData: FormData): Promise<void
   const label = String(formData.get("label") ?? "").trim();
   if (!label) return;
   const last = await prisma.competitorCategory.findFirst({ orderBy: { ordering: "desc" } });
-  await prisma.competitorCategory.create({ data: { label, ordering: (last?.ordering ?? 0) + 1 } });
+  try {
+    await prisma.competitorCategory.create({ data: { label, ordering: (last?.ordering ?? 0) + 1 } });
+  } catch (e) {
+    // Ya existe con ese nombre: no hay nada que crear (antes rompía la página).
+    if (!isUniqueViolation(e)) throw e;
+  }
   revalidatePath("/competitor-prices/categories");
 }
 
@@ -204,5 +209,56 @@ export async function deleteCompetitorCarPrice(priceId: string): Promise<Competi
   await requireUser();
   await prisma.competitorCarPrice.deleteMany({ where: { id: priceId } });
   revalidateManual();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Categorías (v128): renombrar y borrar.
+// ---------------------------------------------------------------------------
+
+function revalidateCategories() {
+  revalidatePath("/competitor-prices", "layout");
+  revalidatePath("/vehicles", "layout");
+}
+
+/** Renombra una categoría. Todo lo que la usa (autos propios, autos de competidores, precios) la sigue usando con el nombre nuevo. */
+export async function renameCompetitorCategory(
+  id: string,
+  _prev: CompetitorFormState,
+  formData: FormData,
+): Promise<CompetitorFormState> {
+  await requireUser();
+  const label = String(formData.get("label") ?? "").trim();
+  if (!label) return { error: "Falta el nombre." };
+  try {
+    await prisma.competitorCategory.update({ where: { id }, data: { label } });
+  } catch (e) {
+    if (isUniqueViolation(e)) return { error: `Ya existe una categoría "${label}".` };
+    throw e;
+  }
+  revalidateCategories();
+  return { ok: true };
+}
+
+/**
+ * Borra una categoría y la saca de todo lo que la tenía: los autos propios y
+ * los de competidores quedan sin categoría, los rótulos del scraping que
+ * estaban confirmados en ella vuelven a la cola de revisión, y su "precio
+ * actual" automático se descarta (el historial de precios se conserva, sin
+ * categoría). Sin `onDelete` en el schema, así que se hace a mano en una
+ * transacción.
+ */
+export async function deleteCompetitorCategory(id: string): Promise<CompetitorFormState> {
+  await requireUser();
+  await prisma.$transaction([
+    prisma.vehicle.updateMany({ where: { competitorCategoryId: id }, data: { competitorCategoryId: null } }),
+    prisma.competitorCar.updateMany({ where: { categoryId: id }, data: { categoryId: null } }),
+    prisma.competitorCategoryMapping.updateMany({ where: { categoryId: id }, data: { categoryId: null } }),
+    prisma.competitorCategoryMapping.updateMany({ where: { suggestedCategoryId: id }, data: { suggestedCategoryId: null } }),
+    prisma.competitorPriceCheck.updateMany({ where: { categoryId: id }, data: { categoryId: null } }),
+    prisma.competitorCurrentPrice.deleteMany({ where: { categoryId: id } }),
+    prisma.competitorCategory.deleteMany({ where: { id } }),
+  ]);
+  revalidateCategories();
   return { ok: true };
 }
