@@ -120,7 +120,7 @@ export async function executeCompetitorPriceCheck(runId: string): Promise<Compet
     const [competitors, categories, settings] = await Promise.all([
       // Los competidores "manual" no tienen sitio que consultar: sus precios
       // se cargan a mano (CompetitorCarPrice).
-      prisma.competitor.findMany({ where: { active: true, adapterKey: { not: MANUAL_ADAPTER_KEY } }, orderBy: { name: "asc" } }),
+      prisma.competitor.findMany({ where: { active: true, adapterKey: { not: MANUAL_ADAPTER_KEY } }, orderBy: [{ ordering: "asc" }, { name: "asc" }] }),
       prisma.competitorCategory.findMany({ select: { id: true, label: true } }),
       getCompetitorPriceSettings(),
     ]);

@@ -143,7 +143,7 @@ export async function loadComparisonSource(range: {
   const [competitors, categories, fleet, manualCars, stockouts, seasonRates] = await Promise.all([
     prisma.competitor.findMany({
       where: { active: true },
-      orderBy: { name: "asc" },
+      orderBy: [{ ordering: "asc" }, { name: "asc" }],
       select: { id: true, name: true, adapterKey: true },
     }),
     prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" }, select: { id: true, label: true } }),

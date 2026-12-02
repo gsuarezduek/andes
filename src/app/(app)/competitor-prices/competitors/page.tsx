@@ -8,6 +8,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
 import { CompetitorHeader } from "./competitor-row";
+import { canMove } from "@/lib/competitor-prices/ordering";
 import { CompetitorCars, type CarView } from "./competitor-cars";
 import { CompetitorStockouts, type StockoutView } from "./competitor-stockouts";
 import { NewCompetitorForm } from "./new-competitor-form";
@@ -23,7 +24,7 @@ export default async function CompetitorsPage() {
   await requireUser();
   const [competitors, categories] = await Promise.all([
     prisma.competitor.findMany({
-      orderBy: [{ active: "desc" }, { name: "asc" }],
+      orderBy: [{ active: "desc" }, { ordering: "asc" }, { name: "asc" }],
       include: {
         cars: {
           orderBy: { label: "asc" },
@@ -50,6 +51,7 @@ export default async function CompetitorsPage() {
           <h1 className="text-2xl font-bold tracking-tight">Competidores</h1>
           <p className="text-sm text-foreground/60">
             Cada rentadora con sus autos y su última cotización. Tocá un auto para cargar otra, ver el historial o corregirlo.
+            Con ↑ ↓ elegís el orden de las columnas de la comparación y de las listas.
           </p>
         </div>
         <ButtonLink href="/competitor-prices" variant="secondary" className="shrink-0">
@@ -59,7 +61,7 @@ export default async function CompetitorsPage() {
 
       <CompetitorPricesNav active="/competitor-prices/competitors" />
 
-      {competitors.map((c) => {
+      {competitors.map((c, index) => {
         const cars: CarView[] = c.cars.map((car) => ({
           id: car.id,
           label: car.label,
@@ -101,6 +103,7 @@ export default async function CompetitorsPage() {
             className={`overflow-hidden rounded-xl border border-foreground/10 ${c.active ? "" : "opacity-60"}`}
           >
             <CompetitorHeader
+              canMove={canMove(competitors, index)}
               competitor={{
                 id: c.id,
                 name: c.name,

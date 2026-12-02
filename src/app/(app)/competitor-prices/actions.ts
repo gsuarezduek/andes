@@ -16,6 +16,7 @@ import { after } from "next/server";
 import { beginCompetitorPriceCheck, executeCompetitorPriceCheck } from "@/lib/competitor-prices/engine";
 import { ADAPTER_KEYS } from "@/lib/competitor-prices/adapters";
 import { refreshCompetitorAlerts } from "@/lib/competitor-prices/alerts";
+import { moveInOrder } from "@/lib/competitor-prices/ordering";
 import { AUTOMATIC_PRICES_ENABLED, MANUAL_ADAPTER_KEY, normalizeQuoteUrl } from "@/lib/competitor-prices/manual";
 
 export type CompetitorFormState = { error?: string; ok?: boolean };
@@ -50,7 +51,8 @@ export async function createCompetitor(_prev: CompetitorFormState, formData: For
     return { error: "Tipo de carga inválido." };
   if (adapterKey !== MANUAL_ADAPTER_KEY && !url) return { error: "La búsqueda automática necesita la web del competidor." };
 
-  await prisma.competitor.create({ data: { name, url, adapterKey } });
+  const last = await prisma.competitor.findFirst({ orderBy: { ordering: "desc" }, select: { ordering: true } });
+  await prisma.competitor.create({ data: { name, url, adapterKey, ordering: (last?.ordering ?? 0) + 1 } });
   await revalidateManual();
   return { ok: true };
 }
@@ -61,6 +63,21 @@ export async function toggleCompetitorActive(id: string): Promise<void> {
   if (!competitor) return;
   await prisma.competitor.update({ where: { id }, data: { active: !competitor.active } });
   await revalidateManual();
+}
+
+/** v139: sube o baja un competidor en el orden de la tabla y las listas (dentro de activos o de inactivos). */
+export async function moveCompetitor(id: string, direction: "up" | "down"): Promise<CompetitorFormState> {
+  await requireUser();
+  const list = await prisma.competitor.findMany({
+    orderBy: [{ active: "desc" }, { ordering: "asc" }, { name: "asc" }],
+    select: { id: true, active: true },
+  });
+  const next = moveInOrder(list, id, direction === "up" ? "up" : "down");
+  if (!next) return { ok: true };
+  await prisma.$transaction(next.map((c) => prisma.competitor.update({ where: { id: c.id }, data: { ordering: c.ordering } })));
+  // Solo cambia el orden: no hace falta reevaluar las alertas.
+  revalidatePath("/competitor-prices", "layout");
+  return { ok: true };
 }
 
 /**

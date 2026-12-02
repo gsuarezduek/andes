@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { toggleCompetitorActive, deleteCompetitor } from "../actions";
+import { toggleCompetitorActive, deleteCompetitor, moveCompetitor } from "../actions";
 
 export type CompetitorHeaderData = {
   id: string;
@@ -16,11 +16,22 @@ export type CompetitorHeaderData = {
   notes: string | null;
 };
 
-/** Encabezado de la tarjeta de un competidor: nombre, estado, tipo de carga y acciones (desactivar/borrar). */
-export function CompetitorHeader({ competitor: c }: { competitor: CompetitorHeaderData }) {
+/** Encabezado de la tarjeta de un competidor: orden (↑ ↓), nombre, estado, tipo de carga y acciones (desactivar/borrar). */
+export function CompetitorHeader({
+  competitor: c,
+  canMove = { up: false, down: false },
+}: {
+  competitor: CompetitorHeaderData;
+  canMove?: { up: boolean; down: boolean };
+}) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
+  const [moving, startMove] = useTransition();
+
+  function move(direction: "up" | "down") {
+    startMove(async () => void (await moveCompetitor(c.id, direction)));
+  }
 
   function handleDelete() {
     setError(null);
@@ -60,6 +71,29 @@ export function CompetitorHeader({ competitor: c }: { competitor: CompetitorHead
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="flex shrink-0 flex-col">
+          <button
+            type="button"
+            aria-label={`Subir ${c.name}`}
+            title="Subir"
+            disabled={!canMove.up || moving}
+            onClick={() => move("up")}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-base text-foreground/70 hover:bg-foreground/5 disabled:opacity-25"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            aria-label={`Bajar ${c.name}`}
+            title="Bajar"
+            disabled={!canMove.down || moving}
+            onClick={() => move("down")}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-base text-foreground/70 hover:bg-foreground/5 disabled:opacity-25"
+          >
+            ↓
+          </button>
+        </div>
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 text-base font-semibold">
           {c.name}
@@ -82,6 +116,7 @@ export function CompetitorHeader({ competitor: c }: { competitor: CompetitorHead
         </p>
         {c.notes ? <p className="mt-1 text-xs text-foreground/60">{c.notes}</p> : null}
         {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <form action={toggleCompetitorActive.bind(null, c.id)}>

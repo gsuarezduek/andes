@@ -2146,6 +2146,8 @@ model Competitor {
   name       String
   url        String? // opcional desde v127: un competidor manual puede no tener web
   active     Boolean @default(true)
+  /// v139: orden de las columnas y listas (lo elige el dueño con ↑ ↓ en Competidores).
+  ordering   Int     @default(0)
   // "manual" = sin búsqueda automática (precios cargados a mano en
   // CompetitorCar/CompetitorCarPrice); el motor de scraping lo saltea.
   adapterKey String  @map("adapter_key")

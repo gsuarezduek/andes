@@ -192,3 +192,10 @@ Mejoras 3 y 6 del spec de alertas. Migración `competitor_alert_occupancy`: suma
 - **Fix (venía de v135/v136):** Configurar alertas y "Corregir nota, lugar o link" perdían lo tipeado si el guardado daba error (`<form action>` resetea). Ahora se envían a mano (`onSubmit` + `startTransition`) y el estado de guardado sale de `useActionState`.
 - **Pendiente del spec de alertas:** digest por email (5), heatmap, tendencia y temporada (7) y calidad de carga (8).
 
+## v139 — Competencia: orden de los competidores
+
+Pedido del dueño: elegir el orden de los competidores. Migración `competitor_ordering`: `Competitor.ordering`, que arranca en orden alfabético (como se veía hasta ahora). tsc/lint/build y tests en verde (`ordering.test.ts`). **Verificado con Playwright a 375px como empleado** (datos de prueba borrados).
+
+- En **Competidores**, cada tarjeta tiene ↑ ↓ (`moveCompetitor` + `moveInOrder`, `src/lib/competitor-prices/ordering.ts`, pura). Intercambia con el vecino del mismo grupo (activos arriba, inactivos abajo) y renumera 1..n. La flecha del borde queda deshabilitada (`canMove`). Un competidor nuevo va al final.
+- Ese orden manda en las columnas de la Comparación, en el selector de Cargar precios, en las listas de nombres de las alertas y en el panel de calidad. Cambiar el orden no reevalúa las alertas: los textos se reordenan en la próxima evaluación.
+

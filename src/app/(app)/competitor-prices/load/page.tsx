@@ -10,7 +10,11 @@ export const metadata: Metadata = { title: "Cargar precios — Precios de la com
 export default async function LoadCompetitorPricesPage() {
   await requireUser();
   const [competitors, categories, cars] = await Promise.all([
-    prisma.competitor.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.competitor.findMany({
+      where: { active: true },
+      orderBy: [{ ordering: "asc" }, { name: "asc" }],
+      select: { id: true, name: true },
+    }),
     prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" }, select: { id: true, label: true } }),
     prisma.competitorCar.findMany({
       where: { competitor: { active: true } },

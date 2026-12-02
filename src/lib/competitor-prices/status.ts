@@ -31,7 +31,7 @@ export async function getAutoUpdateStatus(now = new Date()): Promise<AutoUpdateS
     prisma.competitorCheckRun.findFirst({ where: { finishedAt: null }, orderBy: { startedAt: "desc" } }),
     prisma.competitor.findMany({
       where: { active: true, adapterKey: { not: MANUAL_ADAPTER_KEY } },
-      orderBy: { name: "asc" },
+      orderBy: [{ ordering: "asc" }, { name: "asc" }],
     }),
   ]);
   const running = openRun != null && !isStaleRun(openRun.startedAt, now);
