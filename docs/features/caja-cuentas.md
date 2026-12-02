@@ -187,3 +187,4 @@ Pedido del dueño: para pagarle a un asociado había que ir a Configuración →
 - **Página del asociado/proveedor**: bajo el título, "Datos para pagar — {principal}"; las subcuentas con datos cargados van en "Datos de las otras cuentas (N)" (desplegable, abierto si la principal no tiene).
 - **"+ Pago"**: bajo el Destino, los datos de la cuenta elegida; cambian al elegir otra subcuenta.
 - `AccountReference` (`src/components/cash/account-reference.tsx`): una línea por renglón con botón de copiar; en "Alias: x" copia solo "x".
+- **Desplegado** el 2026-12-02 (deploy de `4466061`, que lo incluye).
