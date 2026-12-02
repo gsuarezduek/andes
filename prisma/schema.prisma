@@ -315,6 +315,7 @@ model User {
   deletedPermits                 Permit[]                    @relation("PermitDeleter")
   permitEdits                    PermitEdit[]                @relation("PermitEditor")
   competitorCarPrices            CompetitorCarPrice[]        @relation("CompetitorCarPriceCreator")
+  competitorStockouts            CompetitorStockout[]        @relation("CompetitorStockoutCreator")
   cashCounts                     CashCount[]                 @relation("CashCountCounter")
   reviewedCashCounts             CashCount[]                 @relation("CashCountReviewer")
 
@@ -752,7 +753,7 @@ model Rental {
   // solo estas se reubican si la web después ocupa esa unidad o cambian las
   // fechas. Se apaga cuando la web manda una unidad concreta o se edita a mano.
   vehicleAutoAssigned       Boolean   @default(false) @map("vehicle_auto_assigned")
-  bookingPickupPlace       String?   @map("booking_pickup_place") // idplace → places.name
+  bookingPickupPlace        String?   @map("booking_pickup_place") // idplace → places.name
   bookingReturnPlace        String?   @map("booking_return_place") // idreturnplace → places.name
   // Opcionales de VikRentCar (wp_vikrentcar_optionals). Los packs de km → accesorios
   // (descripción + importe precalculado); la "Mejora de Seguro" → flag que baja la
@@ -2166,6 +2167,7 @@ model Competitor {
   priceChecks      CompetitorPriceCheck[]
   currentPrices    CompetitorCurrentPrice[]
   cars             CompetitorCar[]
+  stockouts        CompetitorStockout[]
 
   @@map("competitors")
 }
@@ -2217,6 +2219,15 @@ model CompetitorCarPrice {
   /// Link a la cotización en el sitio del competidor.
   quoteUrl   String?   @map("quote_url") @db.Text
 
+  // v135: disponibilidad que mostraba el sitio (la falta total de autos va en
+  // CompetitorStockout, sin precio), el modelo que se cotizó de verdad cuando
+  // no es el del catálogo (ej. auto "Kicks", cotizado "Corolla Cross") y el
+  // lugar de retiro. Nota, modelo, lugar y link se corrigen en el lugar, sin
+  // sumar una fila al historial.
+  availability CompetitorPriceAvailability @default(available)
+  quotedModel  String?                     @map("quoted_model")
+  location     String?
+
   quotedAt DateTime @default(now()) @map("quoted_at")
 
   createdById   String? @map("created_by_id")
@@ -2225,6 +2236,43 @@ model CompetitorCarPrice {
 
   @@index([carId, quotedAt])
   @@map("competitor_car_prices")
+}
+
+enum CompetitorPriceAvailability {
+  available
+  limited
+}
+
+/// v135: "el competidor no tenía autos de esta categoría para estas fechas".
+/// Sin precio: distingue "no había stock" de "no se cotizó" (celda "—"). En
+/// la Comparación gana sobre un precio de la misma ventana solo si es más
+/// reciente. `categoryId` queda null si se borra la categoría (historial).
+model CompetitorStockout {
+  id String @id @default(cuid())
+
+  competitorId String     @map("competitor_id")
+  competitor   Competitor @relation(fields: [competitorId], references: [id])
+
+  categoryId String?             @map("category_id")
+  category   CompetitorCategory? @relation(fields: [categoryId], references: [id])
+
+  pickupDate DateTime @map("pickup_date") @db.Date
+  returnDate DateTime @map("return_date") @db.Date
+  days       Int
+  /// Auto que se buscó (opcional, texto libre: no crea un CompetitorCar).
+  carLabel   String?  @map("car_label")
+  note       String?  @db.Text
+  location   String?
+  quoteUrl   String?  @map("quote_url") @db.Text
+
+  quotedAt DateTime @default(now()) @map("quoted_at")
+
+  createdById   String? @map("created_by_id")
+  createdBy     User?   @relation("CompetitorStockoutCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String  @map("created_by_name")
+
+  @@index([competitorId, categoryId, pickupDate])
+  @@map("competitor_stockouts")
 }
 
 /// Catálogo fijo de categorías de mercado para comparar contra la
@@ -2243,6 +2291,7 @@ model CompetitorCategory {
   currentPrices       CompetitorCurrentPrice[]
   vehicles            Vehicle[]
   cars                CompetitorCar[]
+  stockouts           CompetitorStockout[]
 
   @@map("competitor_categories")
 }

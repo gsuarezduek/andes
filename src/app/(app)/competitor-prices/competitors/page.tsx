@@ -9,12 +9,15 @@ import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
 import { CompetitorHeader } from "./competitor-row";
 import { CompetitorCars, type CarView } from "./competitor-cars";
+import { CompetitorStockouts, type StockoutView } from "./competitor-stockouts";
 import { NewCompetitorForm } from "./new-competitor-form";
 
 export const metadata: Metadata = { title: "Competidores — Precios de la competencia — Andes" };
 
 // Historial visible por auto en el modal (el resto queda en la base).
 const PRICE_HISTORY_LIMIT = 20;
+// "Sin disponibilidad" listados por competidor (los más recientes).
+const STOCKOUT_LIMIT = 20;
 
 export default async function CompetitorsPage() {
   await requireUser();
@@ -28,6 +31,11 @@ export default async function CompetitorsPage() {
             category: { select: { label: true } },
             prices: { orderBy: { quotedAt: "desc" }, take: PRICE_HISTORY_LIMIT },
           },
+        },
+        stockouts: {
+          orderBy: { quotedAt: "desc" },
+          take: STOCKOUT_LIMIT,
+          include: { category: { select: { label: true } } },
         },
       },
     }),
@@ -69,7 +77,23 @@ export default async function CompetitorsPage() {
             days: p.days,
             totalPrice: p.totalPrice != null ? Number(p.totalPrice) : null,
             quoteUrl: p.quoteUrl,
+            availability: p.availability,
+            quotedModel: p.quotedModel,
+            location: p.location,
           })),
+        }));
+        const stockouts: StockoutView[] = c.stockouts.map((so) => ({
+          id: so.id,
+          categoryLabel: so.category?.label ?? null,
+          pickupDate: dateToKey(so.pickupDate),
+          returnDate: dateToKey(so.returnDate),
+          days: so.days,
+          carLabel: so.carLabel,
+          note: so.note,
+          location: so.location,
+          quoteUrl: so.quoteUrl,
+          quotedAt: so.quotedAt,
+          createdByName: so.createdByName,
         }));
         return (
           <section
@@ -88,6 +112,7 @@ export default async function CompetitorsPage() {
             />
             <div className="border-t border-foreground/10">
               <CompetitorCars competitorId={c.id} cars={cars} categories={categories} />
+              <CompetitorStockouts stockouts={stockouts} />
             </div>
           </section>
         );

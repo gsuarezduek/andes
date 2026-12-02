@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { formatMoney, formatArs } from "@/lib/contract";
 import { formatDate, formatDateTime } from "@/lib/datetime";
 import { Modal } from "@/components/ui/modal";
 import { Row } from "@/components/ui/row";
 import { priceCheckStatusDisplay } from "@/lib/competitor-prices/display";
 import type { ComparisonData, ComparisonCell } from "@/lib/competitor-prices/comparison";
+import { QuoteDetailsForm } from "./quote-fields";
+import { deleteCompetitorStockout } from "./actions";
 
-type Detail = { competitorName: string; categoryLabel: string; cell: ComparisonCell };
+/** Celda abierta; la celda se lee de `data` (no se copia) para ver lo corregido apenas se guarda. */
+type Detail = { competitorId: string; competitorName: string; categoryId: string; categoryLabel: string };
 
 /** "2026-12-08" → "08/12/2026". */
 function fullKey(key: string): string {
@@ -22,7 +25,17 @@ function fullKey(key: string): string {
  *  Categoría queda fija al scrollear de costado. */
 export function ComparisonTable({ data }: { data: ComparisonData }) {
   const [detail, setDetail] = useState<Detail | null>(null);
-  const cell = detail?.cell;
+  const [editing, setEditing] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const cell: ComparisonCell | undefined = detail
+    ? data.rows.find((r) => r.categoryId === detail.categoryId)?.cells[detail.competitorId]
+    : undefined;
+  const noStock = cell?.availability === "unavailable";
+
+  function open(d: Detail) {
+    setEditing(false);
+    setDetail(d);
+  }
 
   return (
     <>
@@ -65,17 +78,41 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
                       </td>
                     );
                   }
+                  const unavailable = cell.availability === "unavailable";
+                  const title = [
+                    unavailable ? "Sin disponibilidad" : null,
+                    cell.availability === "limited" ? "Disponibilidad limitada" : null,
+                    cell.quotedModel ? `Cotizado como ${cell.quotedModel}` : null,
+                    cell.stale ? `Cotizado hace más de ${data.staleDays} días` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <td key={c.id} className="whitespace-nowrap px-4 py-3 text-right">
                       <button
                         type="button"
-                        onClick={() => setDetail({ competitorName: c.name, categoryLabel: row.categoryLabel, cell })}
+                        onClick={() =>
+                          open({
+                            competitorId: c.id,
+                            competitorName: c.name,
+                            categoryId: row.categoryId,
+                            categoryLabel: row.categoryLabel,
+                          })
+                        }
                         className={`inline-flex flex-col items-end tabular-nums hover:underline ${cell.stale ? "text-foreground/40" : ""}`}
-                        title={cell.stale ? `Cotizado hace más de ${data.staleDays} días` : undefined}
+                        title={title || undefined}
                       >
-                        <span className="font-medium">
-                          {cell.price != null ? formatMoney(cell.price, cell.currency ?? "ars") : "—"}
-                        </span>
+                        {unavailable ? (
+                          <span className={`font-medium ${cell.stale ? "" : "text-red-700 dark:text-red-400"}`}>Sin disp.</span>
+                        ) : (
+                          <span className="font-medium">
+                            {cell.price != null ? formatMoney(cell.price, cell.currency ?? "ars") : "—"}
+                            {cell.quotedModel ? <span className="text-foreground/40">*</span> : null}
+                          </span>
+                        )}
+                        {cell.availability === "limited" ? (
+                          <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">Disp. limitada</span>
+                        ) : null}
                         <span className={`text-xs ${cell.stale ? "text-amber-600 dark:text-amber-400" : "text-foreground/50"}`}>
                           {cell.stale ? "⏱ " : ""}
                           {formatDate(cell.checkedAt).slice(0, 5)}
@@ -99,17 +136,28 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
       </div>
 
       <Modal
-        open={detail != null}
+        open={detail != null && cell != null}
         onClose={() => setDetail(null)}
         title={detail ? `${detail.competitorName} — ${detail.categoryLabel}` : undefined}
       >
         {cell ? (
           <div className="flex flex-col divide-y divide-foreground/10">
-            {cell.carLabel ? <Row label="Auto" value={cell.carLabel} /> : null}
-            <Row
-              label="Precio por día"
-              value={cell.price != null ? formatMoney(cell.price, cell.currency ?? "ars") : "—"}
-            />
+            {noStock ? (
+              <p className="py-2 text-sm font-medium text-red-700 dark:text-red-400">
+                Sin disponibilidad: no tenían autos de esta categoría para esas fechas.
+              </p>
+            ) : null}
+            {cell.carLabel ? <Row label={noStock ? "Auto buscado" : "Auto"} value={cell.carLabel} /> : null}
+            {cell.quotedModel ? <Row label="Modelo cotizado" value={cell.quotedModel} /> : null}
+            {noStock ? null : (
+              <Row
+                label="Precio por día"
+                value={cell.price != null ? formatMoney(cell.price, cell.currency ?? "ars") : "—"}
+              />
+            )}
+            {cell.availability === "limited" ? (
+              <p className="py-2 text-sm text-amber-700 dark:text-amber-400">Disponibilidad limitada (quedaban pocos autos).</p>
+            ) : null}
             {cell.totalPrice != null ? (
               <Row
                 label="Total"
@@ -124,13 +172,14 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
             ) : (
               <Row label="Alquiler" value="Sin fechas (solo cuenta en Hoy)" />
             )}
+            {cell.location ? <Row label="Lugar" value={cell.location} /> : null}
             <Row
               label={cell.source === "manual" ? "Cotizado" : "Consultado"}
               value={`${formatDateTime(cell.checkedAt)}${cell.createdByName ? ` · ${cell.createdByName}` : ""}`}
             />
             {cell.stale ? (
               <p className="py-2 text-sm text-amber-700 dark:text-amber-400">
-                Precio viejo: se cotizó hace más de {data.staleDays} días.
+                Dato viejo: se cotizó hace más de {data.staleDays} días.
               </p>
             ) : null}
             {cell.source === "auto" ? (
@@ -147,10 +196,52 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
                 href={cell.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="pt-3 text-sm font-medium text-foreground underline"
+                className="py-3 text-sm font-medium text-foreground underline"
               >
                 Ver cotización →
               </a>
+            ) : null}
+            {cell.source === "manual" && cell.recordId ? (
+              <div className="flex flex-col gap-3 pt-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditing((v) => !v)}
+                    className="text-sm font-medium text-foreground/70 hover:underline"
+                  >
+                    {editing ? "Cerrar" : "Corregir nota, lugar o link"}
+                  </button>
+                  {noStock ? (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await deleteCompetitorStockout(cell.recordId as string);
+                          setDetail(null);
+                        })
+                      }
+                      className="text-sm font-medium text-red-600 hover:underline disabled:opacity-50"
+                    >
+                      {pending ? "Borrando…" : "Borrar este registro"}
+                    </button>
+                  ) : null}
+                </div>
+                {editing ? (
+                  <QuoteDetailsForm
+                    kind={noStock ? "stockout" : "price"}
+                    id={cell.recordId}
+                    initial={{
+                      note: cell.note,
+                      location: cell.location,
+                      quoteUrl: cell.sourceUrl,
+                      ...(noStock
+                        ? {}
+                        : { quotedModel: cell.quotedModel, availability: cell.availability === "limited" ? "limited" : "available" }),
+                    }}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : null}

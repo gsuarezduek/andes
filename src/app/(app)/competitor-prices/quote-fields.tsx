@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import type { Currency } from "@prisma/client";
 import { formatMoney } from "@/lib/contract";
 import { dailyFromTotal, rentalDays } from "@/lib/competitor-prices/manual";
-import { parseAmount } from "@/lib/competitor-prices/quote-input";
+import { DEFAULT_QUOTE_LOCATION, parseAmount } from "@/lib/competitor-prices/quote-input";
 import { isDateKey } from "@/lib/rooms/dates";
-import { DateField, SelectField, TextField } from "@/components/ui/fields";
+import { DateField, FormError, SelectField, TextField } from "@/components/ui/fields";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { updateCompetitorQuoteDetails, type CompetitorFormState } from "./actions";
 
 /** "3 días · $ 82.111/día" a partir de lo tipeado, o null si todavía falta algo. */
 export function quotePreview(pickup: string, ret: string, total: string, currency: Currency): string | null {
@@ -69,10 +71,93 @@ export function QuoteFields({
         </SelectField>
       </div>
       {preview ? <p className="text-sm text-foreground/70">{preview}</p> : null}
+      <AvailabilitySelect id={`${idPrefix}-availability`} defaultValue="available" />
+      <TextField id="quotedModel" label="Modelo cotizado (si era otro)" placeholder="Ej. Corolla Cross" autoComplete="off" />
+      <TextField id="location" label="Lugar" defaultValue={DEFAULT_QUOTE_LOCATION} />
       <TextField id="quoteUrl" label="Link de la cotización (opcional)" type="url" placeholder="https://…" />
       {withNote ? (
-        <TextField id="note" label="Nota (opcional)" placeholder="Ej. con seguro incluido, franquicia $500.000" />
+        <TextField id="note" label="Nota (opcional)" placeholder="Ej. prepago, seguro incluido, franquicia $500.000" />
       ) : null}
     </div>
+  );
+}
+
+function AvailabilitySelect({ id, defaultValue }: { id: string; defaultValue: "available" | "limited" }) {
+  return (
+    <SelectField
+      id={id}
+      name="availability"
+      label="Disponibilidad"
+      defaultValue={defaultValue}
+      hint='Si no tenían ningún auto, cargalo como "Sin disponibilidad" desde Cargar precios.'
+    >
+      <option value="available">Disponible</option>
+      <option value="limited">Disponibilidad limitada</option>
+    </SelectField>
+  );
+}
+
+export type QuoteDetails = {
+  note: string | null;
+  location: string | null;
+  quoteUrl: string | null;
+  /** Solo en un precio (un "Sin disponibilidad" no tiene modelo ni disponibilidad que corregir). */
+  quotedModel?: string | null;
+  availability?: "available" | "limited";
+};
+
+/**
+ * v135: corrige nota, lugar, link (y en un precio, modelo cotizado y
+ * disponibilidad) de una cotización ya cargada, sin sumar una fila al
+ * historial. La `key` con los valores remonta el form con lo guardado.
+ */
+export function QuoteDetailsForm({
+  kind,
+  id,
+  initial,
+}: {
+  kind: "price" | "stockout";
+  id: string;
+  initial: QuoteDetails;
+}) {
+  const [state, action] = useActionState<CompetitorFormState, FormData>(
+    updateCompetitorQuoteDetails.bind(null, kind, id),
+    {},
+  );
+  const p = `edit-${id}`;
+  return (
+    <form
+      key={[initial.note, initial.location, initial.quoteUrl, initial.quotedModel, initial.availability].join("|")}
+      action={action}
+      className="flex flex-col gap-3"
+    >
+      {kind === "price" ? (
+        <>
+          <AvailabilitySelect id={`${p}-availability`} defaultValue={initial.availability ?? "available"} />
+          <TextField
+            id={`${p}-model`}
+            name="quotedModel"
+            label="Modelo cotizado (si era otro)"
+            defaultValue={initial.quotedModel ?? ""}
+            autoComplete="off"
+          />
+        </>
+      ) : null}
+      <TextField id={`${p}-location`} name="location" label="Lugar" defaultValue={initial.location ?? ""} />
+      <TextField
+        id={`${p}-url`}
+        name="quoteUrl"
+        label="Link de la cotización"
+        type="url"
+        placeholder="https://…"
+        defaultValue={initial.quoteUrl ?? ""}
+      />
+      <TextField id={`${p}-note`} name="note" label="Nota" defaultValue={initial.note ?? ""} />
+      <FormError>{state.error}</FormError>
+      {state.ok ? <p className="text-sm text-emerald-700 dark:text-emerald-400">Guardado.</p> : null}
+      <SubmitButton variant="secondary" className="self-start" pendingLabel="Guardando…">
+        Guardar cambios
+      </SubmitButton>
+    </form>
   );
 }

@@ -31,6 +31,11 @@ export type ManualPrice = {
   totalPrice?: number | null;
   days?: number | null;
   quoteUrl?: string | null;
+  /** v135. */
+  id?: string;
+  availability?: "available" | "limited";
+  quotedModel?: string | null;
+  location?: string | null;
 };
 
 export type ManualCar = {
@@ -128,6 +133,18 @@ export function pickPriceForTarget<T extends { pickupDate?: string | null; quote
   }
   if (best || opts.offsetDays !== 0) return best;
   return latestManualPrice(prices.filter((p) => !p.pickupDate));
+}
+
+/**
+ * v135: ¿la celda de un competidor × categoría muestra "Sin disponibilidad"?
+ * Sí si hay un registro de falta de stock para esta vista y es más reciente
+ * que todos los precios de esa categoría que entran en la vista (la última
+ * consulta manda: si la semana pasada había precio y hoy no hay autos, "Sin
+ * disp."; si después se volvió a conseguir precio, el precio).
+ */
+export function stockoutWins(stockout: { quotedAt: Date } | null, prices: { quotedAt: Date }[]): boolean {
+  if (!stockout) return false;
+  return prices.every((p) => p.quotedAt.getTime() < stockout.quotedAt.getTime());
 }
 
 /** ¿El precio se cotizó hace más de `staleDays` días? */

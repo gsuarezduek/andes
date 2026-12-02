@@ -106,3 +106,23 @@ describe("isStalePrice / normalizeQuoteUrl", () => {
     expect(normalizeQuoteUrl("no es link")).toEqual({ error: expect.any(String) });
   });
 });
+
+// v135
+import { stockoutWins } from "../manual";
+
+describe("stockoutWins", () => {
+  const d = (s: string) => new Date(s);
+  it("sin registro de falta de stock, nunca", () => {
+    expect(stockoutWins(null, [])).toBe(false);
+  });
+  it("sin precios en la vista, el sin disponibilidad se muestra", () => {
+    expect(stockoutWins({ quotedAt: d("2026-12-02T12:00:00Z") }, [])).toBe(true);
+  });
+  it("más reciente que todos los precios: gana; si hay un precio posterior, gana el precio", () => {
+    const so = { quotedAt: d("2026-12-02T12:00:00Z") };
+    expect(stockoutWins(so, [{ quotedAt: d("2026-11-25T12:00:00Z") }])).toBe(true);
+    expect(stockoutWins(so, [{ quotedAt: d("2026-11-25T12:00:00Z") }, { quotedAt: d("2026-12-03T12:00:00Z") }])).toBe(
+      false,
+    );
+  });
+});

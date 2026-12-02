@@ -15,7 +15,18 @@ export type QuoteInput = {
   currency: string;
   quoteUrl: string;
   note?: string;
+  /** v135: "available" (default) o "limited"; "unavailable" no lleva precio (ver `parseStockoutInput`). */
+  availability?: string;
+  /** Modelo que se cotizó de verdad, si no es el auto del catálogo. */
+  quotedModel?: string;
+  /** Lugar de retiro (ej. "Aeropuerto MDZ"). */
+  location?: string;
 };
+
+/** Disponibilidad que se elige al cargar una fila. */
+export type QuoteAvailability = "available" | "limited" | "unavailable";
+
+export const DEFAULT_QUOTE_LOCATION = "Aeropuerto MDZ";
 
 export type ParsedQuote = {
   pickupDate: string;
@@ -26,6 +37,9 @@ export type ParsedQuote = {
   currency: "ars" | "usd";
   quoteUrl: string | null;
   note: string | null;
+  availability: "available" | "limited";
+  quotedModel: string | null;
+  location: string | null;
 };
 
 /**
@@ -70,5 +84,100 @@ export function parseQuoteInput(input: QuoteInput): ParsedQuote | { error: strin
     currency: input.currency === "usd" ? "usd" : "ars",
     quoteUrl: url,
     note: input.note?.trim() || null,
+    availability: input.availability === "limited" ? "limited" : "available",
+    quotedModel: input.quotedModel?.trim() || null,
+    location: input.location?.trim() || null,
   };
+}
+
+/** "Sin disponibilidad": sin precio, pero con fechas (para saber en qué vista cuenta). */
+export type ParsedStockout = {
+  pickupDate: string;
+  returnDate: string;
+  days: number;
+  quoteUrl: string | null;
+  note: string | null;
+  location: string | null;
+};
+
+export function parseStockoutInput(
+  input: Pick<QuoteInput, "pickupDate" | "returnDate" | "quoteUrl" | "note" | "location">,
+): ParsedStockout | { error: string } {
+  if (!isDateKey(input.pickupDate)) return { error: "Falta la fecha de retiro." };
+  if (!isDateKey(input.returnDate)) return { error: "Falta la fecha de devolución." };
+  const days = rentalDays(input.pickupDate, input.returnDate);
+  if (days == null) return { error: "La devolución no puede ser antes del retiro." };
+  const url = normalizeQuoteUrl(input.quoteUrl);
+  if (url && typeof url === "object") return url;
+  return {
+    pickupDate: input.pickupDate,
+    returnDate: input.returnDate,
+    days,
+    quoteUrl: url,
+    note: input.note?.trim() || null,
+    location: input.location?.trim() || null,
+  };
+}
+
+/** Una fila de "Cargar precios". */
+export type BulkQuoteRow = QuoteInput & {
+  competitorId: string;
+  categoryId: string;
+  label: string;
+  availability: QuoteAvailability;
+};
+
+export type BulkParsed = {
+  prices: { index: number; competitorId: string; categoryId: string | null; label: string; quote: ParsedQuote }[];
+  stockouts: {
+    index: number;
+    competitorId: string;
+    categoryId: string;
+    carLabel: string | null;
+    stockout: ParsedStockout;
+  }[];
+};
+
+/**
+ * Valida todas las filas de "Cargar precios" antes de guardar nada. Una fila
+ * "Sin disponibilidad" no lleva precio ni auto, pero sí categoría y fechas; y
+ * no puede convivir en el mismo envío con un precio del mismo competidor,
+ * categoría y fechas (serían dos datos contradictorios).
+ */
+export function parseBulkRows(
+  rows: BulkQuoteRow[],
+  known: { competitorIds: Set<string>; categoryIds: Set<string> },
+): BulkParsed | { rowErrors: Record<number, string> } {
+  const rowErrors: Record<number, string> = {};
+  const out: BulkParsed = { prices: [], stockouts: [] };
+  rows.forEach((row, index) => {
+    const label = String(row.label ?? "").trim();
+    if (!known.competitorIds.has(row.competitorId)) return void (rowErrors[index] = "Elegí el competidor.");
+    const categoryId = row.categoryId ? row.categoryId : null;
+    if (categoryId && !known.categoryIds.has(categoryId)) return void (rowErrors[index] = "La categoría ya no existe.");
+    if (row.availability === "unavailable") {
+      if (!categoryId) return void (rowErrors[index] = "Sin disponibilidad: elegí la categoría que no tenían.");
+      const stockout = parseStockoutInput(row);
+      if ("error" in stockout) return void (rowErrors[index] = stockout.error);
+      out.stockouts.push({ index, competitorId: row.competitorId, categoryId, carLabel: label || null, stockout });
+      return;
+    }
+    if (!label) return void (rowErrors[index] = "Falta el auto.");
+    const quote = parseQuoteInput(row);
+    if ("error" in quote) return void (rowErrors[index] = quote.error);
+    // Modelo cotizado igual al auto: no es una sustitución.
+    if (quote.quotedModel && quote.quotedModel.toLowerCase() === label.toLowerCase()) quote.quotedModel = null;
+    out.prices.push({ index, competitorId: row.competitorId, categoryId, label, quote });
+  });
+  for (const s of out.stockouts) {
+    const clash = out.prices.find(
+      (p) =>
+        p.competitorId === s.competitorId &&
+        p.categoryId === s.categoryId &&
+        p.quote.pickupDate === s.stockout.pickupDate &&
+        p.quote.returnDate === s.stockout.returnDate,
+    );
+    if (clash) rowErrors[s.index] = `Contradice la fila ${clash.index + 1}: tiene precio para la misma categoría y fechas.`;
+  }
+  return Object.keys(rowErrors).length > 0 ? { rowErrors } : out;
 }

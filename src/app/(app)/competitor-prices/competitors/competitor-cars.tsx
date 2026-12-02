@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { FormError, SelectField, TextField } from "@/components/ui/fields";
-import { QuoteFields } from "../quote-fields";
+import { QuoteDetailsForm, QuoteFields } from "../quote-fields";
 import {
   addCompetitorCarPrice,
   createCompetitorCar,
@@ -33,6 +33,9 @@ export type CarPriceView = {
   days: number | null;
   totalPrice: number | null;
   quoteUrl: string | null;
+  availability: "available" | "limited";
+  quotedModel: string | null;
+  location: string | null;
 };
 
 export type CarView = {
@@ -104,6 +107,10 @@ function CarRow({ car, categories }: { car: CarView; categories: CategoryOption[
               {" · "}
               {rentalText(last)} · cotizado {formatDate(last.quotedAt).slice(0, 5)}
               {last.quoteUrl ? " · 🔗" : ""}
+              {last.availability === "limited" ? (
+                <span className="text-amber-700 dark:text-amber-400"> · disp. limitada</span>
+              ) : null}
+              {last.quotedModel ? ` · cotizado como ${last.quotedModel}` : ""}
             </>
           ) : (
             "sin precio"
@@ -163,39 +170,7 @@ function CarModal({
           ) : (
             <ul className="flex flex-col divide-y divide-foreground/10">
               {car.prices.map((p) => (
-                <li key={p.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                  <div className="min-w-0">
-                    <p className="tabular-nums">
-                      <span className="font-medium">{formatMoney(p.dailyPrice, p.currency)}</span>/día
-                      {p.totalPrice != null ? (
-                        <span className="text-foreground/60"> · total {formatMoney(p.totalPrice, p.currency)}</span>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-foreground/60">Alquiler: {rentalText(p)}</p>
-                    <p className="text-xs text-foreground/50">
-                      Cotizado {formatDateTime(p.quotedAt)} · {p.createdByName}
-                    </p>
-                    {p.note ? <p className="whitespace-pre-wrap break-words text-xs text-foreground/60">{p.note}</p> : null}
-                    {p.quoteUrl ? (
-                      <a
-                        href={p.quoteUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs font-medium underline"
-                      >
-                        Ver cotización →
-                      </a>
-                    ) : null}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => run(() => deleteCompetitorCarPrice(p.id))}
-                    className="shrink-0 rounded-md px-2 py-1 text-xs text-red-600 hover:bg-red-500/10 disabled:opacity-50"
-                  >
-                    Borrar
-                  </button>
-                </li>
+                <HistoryItem key={p.id} price={p} pending={pending} onDelete={() => run(() => deleteCompetitorCarPrice(p.id))} />
               ))}
             </ul>
           )}
@@ -245,6 +220,73 @@ function CarModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+function HistoryItem({ price: p, pending, onDelete }: { price: CarPriceView; pending: boolean; onDelete: () => void }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <li className="flex flex-col gap-2 py-2 text-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="tabular-nums">
+            <span className="font-medium">{formatMoney(p.dailyPrice, p.currency)}</span>/día
+            {p.totalPrice != null ? (
+              <span className="text-foreground/60"> · total {formatMoney(p.totalPrice, p.currency)}</span>
+            ) : null}
+            {p.availability === "limited" ? (
+              <span className="text-xs text-amber-700 dark:text-amber-400"> · disp. limitada</span>
+            ) : null}
+          </p>
+          <p className="text-xs text-foreground/60">
+            Alquiler: {rentalText(p)}
+            {p.location ? ` · ${p.location}` : ""}
+          </p>
+          {p.quotedModel ? <p className="text-xs text-foreground/60">Modelo cotizado: {p.quotedModel}</p> : null}
+          <p className="text-xs text-foreground/50">
+            Cotizado {formatDateTime(p.quotedAt)} · {p.createdByName}
+          </p>
+          {p.note ? <p className="whitespace-pre-wrap break-words text-xs text-foreground/60">{p.note}</p> : null}
+          {p.quoteUrl ? (
+            <a href={p.quoteUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium underline">
+              Ver cotización →
+            </a>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            className="rounded-md px-2 py-1 text-xs text-foreground/70 hover:bg-foreground/5"
+          >
+            {editing ? "Cerrar" : "Corregir"}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onDelete}
+            className="rounded-md px-2 py-1 text-xs text-red-600 hover:bg-red-500/10 disabled:opacity-50"
+          >
+            Borrar
+          </button>
+        </div>
+      </div>
+      {editing ? (
+        <div className="rounded-lg border border-foreground/10 p-3">
+          <QuoteDetailsForm
+            kind="price"
+            id={p.id}
+            initial={{
+              note: p.note,
+              location: p.location,
+              quoteUrl: p.quoteUrl,
+              quotedModel: p.quotedModel,
+              availability: p.availability,
+            }}
+          />
+        </div>
+      ) : null}
+    </li>
   );
 }
 

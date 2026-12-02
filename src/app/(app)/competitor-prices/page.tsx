@@ -57,7 +57,8 @@ export default async function CompetitorPricesPage({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-foreground/50">
-          Debajo de cada precio, la fecha en que se cotizó; ⏱ = cotizado hace más de {data.staleDays} días.
+          Debajo de cada precio, la fecha en que se cotizó; ⏱ = cotizado hace más de {data.staleDays} días. &quot;Sin
+          disp.&quot; = no tenían autos; &quot;—&quot; = no se cotizó; * = se cotizó otro modelo.
         </p>
         <ButtonLink href="/competitor-prices/load" variant="secondary">
           Cargar precios
@@ -69,7 +70,8 @@ export default async function CompetitorPricesPage({
       <p className="text-xs text-foreground/40">
         Precio por día (total ÷ días). Por cada competidor se muestra su auto más barato de la categoría, con la
         cotización cuyo retiro cae más cerca de la fecha de la vista; si no hay ninguna, &quot;—&quot;. Las cotizaciones
-        viejas cargadas sin fechas cuentan solo en Hoy. &quot;Nosotros&quot; es la tarifa diaria de nuestros autos con esa
+        viejas cargadas sin fechas cuentan solo en Hoy. &quot;Sin disp.&quot; reemplaza al precio si se cargó después y no
+        entra en el %; &quot;Disp. limitada&quot; sí entra. &quot;Nosotros&quot; es la tarifa diaria de nuestros autos con esa
         categoría asignada en su ficha. Click en un precio para ver el detalle y el link.
       </p>
     </div>
