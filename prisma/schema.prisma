@@ -207,6 +207,15 @@ enum CompetitorPriceStatus {
   unavailable
 }
 
+/// Estado de la última actualización automática de un competidor (v130).
+enum CompetitorCheckStatus {
+  pending // en cola dentro de una corrida en curso
+  running
+  ok
+  error
+  timeout
+}
+
 /// Quién disparó una corrida de precios de competencia.
 enum CompetitorRunTrigger {
   manual
@@ -2132,6 +2141,15 @@ model Competitor {
   config     Json? // parámetros propios del adaptador (sucursal, ids de formulario, etc.)
   notes      String? @db.Text
 
+  // Estado de la búsqueda automática (v130), por competidor: lo que muestra
+  // la lista en vivo de "Actualizar precios ahora". `lastOkAt` solo se mueve
+  // cuando la búsqueda trajo precios; un intento fallido nunca lo pisa.
+  checkStatus   CompetitorCheckStatus? @map("check_status")
+  lastAttemptAt DateTime?              @map("last_attempt_at")
+  lastOkAt      DateTime?              @map("last_ok_at")
+  lastError     String?                @map("last_error") @db.Text
+  lastAttempts  Int?                   @map("last_attempts")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -2357,6 +2375,10 @@ model CompetitorPriceSettings {
   id                 Int      @id @default(1)
   offsetsDays        Int[]    @default([0, 30, 60]) @map("offsets_days")
   rentalDurationDays Int      @default(3) @map("rental_duration_days")
+  // v130: timeout de cada búsqueda (competidor × ventana) y reintentos ante
+  // un fallo o timeout.
+  connectorTimeoutSeconds Int      @default(60) @map("connector_timeout_seconds")
+  connectorRetries        Int      @default(1) @map("connector_retries")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
   @@map("competitor_price_settings")

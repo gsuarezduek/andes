@@ -31,13 +31,14 @@ type DisponibilidadItem = {
 export const futuraAdapter: CompetitorPriceAdapter = {
   key: "futura",
 
-  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow }): Promise<RawPriceResult> {
+  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow; signal?: AbortSignal }): Promise<RawPriceResult> {
     const { competitor, window } = params;
     const config = (competitor.config ?? {}) as FuturaConfig;
     const locationId = config.locationId ?? DEFAULT_LOCATION_ID;
 
     try {
       const res = await fetch(API_URL, {
+        signal: params.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

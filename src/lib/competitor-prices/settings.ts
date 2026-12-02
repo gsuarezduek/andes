@@ -5,10 +5,16 @@ import type { PriceCheckWindow } from "./types";
 
 export const DEFAULT_OFFSETS_DAYS = [0, 30, 60];
 export const DEFAULT_RENTAL_DURATION_DAYS = 3;
+export const DEFAULT_CONNECTOR_TIMEOUT_SECONDS = 60;
+export const DEFAULT_CONNECTOR_RETRIES = 1;
 
 export type CompetitorPriceSettingsValue = {
   offsetsDays: number[];
   rentalDurationDays: number;
+  /** Timeout de cada búsqueda (competidor × ventana). */
+  connectorTimeoutSeconds: number;
+  /** Reintentos ante fallo, timeout o "sin resultados". */
+  connectorRetries: number;
 };
 
 /** Lee el singleton (id=1); si no existe todavía, devuelve los defaults sin crear la fila. */
@@ -17,6 +23,8 @@ export async function getCompetitorPriceSettings(): Promise<CompetitorPriceSetti
   return {
     offsetsDays: row?.offsetsDays?.length ? row.offsetsDays : DEFAULT_OFFSETS_DAYS,
     rentalDurationDays: row?.rentalDurationDays ?? DEFAULT_RENTAL_DURATION_DAYS,
+    connectorTimeoutSeconds: row?.connectorTimeoutSeconds ?? DEFAULT_CONNECTOR_TIMEOUT_SECONDS,
+    connectorRetries: row?.connectorRetries ?? DEFAULT_CONNECTOR_RETRIES,
   };
 }
 

@@ -1,19 +1,14 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth-helpers";
 import { getComparisonData } from "@/lib/competitor-prices/comparison";
-import { formatDateTime } from "@/lib/datetime";
 import { ButtonLink } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { SubmitButton } from "@/components/ui/submit-button";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "./nav";
 import { ComparisonTable } from "./comparison-table";
-import { triggerCompetitorPriceCheck } from "./actions";
+import { AutoUpdatePanel } from "./auto-update-panel";
+import { getAutoUpdateStatus } from "@/lib/competitor-prices/status";
 
 export const metadata: Metadata = { title: "Precios de la competencia — Andes" };
-
-const resultTone = { success: "emerald", partial: "amber", error: "red" } as const;
-const resultLabel = { success: "OK", partial: "Parcial", error: "Error" } as const;
 
 export default async function CompetitorPricesPage({
   searchParams,
@@ -23,7 +18,10 @@ export default async function CompetitorPricesPage({
   await requireUser();
   const { offset } = await searchParams;
   const offsetRaw = offset != null ? Number(offset) : undefined;
-  const data = await getComparisonData(Number.isFinite(offsetRaw) ? offsetRaw : undefined);
+  const [data, autoStatus] = await Promise.all([
+    getComparisonData(Number.isFinite(offsetRaw) ? offsetRaw : undefined),
+    getAutoUpdateStatus(),
+  ]);
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
@@ -37,26 +35,7 @@ export default async function CompetitorPricesPage({
 
       <CompetitorPricesNav active="/competitor-prices" />
 
-      {data.hasAutomatic ? (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-foreground/10 px-4 py-3">
-        <div className="text-sm">
-          <span className="text-foreground/60">Última actualización: </span>
-          {data.lastRun ? (
-            <span className="inline-flex items-center gap-2 font-medium">
-              {formatDateTime(data.lastRun.finishedAt)}
-              {data.lastRun.result ? (
-                <Badge tone={resultTone[data.lastRun.result]}>{resultLabel[data.lastRun.result]}</Badge>
-              ) : null}
-            </span>
-          ) : (
-            <span className="font-medium">nunca</span>
-          )}
-        </div>
-        <form action={triggerCompetitorPriceCheck}>
-          <SubmitButton pendingLabel="Actualizando…">Actualizar precios ahora</SubmitButton>
-        </form>
-      </div>
-      ) : null}
+      {data.hasAutomatic ? <AutoUpdatePanel initial={autoStatus} /> : null}
 
       {data.hasAutomatic && data.offsetsAvailable.length > 1 ? (
         <div className="flex flex-wrap items-center gap-2">

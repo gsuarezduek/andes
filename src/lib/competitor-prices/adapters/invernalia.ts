@@ -29,7 +29,7 @@ function toDDMMYYYY(date: Date): string {
 export const invernaliaAdapter: CompetitorPriceAdapter = {
   key: "invernalia",
 
-  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow }): Promise<RawPriceResult> {
+  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow; signal?: AbortSignal }): Promise<RawPriceResult> {
     const { competitor, window } = params;
     const config = (competitor.config ?? {}) as InvernaliaConfig;
     const locationId = config.locationId ?? DEFAULT_LOCATION_ID;
@@ -37,7 +37,7 @@ export const invernaliaAdapter: CompetitorPriceAdapter = {
     const returnStr = toDDMMYYYY(window.returnDate);
 
     try {
-      return await withBrowserPage(async (page) => {
+      return await withBrowserPage(params.signal, async (page) => {
         await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30_000 });
         await page.waitForTimeout(2_000);
 

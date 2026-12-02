@@ -11,7 +11,7 @@ import type { CompetitorPriceAdapter, PriceCheckWindow, RawPriceResult } from ".
 export const mockAdapter: CompetitorPriceAdapter = {
   key: "mock",
 
-  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow }): Promise<RawPriceResult> {
+  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow; signal?: AbortSignal }): Promise<RawPriceResult> {
     void params; // datos enlatados, no depende de competitor/window todavía
     return {
       status: "found",

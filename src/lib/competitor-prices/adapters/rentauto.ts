@@ -30,7 +30,7 @@ type AvailabilityItem = {
 export const rentautoAdapter: CompetitorPriceAdapter = {
   key: "rentauto",
 
-  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow }): Promise<RawPriceResult> {
+  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow; signal?: AbortSignal }): Promise<RawPriceResult> {
     const { competitor, window } = params;
     const config = (competitor.config ?? {}) as RentautoConfig;
     const locationCode = config.locationCode ?? DEFAULT_LOCATION_CODE;
@@ -39,6 +39,7 @@ export const rentautoAdapter: CompetitorPriceAdapter = {
 
     try {
       const res = await fetch(API_URL, {
+        signal: params.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -6,17 +6,30 @@ import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { displayName } from "@/lib/user-display";
 import { parseDecimal } from "@/lib/number-input";
-import { runCompetitorPriceCheck } from "@/lib/competitor-prices/engine";
+import { after } from "next/server";
+import { beginCompetitorPriceCheck, executeCompetitorPriceCheck } from "@/lib/competitor-prices/engine";
 import { ADAPTER_KEYS } from "@/lib/competitor-prices/adapters";
 import { MANUAL_ADAPTER_KEY } from "@/lib/competitor-prices/manual";
 
 export type CompetitorFormState = { error?: string; ok?: boolean };
 
-/** Botón "Actualizar precios ahora" (mirror de `triggerSyncForm` en /sync) — el feedback sale de `CompetitorCheckRun`, ya recargado por `revalidatePath`. */
-export async function triggerCompetitorPriceCheck(): Promise<void> {
+/**
+ * Botón "Actualizar precios ahora": abre la corrida (con candado, nunca dos a
+ * la vez) y la ejecuta en segundo plano con `after()` — responde al instante.
+ * La pantalla sigue el avance por competidor con `/api/competitor-check-status`.
+ */
+export async function triggerCompetitorPriceCheck(): Promise<CompetitorFormState> {
   await requireUser();
-  await runCompetitorPriceCheck("manual");
-  revalidatePath("/competitor-prices");
+  const begun = await beginCompetitorPriceCheck("manual");
+  if ("error" in begun) return { error: begun.error };
+  after(async () => {
+    try {
+      await executeCompetitorPriceCheck(begun.runId);
+    } catch (e) {
+      console.error("[competitor-prices] la corrida falló:", e);
+    }
+  });
+  return { ok: true };
 }
 
 /** Alta de competidor. Por defecto "manual" (sin búsqueda automática, la web es opcional); un adaptador automático exige la web. */

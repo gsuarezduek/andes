@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
-    competitor: { findMany: vi.fn() },
+    competitor: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     competitorCategory: { findMany: vi.fn() },
     competitorPriceSettings: { findUnique: vi.fn() },
-    competitorCheckRun: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    competitorCheckRun: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
     competitorCategoryMapping: { findUnique: vi.fn(), create: vi.fn() },
     competitorPriceCheck: { create: vi.fn() },
     competitorCurrentPrice: { upsert: vi.fn() },
@@ -34,6 +36,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   checkIdCounter = 0;
   prismaMock.competitorCheckRun.findFirst.mockResolvedValue(null); // sin corrida en curso
+  prismaMock.competitorCheckRun.findMany.mockResolvedValue([]); // ninguna corrida colgada
+  prismaMock.competitorCheckRun.updateMany.mockResolvedValue({ count: 0 });
+  prismaMock.competitor.update.mockResolvedValue({});
+  prismaMock.competitor.updateMany.mockResolvedValue({ count: 0 });
+  prismaMock.$queryRaw.mockResolvedValue([{ locked: true }]);
+  prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock));
   prismaMock.competitorCheckRun.create.mockResolvedValue({ id: "run1" });
   prismaMock.competitorCheckRun.update.mockResolvedValue({});
   prismaMock.competitor.findMany.mockResolvedValue([COMPETITOR]);
@@ -45,6 +53,8 @@ beforeEach(() => {
     id: 1,
     offsetsDays: [0], // una sola ventana para acotar el test
     rentalDurationDays: 3,
+    connectorTimeoutSeconds: 5,
+    connectorRetries: 0, // sin reintentos: los tests no esperan el backoff
     updatedAt: new Date(),
   });
   prismaMock.competitorPriceCheck.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
@@ -135,5 +145,39 @@ describe("runCompetitorPriceCheck", () => {
     expect(summary.result).toBe("error");
     expect(summary.competitorsChecked).toBe(0);
     expect(prismaMock.competitorCheckRun.create).not.toHaveBeenCalled();
+  });
+
+  it("dos arranques a la vez: si el candado está tomado, no se abre otra corrida", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([{ locked: false }]);
+    const summary = await runCompetitorPriceCheck("manual");
+    expect(summary.result).toBe("error");
+    expect(prismaMock.competitorCheckRun.create).not.toHaveBeenCalled();
+  });
+
+  it("una corrida colgada hace más de 30 min se cierra como error y no traba la nueva", async () => {
+    const old = new Date(Date.now() - 31 * 60 * 1000);
+    prismaMock.competitorCheckRun.findMany.mockResolvedValue([{ id: "stuck", startedAt: old }]);
+    prismaMock.competitorCategoryMapping.findUnique.mockResolvedValue(null);
+    prismaMock.competitorCategoryMapping.create.mockResolvedValue({});
+
+    const summary = await runCompetitorPriceCheck("manual");
+
+    expect(prismaMock.competitorCheckRun.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: ["stuck"] } },
+        data: expect.objectContaining({ result: "error" }),
+      }),
+    );
+    expect(prismaMock.competitorCheckRun.create).toHaveBeenCalled();
+    expect(summary.competitorsChecked).toBe(1);
+  });
+
+  it("competidor que encuentra precios: queda ok y mueve su último OK", async () => {
+    prismaMock.competitorCategoryMapping.findUnique.mockResolvedValue(null);
+    prismaMock.competitorCategoryMapping.create.mockResolvedValue({});
+    await runCompetitorPriceCheck("manual");
+    const final = prismaMock.competitor.update.mock.calls.map((c) => c[0].data).find((d) => d.checkStatus === "ok");
+    expect(final).toMatchObject({ checkStatus: "ok", lastError: null });
+    expect(final.lastOkAt).toBeInstanceOf(Date);
   });
 });

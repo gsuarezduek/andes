@@ -2,14 +2,6 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { SyncResult } from "@prisma/client";
 
-/** Abre una corrida. El llamador debe chequear `hasRunInProgress()` antes (guard de concurrencia). */
-export async function startRun(triggeredBy: "manual" | "cron"): Promise<string> {
-  const run = await prisma.competitorCheckRun.create({
-    data: { triggeredBy, startedAt: new Date() },
-  });
-  return run.id;
-}
-
 export async function finishRun(
   runId: string,
   result: SyncResult,
@@ -44,11 +36,4 @@ export function buildRunMessage(s: {
 
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-/** ¿Hay una corrida en curso (sin terminar)? Guard de concurrencia — dos
- *  Chromium headless superpuestos es un modo de falla nuevo a evitar. */
-export async function hasRunInProgress(): Promise<boolean> {
-  const inProgress = await prisma.competitorCheckRun.findFirst({ where: { finishedAt: null } });
-  return inProgress != null;
 }

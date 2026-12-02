@@ -94,6 +94,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - Lo que exporta un archivo `"use client"` no se puede llamar como función desde un Server Component: los helpers puros van en un módulo sin directiva.
 - `import "server-only"` bloquea el módulo entero para el cliente: una función pura que use el cliente va en un archivo aparte.
 - **Nada que se pollee en segundo plano es un Server Action** (su ID cambia en cada deploy): usar una ruta `/api/...`.
+- **Trabajo largo disparado por un botón** (scraping, corridas): nunca dentro de la Server Action; abrirlo con candado en la base, ejecutarlo con `after()` y mostrar el avance por una ruta `/api` (ver v130). Una "corrida en curso" siempre con vencimiento.
 - Las Server Actions devuelven `{ error }` en vez de tirar: Next redacta el mensaje de un `throw` en producción.
 - `<form action>` resetea los campos no controlados al terminar: formularios cuyo valor tiene que sobrevivir, controlados; filas editables inline con `key` compuesta por los campos editables.
 - Nada de `setState` dentro de `useEffect` (lint `react-hooks/set-state-in-effect`): resolverlo en el evento que lo dispara.
@@ -131,7 +132,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v130.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v131.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

@@ -47,7 +47,7 @@ function toSlashDate(date: Date): string {
 export const builderduckAdapter: CompetitorPriceAdapter = {
   key: "builderduck",
 
-  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow }): Promise<RawPriceResult> {
+  async fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow; signal?: AbortSignal }): Promise<RawPriceResult> {
     const { competitor, window } = params;
     const config = competitor.config as BuilderDuckConfig | null;
     if (!config?.originUrl || !config?.placeId) {
@@ -69,6 +69,7 @@ export const builderduckAdapter: CompetitorPriceAdapter = {
 
     try {
       const res = await fetch(sourceUrl, {
+        signal: params.signal,
         headers: { Origin: config.originUrl, Referer: `${config.originUrl}/` },
       });
       if (!res.ok) {

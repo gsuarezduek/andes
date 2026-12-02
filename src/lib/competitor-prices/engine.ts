@@ -7,7 +7,11 @@ import { getAdapter } from "./adapters";
 import { MANUAL_ADAPTER_KEY } from "./manual";
 import { suggestCategory, extractPriceCitation } from "./llm";
 import { resolveGroundedPrice } from "./grounding";
-import { startRun, finishRun, buildRunMessage, errMsg, hasRunInProgress } from "./log";
+import { finishRun, buildRunMessage, errMsg } from "./log";
+import { attemptWithRetries, competitorCheckResult, isStaleRun, type AttemptOutcome } from "./run-control";
+
+/** Clave del advisory lock de Postgres que serializa el arranque de corridas. */
+const COMPETITOR_RUN_LOCK_KEY = 74_130_001;
 import type { CompetitorPriceAdapter, PriceCheckWindow, RawPriceItem } from "./types";
 
 export type CompetitorRunResultSummary = {
@@ -50,81 +54,167 @@ export function pickCheapestPerCategory<T extends { categoryId: string | null; p
   return best;
 }
 
+/** Resumen sin corrida (no se pudo arrancar). */
+function notStarted(message: string): CompetitorRunResultSummary {
+  return { result: "error", competitorsChecked: 0, pricesFound: 0, errors: 0, message };
+}
+
+/** Cierra como error las corridas que quedaron abiertas más de `STALE_RUN_MS` (el proceso murió: deploy, reinicio, cuelgue) y vuelve a "error" el estado de los competidores que quedaron a mitad de camino. */
+export async function closeStaleRuns(now = new Date()): Promise<void> {
+  const open = await prisma.competitorCheckRun.findMany({ where: { finishedAt: null }, select: { id: true, startedAt: true } });
+  const stale = open.filter((r) => isStaleRun(r.startedAt, now));
+  if (stale.length === 0) return;
+  await prisma.competitorCheckRun.updateMany({
+    where: { id: { in: stale.map((r) => r.id) } },
+    data: { finishedAt: now, result: "error", message: "Interrumpida: la corrida nunca terminó (el servidor se reinició o se colgó)." },
+  });
+  await prisma.competitor.updateMany({
+    where: { checkStatus: { in: ["pending", "running"] } },
+    data: { checkStatus: "error", lastError: "La actualización se interrumpió antes de terminar." },
+  });
+}
+
+/**
+ * Abre una corrida si no hay otra en curso. El chequeo y el alta van dentro
+ * de una transacción con un advisory lock de Postgres: dos clics seguidos (o
+ * el cron y un clic) nunca arrancan dos corridas. Marca "pendiente" a cada
+ * competidor automático activo, para que la lista en vivo los muestre en cola.
+ */
+export async function beginCompetitorPriceCheck(
+  triggeredBy: "manual" | "cron",
+): Promise<{ runId: string } | { error: string }> {
+  await closeStaleRuns();
+  return prisma.$transaction(async (tx) => {
+    const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${COMPETITOR_RUN_LOCK_KEY}) AS locked`;
+    if (!lock?.locked) return { error: "Ya hay una actualización arrancando." };
+    const inProgress = await tx.competitorCheckRun.findFirst({ where: { finishedAt: null }, select: { id: true } });
+    if (inProgress) return { error: "Ya hay una actualización en curso: esperá a que termine." };
+    const run = await tx.competitorCheckRun.create({ data: { triggeredBy, startedAt: new Date() } });
+    await tx.competitor.updateMany({
+      where: { active: true, adapterKey: { not: MANUAL_ADAPTER_KEY } },
+      data: { checkStatus: "pending" },
+    });
+    return { runId: run.id };
+  });
+}
+
 /**
  * Motor de precios de la competencia. Mirror de `runBookingSync`
  * (src/lib/sync/engine.ts): ventanas de fecha resueltas desde settings,
- * tolerante a errores por ítem (no aborta toda la corrida), siempre registra
- * un `CompetitorCheckRun`. Secuencial entre competidores para acotar la
- * memoria pico de varios Chromium headless a la vez en el mismo contenedor
- * que sirve el wizard de entrega/devolución (prioridad #1 del proyecto).
+ * tolerante a errores (el fallo de un competidor no aborta a los demás),
+ * siempre cierra el `CompetitorCheckRun`. Secuencial entre competidores para
+ * acotar la memoria pico de varios Chromium headless a la vez en el mismo
+ * contenedor que sirve el wizard de entrega/devolución (prioridad #1 del
+ * proyecto). Cada búsqueda (competidor × ventana) tiene timeout y
+ * reintentos (`CompetitorPriceSettings`), y cada competidor deja su propio
+ * estado (`checkStatus`, `lastOkAt`, `lastError`) para la lista en vivo.
  */
-export async function runCompetitorPriceCheck(
-  triggeredBy: "manual" | "cron" = "manual",
-): Promise<CompetitorRunResultSummary> {
-  if (await hasRunInProgress()) {
-    return {
-      result: "error",
-      competitorsChecked: 0,
-      pricesFound: 0,
-      errors: 0,
-      message: "Ya hay una corrida en curso — no se arrancó una nueva.",
-    };
-  }
-
-  const runId = await startRun(triggeredBy);
-
-  const [competitors, categories, settings] = await Promise.all([
-    // Los competidores "manual" no tienen sitio que consultar: sus precios
-    // se cargan a mano (CompetitorCarPrice).
-    prisma.competitor.findMany({ where: { active: true, adapterKey: { not: MANUAL_ADAPTER_KEY } } }),
-    prisma.competitorCategory.findMany({ select: { id: true, label: true } }),
-    getCompetitorPriceSettings(),
-  ]);
-  const windows = resolveOffsetsToWindows(settings.offsetsDays, settings.rentalDurationDays, new Date());
-
+export async function executeCompetitorPriceCheck(runId: string): Promise<CompetitorRunResultSummary> {
   let competitorsChecked = 0;
   let pricesFound = 0;
   let errors = 0;
   const problems: string[] = [];
 
-  for (const competitor of competitors) {
-    let adapter: CompetitorPriceAdapter;
-    try {
-      adapter = getAdapter(competitor.adapterKey);
-    } catch (e) {
-      errors++;
-      problems.push(`${competitor.name}: ${errMsg(e)}`);
-      continue;
-    }
-    competitorsChecked++;
+  try {
+    const [competitors, categories, settings] = await Promise.all([
+      // Los competidores "manual" no tienen sitio que consultar: sus precios
+      // se cargan a mano (CompetitorCarPrice).
+      prisma.competitor.findMany({ where: { active: true, adapterKey: { not: MANUAL_ADAPTER_KEY } }, orderBy: { name: "asc" } }),
+      prisma.competitorCategory.findMany({ select: { id: true, label: true } }),
+      getCompetitorPriceSettings(),
+    ]);
+    const windows = resolveOffsetsToWindows(settings.offsetsDays, settings.rentalDurationDays, new Date());
+    const attemptOpts = {
+      timeoutMs: settings.connectorTimeoutSeconds * 1000,
+      retries: settings.connectorRetries,
+      backoffMs: 5_000,
+    };
 
-    for (const window of windows) {
+    for (const competitor of competitors) {
+      await prisma.competitor.update({
+        where: { id: competitor.id },
+        data: { checkStatus: "running", lastAttemptAt: new Date() },
+      });
+
+      let adapter: CompetitorPriceAdapter;
       try {
-        pricesFound += await checkWindow(competitor, adapter, window, categories, runId);
+        adapter = getAdapter(competitor.adapterKey);
       } catch (e) {
         errors++;
-        problems.push(`${competitor.name} / +${window.offsetDays}d: ${errMsg(e)}`);
+        problems.push(`${competitor.name}: ${errMsg(e)}`);
+        await prisma.competitor.update({
+          where: { id: competitor.id },
+          data: { checkStatus: "error", lastError: errMsg(e), lastAttempts: 0 },
+        });
+        continue;
       }
+      competitorsChecked++;
+
+      const windowResults: { offsetDays: number; outcome: AttemptOutcome<RawPriceItem[]> }[] = [];
+      for (const window of windows) {
+        const outcome = await attemptWithRetries(async (signal) => {
+          const raw = await adapter.fetchPrices({ competitor, window, signal });
+          return raw.status === "found" ? { status: "found" as const, value: raw.items } : raw;
+        }, attemptOpts);
+        windowResults.push({ offsetDays: window.offsetDays, outcome });
+        try {
+          pricesFound += await persistWindow(competitor, window, outcome, categories, runId);
+        } catch (e) {
+          windowResults[windowResults.length - 1] = {
+            offsetDays: window.offsetDays,
+            outcome: { kind: "error", reason: `al guardar: ${errMsg(e)}`, attempts: outcome.attempts },
+          };
+        }
+      }
+
+      const result = competitorCheckResult(windowResults);
+      if (result.status !== "ok") errors++;
+      if (result.error) problems.push(`${competitor.name}: ${result.error}`);
+      const now = new Date();
+      await prisma.competitor.update({
+        where: { id: competitor.id },
+        data: {
+          checkStatus: result.status,
+          lastError: result.error?.slice(0, 1000) ?? null,
+          lastAttempts: result.attempts,
+          ...(result.status === "ok" ? { lastOkAt: now } : {}),
+        },
+      });
     }
+  } catch (e) {
+    errors++;
+    problems.push(`Corrida: ${errMsg(e)}`);
   }
 
   const result = errors === 0 ? "success" : pricesFound > 0 ? "partial" : "error";
   const message = buildRunMessage({ competitorsChecked, pricesFound, errors, problems });
   await finishRun(runId, result, competitorsChecked, pricesFound, errors, message);
+  // Si algo cortó la corrida antes de llegar a algún competidor, no queda "pendiente" para siempre.
+  await prisma.competitor.updateMany({
+    where: { checkStatus: { in: ["pending", "running"] } },
+    data: { checkStatus: "error", lastError: "La actualización terminó antes de llegar a este competidor." },
+  });
   return { result, competitorsChecked, pricesFound, errors, message };
 }
 
-/** Una búsqueda (competidor × ventana de fecha) → todos los autos devueltos, categorizados y con precio resuelto. Devuelve cuántas categorías quedaron con precio actualizado. */
-async function checkWindow(
+/** Arranca y ejecuta una corrida completa en la misma llamada (cron). El botón de la pantalla usa `begin` + `execute` en segundo plano. */
+export async function runCompetitorPriceCheck(
+  triggeredBy: "manual" | "cron" = "manual",
+): Promise<CompetitorRunResultSummary> {
+  const begun = await beginCompetitorPriceCheck(triggeredBy);
+  if ("error" in begun) return notStarted(begun.error);
+  return executeCompetitorPriceCheck(begun.runId);
+}
+
+/** Guarda el resultado de una búsqueda (competidor × ventana de fecha): todos los autos devueltos, categorizados y con precio resuelto. Devuelve cuántas categorías quedaron con precio actualizado. */
+async function persistWindow(
   competitor: Competitor,
-  adapter: CompetitorPriceAdapter,
   window: PriceCheckWindow,
+  outcome: AttemptOutcome<RawPriceItem[]>,
   categories: { id: string; label: string }[],
   runId: string,
 ): Promise<number> {
-  const raw = await adapter.fetchPrices({ competitor, window });
-
-  if (raw.status === "unavailable") {
+  if (outcome.kind !== "found") {
     await prisma.competitorPriceCheck.create({
       data: {
         competitorId: competitor.id,
@@ -134,11 +224,12 @@ async function checkWindow(
         returnDate: window.returnDate,
         days: window.days,
         status: "unavailable",
-        errorReason: raw.reason,
+        errorReason: outcome.reason,
       },
     });
     return 0;
   }
+  const raw = { items: outcome.value };
 
   const resolved: ResolvedItem[] = [];
   for (const item of raw.items) {

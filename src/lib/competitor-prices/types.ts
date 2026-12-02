@@ -42,5 +42,6 @@ export type RawPriceResult = { status: "found"; items: RawPriceItem[] } | { stat
 export interface CompetitorPriceAdapter {
   /** Matchea Competitor.adapterKey. */
   readonly key: string;
-  fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow }): Promise<RawPriceResult>;
+  /** `signal` se aborta cuando la búsqueda vence (timeout del motor): el adaptador corta el `fetch` o cierra el navegador. */
+  fetchPrices(params: { competitor: Competitor; window: PriceCheckWindow; signal?: AbortSignal }): Promise<RawPriceResult>;
 }
