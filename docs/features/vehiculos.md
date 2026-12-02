@@ -210,3 +210,19 @@ Mejora 8 del spec de alertas. Sin migración. tsc/lint/build/1238 tests en verde
 - **Alertas:** arriba, "Calidad de la carga: Hoy faltan N · …" con link a Cargar precios. La regla "Precios viejos o sin cotizar" (v136) sigue igual: avisa por categoría × vista.
 - **Pendiente del spec de alertas:** digest por email (5, que también incluye este listado; depende de la casilla remitente en Resend) y heatmap, tendencia y temporada (7).
 
+## v142 — Competencia: Panorama (heatmap y tendencia) y temporada alta
+
+Mejora 7 del spec de alertas. Migración `competitor_seasons`: `CompetitorSeason`, cargado con Navidad / Año Nuevo 24/12–02/01, Vendimia 20/02–10/03 y Vacaciones de invierno 06/07–19/07. tsc/lint/build/1246 tests en verde (`seasons.test.ts`, `overview.test.ts`, con el caso del spec: cargas en dos semanas → dos puntos). **Verificado con Playwright a 375px como empleado** (datos de prueba borrados).
+
+- **Pestaña Panorama** (`/competitor-prices/overview`, `getCompetitorOverview` en `alerts.ts`).
+  - **Heatmap** categoría × vista con el mismo % de la tabla, con el signo siempre escrito. Verde = más baratos, rojo = más caros, gris = parejo (±5%). El tono fuerte empieza en el umbral de alerta. Sin precio se ve "—", nunca 0% (`heatTone`).
+  - Cada celda muestra cuántos cotizan y cuántos sin disponibilidad, el cupo propio, 🔔 si hay alertas abiertas y ⏱ si hay un precio viejo, más un tooltip con el detalle. Tocarla lleva a la Comparación con la fila resaltada.
+- **Tendencia** (`buildTrend`, pura): 12 puntos semanales del promedio por día de la competencia en $ (sin "Sin disponibilidad" ni US$), como lo mostraba la tabla cada semana (`sourceAsOf`). Encima, "Nosotros" con la tarifa actual de VikRentCar para esas fechas: no hay historial de tarifas, y la nota lo aclara.
+  - Filtros de categoría y vista en una fila. La línea se corta donde no hay dato. Lleva leyenda, etiquetas al final de cada línea, lectura del punto al tocar o pasar el mouse y "Ver datos" con la tabla.
+  - Colores: categóricos validados (azul y naranja; Nosotros además punteado).
+  - SVG a mano, como `balance-history-chart.tsx`.
+- **Temporada alta** (`seasons.ts`, pura): períodos día/mes que se repiten todos los años; si el fin es antes que el inicio, cruza el año. Se editan en Configurar alertas → "Temporada alta" (campos controlados; día inválido rechazado).
+  - Se destacan en la columna del Panorama, en la Comparación ("🎉 Temporada alta: …" junto al retiro) y en las alertas cuyo `payload.targetKey` cae adentro. Esto se calcula al mostrar; no toca las alertas.
+  - No cambia umbrales.
+- **Pendiente del spec de alertas:** solo el digest por email y el webhook (5), que dependen de la casilla remitente en Resend.
+

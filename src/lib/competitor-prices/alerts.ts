@@ -7,6 +7,8 @@ import { getCompetitorPriceSettings } from "./settings";
 import { buildComparisonRows, loadComparisonSource, sourceAsOf, type ComparisonRow } from "./comparison";
 import { addDaysToKey } from "./manual";
 import { buildQualityView, type QualityView } from "./quality";
+import { buildTrend, heatCell, type HeatCell, type TrendSeries } from "./overview";
+import { seasonLabelsFor } from "./seasons";
 import {
   DEFAULT_ALERT_SETTINGS,
   evaluateRow,
@@ -165,6 +167,88 @@ export async function getLoadQuality(now = new Date()): Promise<{ views: Quality
         rentalDays: settings.rentalDurationDays,
       }),
     ),
+  };
+}
+
+/** Semanas de historia del gráfico de tendencia del Panorama. */
+export const TREND_WEEKS = 12;
+
+export type CompetitorOverview = {
+  categories: { id: string; label: string }[];
+  columns: { offsetDays: number; pickupKey: string; seasons: string[] }[];
+  /** heatmap[categoryId][offsetDays] */
+  heatmap: Record<string, Record<number, HeatCell & { alerts: number; hasNewAlert: boolean }>>;
+  diffThresholdPct: number;
+  staleDays: number;
+  /** Fechas ("YYYY-MM-DD") de cada punto semanal, del más viejo a hoy. */
+  trendDates: string[];
+  /** trend[`${categoryId}|${offsetDays}`] */
+  trend: Record<string, TrendSeries>;
+};
+
+/**
+ * Panorama (mejora 7): heatmap categoría × vista con el % de la tabla, la
+ * disponibilidad de la competencia, el cupo propio, alertas abiertas y ⏱; y
+ * la tendencia semanal del promedio de la competencia (lo que mostraba la
+ * tabla cada semana, `sourceAsOf`) con "Nosotros" (tarifa actual de
+ * VikRentCar para esas fechas: no hay historial de tarifas).
+ */
+export async function getCompetitorOverview(now = new Date()): Promise<CompetitorOverview> {
+  const settings = await getAlertSettings();
+  const todayKey = formatDateInput(now);
+  const tol = settings.dateToleranceDays;
+  const maxOffset = Math.max(0, ...settings.offsetsDays);
+  const [src, seasons, openAlerts] = await Promise.all([
+    loadComparisonSource({
+      fromKey: addDaysToKey(todayKey, -7 * TREND_WEEKS - tol),
+      toKey: addDaysToKey(todayKey, maxOffset + tol),
+      rentalsToKey: addDaysToKey(todayKey, maxOffset + settings.rentalDurationDays),
+    }),
+    prisma.competitorSeason.findMany({ orderBy: { fromMonthDay: "asc" } }),
+    prisma.competitorAlert.findMany({
+      where: { status: { in: ["new", "seen"] }, categoryId: { not: null } },
+      select: { categoryId: true, offsetDays: true, status: true },
+    }),
+  ]);
+  const baseOpts = {
+    toleranceDays: tol,
+    staleDays: settings.staleDays,
+    rentalDays: settings.rentalDurationDays,
+    rateNow: now,
+  };
+
+  const heatmap: CompetitorOverview["heatmap"] = {};
+  const columns: CompetitorOverview["columns"] = [];
+  for (const offsetDays of settings.offsetsDays) {
+    const { rows, targetKey } = buildComparisonRows(src, { ...baseOpts, offsetDays, now });
+    columns.push({ offsetDays, pickupKey: targetKey, seasons: seasonLabelsFor(targetKey, seasons) });
+    for (const row of rows) {
+      const alerts = openAlerts.filter((a) => a.categoryId === row.categoryId && a.offsetDays === offsetDays);
+      (heatmap[row.categoryId] ??= {})[offsetDays] = {
+        ...heatCell(row),
+        alerts: alerts.length,
+        hasNewAlert: alerts.some((a) => a.status === "new"),
+      };
+    }
+  }
+
+  const { dates: trendDates, trend } = buildTrend(src, {
+    now,
+    weeks: TREND_WEEKS,
+    offsets: settings.offsetsDays,
+    toleranceDays: tol,
+    staleDays: settings.staleDays,
+    rentalDays: settings.rentalDurationDays,
+  });
+
+  return {
+    categories: src.categories,
+    columns,
+    heatmap,
+    diffThresholdPct: settings.diffThresholdPct,
+    staleDays: settings.staleDays,
+    trendDates,
+    trend,
   };
 }
 

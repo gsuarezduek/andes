@@ -31,6 +31,8 @@ export type AlertView = {
   resolutionReason: string | null;
   snoozed: boolean;
   suggestedAction: string | null;
+  /** Períodos de temporada alta en los que cae el retiro de la alerta. */
+  seasons: string[];
 };
 
 const STATUS_BADGE: Record<CompetitorAlertStatus, { label: string; tone: "red" | "neutral" | "emerald" }> = {
@@ -86,6 +88,11 @@ function AlertItem({ alert: a }: { alert: AlertView }) {
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={badge.tone}>{badge.label}</Badge>
         <span className="text-xs text-foreground/50">{rangeLabel(a.offsetDays)}</span>
+        {a.seasons.length ? (
+          <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+            🎉 {a.seasons.join(" · ")}
+          </span>
+        ) : null}
       </div>
       <p className="text-sm font-semibold">{a.title}</p>
       <p className="text-sm text-foreground/80">{a.message}</p>

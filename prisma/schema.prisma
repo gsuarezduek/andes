@@ -2514,6 +2514,20 @@ model CompetitorAlertOverride {
   @@map("competitor_alert_overrides")
 }
 
+/// v142: períodos de temporada alta (se repiten todos los años), para
+/// destacar en el Panorama, la Comparación y las alertas los retiros que caen
+/// adentro. `fromMonthDay`/`toMonthDay` "MM-DD"; si `from > to`, cruza el año
+/// (ej. 12-24 → 01-02). No cambia umbrales solo (spec de alertas, mejora 7).
+model CompetitorSeason {
+  id           String   @id @default(cuid())
+  label        String
+  fromMonthDay String   @map("from_month_day")
+  toMonthDay   String   @map("to_month_day")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("competitor_seasons")
+}
+
 enum CompetitorAlertRule {
   cheaper
   pricier

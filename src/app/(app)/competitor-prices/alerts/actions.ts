@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { displayName } from "@/lib/user-display";
 import { refreshCompetitorAlerts } from "@/lib/competitor-prices/alerts";
 import { getCompetitorPriceSettings } from "@/lib/competitor-prices/settings";
+import { parseDayMonth } from "@/lib/competitor-prices/seasons";
 import { parseAlertSettingsForm } from "@/lib/competitor-prices/alert-settings-form";
 
 export type AlertFormState = { error?: string; ok?: boolean };
@@ -84,6 +85,43 @@ export async function saveCompetitorAlertSettings(_prev: AlertFormState, formDat
     prisma.competitorAlertOverride.createMany({ data: overrides }),
   ]);
   await refreshCompetitorAlerts();
+  revalidateAlerts();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// v142: períodos de temporada alta (se repiten todos los años).
+// ---------------------------------------------------------------------------
+
+export type SeasonInput = { label: string; from: string; to: string };
+
+function parseSeason(input: SeasonInput): { label: string; fromMonthDay: string; toMonthDay: string } | { error: string } {
+  const label = String(input.label ?? "").trim();
+  if (!label) return { error: "Poné un nombre (ej. Vendimia)." };
+  const fromMonthDay = parseDayMonth(String(input.from ?? ""));
+  if (!fromMonthDay) return { error: "Fecha de inicio inválida: usá día/mes, ej. 24/12." };
+  const toMonthDay = parseDayMonth(String(input.to ?? ""));
+  if (!toMonthDay) return { error: "Fecha de fin inválida: usá día/mes, ej. 02/01." };
+  return { label, fromMonthDay, toMonthDay };
+}
+
+export async function saveCompetitorSeason(id: string | null, input: SeasonInput): Promise<AlertFormState> {
+  await requireUser();
+  const parsed = parseSeason(input);
+  if ("error" in parsed) return parsed;
+  if (id) {
+    const { count } = await prisma.competitorSeason.updateMany({ where: { id }, data: parsed });
+    if (count === 0) return { error: "Ese período ya no existe." };
+  } else {
+    await prisma.competitorSeason.create({ data: parsed });
+  }
+  revalidateAlerts();
+  return { ok: true };
+}
+
+export async function deleteCompetitorSeason(id: string): Promise<AlertFormState> {
+  await requireUser();
+  await prisma.competitorSeason.deleteMany({ where: { id } });
   revalidateAlerts();
   return { ok: true };
 }

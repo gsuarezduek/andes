@@ -178,3 +178,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v139 — Competencia: orden de los competidores (↑ ↓) en la tabla, las listas y las alertas | [vehiculos](vehiculos.md) |
 | v140 — Competencia: control de calidad de la carga (faltantes por vista, agregar filas para completarlos) | [vehiculos](vehiculos.md) |
 | v141 — Compensaciones a la vista en Movimientos, sin sumar en ningún total | [caja-cuentas](caja-cuentas.md) |
+| v142 — Competencia: Panorama (heatmap categoría × vista, tendencia semanal) y temporada alta | [vehiculos](vehiculos.md) |

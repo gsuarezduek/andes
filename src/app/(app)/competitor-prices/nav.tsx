@@ -3,6 +3,7 @@ import { countNewCompetitorAlerts } from "@/lib/competitor-prices/alerts";
 
 const items = [
   { href: "/competitor-prices", label: "Comparación" },
+  { href: "/competitor-prices/overview", label: "Panorama" },
   { href: "/competitor-prices/alerts", label: "Alertas" },
   { href: "/competitor-prices/load", label: "Cargar precios" },
   { href: "/competitor-prices/competitors", label: "Competidores" },

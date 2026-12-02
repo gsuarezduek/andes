@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getCompetitorPriceSettings } from "@/lib/competitor-prices/settings";
 import { RULE_LABELS, rangeLabel } from "@/lib/competitor-prices/alert-rules";
 import { getLoadQuality } from "@/lib/competitor-prices/alerts";
+import { seasonLabelsFor } from "@/lib/competitor-prices/seasons";
 import { ButtonLink } from "@/components/ui/button";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
@@ -51,7 +52,7 @@ export default async function CompetitorAlertsPage({
     ...(offset != null ? { offsetDays: offset } : {}),
   };
 
-  const [alerts, newCount, categories, priceSettings, quality] = await Promise.all([
+  const [alerts, newCount, categories, priceSettings, quality, seasons] = await Promise.all([
     prisma.competitorAlert.findMany({
       where,
       orderBy: status === "resolved" ? { resolvedAt: "desc" } : { createdAt: "desc" },
@@ -61,6 +62,7 @@ export default async function CompetitorAlertsPage({
     prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" }, select: { id: true, label: true } }),
     getCompetitorPriceSettings(),
     getLoadQuality(),
+    prisma.competitorSeason.findMany({ orderBy: { fromMonthDay: "asc" } }),
   ]);
   const missing = quality.views.reduce((n, v) => n + v.counts.missing, 0);
 
@@ -79,6 +81,11 @@ export default async function CompetitorAlertsPage({
     resolutionReason: a.resolutionReason,
     snoozed: a.snoozed,
     suggestedAction: a.suggestedAction,
+    // Temporada alta del retiro de la alerta (se calcula al mostrar: no cambia la alerta).
+    seasons: seasonLabelsFor(
+      a.payload && typeof a.payload === "object" && "targetKey" in a.payload ? String(a.payload.targetKey) : null,
+      seasons,
+    ),
   }));
 
   const href = (patch: Record<string, string | null>) => {

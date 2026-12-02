@@ -6,6 +6,7 @@ import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "./nav";
 import { ComparisonTable, type AlertMarks } from "./comparison-table";
 import { prisma } from "@/lib/prisma";
+import { seasonLabelsFor } from "@/lib/competitor-prices/seasons";
 import { AutoUpdatePanel } from "./auto-update-panel";
 import { formatDateKey } from "@/lib/competitor-prices/manual";
 import { getAutoUpdateStatus } from "@/lib/competitor-prices/status";
@@ -29,6 +30,7 @@ export default async function CompetitorPricesPage({
     where: { status: { in: ["new", "seen"] }, offsetDays: data.offsetDays, categoryId: { not: null } },
     select: { categoryId: true, competitorId: true, status: true },
   });
+  const seasons = seasonLabelsFor(data.targetKey, await prisma.competitorSeason.findMany({ orderBy: { fromMonthDay: "asc" } }));
   const alertMarks: AlertMarks = {};
   for (const a of openAlerts) {
     const m = (alertMarks[a.categoryId as string] ??= { count: 0, hasNew: false, competitorIds: [] });
@@ -65,6 +67,11 @@ export default async function CompetitorPricesPage({
           <span className="text-xs text-foreground/50">
             Retiro {formatDateKey(data.targetKey)} (± {data.toleranceDays} días)
           </span>
+          {seasons.length ? (
+            <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+              🎉 Temporada alta: {seasons.join(" · ")}
+            </span>
+          ) : null}
         </div>
       ) : null}
 

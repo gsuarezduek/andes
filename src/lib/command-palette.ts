@@ -32,6 +32,7 @@ const COMMANDS: Command[] = [
   { id: "tasks", label: "Tareas", href: "/tasks", group: "Ir a", keywords: ["pendientes", "todo"] },
   { id: "reports", label: "Reportes", href: "/reports", group: "Ir a", keywords: ["estadisticas", "ocupacion", "ingresos", "metricas"], adminOnly: true },
   { id: "competitor-prices", label: "Precios de la competencia", href: "/competitor-prices", group: "Ir a", keywords: ["competencia", "competidores", "tarifas", "comparar"] },
+  { id: "competitor-overview", label: "Panorama de la competencia (heatmap y tendencia)", href: "/competitor-prices/overview", group: "Ir a", keywords: ["competencia", "panorama", "heatmap", "tendencia", "gráfico", "temporada alta"] },
   { id: "competitor-alerts", label: "Alertas de precios de la competencia", href: "/competitor-prices/alerts", group: "Ir a", keywords: ["competencia", "alertas", "avisos", "más baratos", "más caros", "disponibilidad"] },
   { id: "competitor-alerts-settings", label: "Configurar alertas de la competencia", href: "/competitor-prices/alerts/settings", group: "Ir a", keywords: ["competencia", "alertas", "umbral", "configuración"] },
   { id: "competitor-prices-load", label: "Cargar precios de la competencia", href: "/competitor-prices/load", group: "Crear", keywords: ["competencia", "cotización", "cotizaciones", "precios"] },

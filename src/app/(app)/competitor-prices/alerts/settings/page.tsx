@@ -6,15 +6,17 @@ import { ButtonLink } from "@/components/ui/button";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../../nav";
 import { AlertSettingsForm } from "./alert-settings-form";
+import { SeasonsEditor } from "./seasons-editor";
 
 export const metadata: Metadata = { title: "Configurar alertas — Precios de la competencia — Andes" };
 
 export default async function CompetitorAlertSettingsPage() {
   await requireUser();
-  const [settings, categories, overrides] = await Promise.all([
+  const [settings, categories, overrides, seasons] = await Promise.all([
     getAlertSettings(),
     prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" }, select: { id: true, label: true } }),
     prisma.competitorAlertOverride.findMany(),
+    prisma.competitorSeason.findMany({ orderBy: { fromMonthDay: "asc" } }),
   ]);
 
   return (
@@ -39,6 +41,8 @@ export default async function CompetitorAlertSettingsPage() {
         categories={categories}
         overrides={Object.fromEntries(overrides.map((o) => [`${o.categoryId}.${o.offsetDays}`, o.diffThresholdPct]))}
       />
+
+      <SeasonsEditor seasons={seasons} />
     </div>
   );
 }
