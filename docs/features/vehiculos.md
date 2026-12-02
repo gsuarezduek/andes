@@ -149,3 +149,25 @@ Primer bloque del spec de alertas (`spec-alertas-competencia.md`, mejora 1). Sir
 - **Inspección para la mejora 3 (ocupación):** el cruce es viable. `Vehicle.competitorCategoryId` (autos propios, `ownership: own`, no archivados) más `Rental.vehicleId` con `startAt`/`endAt` y estado `reserved`/`active`/`out_of_service` dan cupo y ocupación por categoría y fechas. Las reservas sin unidad asignada no cuentan (v133 las asigna solas). "Nosotros" sigue siendo el `dailyRate` vigente, que no varía por fecha.
 - **Pendiente del spec de alertas:** reglas configurables y panel de alertas (2 y 4), ocupación (3), digest (5), acción sugerida (6), heatmap/tendencia/temporada (7) y calidad de carga (8).
 
+## v136 — Competencia: alertas configurables y panel de alertas
+
+Mejoras 2 y 4 del spec de alertas. Migración `competitor_alerts` (`CompetitorAlertSettings` singleton, `CompetitorAlertOverride`, `CompetitorAlert`). tsc/lint/build/1216 tests en verde (+31: `alert-rules.test.ts`, `alert-settings-form.test.ts`, `buildComparisonRows`). **Verificado con Playwright a 375px como empleado contra la base local** (datos de prueba borrados).
+
+- **Reglas** (`evaluateRow`, `src/lib/competitor-prices/alert-rules.ts`, pura). Las cinco se prenden y apagan por separado:
+  - más baratos y más caros: |%| ≥ umbral contra el promedio o el mínimo, con un mínimo de competidores con precio;
+  - poca disponibilidad: % de relevados sin stock, o menos de N con precio habiendo algún sin stock;
+  - precios viejos o sin cotizar: una alerta por categoría × vista;
+  - variación semanal: por competidor y de la base, contra la tabla "como estaba hace 6 días" (`sourceAsOf`).
+  Con algún precio en US$ no compara (no convierte). "Sin disp." nunca entra en la base. "Nosotros" es la tarifa diaria vigente y el mensaje lo dice.
+- **Configuración** (`/competitor-prices/alerts/settings`, abierta a todos como el resto de la sección): umbrales, base, mínimos, hora de la revisión diaria y umbral de diferencia propio por categoría × vista. Los "días de precio vigente" son el mismo `stalePriceDays` del ⏱ de la tabla. Al guardar se reevalúa todo.
+- **Motor** (`src/lib/competitor-prices/alerts.ts`): usa la misma Comparación que la tabla, separada en `loadComparisonSource` + `buildComparisonRows` (pura). Corre después de cada cambio de la sección (`revalidateManual`/`revalidateCategories` llaman a `refreshCompetitorAlerts`, que nunca rompe el guardado) y una vez por día desde el cron de `/api/sync`, a partir de la hora configurada (8 por defecto, Mendoza; `maybeRunDailyCompetitorAlerts` reclama el día con un `updateMany` condicional). Se serializa con `pg_advisory_xact_lock` vía `$executeRaw` (con `$queryRaw` falla porque devuelve `void`).
+- **Sin repetir avisos** (`reconcileAlerts`): una sola abierta por huella (regla + categoría + vista [+ competidor]). Mientras sigue se actualiza el mensaje (el payload se compara con las claves ordenadas, porque `jsonb` las reordena). Si deja de cumplirse se resuelve sola; si vuelve, se abre una nueva. Resuelta a mano con la condición vigente queda `snoozed` y no se reabre hasta que la condición se corte.
+- **Pantallas:**
+  - pestaña **Alertas** con la cantidad de nuevas en la sub-navegación;
+  - filtros por estado, regla, categoría y vista;
+  - marcar vista, marcar todas, resolver con comentario e historial de resueltas;
+  - "Ver en la comparación" resalta la fila.
+  En la Comparación, la categoría muestra "🔔 N alertas" y la celda de un competidor con alerta propia lleva un borde rojo. "% sin los precios en US$" avisa cuando la fila tiene precios en dólares.
+- **Para tener en cuenta:** con competidores activos sin cargar, "Precios viejos o sin cotizar" abre una alerta por categoría × vista (hasta 18). Se apaga en Configurar, o cargando "Sin disponibilidad".
+- **Pendiente del spec de alertas:** ocupación (3), digest por email (5), acción sugerida (6, el campo `suggestedAction` ya existe), heatmap, tendencia y temporada (7), calidad de carga (8).
+

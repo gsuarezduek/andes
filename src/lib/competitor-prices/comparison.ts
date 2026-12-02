@@ -1,5 +1,5 @@
 import "server-only";
-import type { Currency, CompetitorPriceStatus } from "@prisma/client";
+import type { Currency, CompetitorPriceStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { formatDateInput } from "@/lib/datetime";
 import { dateToKey, keyToDate } from "@/lib/rooms/dates";
@@ -54,6 +54,8 @@ export type ComparisonRow = {
   cells: Record<string, ComparisonCell>; // por competitorId
   /** % nuestro precio vs. promedio de competencia (solo ARS — nunca se mezclan monedas). */
   deltaPercent: number | null;
+  /** Algún competidor cotizó en US$: el % no lo incluye y no hay alerta de diferencia. */
+  hasUsd: boolean;
 };
 
 export type ComparisonData = {
@@ -76,21 +78,57 @@ export function normalizeOffsetDays(raw: number | undefined, available: number[]
   return available[0];
 }
 
-export async function getComparisonData(offsetDaysRaw?: number, now = new Date()): Promise<ComparisonData> {
-  const settings = await getCompetitorPriceSettings();
-  const offsetDays = normalizeOffsetDays(offsetDaysRaw, settings.offsetsDays);
-  const targetKey = addDaysToKey(formatDateInput(now), offsetDays);
+/** Lo que la Comparación necesita de la base (sin los precios automáticos). */
+export type ComparisonSource = {
+  competitors: { id: string; name: string; adapterKey: string }[];
+  categories: { id: string; label: string }[];
+  ourVehicles: { competitorCategoryId: string | null; dailyRate: Prisma.Decimal | number | null }[];
+  manualCars: {
+    competitorId: string;
+    label: string;
+    categoryId: string | null;
+    prices: {
+      id: string;
+      dailyPrice: Prisma.Decimal | number;
+      currency: Currency;
+      quotedAt: Date;
+      createdByName: string;
+      note: string | null;
+      pickupDate: Date | null;
+      returnDate: Date | null;
+      totalPrice: Prisma.Decimal | number | null;
+      days: number | null;
+      quoteUrl: string | null;
+      availability: "available" | "limited";
+      quotedModel: string | null;
+      location: string | null;
+    }[];
+  }[];
+  stockouts: {
+    id: string;
+    competitorId: string;
+    categoryId: string | null;
+    pickupDate: Date;
+    returnDate: Date;
+    days: number;
+    carLabel: string | null;
+    note: string | null;
+    location: string | null;
+    quoteUrl: string | null;
+    quotedAt: Date;
+    createdByName: string;
+  }[];
+};
 
-  const tolerance = settings.dateToleranceDays;
-  const [competitors, categories, currentPrices, ourVehicles, manualCars, stockouts] = await Promise.all([
-    prisma.competitor.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" } }),
-    AUTOMATIC_PRICES_ENABLED
-      ? prisma.competitorCurrentPrice.findMany({
-          where: { pickupOffsetDays: offsetDays },
-          include: { priceCheck: true },
-        })
-      : Promise.resolve([]),
+/** Lee competidores activos, categorías, tarifas propias, autos con su historial y los "Sin disponibilidad" con retiro entre `fromKey` y `toKey`. */
+export async function loadComparisonSource(range: { fromKey: string; toKey: string }): Promise<ComparisonSource> {
+  const [competitors, categories, ourVehicles, manualCars, stockouts] = await Promise.all([
+    prisma.competitor.findMany({
+      where: { active: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, adapterKey: true },
+    }),
+    prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" }, select: { id: true, label: true } }),
     prisma.vehicle.findMany({
       // "Nosotros" es la tarifa de la flota propia (dailyRate la trae el
       // sync de VikRentCar, que un auto de tercero nunca tiene mapeado).
@@ -106,24 +144,51 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
         prices: { orderBy: { quotedAt: "desc" }, take: 100 },
       },
     }),
-    // "Sin disponibilidad" con retiro dentro de la ventana de esta vista.
     prisma.competitorStockout.findMany({
       where: {
         competitor: { active: true },
         categoryId: { not: null },
-        pickupDate: {
-          gte: keyToDate(addDaysToKey(targetKey, -tolerance)),
-          lte: keyToDate(addDaysToKey(targetKey, tolerance)),
-        },
+        pickupDate: { gte: keyToDate(range.fromKey), lte: keyToDate(range.toKey) },
       },
       orderBy: { quotedAt: "desc" },
     }),
   ]);
+  return { competitors, categories, ourVehicles, manualCars, stockouts };
+}
+
+/** La fuente como estaba en `asOf`: sin lo cotizado después (para comparar contra "hace una semana"). */
+export function sourceAsOf(src: ComparisonSource, asOf: Date): ComparisonSource {
+  const t = asOf.getTime();
+  return {
+    ...src,
+    manualCars: src.manualCars.map((c) => ({ ...c, prices: c.prices.filter((p) => p.quotedAt.getTime() <= t) })),
+    stockouts: src.stockouts.filter((s) => s.quotedAt.getTime() <= t),
+  };
+}
+
+/**
+ * Arma las filas de una vista (Hoy, +30…) tal como se ven en `now`. Pura:
+ * la usan la página y el motor de alertas (que también la corre "como estaba
+ * hace una semana" con `sourceAsOf`). `extraCells` = precios automáticos
+ * (solo con la búsqueda automática prendida); los manuales los pisan.
+ */
+export function buildComparisonRows(
+  src: ComparisonSource,
+  opts: {
+    offsetDays: number;
+    now: Date;
+    toleranceDays: number;
+    staleDays: number;
+    extraCells?: Map<string, Map<string, ComparisonCell>>;
+  },
+): { rows: ComparisonRow[]; targetKey: string; competitorsWithData: Set<string> } {
+  const { offsetDays, now, toleranceDays, staleDays } = opts;
+  const targetKey = addDaysToKey(formatDateInput(now), offsetDays);
 
   // "Nosotros" por categoría: promedio del dailyRate (ya viene de VikRentCar,
   // siempre ARS) de los vehículos propios mapeados a esa categoría.
   const ourByCategory = new Map<string, number[]>();
-  for (const v of ourVehicles) {
+  for (const v of src.ourVehicles) {
     if (!v.competitorCategoryId || v.dailyRate == null) continue;
     const list = ourByCategory.get(v.competitorCategoryId) ?? [];
     list.push(Number(v.dailyRate));
@@ -131,39 +196,16 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
   }
 
   const cellsByCategory = new Map<string, Map<string, ComparisonCell>>();
-  for (const cp of currentPrices) {
-    const byCompetitor = cellsByCategory.get(cp.categoryId) ?? new Map<string, ComparisonCell>();
-    byCompetitor.set(cp.competitorId, {
-      source: "auto",
-      price: cp.priceCheck.price != null ? Number(cp.priceCheck.price) : null,
-      currency: cp.priceCheck.currency,
-      status: cp.priceCheck.status,
-      checkedAt: cp.priceCheck.checkedAt,
-      stale: isStalePrice(cp.priceCheck.checkedAt, now, settings.stalePriceDays),
-      sourceUrl: cp.priceCheck.sourceUrl,
-      pickupDate: formatDateInput(cp.priceCheck.pickupDate),
-      returnDate: formatDateInput(cp.priceCheck.returnDate),
-      totalPrice: null,
-      days: cp.priceCheck.days,
-      carLabel: cp.priceCheck.rawLabel,
-      createdByName: null,
-      note: null,
-      recordId: null,
-      availability: "available",
-      quotedModel: null,
-      location: null,
-    });
-    cellsByCategory.set(cp.categoryId, byCompetitor);
-  }
+  for (const [categoryId, byCompetitor] of opts.extraCells ?? []) cellsByCategory.set(categoryId, new Map(byCompetitor));
 
   // Precios manuales: por auto, el que corresponde a esta vista (retiro más
   // cercano a la fecha objetivo, con tolerancia); por competidor y categoría,
   // el auto más barato. Pisan al precio automático de la misma celda. Un
   // "Sin disponibilidad" más reciente que todos esos precios los reemplaza.
-  const pickOpts = { targetKey, offsetDays, toleranceDays: tolerance };
+  const pickOpts = { targetKey, offsetDays, toleranceDays };
   const manualByCompetitor = new Map<string, ManualCar[]>();
   const competitorsWithData = new Set<string>();
-  for (const car of manualCars) {
+  for (const car of src.manualCars) {
     competitorsWithData.add(car.competitorId);
     const prices: ManualPrice[] = car.prices.map((p) => ({
       id: p.id,
@@ -196,7 +238,7 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
         currency: p.currency,
         status: "verified",
         checkedAt: p.quotedAt,
-        stale: isStalePrice(p.quotedAt, now, settings.stalePriceDays),
+        stale: isStalePrice(p.quotedAt, now, staleDays),
         sourceUrl: p.quoteUrl ?? null,
         pickupDate: p.pickupDate ?? null,
         returnDate: p.returnDate ?? null,
@@ -215,9 +257,9 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
   }
 
   // "Sin disponibilidad": por competidor × categoría, el de retiro más cercano.
-  const stockoutGroups = new Map<string, typeof stockouts>();
-  for (const so of stockouts) {
-    competitorsWithData.add(so.competitorId);
+  const stockoutGroups = new Map<string, ComparisonSource["stockouts"]>();
+  for (const so of src.stockouts) {
+    if (!so.categoryId) continue;
     const key = `${so.competitorId}|${so.categoryId}`;
     stockoutGroups.set(key, [...(stockoutGroups.get(key) ?? []), so]);
   }
@@ -227,10 +269,12 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
       group.map((g) => ({ ...g, pickupDate: dateToKey(g.pickupDate), returnDate: dateToKey(g.returnDate) })),
       pickOpts,
     );
+    if (!so) continue;
+    competitorsWithData.add(competitorId);
     const pricesInView = (manualByCompetitor.get(competitorId) ?? [])
       .filter((c) => c.categoryId === categoryId && c.current != null)
       .map((c) => c.current as ManualPrice);
-    if (!so || !stockoutWins(so, pricesInView)) continue;
+    if (!stockoutWins(so, pricesInView)) continue;
     const byCompetitor = cellsByCategory.get(categoryId) ?? new Map<string, ComparisonCell>();
     byCompetitor.set(competitorId, {
       source: "manual",
@@ -238,7 +282,7 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
       currency: null,
       status: "unavailable",
       checkedAt: so.quotedAt,
-      stale: isStalePrice(so.quotedAt, now, settings.stalePriceDays),
+      stale: isStalePrice(so.quotedAt, now, staleDays),
       sourceUrl: so.quoteUrl,
       pickupDate: so.pickupDate,
       returnDate: so.returnDate,
@@ -255,7 +299,7 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
     cellsByCategory.set(categoryId, byCompetitor);
   }
 
-  const rows: ComparisonRow[] = categories.map((cat) => {
+  const rows: ComparisonRow[] = src.categories.map((cat) => {
     const ourList = ourByCategory.get(cat.id) ?? [];
     const ourPrice = ourList.length > 0 ? ourList.reduce((a, b) => a + b, 0) / ourList.length : null;
     const cellsMap = cellsByCategory.get(cat.id) ?? new Map<string, ComparisonCell>();
@@ -270,15 +314,71 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
       ourPrice,
       cells: Object.fromEntries(cellsMap),
       deltaPercent: competitorPriceDelta(ourPrice, competitorArsPrices),
+      hasUsd: [...cellsMap.values()].some((c) => c.currency === "usd" && c.price != null),
     };
   });
 
+  return { rows, targetKey, competitorsWithData };
+}
+
+export async function getComparisonData(offsetDaysRaw?: number, now = new Date()): Promise<ComparisonData> {
+  const settings = await getCompetitorPriceSettings();
+  const offsetDays = normalizeOffsetDays(offsetDaysRaw, settings.offsetsDays);
+  const targetKey = addDaysToKey(formatDateInput(now), offsetDays);
+  const tolerance = settings.dateToleranceDays;
+
+  const [src, currentPrices] = await Promise.all([
+    loadComparisonSource({ fromKey: addDaysToKey(targetKey, -tolerance), toKey: addDaysToKey(targetKey, tolerance) }),
+    AUTOMATIC_PRICES_ENABLED
+      ? prisma.competitorCurrentPrice.findMany({
+          where: { pickupOffsetDays: offsetDays },
+          include: { priceCheck: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const autoCells = new Map<string, Map<string, ComparisonCell>>();
+  for (const cp of currentPrices) {
+    const byCompetitor = autoCells.get(cp.categoryId) ?? new Map<string, ComparisonCell>();
+    byCompetitor.set(cp.competitorId, {
+      source: "auto",
+      price: cp.priceCheck.price != null ? Number(cp.priceCheck.price) : null,
+      currency: cp.priceCheck.currency,
+      status: cp.priceCheck.status,
+      checkedAt: cp.priceCheck.checkedAt,
+      stale: isStalePrice(cp.priceCheck.checkedAt, now, settings.stalePriceDays),
+      sourceUrl: cp.priceCheck.sourceUrl,
+      pickupDate: formatDateInput(cp.priceCheck.pickupDate),
+      returnDate: formatDateInput(cp.priceCheck.returnDate),
+      totalPrice: null,
+      days: cp.priceCheck.days,
+      carLabel: cp.priceCheck.rawLabel,
+      createdByName: null,
+      note: null,
+      recordId: null,
+      availability: "available",
+      quotedModel: null,
+      location: null,
+    });
+    autoCells.set(cp.categoryId, byCompetitor);
+  }
+
+  const { rows, competitorsWithData } = buildComparisonRows(src, {
+    offsetDays,
+    now,
+    toleranceDays: tolerance,
+    staleDays: settings.stalePriceDays,
+    extraCells: autoCells,
+  });
+
   const hasAutomatic =
-    AUTOMATIC_PRICES_ENABLED && competitors.some((c) => c.adapterKey !== MANUAL_ADAPTER_KEY);
+    AUTOMATIC_PRICES_ENABLED && src.competitors.some((c) => c.adapterKey !== MANUAL_ADAPTER_KEY);
   // Columnas: con la búsqueda automática apagada, solo los competidores que
   // tienen autos cargados a mano o un "Sin disponibilidad" en esta vista (los
   // demás serían una columna de "—" fija).
-  const visibleCompetitors = hasAutomatic ? competitors : competitors.filter((c) => competitorsWithData.has(c.id));
+  const visibleCompetitors = hasAutomatic
+    ? src.competitors
+    : src.competitors.filter((c) => competitorsWithData.has(c.id));
 
   return {
     competitors: visibleCompetitors.map((c) => ({ id: c.id, name: c.name })),
@@ -286,7 +386,7 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
     offsetDays,
     offsetsAvailable: settings.offsetsDays,
     targetKey,
-    toleranceDays: settings.dateToleranceDays,
+    toleranceDays: tolerance,
     staleDays: settings.stalePriceDays,
     hasAutomatic,
   };

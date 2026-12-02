@@ -316,6 +316,7 @@ model User {
   permitEdits                    PermitEdit[]                @relation("PermitEditor")
   competitorCarPrices            CompetitorCarPrice[]        @relation("CompetitorCarPriceCreator")
   competitorStockouts            CompetitorStockout[]        @relation("CompetitorStockoutCreator")
+  competitorAlertsResolved       CompetitorAlert[]           @relation("CompetitorAlertResolver")
   cashCounts                     CashCount[]                 @relation("CashCountCounter")
   reviewedCashCounts             CashCount[]                 @relation("CashCountReviewer")
 
@@ -2168,6 +2169,7 @@ model Competitor {
   currentPrices    CompetitorCurrentPrice[]
   cars             CompetitorCar[]
   stockouts        CompetitorStockout[]
+  alerts           CompetitorAlert[]
 
   @@map("competitors")
 }
@@ -2292,6 +2294,8 @@ model CompetitorCategory {
   vehicles            Vehicle[]
   cars                CompetitorCar[]
   stockouts           CompetitorStockout[]
+  alertOverrides      CompetitorAlertOverride[]
+  alerts              CompetitorAlert[]
 
   @@map("competitor_categories")
 }
@@ -2454,6 +2458,107 @@ model CompetitorPriceSettings {
   updatedAt               DateTime @updatedAt @map("updated_at")
 
   @@map("competitor_price_settings")
+}
+
+/// v136: reglas de alerta de la Competencia (singleton id=1). Los días de
+/// "precio vigente" son `CompetitorPriceSettings.stalePriceDays` (el mismo ⏱
+/// de la tabla), no se duplican acá.
+model CompetitorAlertSettings {
+  id                      Int                 @id @default(1)
+  /// Dispara "más baratos"/"más caros" si |% vs competencia| ≥ esto.
+  diffThresholdPct        Int                 @default(15) @map("diff_threshold_pct")
+  baseMode                CompetitorAlertBase @default(average) @map("base_mode")
+  /// Mínimo de competidores CON precio para evaluar diferencia o variación.
+  minCompetitorsWithPrice Int                 @default(2) @map("min_competitors_with_price")
+  /// % de competidores relevados sin disponibilidad para "poca disponibilidad".
+  stockoutThresholdPct    Int                 @default(50) @map("stockout_threshold_pct")
+  /// ...o menos de esto con precio (habiendo algún "sin disponibilidad").
+  minCompetitorsQuoting   Int                 @default(2) @map("min_competitors_quoting")
+  weeklyChangePct         Int                 @default(20) @map("weekly_change_pct")
+  ruleCheaper             Boolean             @default(true) @map("rule_cheaper")
+  rulePricier             Boolean             @default(true) @map("rule_pricier")
+  ruleLowAvailability     Boolean             @default(true) @map("rule_low_availability")
+  ruleStale               Boolean             @default(true) @map("rule_stale")
+  ruleWeeklyChange        Boolean             @default(true) @map("rule_weekly_change")
+  /// Hora (Mendoza) de la evaluación diaria; la dispara el cron de /api/sync.
+  dailyHour               Int                 @default(8) @map("daily_hour")
+  lastDailyRunOn          DateTime?           @map("last_daily_run_on") @db.Date
+  updatedAt               DateTime            @updatedAt @map("updated_at")
+
+  @@map("competitor_alert_settings")
+}
+
+enum CompetitorAlertBase {
+  average
+  minimum
+}
+
+/// Umbral de diferencia propio de una categoría × vista (Hoy/+30/+60).
+model CompetitorAlertOverride {
+  id               String             @id @default(cuid())
+  categoryId       String             @map("category_id")
+  category         CompetitorCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  offsetDays       Int                @map("offset_days")
+  diffThresholdPct Int                @map("diff_threshold_pct")
+
+  @@unique([categoryId, offsetDays])
+  @@map("competitor_alert_overrides")
+}
+
+enum CompetitorAlertRule {
+  cheaper
+  pricier
+  low_availability
+  stale
+  weekly_change
+}
+
+enum CompetitorAlertStatus {
+  new
+  seen
+  resolved
+}
+
+/// v136: alerta de la Competencia. Nunca se borra (historial). Una sola
+/// abierta (new/seen) por `fingerprint` (regla + categoría + vista [+
+/// competidor]): mientras la condición sigue se actualiza el mensaje; si deja
+/// de cumplirse se resuelve sola; si vuelve, se abre otra. Resuelta a mano con
+/// la condición vigente queda `snoozed` y no se reabre hasta que la condición
+/// se corte.
+model CompetitorAlert {
+  id          String                @id @default(cuid())
+  rule        CompetitorAlertRule
+  fingerprint String
+  status      CompetitorAlertStatus @default(new)
+
+  categoryId     String?             @map("category_id")
+  category       CompetitorCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryLabel  String              @map("category_label")
+  offsetDays     Int                 @map("offset_days")
+  competitorId   String?             @map("competitor_id")
+  competitor     Competitor?         @relation(fields: [competitorId], references: [id], onDelete: SetNull)
+  competitorName String?             @map("competitor_name")
+
+  title           String
+  message         String  @db.Text
+  payload         Json
+  /// Mejora 6 (todavía vacía).
+  suggestedAction String? @map("suggested_action") @db.Text
+  snoozed         Boolean @default(false)
+
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  seenAt           DateTime? @map("seen_at")
+  resolvedAt       DateTime? @map("resolved_at")
+  resolvedById     String?   @map("resolved_by_id")
+  resolvedBy       User?     @relation("CompetitorAlertResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  /// null = se resolvió sola.
+  resolvedByName   String?   @map("resolved_by_name")
+  resolutionReason String?   @map("resolution_reason") @db.Text
+
+  @@index([status, createdAt])
+  @@index([fingerprint])
+  @@map("competitor_alerts")
 }
 
 // ---------------------------------------------------------------------------

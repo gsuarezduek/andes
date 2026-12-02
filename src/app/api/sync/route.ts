@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import { runBookingSync } from "@/lib/sync/engine";
 import { runRoomSync, type RoomSyncSummary } from "@/lib/rooms/sync";
 import { isValidCronRequest } from "@/lib/cron-auth";
+import { maybeRunDailyCompetitorAlerts, type AlertRunSummary } from "@/lib/competitor-prices/alerts";
 
 export const runtime = "nodejs";
 // El sync puede tardar unos segundos; no lo cachees.
@@ -34,6 +35,14 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     rooms = { error: e instanceof Error ? e.message : String(e) };
   }
+  // Evaluación diaria de las alertas de la Competencia (v136): corre una vez
+  // por día a partir de la hora configurada. Best-effort, igual que rooms.
+  let competitorAlerts: AlertRunSummary | { error: string } | null = null;
+  try {
+    competitorAlerts = await maybeRunDailyCompetitorAlerts();
+  } catch (e) {
+    competitorAlerts = { error: e instanceof Error ? e.message : String(e) };
+  }
   const status = summary.result === "error" ? 502 : 200;
-  return NextResponse.json({ ...summary, rooms }, { status });
+  return NextResponse.json({ ...summary, rooms, competitorAlerts }, { status });
 }

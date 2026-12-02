@@ -15,6 +15,7 @@ import {
 import { after } from "next/server";
 import { beginCompetitorPriceCheck, executeCompetitorPriceCheck } from "@/lib/competitor-prices/engine";
 import { ADAPTER_KEYS } from "@/lib/competitor-prices/adapters";
+import { refreshCompetitorAlerts } from "@/lib/competitor-prices/alerts";
 import { AUTOMATIC_PRICES_ENABLED, MANUAL_ADAPTER_KEY, normalizeQuoteUrl } from "@/lib/competitor-prices/manual";
 
 export type CompetitorFormState = { error?: string; ok?: boolean };
@@ -50,8 +51,7 @@ export async function createCompetitor(_prev: CompetitorFormState, formData: For
   if (adapterKey !== MANUAL_ADAPTER_KEY && !url) return { error: "La búsqueda automática necesita la web del competidor." };
 
   await prisma.competitor.create({ data: { name, url, adapterKey } });
-  revalidatePath("/competitor-prices/competitors");
-  revalidatePath("/competitor-prices");
+  await revalidateManual();
   return { ok: true };
 }
 
@@ -60,8 +60,7 @@ export async function toggleCompetitorActive(id: string): Promise<void> {
   const competitor = await prisma.competitor.findUnique({ where: { id }, select: { active: true } });
   if (!competitor) return;
   await prisma.competitor.update({ where: { id }, data: { active: !competitor.active } });
-  revalidatePath("/competitor-prices/competitors");
-  revalidatePath("/competitor-prices");
+  await revalidateManual();
 }
 
 /**
@@ -85,9 +84,7 @@ export async function deleteCompetitor(id: string): Promise<void> {
     prisma.competitorCategoryMapping.deleteMany({ where: { competitorId: id } }),
     prisma.competitor.delete({ where: { id } }),
   ]);
-  revalidatePath("/competitor-prices/competitors");
-  revalidatePath("/competitor-prices/categories");
-  revalidatePath("/competitor-prices");
+  await revalidateManual();
 }
 
 /** Confirma (o corrige) a mano la categoría de un rótulo crudo de competidor — recién ahí cuenta para la tabla comparativa. */
@@ -111,16 +108,17 @@ export async function createCompetitorCategory(formData: FormData): Promise<void
     // Ya existe con ese nombre: no hay nada que crear (antes rompía la página).
     if (!isUniqueViolation(e)) throw e;
   }
-  revalidatePath("/competitor-prices/categories");
+  await revalidateCategories();
 }
 
 // ---------------------------------------------------------------------------
 // Precios cargados a mano (v127): autos de cada competidor + precio por día.
 // ---------------------------------------------------------------------------
 
-function revalidateManual() {
-  revalidatePath("/competitor-prices/competitors");
-  revalidatePath("/competitor-prices");
+/** Después de cualquier cambio de precios: reevalúa las alertas (v136) y refresca la sección. */
+async function revalidateManual() {
+  await refreshCompetitorAlerts();
+  revalidatePath("/competitor-prices", "layout");
 }
 
 /** Precio de una cotización desde un FormData (modal del auto): fechas, total, moneda, disponibilidad, modelo, lugar, link y nota. */
@@ -186,7 +184,7 @@ export async function createCompetitorCar(
     if (isUniqueViolation(e)) return { error: `Este competidor ya tiene "${label}".` };
     throw e;
   }
-  revalidateManual();
+  await revalidateManual();
   return { ok: true };
 }
 
@@ -205,7 +203,7 @@ export async function addCompetitorCarPrice(
   await prisma.competitorCarPrice.create({
     data: { carId, ...priceData(quote), createdById: user.id, createdByName: displayName(user) },
   });
-  revalidateManual();
+  await revalidateManual();
   return { ok: true };
 }
 
@@ -273,7 +271,7 @@ export async function saveCompetitorQuotes(rows: BulkQuoteRow[]): Promise<BulkQu
       });
     }
   });
-  revalidateManual();
+  await revalidateManual();
   return { ok: true, saved: parsed.prices.length, stockouts: parsed.stockouts.length };
 }
 
@@ -310,7 +308,7 @@ export async function updateCompetitorQuoteDetails(
       },
     });
   }
-  revalidateManual();
+  await revalidateManual();
   return { ok: true };
 }
 
@@ -318,7 +316,7 @@ export async function updateCompetitorQuoteDetails(
 export async function deleteCompetitorStockout(id: string): Promise<CompetitorFormState> {
   await requireUser();
   await prisma.competitorStockout.deleteMany({ where: { id } });
-  revalidateManual();
+  await revalidateManual();
   return { ok: true };
 }
 
@@ -340,7 +338,7 @@ export async function updateCompetitorCar(
     if (isUniqueViolation(e)) return { error: `Este competidor ya tiene otro auto llamado "${label}".` };
     throw e;
   }
-  revalidateManual();
+  await revalidateManual();
   return { ok: true };
 }
 
@@ -351,7 +349,7 @@ export async function deleteCompetitorCar(carId: string): Promise<CompetitorForm
     prisma.competitorCarPrice.deleteMany({ where: { carId } }),
     prisma.competitorCar.deleteMany({ where: { id: carId } }),
   ]);
-  revalidateManual();
+  await revalidateManual();
   return { ok: true };
 }
 
@@ -359,7 +357,7 @@ export async function deleteCompetitorCar(carId: string): Promise<CompetitorForm
 export async function deleteCompetitorCarPrice(priceId: string): Promise<CompetitorFormState> {
   await requireUser();
   await prisma.competitorCarPrice.deleteMany({ where: { id: priceId } });
-  revalidateManual();
+  await revalidateManual();
   return { ok: true };
 }
 
@@ -367,7 +365,8 @@ export async function deleteCompetitorCarPrice(priceId: string): Promise<Competi
 // Categorías (v128): renombrar y borrar.
 // ---------------------------------------------------------------------------
 
-function revalidateCategories() {
+async function revalidateCategories() {
+  await refreshCompetitorAlerts();
   revalidatePath("/competitor-prices", "layout");
   revalidatePath("/vehicles", "layout");
 }
@@ -387,7 +386,7 @@ export async function renameCompetitorCategory(
     if (isUniqueViolation(e)) return { error: `Ya existe una categoría "${label}".` };
     throw e;
   }
-  revalidateCategories();
+  await revalidateCategories();
   return { ok: true };
 }
 
@@ -405,12 +404,14 @@ export async function deleteCompetitorCategory(id: string): Promise<CompetitorFo
     prisma.vehicle.updateMany({ where: { competitorCategoryId: id }, data: { competitorCategoryId: null } }),
     prisma.competitorCar.updateMany({ where: { categoryId: id }, data: { categoryId: null } }),
     prisma.competitorStockout.updateMany({ where: { categoryId: id }, data: { categoryId: null } }),
+    prisma.competitorAlertOverride.deleteMany({ where: { categoryId: id } }),
+    prisma.competitorAlert.updateMany({ where: { categoryId: id }, data: { categoryId: null } }),
     prisma.competitorCategoryMapping.updateMany({ where: { categoryId: id }, data: { categoryId: null } }),
     prisma.competitorCategoryMapping.updateMany({ where: { suggestedCategoryId: id }, data: { suggestedCategoryId: null } }),
     prisma.competitorPriceCheck.updateMany({ where: { categoryId: id }, data: { categoryId: null } }),
     prisma.competitorCurrentPrice.deleteMany({ where: { categoryId: id } }),
     prisma.competitorCategory.deleteMany({ where: { id } }),
   ]);
-  revalidateCategories();
+  await revalidateCategories();
   return { ok: true };
 }

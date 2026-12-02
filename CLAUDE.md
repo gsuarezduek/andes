@@ -101,6 +101,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - Nada de `setState` dentro de `useEffect` (lint `react-hooks/set-state-in-effect`): resolverlo en el evento que lo dispara.
 - Modo oscuro con `[data-theme="dark"]` / variante `dark:`, nunca `@media (prefers-color-scheme)`.
 - Headers de seguridad y CSP en `next.config.ts` (`connect-src` necesita `data:`); límite de body de Server Actions en 20 MB ahí mismo.
+- `pg_advisory_xact_lock` (devuelve `void`) va con `$executeRaw`: con `$queryRaw` Prisma no puede leer la columna y explota.
 - Prisma está fijado en 6 a propósito (Prisma 7 exige driver adapters). Si un campo nuevo del schema explota en runtime con el dev server viejo: `npx prisma generate` y reiniciar.
 
 **UI**
@@ -133,7 +134,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v136.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v137.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

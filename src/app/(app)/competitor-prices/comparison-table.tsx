@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { formatMoney, formatArs } from "@/lib/contract";
 import { formatDate, formatDateTime } from "@/lib/datetime";
@@ -13,6 +14,9 @@ import { deleteCompetitorStockout } from "./actions";
 /** Celda abierta; la celda se lee de `data` (no se copia) para ver lo corregido apenas se guarda. */
 type Detail = { competitorId: string; competitorName: string; categoryId: string; categoryLabel: string };
 
+/** Alertas abiertas por categoría en la vista (v136). */
+export type AlertMarks = Record<string, { count: number; hasNew: boolean; competitorIds: string[] }>;
+
 /** "2026-12-08" → "08/12/2026". */
 function fullKey(key: string): string {
   const [y, m, d] = key.split("-");
@@ -23,7 +27,15 @@ function fullKey(key: string): string {
  *  fecha de la cotización y avisa si quedó vieja; click abre el detalle
  *  (fechas del alquiler, total, días, link) en un modal. La columna
  *  Categoría queda fija al scrollear de costado. */
-export function ComparisonTable({ data }: { data: ComparisonData }) {
+export function ComparisonTable({
+  data,
+  alertMarks = {},
+  focusCategoryId = null,
+}: {
+  data: ComparisonData;
+  alertMarks?: AlertMarks;
+  focusCategoryId?: string | null;
+}) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -53,10 +65,27 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
             </tr>
           </thead>
           <tbody>
-            {data.rows.map((row) => (
-              <tr key={row.categoryId} className="border-b border-foreground/5 last:border-0">
-                <td className="sticky left-0 z-10 w-28 min-w-28 bg-background px-3 py-3 font-medium shadow-[1px_0_0_0_rgb(0_0_0/0.06)]">
+            {data.rows.map((row) => {
+              const marks = alertMarks[row.categoryId];
+              const focused = row.categoryId === focusCategoryId;
+              return (
+              <tr
+                key={row.categoryId}
+                id={`cat-${row.categoryId}`}
+                className={`scroll-mt-24 border-b border-foreground/5 last:border-0 ${focused ? "bg-amber-500/10" : ""}`}
+              >
+                <td
+                  className={`sticky left-0 z-10 w-28 min-w-28 px-3 py-3 font-medium shadow-[1px_0_0_0_rgb(0_0_0/0.06)] ${focused ? "bg-amber-50 dark:bg-amber-950" : "bg-background"}`}
+                >
                   {row.categoryLabel}
+                  {marks ? (
+                    <Link
+                      href={`/competitor-prices/alerts?category=${row.categoryId}&offset=${data.offsetDays}`}
+                      className={`mt-0.5 block text-xs font-medium hover:underline ${marks.hasNew ? "text-red-600 dark:text-red-400" : "text-foreground/60"}`}
+                    >
+                      🔔 {marks.count} {marks.count === 1 ? "alerta" : "alertas"}
+                    </Link>
+                  ) : null}
                   {row.deltaPercent != null ? (
                     <span
                       className={`block text-xs font-normal ${row.deltaPercent > 0 ? "text-red-600" : "text-emerald-600"}`}
@@ -64,6 +93,9 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
                       {row.deltaPercent > 0 ? "+" : ""}
                       {row.deltaPercent.toFixed(0)}% vs. competencia
                     </span>
+                  ) : null}
+                  {row.hasUsd ? (
+                    <span className="block text-[11px] font-normal text-foreground/50">% sin los precios en US$</span>
                   ) : null}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
@@ -88,7 +120,10 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
                     .filter(Boolean)
                     .join(" · ");
                   return (
-                    <td key={c.id} className="whitespace-nowrap px-4 py-3 text-right">
+                    <td
+                      key={c.id}
+                      className={`whitespace-nowrap px-4 py-3 text-right ${marks?.competitorIds.includes(c.id) ? "shadow-[inset_0_0_0_2px_rgb(239_68_68/0.5)]" : ""}`}
+                    >
                       <button
                         type="button"
                         onClick={() =>
@@ -123,7 +158,8 @@ export function ComparisonTable({ data }: { data: ComparisonData }) {
                   );
                 })}
               </tr>
-            ))}
+              );
+            })}
             {data.rows.length === 0 ? (
               <tr>
                 <td colSpan={2 + data.competitors.length} className="px-4 py-6 text-center text-sm text-foreground/50">

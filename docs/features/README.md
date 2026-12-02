@@ -172,3 +172,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v133 — Sync: asignación automática de unidad a las reservas web sin unidad + alerta "Reserva sin disponibilidad" | [sync-vikrentcar](sync-vikrentcar.md) |
 | v134 — Cuentas corrientes: "+ Pago / + Deuda / Compensar" también en Asociados, con cartel explicativo en cada formulario | [caja-cuentas](caja-cuentas.md) |
 | v135 — Competencia: disponibilidad (sin stock / limitada), nota, modelo cotizado y lugar; corregir sin versionar | [vehiculos](vehiculos.md) |
+| v136 — Competencia: alertas configurables (diferencia, disponibilidad, precios viejos, variación semanal) y panel de alertas | [vehiculos](vehiculos.md) |

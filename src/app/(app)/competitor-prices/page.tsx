@@ -4,7 +4,8 @@ import { getComparisonData } from "@/lib/competitor-prices/comparison";
 import { ButtonLink } from "@/components/ui/button";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "./nav";
-import { ComparisonTable } from "./comparison-table";
+import { ComparisonTable, type AlertMarks } from "./comparison-table";
+import { prisma } from "@/lib/prisma";
 import { AutoUpdatePanel } from "./auto-update-panel";
 import { formatDateKey } from "@/lib/competitor-prices/manual";
 import { getAutoUpdateStatus } from "@/lib/competitor-prices/status";
@@ -14,15 +15,27 @@ export const metadata: Metadata = { title: "Precios de la competencia — Andes"
 export default async function CompetitorPricesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ offset?: string }>;
+  searchParams: Promise<{ offset?: string; focus?: string }>;
 }) {
   await requireUser();
-  const { offset } = await searchParams;
+  const { offset, focus } = await searchParams;
   const offsetRaw = offset != null ? Number(offset) : undefined;
   const [data, autoStatus] = await Promise.all([
     getComparisonData(Number.isFinite(offsetRaw) ? offsetRaw : undefined),
     getAutoUpdateStatus(),
   ]);
+  // Alertas abiertas de esta vista: marcan la categoría (y la celda del competidor, si es suya).
+  const openAlerts = await prisma.competitorAlert.findMany({
+    where: { status: { in: ["new", "seen"] }, offsetDays: data.offsetDays, categoryId: { not: null } },
+    select: { categoryId: true, competitorId: true, status: true },
+  });
+  const alertMarks: AlertMarks = {};
+  for (const a of openAlerts) {
+    const m = (alertMarks[a.categoryId as string] ??= { count: 0, hasNew: false, competitorIds: [] });
+    m.count += 1;
+    m.hasNew ||= a.status === "new";
+    if (a.competitorId) m.competitorIds.push(a.competitorId);
+  }
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
@@ -65,7 +78,7 @@ export default async function CompetitorPricesPage({
         </ButtonLink>
       </div>
 
-      <ComparisonTable data={data} />
+      <ComparisonTable data={data} alertMarks={alertMarks} focusCategoryId={focus ?? null} />
 
       <p className="text-xs text-foreground/40">
         Precio por día (total ÷ días). Por cada competidor se muestra su auto más barato de la categoría, con la
