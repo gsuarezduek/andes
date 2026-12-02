@@ -175,14 +175,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <SnoozeServiceButton vehicleId={v.id} vehicleLabel={vehicleDisplayName(v)} />
               </div>
             ))}
-            {alerts.unassigned.map((r) => (
-              <Link key={r.id} href={`/rentals/${r.id}`} className="flex items-center justify-between rounded-lg border border-foreground/15 px-4 py-3 text-sm">
-                <span className="font-medium">Reserva sin vehículo</span>
-                <span className="text-right text-foreground/70">
-                  {r.clientName} · retiro {formatDateTime(r.startAt)}
-                </span>
-              </Link>
-            ))}
+            {alerts.unassigned.map((r) =>
+              r.noAvailability ? (
+                <Link key={r.id} href={`/rentals/${r.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm">
+                  <span className="font-medium text-red-700 dark:text-red-400">Reserva sin disponibilidad</span>
+                  <span className="text-right text-foreground/70">
+                    {r.clientName}{r.bookingModel ? ` · ${r.bookingModel}` : ""} · no queda unidad libre · retiro {formatDateTime(r.startAt)}
+                  </span>
+                </Link>
+              ) : (
+                <Link key={r.id} href={`/rentals/${r.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-foreground/15 px-4 py-3 text-sm">
+                  <span className="font-medium">Reserva sin vehículo</span>
+                  <span className="text-right text-foreground/70">
+                    {r.clientName} · retiro {formatDateTime(r.startAt)}
+                  </span>
+                </Link>
+              ),
+            )}
           </div>
         </Section>
       )}

@@ -13,6 +13,7 @@ import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { extensionExtraDays } from "@/lib/rental-extension";
 import { shouldTrackTotalChange, totalDifference } from "@/lib/rental-total-change";
 import { AUTO_IMPORT_CREATOR_LABEL } from "@/lib/cash";
+import { planAutoAssignment, relocateClashingAutoAssignments } from "./unit-assignment";
 
 /** ¿Cambió un importe (Decimal de Prisma | null vs. número | null)? */
 function decimalChanged(prev: { toString(): string } | null, next: number | null): boolean {
@@ -53,12 +54,19 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
   const clientName = effectiveClientName(b.clientName, b.custData);
 
   if (!existing) {
+    // Sin unidad de la web: el sync elige una libre del modelo (v133).
+    const auto =
+      vehicleId == null
+        ? await planAutoAssignment({ vehicleId: null, autoAssigned: false }, b.idcar, { startAt, endAt })
+        : null;
     const rental = await prisma.rental.create({
       data: {
         origin: "vikrentcar",
         wpBookingId: b.wpBookingId,
         status: "reserved",
-        vehicleId,
+        vehicleId: vehicleId ?? auto?.vehicleId ?? null,
+        vehicleAutoAssigned: auto?.autoAssigned ?? false,
+        bookingWpCarId: b.idcar,
         language,
         startAt,
         endAt,
@@ -70,6 +78,7 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
         ...booking,
       },
     });
+    if (vehicleId != null) await relocateClashingAutoAssignments(vehicleId, { startAt, endAt }, rental.id);
     await upsertWpPaymentMethodCatalog(b.paymentMethod);
     await importBookingPayment(rental.id, null, b.paid, b.paymentMethod, b.wpBookingId, clientName);
     return "imported";
@@ -187,15 +196,26 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
         clientPhone: b.clientPhone,
         clientDocNumber: b.clientDocNumber,
       };
-  // El vehículo tampoco se pisa si fue editado; y NUNCA se limpia a null desde el
-  // sync (las reservas de VikRentCar suelen venir sin unidad → carindex null →
-  // resolveVehicleId null, que borraría la asignación manual).
-  const vehicleData = !edited && vehicleId != null ? { vehicleId } : {};
   // Tampoco pisamos la hora de retiro/devolución ni el lugar si el empleado
   // ya los corrigió a mano (ver `updateRentalSchedule`) — mismo patrón de
   // `datesEditedAt`/`placesEditedAt` que `clientEditedAt`. `datesEdited` ya
   // se calculó arriba (se reusa también para la extensión en reservas `active`).
   const datesData = datesEdited ? {} : { startAt, endAt };
+  const range = datesEdited ? { startAt: existing.startAt, endAt: existing.endAt } : { startAt, endAt };
+  // El vehículo tampoco se pisa si fue editado. Una unidad concreta de la web
+  // manda. Sin unidad de la web, el sync elige una libre o revisa la que eligió
+  // antes (v133); nunca saca una asignación de la web ni de un empleado.
+  let vehicleData: { vehicleId?: string | null; vehicleAutoAssigned?: boolean } = {};
+  if (!edited && vehicleId != null) {
+    vehicleData = { vehicleId, vehicleAutoAssigned: false };
+  } else if (!edited) {
+    const auto = await planAutoAssignment(
+      { rentalId: existing.id, vehicleId: existing.vehicleId, autoAssigned: existing.vehicleAutoAssigned },
+      b.idcar,
+      range,
+    );
+    if (auto) vehicleData = { vehicleId: auto.vehicleId, vehicleAutoAssigned: auto.autoAssigned };
+  }
   const placesEdited = existing.placesEditedAt != null;
   const { bookingPickupPlace: _pickupPlace, bookingReturnPlace: _returnPlace, ...bookingRest } = booking;
   const placesData = placesEdited ? {} : { bookingPickupPlace: _pickupPlace, bookingReturnPlace: _returnPlace };
@@ -208,6 +228,7 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
     where: { id: existing.id },
     data: {
       language,
+      bookingWpCarId: b.idcar,
       ...datesData,
       ...vehicleData,
       ...clientData,
@@ -216,6 +237,7 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
       ...placesData,
     },
   });
+  if (!edited && vehicleId != null) await relocateClashingAutoAssignments(vehicleId, range, existing.id);
   // Si VikRentCar cambió el total o lo pagado, una verificación previa ya no
   // describe la reserva (ver `autoUnverifyRental`).
   if (decimalChanged(existing.bookingTotal, b.orderTotal) || decimalChanged(existing.bookingPaid, b.paid)) {

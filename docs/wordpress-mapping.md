@@ -147,6 +147,7 @@ De 2204 órdenes: **688 con `carindex` NULL**, resto entre 1 y 3. Muchas reserva
 confirmadas (típicamente de modelos con varias unidades, ej. `idcar=21` Kwid con 4
 unidades) llegan **sin unidad concreta**. → Estas entran como **"reserva sin
 vehículo asignado"** y aparecen en las alertas del dashboard para asignarlas a mano.
+(Desde v133 el sync les asigna una unidad libre del modelo; ver `docs/features/sync-vikrentcar.md`.)
 No es un caso borde: hay que diseñar el flujo asumiéndolo.
 
 ## Cliente: `customers` + `customers_orders` (con fallback obligatorio)
@@ -244,7 +245,7 @@ No es un caso borde: hay que diseñar el flujo asumiéndolo.
   así que las fechas se cambian siempre en la web. La edición manual de devolución
   (`updateReturnDetails`) sigue disponible **solo para alquileres manuales**
   (`origin=manual`), que el sync nunca toca.
-- Mapeo de vehículo por par (`idcar`, `carindex`). `carindex` NULL → alerta.
+- Mapeo de vehículo por par (`idcar`, `carindex`). `carindex` NULL → el sync elige una unidad libre del modelo (v133, `docs/features/sync-vikrentcar.md`); si no hay ninguna, alerta "Reserva sin disponibilidad" en el Home.
 - `lang` → `rentals.language` según la tabla de arriba.
 - Registrar cada corrida en `sync_logs` (importadas / actualizadas / errores).
 - Andes es la fuente de verdad del estado físico; las funciones de daños/PDF del

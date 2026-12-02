@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { getUnpaidFinishedRentals } from "@/lib/cash";
+import { rentalsWithoutAvailability } from "@/lib/sync/unit-assignment";
 import { serviceOverdueSeverity, isServiceAlertSnoozed, DEFAULT_SERVICE_OVERDUE_RED_PERCENT } from "@/lib/service-alerts";
 
 const SERVICE_KM_THRESHOLD = 500; // avisar cuando falten ≤ 500 km para el service
@@ -72,6 +73,11 @@ export async function getDashboardData() {
       return { ...v, overdue, critical };
     });
 
+  // Reservas sin vehículo porque no queda ninguna unidad libre de su modelo en
+  // esas fechas (el sync no pudo asignarla, v133): se muestran aparte.
+  const noAvailabilityIds = await rentalsWithoutAvailability(unassigned);
+  const unassignedAlerts = unassigned.map((r) => ({ ...r, noAvailability: noAvailabilityIds.has(r.id) }));
+
   return {
     fleet: {
       rented,
@@ -79,6 +85,6 @@ export async function getDashboardData() {
       outOfService,
       counts: { rented: rented.length, available: available.length, outOfService: outOfService.length },
     },
-    alerts: { overdueReturns, upcomingServices, unassigned, unpaidFinished },
+    alerts: { overdueReturns, upcomingServices, unassigned: unassignedAlerts, unpaidFinished },
   };
 }

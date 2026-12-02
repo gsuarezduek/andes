@@ -101,6 +101,8 @@ export async function updateRentalDetails(
       clientDocNumber: parsed.data.clientDocNumber ?? null,
       clientAddress: parsed.data.clientAddress ?? null,
       vehicleId: parsed.data.vehicleId ?? null,
+      // Desde acá el vehículo es elección del empleado, no del sync (v133).
+      vehicleAutoAssigned: false,
       // A partir de esta edición, el sync no vuelve a pisar los datos del cliente.
       clientEditedAt: new Date(),
     },

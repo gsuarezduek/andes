@@ -56,7 +56,13 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
   }
 
   try {
-    for (const b of bookings) {
+    // Primero las que traen unidad de la web y después las que no, por fecha de
+    // retiro: así la asignación automática (v133) elige sobre las unidades ya
+    // ocupadas y la reserva más próxima elige primero.
+    const ordered = [...bookings].sort(
+      (a, b) => Number(a.carindex == null) - Number(b.carindex == null) || a.startUnix - b.startUnix,
+    );
+    for (const b of ordered) {
       try {
         const outcome = await upsertBooking(b, optionals);
         if (outcome === "imported") imported++;

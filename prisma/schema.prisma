@@ -745,7 +745,14 @@ model Rental {
   // Modelo de VikRentCar (cars.name vía idcar): se muestra cuando la reserva
   // llegó sin unidad física asignada (carindex NULL).
   bookingModel              String?   @map("booking_model")
-  bookingPickupPlace        String?   @map("booking_pickup_place") // idplace → places.name
+  // Modelo de VikRentCar (idcar) de la orden: con él el sync elige una unidad
+  // libre cuando la web no manda `carindex` (ver `src/lib/sync/unit-assignment.ts`).
+  bookingWpCarId            Int?      @map("booking_wp_car_id")
+  // La unidad la eligió el sync (no vino de la web ni la cargó un empleado):
+  // solo estas se reubican si la web después ocupa esa unidad o cambian las
+  // fechas. Se apaga cuando la web manda una unidad concreta o se edita a mano.
+  vehicleAutoAssigned       Boolean   @default(false) @map("vehicle_auto_assigned")
+  bookingPickupPlace       String?   @map("booking_pickup_place") // idplace → places.name
   bookingReturnPlace        String?   @map("booking_return_place") // idreturnplace → places.name
   // Opcionales de VikRentCar (wp_vikrentcar_optionals). Los packs de km → accesorios
   // (descripción + importe precalculado); la "Mejora de Seguro" → flag que baja la
