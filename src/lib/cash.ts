@@ -405,6 +405,85 @@ export async function getCashPeriodDetail(period: CashPeriod, canSeeFinanceOnly 
   };
 }
 
+/** Una cuenta corriente de una compensación, con la principal resuelta para linkear su página. */
+export type OffsetAccountRef = {
+  /** La cuenta puntual (puede ser una subcuenta). Null si ya no existe: queda solo el nombre congelado. */
+  id: string | null;
+  name: string;
+  /** Página a la que linkear: `/caja/{asociados|proveedores}/{principalId}`. */
+  href: string | null;
+};
+
+/**
+ * Compensación entre cuentas corrientes (v96) vista desde Movimientos: una
+ * fila por par — la `offset` (pago a `payee`) y la `debt` que se contrajo con
+ * `creditor` para hacerlo. No es caja: no entra en ningún total.
+ */
+export type CashOffsetRow = {
+  id: string;
+  description: string;
+  amount: number;
+  currency: Currency;
+  createdAt: Date;
+  createdByName: string;
+  payee: OffsetAccountRef | null;
+  creditor: OffsetAccountRef | null;
+};
+
+const OFFSET_ACCOUNT_SELECT = { id: true, name: true, parentId: true, ownership: true } as const;
+
+function toOffsetAccountRef(
+  account: { id: string; name: string; parentId: string | null; ownership: string } | null | undefined,
+  frozenName: string | null,
+): OffsetAccountRef | null {
+  if (!account) return frozenName ? { id: null, name: frozenName, href: null } : null;
+  const section = account.ownership === "associate" ? "asociados" : "proveedores";
+  return {
+    id: account.id,
+    name: frozenName ?? account.name,
+    href: `/caja/${section}/${account.parentId ?? account.id}`,
+  };
+}
+
+/**
+ * Compensaciones cargadas en el período, para mostrarlas aparte en
+ * Movimientos (pedido del dueño: verlas sin que sumen). Solo lectura de las
+ * filas `offset`; la `debt` de cada una viene por `offsetDebt`.
+ */
+export async function getCashPeriodOffsets(period: CashPeriod): Promise<CashOffsetRow[]> {
+  const { start, end } = resolveCashPeriod(period);
+  const rows = await prisma.cashMovement.findMany({
+    where: { type: "offset", deletedAt: null, createdAt: { gte: start, lt: end } },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      description: true,
+      amount: true,
+      currency: true,
+      createdAt: true,
+      createdByName: true,
+      recipientPaymentMethodName: true,
+      recipientPaymentMethod: { select: OFFSET_ACCOUNT_SELECT },
+      offsetDebt: {
+        select: {
+          recipientPaymentMethodName: true,
+          recipientPaymentMethod: { select: OFFSET_ACCOUNT_SELECT },
+        },
+      },
+    },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    description: r.description,
+    amount: Number(r.amount),
+    currency: r.currency,
+    createdAt: r.createdAt,
+    createdByName: r.createdByName ?? "—",
+    payee: toOffsetAccountRef(r.recipientPaymentMethod, r.recipientPaymentMethodName),
+    creditor: toOffsetAccountRef(r.offsetDebt?.recipientPaymentMethod, r.offsetDebt?.recipientPaymentMethodName ?? null),
+  }));
+}
+
 export type GuaranteeHistoryEntry = CashMovementRow & {
   // Movimientos que generó resolverla (el ingreso por lo cobrado, el egreso
   // por lo devuelto — puede haber uno o los dos si el cobro fue parcial). Se

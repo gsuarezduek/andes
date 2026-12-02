@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import {
   currentMonth,
   getCashPeriodDetail,
+  getCashPeriodOffsets,
   getDeletedCashMovements,
   getBitcoinAccountBalances,
   getCashSearchIndex,
@@ -120,6 +121,7 @@ export default async function CajaPage({
       {isAdmin ? (
         <CashPeriodDetail
           data={periodDetail}
+          offsets={await getCashPeriodOffsets(period)}
           deleted={await getDeletedCashMovements(period)}
           paymentMethods={paymentMethods}
           expenseCategories={expenseCategories}

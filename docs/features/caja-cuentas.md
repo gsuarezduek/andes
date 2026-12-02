@@ -188,3 +188,12 @@ Pedido del dueño: para pagarle a un asociado había que ir a Configuración →
 - **"+ Pago"**: bajo el Destino, los datos de la cuenta elegida; cambian al elegir otra subcuenta.
 - `AccountReference` (`src/components/cash/account-reference.tsx`): una línea por renglón con botón de copiar; en "Alias: x" copia solo "x".
 - **Desplegado** el 2026-12-02 (deploy de `4466061`, que lo incluye).
+
+## v141 — Compensaciones a la vista en Movimientos (sin sumar)
+
+Pedido del dueño: una compensación (v96) quedaba bien en las dos cuentas corrientes pero no se veía en Caja. Ahora Movimientos (vista admin, `CashPeriodDetail`) tiene un bloque **"Compensaciones (N)"** debajo de Ingresos/Egresos, en violeta y con la leyenda "No mueven caja · no suman". Sin migración; no se tocó ninguna consulta de totales. tsc/lint en verde; verificado con Playwright a 375px contra la base local (compensación de prueba de $250.000: Ingresos/Egresos/Neto siguen en $0, el bloque la muestra, el modal linkea a las dos cuentas; datos borrados después).
+
+- `getCashPeriodOffsets` (`src/lib/cash.ts`): las filas `offset` del período, con la `debt` de cada una por `offsetDebt` → `CashOffsetRow` (pago a / deuda cargada a, con link a la página de la principal).
+- `OffsetMovementsSection` (`src/components/cash/offset-movements-section.tsx`): una fila por compensación ("Pago a X ⇄ deuda con Y") y un modal de solo lectura; se elimina desde cualquiera de las dos cuentas, como antes.
+- Respeta el período y el filtro por cuenta (aparece si toca cualquiera de las dos); con filtro de categoría se oculta (no son egresos). No entra en los totales, Saldos, Reportes ni el CSV.
+- Quedó afuera a propósito: las deudas sueltas (sueldo, facturas), que tampoco mueven caja. Si se quieren ver, el bloque puede pasar a "Sin movimiento de caja".

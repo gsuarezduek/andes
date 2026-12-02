@@ -9,9 +9,10 @@ import { CashPeriodPicker } from "./cash-period-picker";
 import { CurrencyTotalsDisplay } from "./currency-totals-display";
 import { CashExportButton } from "./cash-export-button";
 import { AccountMultiSelect } from "./account-multi-select";
+import { OffsetMovementsSection } from "./offset-movements-section";
 import { NO_CATEGORY, expandAccountIds, filterCashMovements } from "@/lib/cash-movement-filter";
 import { sumByCurrency } from "@/lib/currency";
-import type { CashMovementRow } from "@/lib/cash";
+import type { CashMovementRow, CashOffsetRow } from "@/lib/cash";
 import type { CashPeriod } from "@/lib/cash-period";
 
 export type PaymentMethodOption = {
@@ -33,6 +34,7 @@ export type ExpenseCategoryOption = { id: string; name: string };
 export function CashMovementsBoard({
   incomes,
   expenses,
+  offsets = [],
   paymentMethods,
   expenseCategories,
   period,
@@ -40,6 +42,8 @@ export function CashMovementsBoard({
 }: {
   incomes: CashMovementRow[];
   expenses: CashMovementRow[];
+  /** Compensaciones del período: se listan aparte y no suman en nada. */
+  offsets?: CashOffsetRow[];
   paymentMethods: PaymentMethodOption[];
   expenseCategories: ExpenseCategoryOption[];
   period: CashPeriod;
@@ -58,6 +62,15 @@ export function CashMovementsBoard({
     { accountIds: expandedIds, categoryId },
   );
   const selectedAccounts = paymentMethods.filter((m) => accountIds.includes(m.id));
+  // Con filtro de cuenta, una compensación aparece si toca cualquiera de sus
+  // dos cuentas. Con filtro de categoría no aplica (no son egresos): se ocultan.
+  const filteredOffsets = categoryId
+    ? []
+    : expandedIds.length
+      ? offsets.filter(
+          (o) => expandedIds.includes(o.payee?.id ?? "") || expandedIds.includes(o.creditor?.id ?? ""),
+        )
+      : offsets;
   // Subcuentas que entran solas por haber marcado su principal.
   const selectedSubaccounts = paymentMethods.filter((m) => expandedIds.includes(m.id) && !accountIds.includes(m.id));
 
@@ -162,6 +175,8 @@ export function CashMovementsBoard({
           totals={categoryId ? sumByCurrency(filteredExpenses) : undefined}
         />
       </div>
+
+      <OffsetMovementsSection offsets={filteredOffsets} />
     </div>
   );
 }

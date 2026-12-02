@@ -3,16 +3,23 @@ import { formatDateTime } from "@/lib/datetime";
 import { SectionTitle } from "@/components/ui/section-title";
 import { CashMovementsBoard, type PaymentMethodOption, type ExpenseCategoryOption } from "./cash-movements-board";
 import { CurrencyTotalsDisplay } from "./currency-totals-display";
-import type { CashPeriodDetail as CashPeriodDetailData, DeletedCashMovementRow, CashPeriod } from "@/lib/cash";
+import type {
+  CashPeriodDetail as CashPeriodDetailData,
+  CashOffsetRow,
+  DeletedCashMovementRow,
+  CashPeriod,
+} from "@/lib/cash";
 
 export function CashPeriodDetail({
   data,
+  offsets,
   deleted,
   paymentMethods,
   expenseCategories,
   period,
 }: {
   data: CashPeriodDetailData;
+  offsets: CashOffsetRow[];
   deleted: DeletedCashMovementRow[];
   paymentMethods: PaymentMethodOption[];
   expenseCategories: ExpenseCategoryOption[];
@@ -40,6 +47,7 @@ export function CashPeriodDetail({
       <CashMovementsBoard
         incomes={data.incomes}
         expenses={data.expenses}
+        offsets={offsets}
         paymentMethods={paymentMethods}
         expenseCategories={expenseCategories}
         period={period}
