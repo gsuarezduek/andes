@@ -197,3 +197,4 @@ Pedido del dueño: una compensación (v96) quedaba bien en las dos cuentas corri
 - `OffsetMovementsSection` (`src/components/cash/offset-movements-section.tsx`): una fila por compensación ("Pago a X ⇄ deuda con Y") y un modal de solo lectura; se elimina desde cualquiera de las dos cuentas, como antes.
 - Respeta el período y el filtro por cuenta (aparece si toca cualquiera de las dos); con filtro de categoría se oculta (no son egresos). No entra en los totales, Saldos, Reportes ni el CSV.
 - Quedó afuera a propósito: las deudas sueltas (sueldo, facturas), que tampoco mueven caja. Si se quieren ver, el bloque puede pasar a "Sin movimiento de caja".
+- **Desplegado** el 2026-12-02 (deploy de `1826604`).
