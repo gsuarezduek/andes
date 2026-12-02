@@ -31,6 +31,9 @@ describe("parseQuoteInput", () => {
       currency: "ars",
       quoteUrl: null,
       note: null,
+      availability: "available",
+      quotedModel: null,
+      location: null,
     });
   });
   it("valida fechas, total y link", () => {

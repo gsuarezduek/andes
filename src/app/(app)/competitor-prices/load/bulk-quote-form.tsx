@@ -79,6 +79,9 @@ export function BulkQuoteForm({ options }: { options: BulkOptions }) {
   }
 
   function removeRow(key: number) {
+    // Los errores van por posición: al quitar una fila quedarían corridos.
+    setRowErrors({});
+    setError(null);
     setRows((rs) => (rs.length === 1 ? [emptyRow(nextKey.current++)] : rs.filter((r) => r.key !== key)));
   }
 
