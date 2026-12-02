@@ -177,4 +177,4 @@ Pedido del dueño: los empleados cargaban un ingreso cuando era un egreso en Aso
 
 - **Asociados con los mismos botones que Proveedores**: "+ Ingreso"/"+ Egreso" se reemplazan por **+ Pago**, que primero pregunta "¿De dónde salió la plata?": *De una cuenta de la empresa* (egreso, `ProviderPaymentForm`) o *Un cliente le pagó directo* (ingreso, `AssociateIncomeForm`, ahora titulado "Cobro directo"). Por debajo no cambia nada: se siguen creando el mismo `expense`/`income`, y en Movimientos siguen figurando como Egreso/Ingreso. Los proveedores no tienen la opción de cobro directo (como antes).
 - **Cartel de color bajo el título de cada formulario** (`MovementExplainer`, `src/components/cash/movement-explainer.tsx`): Pago desde la empresa (celeste), Cobro directo (verde), Deuda (ámbar, con ejemplos distintos para asociado —sueldo, extras, algo que pagó con su plata— y proveedor —factura, service—; `DebtMovementForm` recibe `ownership`) y Compensación (violeta, con el ejemplo de las cubiertas).
-- Sin desplegar todavía.
+- **Desplegado** el 2026-12-02 (deploy de `89ff3a8`, que lo incluye).
