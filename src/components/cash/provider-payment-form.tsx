@@ -6,6 +6,7 @@ import { SelectField, TextField, TextareaField } from "@/components/ui/fields";
 import { useCashViewer } from "@/components/cash/cash-viewer-context";
 import { CurrencyToggle } from "@/components/cash/currency-toggle";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
+import { MovementExplainer } from "@/components/cash/movement-explainer";
 import { createCashMovement } from "@/app/(app)/caja/actions";
 import type { Currency } from "@/lib/currency";
 
@@ -68,6 +69,11 @@ export function ProviderPaymentForm({
           Cancelar
         </button>
       </div>
+      <MovementExplainer tone="payment">
+        <strong>Pago desde la empresa:</strong> le pagamos a {account.name} con plata de una cuenta de la
+        empresa (el <strong>Origen</strong>). Sale de la caja como <strong>egreso</strong> y baja lo que le
+        debemos.
+      </MovementExplainer>
       <TextareaField
         id="description"
         label="Detalle"

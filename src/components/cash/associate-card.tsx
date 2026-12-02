@@ -12,7 +12,7 @@ type PaymentMethodOption = { id: string; name: string; requiresNote?: boolean };
  * mecanismo que `ProviderCard`, ver `src/lib/third-party-accounts.ts`), con
  * el encabezado clickeable hacia `/caja/asociados/[id]` (el historial
  * completo vive ahí — pedido del dueño, mismo criterio que Saldos y
- * Proveedores). Los botones de "+ Ingreso"/"+ Egreso"/"+ Deuda" siguen acá,
+ * Proveedores). Los botones de "+ Pago"/"+ Deuda"/"Compensar" siguen acá,
  * para cargar sin salir de la lista (ver `AssociateQuickActions`, compartido
  * con la página individual).
  */

@@ -170,3 +170,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v131 — Habitaciones: ficha de ingreso del huésped firmada en el celular (inventario, garantía, documento, PDF y mail) | [habitaciones](habitaciones.md) |
 | v132 — Competencia: solo precios a mano, carga múltiple con fechas y total, fecha y aviso de precio viejo | [vehiculos](vehiculos.md) |
 | v133 — Sync: asignación automática de unidad a las reservas web sin unidad + alerta "Reserva sin disponibilidad" | [sync-vikrentcar](sync-vikrentcar.md) |
+| v134 — Cuentas corrientes: "+ Pago / + Deuda / Compensar" también en Asociados, con cartel explicativo en cada formulario | [caja-cuentas](caja-cuentas.md) |

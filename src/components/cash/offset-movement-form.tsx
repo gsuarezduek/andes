@@ -5,6 +5,7 @@ import type { PaymentMethodOwnership } from "@prisma/client";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SelectField, TextField, TextareaField } from "@/components/ui/fields";
 import { CurrencyToggle } from "@/components/cash/currency-toggle";
+import { MovementExplainer } from "@/components/cash/movement-explainer";
 import { createOffsetMovement } from "@/app/(app)/caja/offset-actions";
 import { groupSubaccounts } from "@/lib/subaccount-order";
 import type { Currency } from "@/lib/currency";
@@ -63,10 +64,12 @@ export function OffsetMovementForm({
           Cancelar
         </button>
       </div>
-      <p className="-mt-1 text-xs text-foreground/50">
-        Para cuando le pagamos a {account.name} contrayendo una deuda con otra cuenta corriente (ej. el
-        arreglo de su auto lo hizo un taller al que le quedamos debiendo). No mueve caja.
-      </p>
+      <MovementExplainer tone="offset">
+        <strong>Compensación:</strong> le pagamos a {account.name} cargándole esa misma deuda a otra cuenta
+        corriente, sin pasar por la caja. Ej: un asociado compra cubiertas para uso personal y el proveedor
+        se las cobra a la empresa: es una <strong>deuda</strong> con el proveedor y un <strong>pago</strong>{" "}
+        al asociado.
+      </MovementExplainer>
       <SelectField
         id="creditorAccountId"
         label="Se le carga la deuda a"

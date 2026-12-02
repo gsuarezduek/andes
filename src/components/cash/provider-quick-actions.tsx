@@ -48,7 +48,7 @@ export function ProviderQuickActions({
   }
   if (formOpen === "debt") {
     return (
-      <DebtMovementForm onCancel={() => setFormOpen("none")} onSuccess={() => setFormOpen("none")} account={provider} />
+      <DebtMovementForm onCancel={() => setFormOpen("none")} onSuccess={() => setFormOpen("none")} account={provider} ownership="provider" />
     );
   }
   return (

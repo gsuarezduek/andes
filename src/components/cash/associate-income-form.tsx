@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField, TextareaField } from "@/components/ui/fields";
 import { CurrencyToggle } from "@/components/cash/currency-toggle";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
+import { MovementExplainer } from "@/components/cash/movement-explainer";
 import { createCashMovement } from "@/app/(app)/caja/actions";
 import type { Currency } from "@/lib/currency";
 
@@ -44,11 +45,17 @@ export function AssociateIncomeForm({
           este mismo name — no duplicar el campo. */}
       {cuentaOptions.length <= 1 && <input type="hidden" name="paymentMethodId" value={cuentaId} />}
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-semibold">Nuevo ingreso — {account.name}</h4>
+        <h4 className="text-sm font-semibold">Cobro directo — {account.name}</h4>
         <button type="button" onClick={onCancel} className="text-xs text-foreground/50">
           Cancelar
         </button>
       </div>
+      <MovementExplainer tone="income">
+        <strong>Un cliente le pagó directo a {account.name}</strong> (a su cuenta o en mano) en vez de a la
+        empresa. Entra a la caja como <strong>ingreso</strong> de la empresa y baja lo que le debemos a{" "}
+        {account.name}, porque esa plata ya la tiene. Si le pagamos nosotros, no es esto: tocá Cancelar y
+        elegí &ldquo;De una cuenta de la empresa&rdquo;.
+      </MovementExplainer>
       <TextareaField
         id="description"
         label="Detalle"
@@ -73,7 +80,7 @@ export function AssociateIncomeForm({
       {selectedCuenta?.requiresNote && (
         <TextField id="paymentMethodNote" label="¿A dónde fue?" hint="Obligatorio para este medio de pago" required />
       )}
-      <SubmitButton pendingLabel="Guardando…">Agregar ingreso</SubmitButton>
+      <SubmitButton pendingLabel="Guardando…">Agregar cobro directo</SubmitButton>
     </form>
   );
 }
