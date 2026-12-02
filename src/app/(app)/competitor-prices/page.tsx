@@ -6,6 +6,7 @@ import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "./nav";
 import { ComparisonTable } from "./comparison-table";
 import { AutoUpdatePanel } from "./auto-update-panel";
+import { formatDateKey } from "@/lib/competitor-prices/manual";
 import { getAutoUpdateStatus } from "@/lib/competitor-prices/status";
 
 export const metadata: Metadata = { title: "Precios de la competencia — Andes" };
@@ -37,7 +38,7 @@ export default async function CompetitorPricesPage({
 
       {data.hasAutomatic ? <AutoUpdatePanel initial={autoStatus} /> : null}
 
-      {data.hasAutomatic && data.offsetsAvailable.length > 1 ? (
+      {data.offsetsAvailable.length > 1 ? (
         <div className="flex flex-wrap items-center gap-2">
           {data.offsetsAvailable.map((o) => (
             <ButtonLink
@@ -48,16 +49,28 @@ export default async function CompetitorPricesPage({
               {o === 0 ? "Hoy" : `+${o} días`}
             </ButtonLink>
           ))}
+          <span className="text-xs text-foreground/50">
+            Retiro {formatDateKey(data.targetKey)} (± {data.toleranceDays} días)
+          </span>
         </div>
       ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-foreground/50">
+          Debajo de cada precio, la fecha en que se cotizó; ⏱ = cotizado hace más de {data.staleDays} días.
+        </p>
+        <ButtonLink href="/competitor-prices/load" variant="secondary">
+          Cargar precios
+        </ButtonLink>
+      </div>
 
       <ComparisonTable data={data} />
 
       <p className="text-xs text-foreground/40">
-        Precio por día. Por cada competidor se muestra su auto más barato de la categoría; los precios
-        cargados a mano (en <span className="font-medium">Competidores</span>) tienen prioridad sobre los
-        automáticos. &quot;Nosotros&quot; es la tarifa diaria de nuestros autos con esa categoría asignada en su
-        ficha. Click en un precio para ver el detalle.
+        Precio por día (total ÷ días). Por cada competidor se muestra su auto más barato de la categoría, con la
+        cotización cuyo retiro cae más cerca de la fecha de la vista; si no hay ninguna, &quot;—&quot;. Las cotizaciones
+        viejas cargadas sin fechas cuentan solo en Hoy. &quot;Nosotros&quot; es la tarifa diaria de nuestros autos con esa
+        categoría asignada en su ficha. Click en un precio para ver el detalle y el link.
       </p>
     </div>
   );

@@ -9,12 +9,28 @@ import type { Currency } from "@prisma/client";
 /** `adapterKey` de un competidor sin búsqueda automática: el motor de scraping lo saltea. */
 export const MANUAL_ADAPTER_KEY = "manual";
 
+/**
+ * Interruptor de la búsqueda automática de precios (scraping de los sitios,
+ * v32/v130). Apagado a pedido del dueño (v132): solo se cargan precios a
+ * mano. Con `false` no hay botón "Actualizar precios ahora", el cron no
+ * corre, la tabla ignora los precios automáticos y no se ofrecen adaptadores
+ * ni la cola de rótulos. Nada se borra: adaptadores, motor y los precios
+ * automáticos ya guardados (historial) siguen ahí. Para reactivarlo, `true`.
+ */
+export const AUTOMATIC_PRICES_ENABLED = false;
+
 export type ManualPrice = {
   dailyPrice: number;
   currency: Currency;
   quotedAt: Date;
   createdByName: string;
   note: string | null;
+  /** "YYYY-MM-DD" del alquiler cotizado; null en precios cargados sin fechas. */
+  pickupDate?: string | null;
+  returnDate?: string | null;
+  totalPrice?: number | null;
+  days?: number | null;
+  quoteUrl?: string | null;
 };
 
 export type ManualCar = {
@@ -54,4 +70,86 @@ export function cheapestManualPerCategory(cars: ManualCar[]): Map<string, Manual
 function isBetter(a: ManualPrice, b: ManualPrice): boolean {
   if (a.currency !== b.currency) return a.currency === "ars";
   return a.dailyPrice < b.dailyPrice;
+}
+
+// ---------------------------------------------------------------------------
+// v132: cotizaciones con fechas de alquiler, total y días.
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 86_400_000;
+
+function dayNumber(key: string): number {
+  return Math.round(new Date(`${key}T00:00:00.000Z`).getTime() / DAY_MS);
+}
+
+/** "YYYY-MM-DD" + n días. */
+export function addDaysToKey(key: string, days: number): string {
+  return new Date((dayNumber(key) + days) * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Días de alquiler entre retiro y devolución (mismo día = 1). null si la devolución es anterior al retiro. */
+export function rentalDays(pickupKey: string, returnKey: string): number | null {
+  const diff = dayNumber(returnKey) - dayNumber(pickupKey);
+  if (diff < 0) return null;
+  return Math.max(1, diff);
+}
+
+/** Precio por día comparable: total / días, redondeado a 2 decimales. */
+export function dailyFromTotal(total: number, days: number): number {
+  return Math.round((total / days) * 100) / 100;
+}
+
+/**
+ * Qué precio de un auto entra en una vista (Hoy, +30, +60…): el de retiro
+ * más cercano a la fecha objetivo, dentro de ± `toleranceDays`; a igual
+ * distancia, el cotizado más recientemente. Los precios viejos sin fechas
+ * solo valen para Hoy (`offsetDays` 0), y solo si no hay uno con fechas que
+ * entre en la tolerancia. Si no hay ninguno, null: nunca se reutiliza el
+ * precio de otra ventana.
+ */
+export function pickPriceForTarget<T extends { pickupDate?: string | null; quotedAt: Date }>(
+  prices: T[],
+  opts: { targetKey: string; offsetDays: number; toleranceDays: number },
+): T | null {
+  const target = dayNumber(opts.targetKey);
+  let best: T | null = null;
+  let bestDistance = Infinity;
+  for (const p of prices) {
+    if (!p.pickupDate) continue;
+    const distance = Math.abs(dayNumber(p.pickupDate) - target);
+    if (distance > opts.toleranceDays) continue;
+    if (
+      distance < bestDistance ||
+      (distance === bestDistance && best && p.quotedAt.getTime() > best.quotedAt.getTime())
+    ) {
+      best = p;
+      bestDistance = distance;
+    }
+  }
+  if (best || opts.offsetDays !== 0) return best;
+  return latestManualPrice(prices.filter((p) => !p.pickupDate));
+}
+
+/** ¿El precio se cotizó hace más de `staleDays` días? */
+export function isStalePrice(quotedAt: Date, now: Date, staleDays: number): boolean {
+  return now.getTime() - quotedAt.getTime() > staleDays * DAY_MS;
+}
+
+/** URL http(s) válida o null (para el link de la cotización). */
+export function normalizeQuoteUrl(raw: string): string | null | { error: string } {
+  const v = raw.trim();
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return { error: "El link tiene que empezar con http:// o https://" };
+    return u.toString();
+  } catch {
+    return { error: "El link no es una dirección válida." };
+  }
+}
+
+/** "2026-12-08" → "08/12/2026" (o "08/12" con `short`), sin pasar por Date: una fecha pura no se corre de día. */
+export function formatDateKey(key: string, short = false): string {
+  const [y, m, d] = key.split("-");
+  return short ? `${d}/${m}` : `${d}/${m}/${y}`;
 }

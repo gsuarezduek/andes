@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { runCompetitorPriceCheck } from "@/lib/competitor-prices/engine";
+import { AUTOMATIC_PRICES_ENABLED } from "@/lib/competitor-prices/manual";
 import { isValidCronRequest } from "@/lib/cron-auth";
 
 export const runtime = "nodejs";
@@ -25,6 +26,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
 
+  if (!AUTOMATIC_PRICES_ENABLED) {
+    return NextResponse.json({ error: "búsqueda automática desactivada (AUTOMATIC_PRICES_ENABLED)" }, { status: 503 });
+  }
   const summary = await runCompetitorPriceCheck("cron");
   const status = summary.result === "error" ? 502 : 200;
   return NextResponse.json(summary, { status });

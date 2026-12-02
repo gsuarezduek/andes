@@ -4,11 +4,13 @@ import { useActionState, useState, useTransition } from "react";
 import type { Currency } from "@prisma/client";
 import { formatMoney } from "@/lib/contract";
 import { formatDate, formatDateTime } from "@/lib/datetime";
+import { formatDateKey } from "@/lib/competitor-prices/manual";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { FormError, SelectField, TextField, compactControlClass } from "@/components/ui/fields";
+import { FormError, SelectField, TextField } from "@/components/ui/fields";
+import { QuoteFields } from "../quote-fields";
 import {
   addCompetitorCarPrice,
   createCompetitorCar,
@@ -25,6 +27,12 @@ export type CarPriceView = {
   quotedAt: Date;
   createdByName: string;
   note: string | null;
+  /** "YYYY-MM-DD"; null en precios viejos cargados sin fechas. */
+  pickupDate: string | null;
+  returnDate: string | null;
+  days: number | null;
+  totalPrice: number | null;
+  quoteUrl: string | null;
 };
 
 export type CarView = {
@@ -32,17 +40,20 @@ export type CarView = {
   label: string;
   categoryId: string | null;
   categoryLabel: string | null;
-  /** Más reciente primero: `prices[0]` es el vigente. */
+  /** Más reciente primero. */
   prices: CarPriceView[];
 };
 
 export type CategoryOption = { id: string; label: string };
 
-const currencyPrefix = (c: Currency) => (c === "usd" ? "US$" : "$");
-/** Valor inicial de un input de precio con coma decimal (formato argentino; `parseDecimal` acepta ambas). */
-const priceInputValue = (p: CarPriceView | null) => (p ? String(p.dailyPrice).replace(".", ",") : "");
+/** "08/12 → 11/12 · 3 días" o "sin fechas". */
+function rentalText(p: CarPriceView): string {
+  if (!p.pickupDate) return "sin fechas";
+  const range = `${formatDateKey(p.pickupDate, true)}${p.returnDate ? ` → ${formatDateKey(p.returnDate, true)}` : ""}`;
+  return p.days ? `${range} · ${p.days} ${p.days === 1 ? "día" : "días"}` : range;
+}
 
-/** Autos de un competidor con su precio por día (cargado a mano) + alta de un auto nuevo. */
+/** Autos de un competidor con su última cotización + alta de un auto nuevo. */
 export function CompetitorCars({
   competitorId,
   cars,
@@ -70,54 +81,35 @@ export function CompetitorCars({
 
 function CarRow({ car, categories }: { car: CarView; categories: CategoryOption[] }) {
   const [open, setOpen] = useState(false);
-  const current = car.prices[0] ?? null;
-  const currency = current?.currency ?? "ars";
-  const [state, action] = useActionState<CompetitorFormState, FormData>(addCompetitorCarPrice.bind(null, car.id), {});
+  const last = car.prices[0] ?? null;
 
   return (
-    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <button type="button" onClick={() => setOpen(true)} className="min-w-0 text-left">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+    <li>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-foreground/[0.03]"
+      >
+        <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
           {car.label}
-          {car.categoryLabel ? (
-            <Badge tone="blue">{car.categoryLabel}</Badge>
+          {car.categoryLabel ? <Badge tone="blue">{car.categoryLabel}</Badge> : <Badge tone="amber">sin categoría</Badge>}
+          {car.prices.length > 1 ? (
+            <span className="text-xs font-normal text-foreground/50">{car.prices.length} cotizaciones</span>
+          ) : null}
+        </span>
+        <span className="text-xs text-foreground/60">
+          {last ? (
+            <>
+              <span className="font-medium text-foreground">{formatMoney(last.dailyPrice, last.currency)}/día</span>
+              {" · "}
+              {rentalText(last)} · cotizado {formatDate(last.quotedAt).slice(0, 5)}
+              {last.quoteUrl ? " · 🔗" : ""}
+            </>
           ) : (
-            <Badge tone="amber">sin categoría</Badge>
+            "sin precio"
           )}
-        </p>
-        <p className="text-xs text-foreground/50">
-          {current
-            ? `${formatMoney(current.dailyPrice, current.currency)}/día · ${formatDate(current.quotedAt)} · ${current.createdByName}`
-            : "sin precio"}
-          <span className="ml-1 underline">Ver historial</span>
-        </p>
+        </span>
       </button>
-
-      {/* key: al guardar un precio nuevo, el form se remonta con ese valor. */}
-      <form key={current?.id ?? "none"} action={action} className="flex shrink-0 flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <input type="hidden" name="currency" value={currency} />
-          <div className="relative flex-1 sm:w-36 sm:flex-none">
-            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-foreground/50">
-              {currencyPrefix(currency)}
-            </span>
-            <input
-              name="dailyPrice"
-              inputMode="decimal"
-              aria-label={`Precio por día de ${car.label}`}
-              defaultValue={priceInputValue(current)}
-              placeholder="Precio/día"
-              required
-              className={`${compactControlClass} w-full tabular-nums ${currency === "usd" ? "pl-10" : "pl-6"}`}
-            />
-          </div>
-          <SubmitButton variant="secondary" pendingLabel="…" className="h-10">
-            Guardar
-          </SubmitButton>
-        </div>
-        {state.error ? <p className="text-xs text-red-600 dark:text-red-400">{state.error}</p> : null}
-      </form>
-
       <CarModal car={car} categories={categories} open={open} onClose={() => setOpen(false)} />
     </li>
   );
@@ -134,7 +126,7 @@ function CarModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const current = car.prices[0] ?? null;
+  const last = car.prices[0] ?? null;
   const [priceState, priceAction] = useActionState<CompetitorFormState, FormData>(
     addCompetitorCarPrice.bind(null, car.id),
     {},
@@ -156,53 +148,44 @@ function CarModal({
   return (
     <Modal open={open} onClose={onClose} title={car.label} className="max-w-md">
       <div className="flex flex-col gap-5">
-        <form key={`price-${current?.id ?? "none"}`} action={priceAction} className="flex flex-col gap-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-foreground/60">Nuevo precio por día</p>
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <TextField
-              id="dailyPrice"
-              label="Precio por día"
-              inputMode="decimal"
-              defaultValue={priceInputValue(current)}
-              required
-            />
-            <SelectField id="currency" label="Moneda" defaultValue={current?.currency ?? "ars"}>
-              <option value="ars">$ pesos</option>
-              <option value="usd">US$ dólares</option>
-            </SelectField>
-          </div>
-          <TextField id="note" label="Nota (opcional)" placeholder="Ej. con seguro incluido, temporada alta" />
+        {/* key: después de guardar, el form se remonta vacío. */}
+        <form key={`price-${last?.id ?? "none"}`} action={priceAction} className="flex flex-col gap-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-foreground/60">Nueva cotización</p>
+          <QuoteFields idPrefix={`car-${car.id}`} defaultCurrency={last?.currency ?? "ars"} withNote />
           <FormError>{priceState.error}</FormError>
-          <SubmitButton className="self-start">Guardar precio</SubmitButton>
-        </form>
-
-        <form key={`car-${car.label}-${car.categoryId ?? ""}`} action={editAction} className="flex flex-col gap-3 border-t border-foreground/10 pt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-foreground/60">Datos del auto</p>
-          <TextField id="label" label="Auto" defaultValue={car.label} required />
-          <CategorySelect categories={categories} defaultValue={car.categoryId ?? ""} />
-          <FormError>{editState.error}</FormError>
-          <SubmitButton variant="secondary" className="self-start">
-            Guardar cambios
-          </SubmitButton>
+          <SubmitButton className="self-start">Guardar cotización</SubmitButton>
         </form>
 
         <div className="flex flex-col gap-2 border-t border-foreground/10 pt-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-foreground/60">Historial</p>
           {car.prices.length === 0 ? (
-            <p className="text-sm text-foreground/50">Sin precios cargados.</p>
+            <p className="text-sm text-foreground/50">Sin cotizaciones cargadas.</p>
           ) : (
             <ul className="flex flex-col divide-y divide-foreground/10">
-              {car.prices.map((p, i) => (
+              {car.prices.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                  <div>
+                  <div className="min-w-0">
                     <p className="tabular-nums">
                       <span className="font-medium">{formatMoney(p.dailyPrice, p.currency)}</span>/día
-                      {i === 0 ? <span className="ml-2 text-xs text-emerald-600">vigente</span> : null}
+                      {p.totalPrice != null ? (
+                        <span className="text-foreground/60"> · total {formatMoney(p.totalPrice, p.currency)}</span>
+                      ) : null}
                     </p>
+                    <p className="text-xs text-foreground/60">Alquiler: {rentalText(p)}</p>
                     <p className="text-xs text-foreground/50">
-                      {formatDateTime(p.quotedAt)} · {p.createdByName}
+                      Cotizado {formatDateTime(p.quotedAt)} · {p.createdByName}
                     </p>
-                    {p.note ? <p className="text-xs text-foreground/60">{p.note}</p> : null}
+                    {p.note ? <p className="whitespace-pre-wrap break-words text-xs text-foreground/60">{p.note}</p> : null}
+                    {p.quoteUrl ? (
+                      <a
+                        href={p.quoteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-medium underline"
+                      >
+                        Ver cotización →
+                      </a>
+                    ) : null}
                   </div>
                   <button
                     type="button"
@@ -217,6 +200,20 @@ function CarModal({
             </ul>
           )}
         </div>
+
+        <form
+          key={`car-${car.label}-${car.categoryId ?? ""}`}
+          action={editAction}
+          className="flex flex-col gap-3 border-t border-foreground/10 pt-4"
+        >
+          <p className="text-xs font-semibold uppercase tracking-wide text-foreground/60">Datos del auto</p>
+          <TextField id="label" label="Auto" defaultValue={car.label} required />
+          <CategorySelect categories={categories} defaultValue={car.categoryId ?? ""} />
+          <FormError>{editState.error}</FormError>
+          <SubmitButton variant="secondary" className="self-start">
+            Guardar cambios
+          </SubmitButton>
+        </form>
 
         <div className="border-t border-foreground/10 pt-4">
           {confirmDelete ? (
@@ -283,14 +280,9 @@ function NewCarForm({ competitorId, categories }: { competitorId: string; catego
       <form action={action} className="flex flex-col gap-3 px-4 pb-4">
         <TextField id="label" label="Auto" placeholder="Ej. Fiat Cronos 1.3" required />
         <CategorySelect categories={categories} defaultValue="" />
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <TextField id="dailyPrice" label="Precio por día" inputMode="decimal" required />
-          <SelectField id="currency" label="Moneda" defaultValue="ars">
-            <option value="ars">$ pesos</option>
-            <option value="usd">US$ dólares</option>
-          </SelectField>
-        </div>
-        <TextField id="note" label="Nota (opcional)" placeholder="Ej. con seguro incluido" />
+        <p className="text-xs text-foreground/50">
+          Los precios se cargan después, tocando el auto o desde &quot;Cargar precios&quot;.
+        </p>
         <FormError>{state.error}</FormError>
         <SubmitButton className="self-start" pendingLabel="Agregando…">
           Agregar auto

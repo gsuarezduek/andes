@@ -32,6 +32,7 @@ const COMMANDS: Command[] = [
   { id: "tasks", label: "Tareas", href: "/tasks", group: "Ir a", keywords: ["pendientes", "todo"] },
   { id: "reports", label: "Reportes", href: "/reports", group: "Ir a", keywords: ["estadisticas", "ocupacion", "ingresos", "metricas"], adminOnly: true },
   { id: "competitor-prices", label: "Precios de la competencia", href: "/competitor-prices", group: "Ir a", keywords: ["competencia", "competidores", "tarifas", "comparar"] },
+  { id: "competitor-prices-load", label: "Cargar precios de la competencia", href: "/competitor-prices/load", group: "Crear", keywords: ["competencia", "cotización", "cotizaciones", "precios"] },
   { id: "gps", label: "GPS", href: "/gps", group: "Ir a", keywords: ["dispositivos", "rastreo"] },
   { id: "horarios", label: "Horarios", href: "/horarios", group: "Ir a", keywords: ["turnos", "equipo", "guardia"] },
   { id: "access", label: "Accesos", href: "/access", group: "Ir a", keywords: ["contraseñas", "passwords", "credenciales", "usuarios"] },

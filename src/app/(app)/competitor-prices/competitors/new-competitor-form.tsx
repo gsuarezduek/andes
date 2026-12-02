@@ -21,6 +21,9 @@ export function NewCompetitorForm({ manualKey, adapterKeys }: { manualKey: strin
         placeholder="https://…"
         required={!isManual}
       />
+      {adapterKeys.length === 0 ? (
+        <input type="hidden" name="adapterKey" value={manualKey} />
+      ) : (
       <SelectField
         id="adapterKey"
         label="Carga de precios"
@@ -39,6 +42,7 @@ export function NewCompetitorForm({ manualKey, adapterKeys }: { manualKey: strin
           </option>
         ))}
       </SelectField>
+      )}
       <FormError>{state.error}</FormError>
       <SubmitButton className="self-start" pendingLabel="Agregando…">
         Agregar competidor

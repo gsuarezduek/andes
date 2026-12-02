@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import { dateToKey } from "@/lib/rooms/dates";
 import { ADAPTER_KEYS } from "@/lib/competitor-prices/adapters";
-import { MANUAL_ADAPTER_KEY } from "@/lib/competitor-prices/manual";
+import { AUTOMATIC_PRICES_ENABLED, MANUAL_ADAPTER_KEY } from "@/lib/competitor-prices/manual";
 import { ButtonLink } from "@/components/ui/button";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
@@ -40,7 +41,7 @@ export default async function CompetitorsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Competidores</h1>
           <p className="text-sm text-foreground/60">
-            Cada rentadora con sus autos y el precio por día. Tocá un auto para ver el historial o corregirlo.
+            Cada rentadora con sus autos y su última cotización. Tocá un auto para cargar otra, ver el historial o corregirlo.
           </p>
         </div>
         <ButtonLink href="/competitor-prices" variant="secondary" className="shrink-0">
@@ -63,6 +64,11 @@ export default async function CompetitorsPage() {
             quotedAt: p.quotedAt,
             createdByName: p.createdByName,
             note: p.note,
+            pickupDate: p.pickupDate ? dateToKey(p.pickupDate) : null,
+            returnDate: p.returnDate ? dateToKey(p.returnDate) : null,
+            days: p.days,
+            totalPrice: p.totalPrice != null ? Number(p.totalPrice) : null,
+            quoteUrl: p.quoteUrl,
           })),
         }));
         return (
@@ -76,7 +82,7 @@ export default async function CompetitorsPage() {
                 name: c.name,
                 url: c.url,
                 active: c.active,
-                adapterKey: c.adapterKey === MANUAL_ADAPTER_KEY ? null : c.adapterKey,
+                adapterKey: !AUTOMATIC_PRICES_ENABLED || c.adapterKey === MANUAL_ADAPTER_KEY ? null : c.adapterKey,
                 notes: c.notes,
               }}
             />
@@ -94,7 +100,10 @@ export default async function CompetitorsPage() {
 
       <section className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">Agregar competidor</h2>
-        <NewCompetitorForm manualKey={MANUAL_ADAPTER_KEY} adapterKeys={ADAPTER_KEYS.filter((k) => k !== "mock")} />
+        <NewCompetitorForm
+          manualKey={MANUAL_ADAPTER_KEY}
+          adapterKeys={AUTOMATIC_PRICES_ENABLED ? ADAPTER_KEYS.filter((k) => k !== "mock") : []}
+        />
       </section>
     </div>
   );

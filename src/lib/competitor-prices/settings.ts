@@ -7,6 +7,8 @@ export const DEFAULT_OFFSETS_DAYS = [0, 30, 60];
 export const DEFAULT_RENTAL_DURATION_DAYS = 3;
 export const DEFAULT_CONNECTOR_TIMEOUT_SECONDS = 60;
 export const DEFAULT_CONNECTOR_RETRIES = 1;
+export const DEFAULT_DATE_TOLERANCE_DAYS = 7;
+export const DEFAULT_STALE_PRICE_DAYS = 7;
 
 export type CompetitorPriceSettingsValue = {
   offsetsDays: number[];
@@ -15,6 +17,10 @@ export type CompetitorPriceSettingsValue = {
   connectorTimeoutSeconds: number;
   /** Reintentos ante fallo, timeout o "sin resultados". */
   connectorRetries: number;
+  /** Hoy/+30/+60 toman el precio cuyo retiro cae a ± estos días de la fecha objetivo. */
+  dateToleranceDays: number;
+  /** Un precio cotizado hace más que esto se marca viejo. */
+  stalePriceDays: number;
 };
 
 /** Lee el singleton (id=1); si no existe todavía, devuelve los defaults sin crear la fila. */
@@ -25,6 +31,8 @@ export async function getCompetitorPriceSettings(): Promise<CompetitorPriceSetti
     rentalDurationDays: row?.rentalDurationDays ?? DEFAULT_RENTAL_DURATION_DAYS,
     connectorTimeoutSeconds: row?.connectorTimeoutSeconds ?? DEFAULT_CONNECTOR_TIMEOUT_SECONDS,
     connectorRetries: row?.connectorRetries ?? DEFAULT_CONNECTOR_RETRIES,
+    dateToleranceDays: row?.dateToleranceDays ?? DEFAULT_DATE_TOLERANCE_DAYS,
+    stalePriceDays: row?.stalePriceDays ?? DEFAULT_STALE_PRICE_DAYS,
   };
 }
 

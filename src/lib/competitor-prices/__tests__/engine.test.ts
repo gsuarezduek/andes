@@ -16,6 +16,19 @@ const { prismaMock } = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
+// La búsqueda automática está apagada en producción (AUTOMATIC_PRICES_ENABLED,
+// v132); el motor se sigue testeando con el interruptor prendido.
+const flag = vi.hoisted(() => ({ enabled: true }));
+vi.mock("../manual", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../manual")>();
+  return {
+    ...actual,
+    get AUTOMATIC_PRICES_ENABLED() {
+      return flag.enabled;
+    },
+  };
+});
+
 import { runCompetitorPriceCheck } from "@/lib/competitor-prices/engine";
 
 const COMPETITOR = {
@@ -34,6 +47,7 @@ let checkIdCounter = 0;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  flag.enabled = true;
   checkIdCounter = 0;
   prismaMock.competitorCheckRun.findFirst.mockResolvedValue(null); // sin corrida en curso
   prismaMock.competitorCheckRun.findMany.mockResolvedValue([]); // ninguna corrida colgada
@@ -179,5 +193,13 @@ describe("runCompetitorPriceCheck", () => {
     const final = prismaMock.competitor.update.mock.calls.map((c) => c[0].data).find((d) => d.checkStatus === "ok");
     expect(final).toMatchObject({ checkStatus: "ok", lastError: null });
     expect(final.lastOkAt).toBeInstanceOf(Date);
+  });
+
+  it("con la búsqueda automática apagada no arranca ninguna corrida", async () => {
+    flag.enabled = false;
+    const summary = await runCompetitorPriceCheck("manual");
+    expect(summary.result).toBe("error");
+    expect(summary.message).toContain("desactivada");
+    expect(prismaMock.competitorCheckRun.create).not.toHaveBeenCalled();
   });
 });

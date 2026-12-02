@@ -46,3 +46,63 @@ describe("cheapestManualPerCategory", () => {
     expect(cheapestManualPerCategory(cars).get("suv")?.label).toBe("B");
   });
 });
+
+import { addDaysToKey, rentalDays, dailyFromTotal, pickPriceForTarget, isStalePrice, normalizeQuoteUrl } from "../manual";
+
+describe("rentalDays / dailyFromTotal", () => {
+  it("días entre fechas (mismo día = 1) y null si la devolución es anterior", () => {
+    expect(rentalDays("2026-12-08", "2026-12-11")).toBe(3);
+    expect(rentalDays("2026-12-08", "2026-12-08")).toBe(1);
+    expect(rentalDays("2026-12-08", "2026-12-07")).toBeNull();
+    expect(rentalDays("2026-12-30", "2027-01-02")).toBe(3);
+  });
+  it("total 246.333 en 3 días → 82.111", () => {
+    expect(dailyFromTotal(246333, 3)).toBe(82111);
+    expect(dailyFromTotal(100, 3)).toBe(33.33);
+  });
+  it("addDaysToKey cruza meses y años", () => {
+    expect(addDaysToKey("2026-12-02", 30)).toBe("2027-01-01");
+  });
+});
+
+describe("pickPriceForTarget", () => {
+  const q = (pickupDate: string | null, day: number, id: string) => ({ id, pickupDate, quotedAt: new Date(Date.UTC(2026, 11, day)) });
+  const opts = (targetKey: string, offsetDays: number, toleranceDays = 7) => ({ targetKey, offsetDays, toleranceDays });
+
+  it("cada vista toma el precio de su ventana", () => {
+    const prices = [q("2026-12-03", 1, "hoy"), q("2027-01-02", 1, "mas30")];
+    expect(pickPriceForTarget(prices, opts("2026-12-02", 0))?.id).toBe("hoy");
+    expect(pickPriceForTarget(prices, opts("2027-01-01", 30))?.id).toBe("mas30");
+  });
+  it("+60 sin precio cercano → null, no reutiliza el de Hoy", () => {
+    expect(pickPriceForTarget([q("2026-12-03", 1, "hoy")], opts("2027-01-31", 60))).toBeNull();
+  });
+  it("respeta la tolerancia (5 días afuera con tolerancia 3)", () => {
+    expect(pickPriceForTarget([q("2027-01-06", 1, "x")], opts("2027-01-01", 30, 3))).toBeNull();
+    expect(pickPriceForTarget([q("2027-01-06", 1, "x")], opts("2027-01-01", 30, 7))?.id).toBe("x");
+  });
+  it("a igual distancia gana la cotización más reciente", () => {
+    const prices = [q("2027-01-03", 1, "vieja"), q("2026-12-30", 2, "nueva")];
+    expect(pickPriceForTarget(prices, opts("2027-01-01", 30))?.id).toBe("nueva");
+  });
+  it("precios sin fechas: solo Hoy, y solo si no hay uno con fechas", () => {
+    const sinFecha = q(null, 1, "sinFecha");
+    expect(pickPriceForTarget([sinFecha], opts("2026-12-02", 0))?.id).toBe("sinFecha");
+    expect(pickPriceForTarget([sinFecha], opts("2027-01-01", 30))).toBeNull();
+    expect(pickPriceForTarget([sinFecha, q("2026-12-04", 1, "conFecha")], opts("2026-12-02", 0))?.id).toBe("conFecha");
+  });
+});
+
+describe("isStalePrice / normalizeQuoteUrl", () => {
+  it("viejo pasado N días", () => {
+    const now = new Date(Date.UTC(2026, 11, 10));
+    expect(isStalePrice(new Date(Date.UTC(2026, 11, 2)), now, 7)).toBe(true);
+    expect(isStalePrice(new Date(Date.UTC(2026, 11, 4)), now, 7)).toBe(false);
+  });
+  it("valida links http(s)", () => {
+    expect(normalizeQuoteUrl("")).toBeNull();
+    expect(normalizeQuoteUrl("https://www.europcar.com.ar/x?y=1")).toBe("https://www.europcar.com.ar/x?y=1");
+    expect(normalizeQuoteUrl("ftp://x.com")).toEqual({ error: expect.any(String) });
+    expect(normalizeQuoteUrl("no es link")).toEqual({ error: expect.any(String) });
+  });
+});

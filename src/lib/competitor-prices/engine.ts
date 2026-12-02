@@ -4,7 +4,7 @@ import { env } from "@/lib/env";
 import type { Competitor, CompetitorPriceStatus } from "@prisma/client";
 import { getCompetitorPriceSettings, resolveOffsetsToWindows } from "./settings";
 import { getAdapter } from "./adapters";
-import { MANUAL_ADAPTER_KEY } from "./manual";
+import { AUTOMATIC_PRICES_ENABLED, MANUAL_ADAPTER_KEY } from "./manual";
 import { suggestCategory, extractPriceCitation } from "./llm";
 import { resolveGroundedPrice } from "./grounding";
 import { finishRun, buildRunMessage, errMsg } from "./log";
@@ -83,6 +83,7 @@ export async function closeStaleRuns(now = new Date()): Promise<void> {
 export async function beginCompetitorPriceCheck(
   triggeredBy: "manual" | "cron",
 ): Promise<{ runId: string } | { error: string }> {
+  if (!AUTOMATIC_PRICES_ENABLED) return { error: "La búsqueda automática de precios está desactivada." };
   await closeStaleRuns();
   return prisma.$transaction(async (tx) => {
     const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${COMPETITOR_RUN_LOCK_KEY}) AS locked`;

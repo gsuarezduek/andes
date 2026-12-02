@@ -168,3 +168,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v129 — Competencia: renombrar y borrar categorías | [vehiculos](vehiculos.md) |
 | v130 — Competencia: "Actualizar precios ahora" en segundo plano, con estado por competidor | [vehiculos](vehiculos.md) |
 | v131 — Habitaciones: ficha de ingreso del huésped firmada en el celular (inventario, garantía, documento, PDF y mail) | [habitaciones](habitaciones.md) |
+| v132 — Competencia: solo precios a mano, carga múltiple con fechas y total, fecha y aviso de precio viejo | [vehiculos](vehiculos.md) |

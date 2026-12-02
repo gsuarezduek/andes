@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { TextField } from "@/components/ui/fields";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
+import { AUTOMATIC_PRICES_ENABLED } from "@/lib/competitor-prices/manual";
 import { CompetitorPricesNav } from "../nav";
 import { createCompetitorCategory, confirmCategoryMapping } from "../actions";
 import { CategoryRow } from "./category-row";
@@ -18,8 +19,9 @@ export default async function CompetitorCategoriesPage() {
       orderBy: { ordering: "asc" },
       include: { _count: { select: { vehicles: true, cars: true } } },
     }),
+    // La cola de rótulos es de la búsqueda automática: apagada, no se muestra.
     prisma.competitorCategoryMapping.findMany({
-      where: { categoryId: null },
+      where: AUTOMATIC_PRICES_ENABLED ? { categoryId: null } : { id: "__none__" },
       include: { competitor: { select: { name: true } }, suggestedCategory: { select: { label: true } } },
       orderBy: { createdAt: "desc" },
     }),
@@ -32,7 +34,7 @@ export default async function CompetitorCategoriesPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Categorías</h1>
           <p className="text-sm text-foreground/60">
-            Categorías internas para comparar contra la competencia, y la cola de rótulos nuevos sin confirmar.
+            Categorías para comparar nuestra flota contra la competencia.
           </p>
         </div>
         <ButtonLink href="/competitor-prices" variant="secondary">
@@ -42,6 +44,7 @@ export default async function CompetitorCategoriesPage() {
 
       <CompetitorPricesNav active="/competitor-prices/categories" />
 
+      {AUTOMATIC_PRICES_ENABLED ? (
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">
           Rótulos sin confirmar ({pendingMappings.length})
@@ -90,6 +93,7 @@ export default async function CompetitorCategoriesPage() {
           </ul>
         )}
       </section>
+      ) : null}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">Categorías</h2>

@@ -2200,6 +2200,16 @@ model CompetitorCarPrice {
   currency   Currency @default(ars)
   note       String?  @db.Text
 
+  // v132: fechas del alquiler cotizado (fechas puras, keyToDate/dateToKey),
+  // total y días — `dailyPrice` = total / días. Null en los precios viejos
+  // cargados solo como "precio por día": esos cuentan solo para "Hoy".
+  pickupDate DateTime? @map("pickup_date") @db.Date
+  returnDate DateTime? @map("return_date") @db.Date
+  days       Int?
+  totalPrice Decimal?  @map("total_price") @db.Decimal(12, 2)
+  /// Link a la cotización en el sitio del competidor.
+  quoteUrl   String?   @map("quote_url") @db.Text
+
   quotedAt DateTime @default(now()) @map("quoted_at")
 
   createdById   String? @map("created_by_id")
@@ -2381,6 +2391,10 @@ model CompetitorPriceSettings {
   // un fallo o timeout.
   connectorTimeoutSeconds Int      @default(60) @map("connector_timeout_seconds")
   connectorRetries        Int      @default(1) @map("connector_retries")
+  // v132: Hoy/+30/+60 toman el precio cuyo retiro cae a ± estos días de la
+  // fecha objetivo; un precio cotizado hace más de `stalePriceDays` se marca viejo.
+  dateToleranceDays       Int      @default(7) @map("date_tolerance_days")
+  stalePriceDays          Int      @default(7) @map("stale_price_days")
   updatedAt               DateTime @updatedAt @map("updated_at")
 
   @@map("competitor_price_settings")

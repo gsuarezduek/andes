@@ -2,11 +2,12 @@ import Link from "next/link";
 
 const items = [
   { href: "/competitor-prices", label: "Comparación" },
+  { href: "/competitor-prices/load", label: "Cargar precios" },
   { href: "/competitor-prices/competitors", label: "Competidores" },
   { href: "/competitor-prices/categories", label: "Categorías" },
 ] as const;
 
-/** Sub-navegación de la sección (3 vistas, cada una su propia página — no es TabBar porque son rutas reales, no estado en memoria). */
+/** Sub-navegación de la sección (4 vistas, cada una su propia página — no es TabBar porque son rutas reales, no estado en memoria). */
 export function CompetitorPricesNav({ active }: { active: (typeof items)[number]["href"] }) {
   return (
     <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">

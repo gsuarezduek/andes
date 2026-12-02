@@ -1,15 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { Prisma, type Currency } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { displayName } from "@/lib/user-display";
-import { parseDecimal } from "@/lib/number-input";
+import { keyToDate } from "@/lib/rooms/dates";
+import { parseQuoteInput, type ParsedQuote, type QuoteInput } from "@/lib/competitor-prices/quote-input";
 import { after } from "next/server";
 import { beginCompetitorPriceCheck, executeCompetitorPriceCheck } from "@/lib/competitor-prices/engine";
 import { ADAPTER_KEYS } from "@/lib/competitor-prices/adapters";
-import { MANUAL_ADAPTER_KEY } from "@/lib/competitor-prices/manual";
+import { AUTOMATIC_PRICES_ENABLED, MANUAL_ADAPTER_KEY } from "@/lib/competitor-prices/manual";
 
 export type CompetitorFormState = { error?: string; ok?: boolean };
 
@@ -39,7 +40,8 @@ export async function createCompetitor(_prev: CompetitorFormState, formData: For
   const url = String(formData.get("url") ?? "").trim() || null;
   const adapterKey = String(formData.get("adapterKey") ?? MANUAL_ADAPTER_KEY).trim();
   if (!name) return { error: "Falta el nombre." };
-  if (adapterKey !== MANUAL_ADAPTER_KEY && !ADAPTER_KEYS.includes(adapterKey)) return { error: "Tipo de carga inválido." };
+  if (adapterKey !== MANUAL_ADAPTER_KEY && (!AUTOMATIC_PRICES_ENABLED || !ADAPTER_KEYS.includes(adapterKey)))
+    return { error: "Tipo de carga inválido." };
   if (adapterKey !== MANUAL_ADAPTER_KEY && !url) return { error: "La búsqueda automática necesita la web del competidor." };
 
   await prisma.competitor.create({ data: { name, url, adapterKey } });
@@ -115,12 +117,31 @@ function revalidateManual() {
   revalidatePath("/competitor-prices");
 }
 
-function parsePrice(formData: FormData): { dailyPrice: number; currency: Currency; note: string | null } | { error: string } {
-  const dailyPrice = parseDecimal(String(formData.get("dailyPrice") ?? ""));
-  if (dailyPrice == null || dailyPrice <= 0) return { error: "Poné un precio por día mayor a cero." };
-  const currency = String(formData.get("currency") ?? "ars") === "usd" ? "usd" : "ars";
-  const note = String(formData.get("note") ?? "").trim() || null;
-  return { dailyPrice: Math.round(dailyPrice * 100) / 100, currency, note };
+/** Precio de una cotización desde un FormData (modal del auto): fechas, total, moneda, link y nota. */
+function quoteFromForm(formData: FormData): ParsedQuote | { error: string } {
+  const get = (k: string) => String(formData.get(k) ?? "");
+  return parseQuoteInput({
+    pickupDate: get("pickupDate"),
+    returnDate: get("returnDate"),
+    total: get("total"),
+    currency: get("currency"),
+    quoteUrl: get("quoteUrl"),
+    note: get("note"),
+  });
+}
+
+/** Columnas de CompetitorCarPrice desde una cotización ya validada. */
+function priceData(q: ParsedQuote) {
+  return {
+    dailyPrice: q.dailyPrice,
+    currency: q.currency,
+    note: q.note,
+    pickupDate: keyToDate(q.pickupDate),
+    returnDate: keyToDate(q.returnDate),
+    days: q.days,
+    totalPrice: q.totalPrice,
+    quoteUrl: q.quoteUrl,
+  };
 }
 
 async function parseCategoryId(formData: FormData): Promise<string | null | { error: string }> {
@@ -135,30 +156,22 @@ function isUniqueViolation(e: unknown): boolean {
 }
 
 /** Agrega un auto a un competidor junto con su primer precio por día. */
+/** Agrega un auto a un competidor (los precios se cargan desde "Cargar precios" o el modal del auto). */
 export async function createCompetitorCar(
   competitorId: string,
   _prev: CompetitorFormState,
   formData: FormData,
 ): Promise<CompetitorFormState> {
-  const user = await requireUser();
+  await requireUser();
   const label = String(formData.get("label") ?? "").trim();
   if (!label) return { error: "Falta el auto (ej. Fiat Cronos)." };
-  const price = parsePrice(formData);
-  if ("error" in price) return price;
   const categoryId = await parseCategoryId(formData);
   if (categoryId && typeof categoryId === "object") return categoryId;
 
   try {
-    await prisma.competitorCar.create({
-      data: {
-        competitorId,
-        label,
-        categoryId,
-        prices: { create: { ...price, createdById: user.id, createdByName: displayName(user) } },
-      },
-    });
+    await prisma.competitorCar.create({ data: { competitorId, label, categoryId } });
   } catch (e) {
-    if (isUniqueViolation(e)) return { error: `Este competidor ya tiene "${label}". Actualizale el precio desde su fila.` };
+    if (isUniqueViolation(e)) return { error: `Este competidor ya tiene "${label}".` };
     throw e;
   }
   revalidateManual();
@@ -172,16 +185,74 @@ export async function addCompetitorCarPrice(
   formData: FormData,
 ): Promise<CompetitorFormState> {
   const user = await requireUser();
-  const price = parsePrice(formData);
-  if ("error" in price) return price;
+  const quote = quoteFromForm(formData);
+  if ("error" in quote) return quote;
   const car = await prisma.competitorCar.findUnique({ where: { id: carId }, select: { id: true } });
   if (!car) return { error: "El auto ya no existe." };
 
   await prisma.competitorCarPrice.create({
-    data: { carId, ...price, createdById: user.id, createdByName: displayName(user) },
+    data: { carId, ...priceData(quote), createdById: user.id, createdByName: displayName(user) },
   });
   revalidateManual();
   return { ok: true };
+}
+
+/** Una fila de "Cargar precios". */
+export type BulkQuoteRow = QuoteInput & { competitorId: string; categoryId: string; label: string };
+
+export type BulkQuoteResult = { ok: true; saved: number } | { error: string; rowErrors?: Record<number, string> };
+
+/**
+ * "Cargar precios": guarda varias cotizaciones de una vez. Valida todas las
+ * filas antes de guardar nada (si una falla, no se guarda ninguna y se dice
+ * cuál). Cada fila busca el auto del competidor por nombre o lo crea; si la
+ * fila trae categoría, el auto queda con esa categoría.
+ */
+export async function saveCompetitorQuotes(rows: BulkQuoteRow[]): Promise<BulkQuoteResult> {
+  const user = await requireUser();
+  if (!Array.isArray(rows) || rows.length === 0) return { error: "No hay filas para guardar." };
+  if (rows.length > 100) return { error: "Son demasiadas filas: guardá hasta 100 por vez." };
+
+  const [competitors, categories] = await Promise.all([
+    prisma.competitor.findMany({ select: { id: true } }),
+    prisma.competitorCategory.findMany({ select: { id: true } }),
+  ]);
+  const competitorIds = new Set(competitors.map((c) => c.id));
+  const categoryIds = new Set(categories.map((c) => c.id));
+
+  const rowErrors: Record<number, string> = {};
+  const parsed: { competitorId: string; categoryId: string | null; label: string; quote: ParsedQuote }[] = [];
+  rows.forEach((row, i) => {
+    const label = String(row.label ?? "").trim();
+    if (!competitorIds.has(row.competitorId)) return void (rowErrors[i] = "Elegí el competidor.");
+    if (!label) return void (rowErrors[i] = "Falta el auto.");
+    const categoryId = row.categoryId ? row.categoryId : null;
+    if (categoryId && !categoryIds.has(categoryId)) return void (rowErrors[i] = "La categoría ya no existe.");
+    const quote = parseQuoteInput(row);
+    if ("error" in quote) return void (rowErrors[i] = quote.error);
+    parsed.push({ competitorId: row.competitorId, categoryId, label, quote });
+  });
+  if (Object.keys(rowErrors).length > 0) {
+    const n = Object.keys(rowErrors).length;
+    return { error: `${n === 1 ? "Hay 1 fila" : `Hay ${n} filas`} con datos para corregir. No se guardó nada.`, rowErrors };
+  }
+
+  const createdByName = displayName(user);
+  await prisma.$transaction(async (tx) => {
+    for (const r of parsed) {
+      const car = await tx.competitorCar.upsert({
+        where: { competitorId_label: { competitorId: r.competitorId, label: r.label } },
+        create: { competitorId: r.competitorId, label: r.label, categoryId: r.categoryId },
+        update: r.categoryId ? { categoryId: r.categoryId } : {},
+        select: { id: true },
+      });
+      await tx.competitorCarPrice.create({
+        data: { carId: car.id, ...priceData(r.quote), createdById: user.id, createdByName },
+      });
+    }
+  });
+  revalidateManual();
+  return { ok: true, saved: parsed.length };
 }
 
 /** Corrige el nombre o la categoría de un auto de un competidor. */
