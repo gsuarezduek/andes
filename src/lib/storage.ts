@@ -216,3 +216,6 @@ export function uploadKey(
 }
 
 export const actaKey = (inspectionId: string) => `actas/${inspectionId}.pdf`;
+
+/** PDF de la ficha de ingreso de una habitación (dentro de `actas/`: lo sirve /api/media). */
+export const roomCheckInPdfKey = (checkInId: string) => `actas/rooms/${checkInId}.pdf`;

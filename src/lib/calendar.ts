@@ -751,7 +751,7 @@ export async function getCalendarData(opts?: {
   const [roomPaymentRows, usdHistory] = roomBookingIds.length
     ? await Promise.all([
         prisma.cashMovement.findMany({
-          where: { roomBookingId: { in: roomBookingIds }, type: "income", deletedAt: null },
+          where: { roomBookingId: { in: roomBookingIds }, type: "income", isGuarantee: false, deletedAt: null },
           select: { roomBookingId: true, amount: true, currency: true, exchangeRate: true, createdAt: true },
         }),
         getUsdRateHistory(),

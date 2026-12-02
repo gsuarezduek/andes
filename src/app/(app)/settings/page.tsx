@@ -31,6 +31,11 @@ const options: { href: string; title: string; description: string }[] = [
     description: "Condiciones generales que el cliente lee y firma en la entrega y la devolución.",
   },
   {
+    href: "/settings/room-contract",
+    title: "Condiciones de habitaciones",
+    description: "Condiciones de hospedaje que el huésped lee y firma en la ficha de ingreso.",
+  },
+  {
     href: "/settings/owner-contract",
     title: "Contrato de cesión",
     description: "Cláusulas del contrato con los dueños de los autos de terceros.",

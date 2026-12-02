@@ -1,4 +1,5 @@
 import "server-only";
+import { roomInventoryItems } from "./check-in";
 import { prisma } from "@/lib/prisma";
 import { formatDateInput } from "@/lib/datetime";
 import { dateToKey, rangesOverlap } from "./dates";
@@ -215,6 +216,8 @@ export async function getRoomDetail(id: string) {
       nightlyRate: room.nightlyRate == null ? null : Number(room.nightlyRate),
       checkInTime: room.checkInTime,
       checkOutTime: room.checkOutTime,
+      address: room.address,
+      inventoryItems: roomInventoryItems(room.inventoryItems),
       notes: room.notes,
       sortOrder: room.sortOrder,
       archived: room.archivedAt != null,
@@ -239,6 +242,20 @@ export async function getBookingDetail(roomId: string, bookingId: string) {
       room: { select: { id: true, name: true, checkInTime: true, checkOutTime: true, nightlyRate: true } },
       cashMovements: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } },
       verifications: { orderBy: { createdAt: "desc" } },
+      checkIn: {
+        select: {
+          id: true,
+          createdAt: true,
+          userName: true,
+          guestName: true,
+          guestEmail: true,
+          pdfGeneratedAt: true,
+          clientEmailStatus: true,
+          clientEmailError: true,
+          adminEmailStatus: true,
+          adminEmailError: true,
+        },
+      },
     },
   });
   if (!booking) return null;
@@ -283,8 +300,20 @@ export async function getBookingDetail(roomId: string, bookingId: string) {
       nightlyRate: booking.room.nightlyRate == null ? null : Number(booking.room.nightlyRate),
     },
     createdByName: booking.createdByName,
+    checkIn: booking.checkIn,
+    // Garantías tomadas (en el ingreso o a mano): no son cobros, no restan del saldo.
+    guarantees: booking.cashMovements
+      .filter((m) => m.type === "income" && m.isGuarantee)
+      .map((m) => ({
+        id: m.id,
+        amount: Number(m.amount),
+        currency: m.currency,
+        paymentMethodName: m.paymentMethodName,
+        resolvedAt: m.guaranteeResolvedAt,
+        createdAt: m.createdAt,
+      })),
     payments: booking.cashMovements
-      .filter((m) => m.type === "income")
+      .filter((m) => m.type === "income" && !m.isGuarantee)
       .map((m) => ({
         id: m.id,
         description: m.description,

@@ -16,6 +16,8 @@ import { bookingGuestLabel } from "@/lib/rooms/queries";
 import { paymentSchema } from "@/lib/payment-schema";
 import { paymentsToCashMovements } from "@/lib/cash";
 import { autoUnverifyRoomBooking } from "@/lib/room-booking-verification-server";
+import { Prisma } from "@prisma/client";
+import { isDefaultInventory, parseInventoryText } from "@/lib/rooms/check-in";
 
 export type FormState = { error?: string; ok?: string };
 
@@ -42,6 +44,12 @@ const roomSchema = z.object({
   checkOutTime: timeStr,
   sortOrder: optionalInt,
   notes: optionalStr,
+  address: optionalStr.pipe(z.string().max(200, "La dirección es demasiado larga").nullable()),
+  inventoryItems: z.string().transform((text) => {
+    const items = parseInventoryText(text);
+    // La lista por defecto (o vacía) se guarda como null: sigue a la del sistema.
+    return items.length === 0 || isDefaultInventory(items) ? Prisma.DbNull : items;
+  }),
 });
 
 function parseRoom(formData: FormData) {
@@ -54,6 +62,8 @@ function parseRoom(formData: FormData) {
     checkOutTime: formData.get("checkOutTime") || "10:00",
     sortOrder: formData.get("sortOrder"),
     notes: formData.get("notes"),
+    address: formData.get("address"),
+    inventoryItems: String(formData.get("inventoryItems") ?? ""),
   });
 }
 
@@ -122,7 +132,8 @@ export async function removeFeed(feedId: string): Promise<void> {
   const feed = await prisma.roomCalendarFeed.findUnique({ where: { id: feedId }, select: { roomId: true } });
   if (!feed) return;
   await prisma.$transaction(async (tx) => {
-    await tx.roomBooking.deleteMany({ where: { feedId, cashMovements: { none: {} } } });
+    // Nunca se borra una estadía con cobros o con una ficha de ingreso firmada.
+    await tx.roomBooking.deleteMany({ where: { feedId, cashMovements: { none: {} }, checkIn: { is: null } } });
     await tx.roomBooking.updateMany({ where: { feedId }, data: { feedId: null } });
     await tx.roomCalendarFeed.delete({ where: { id: feedId } });
   });

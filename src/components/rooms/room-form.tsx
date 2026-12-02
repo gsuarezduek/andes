@@ -5,6 +5,7 @@ import { TextField, TextareaField, FormError } from "@/components/ui/fields";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ButtonLink } from "@/components/ui/button";
 import type { FormState } from "@/app/(app)/rooms/actions";
+import { DEFAULT_ROOM_INVENTORY } from "@/lib/rooms/check-in";
 
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
@@ -15,6 +16,8 @@ export type RoomFormValues = {
   nightlyRate: number | null;
   checkInTime: string;
   checkOutTime: string;
+  address: string | null;
+  inventoryItems: string[];
   sortOrder: number | null;
   notes: string | null;
 };
@@ -51,6 +54,20 @@ export function RoomForm({
         <TextField id="checkInTime" label="Entrada (check-in)" type="time" defaultValue={room?.checkInTime ?? "14:00"} required />
         <TextField id="checkOutTime" label="Salida (check-out)" type="time" defaultValue={room?.checkOutTime ?? "10:00"} required />
       </div>
+      <TextField
+        id="address"
+        label="Dirección"
+        defaultValue={room?.address ?? ""}
+        maxLength={200}
+        hint="Opcional — figura como «Lugar» en la ficha de ingreso del huésped."
+      />
+      <TextareaField
+        id="inventoryItems"
+        label="Inventario que se entrega"
+        defaultValue={(room?.inventoryItems ?? [...DEFAULT_ROOM_INVENTORY]).join("\n")}
+        rows={6}
+        hint="Un ítem por renglón. En el ingreso se tilda cada uno con el huésped. Cambiarlo no modifica fichas ya firmadas."
+      />
       <TextField
         id="sortOrder"
         label="Orden en el calendario"

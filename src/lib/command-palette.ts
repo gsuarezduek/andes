@@ -51,6 +51,7 @@ const COMMANDS: Command[] = [
   { id: "settings-payment-methods", label: "Medios de pago", href: "/settings/payment-methods", group: "Configuración", keywords: ["cuentas", "comision", "recargo", "efectivo", "tarjeta"], adminOnly: true },
   { id: "settings-expense-categories", label: "Categorías de gasto", href: "/settings/expense-categories", group: "Configuración", keywords: ["egresos"], adminOnly: true },
   { id: "settings-contract", label: "Contrato", href: "/settings/contract", group: "Configuración", keywords: ["condiciones generales", "clausulas", "legal", "firma", "acta"], adminOnly: true },
+  { id: "settings-room-contract", label: "Condiciones de habitaciones", href: "/settings/room-contract", group: "Configuración", keywords: ["hospedaje", "huesped", "ficha de ingreso", "check-in", "clausulas"], adminOnly: true },
   { id: "settings-owner-contract", label: "Contrato de cesión", href: "/settings/owner-contract", group: "Configuración", keywords: ["terceros", "propietario", "dueño", "titular", "clausulas"], adminOnly: true },
   { id: "settings-emails", label: "Correos electrónicos", href: "/settings/emails", group: "Configuración", keywords: ["mails", "resend", "acta", "informe mensual", "destinatarios"], adminOnly: true },
   { id: "settings-whatsapp", label: "Cuenta de WhatsApp", href: "/settings/whatsapp", group: "Configuración", keywords: ["chakra", "webhook", "plantillas"], adminOnly: true },

@@ -85,6 +85,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Fechas puras** (`@db.Date`: estadías, días especiales, turnos, vencimientos): `keyToDate`/`dateToKey` (`src/lib/rooms/dates.ts`), nunca `formatDateInput`, que corre el día.
 - **Textos firmados:** el diccionario `legal` (`src/lib/i18n/dictionaries.ts`) y `ORIGINAL_OWNER_CONTRACT_TEXT` no se editan más (los firmaron inspecciones y contratos viejos). Las condiciones nuevas se cargan como versión desde Configuración → Contrato.
 - **Borrar una reserva** (`src/app/(app)/rentals/actions/delete.ts`): todo modelo nuevo con FK obligatoria a `Rental` se suma a la transacción de borrado.
+- **Garantías** (`CashMovement.isGuarantee`) vinculadas a una reserva o estadía nunca cuentan como cobrado: toda suma de lo pagado filtra `isGuarantee: false`.
 - **Singletons** `id=1`: `ConditionSettings`, `EmailSettings`, `WhatsAppSettings`, `WhatsAppBotConfig`.
 - **Reportes** está cacheado (`unstable_cache`, tag `reports`): un cambio que lo afecte llama a `revalidateTag("reports")`. El dashboard del Home no se cachea a propósito.
 - **De cara al cliente** (acta, emails, bot, pantalla de firma): nunca el apodo interno del auto. Usar `vehicleBrandModel` (`src/lib/vehicle-ui.ts`).
@@ -132,7 +133,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v131.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v132.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

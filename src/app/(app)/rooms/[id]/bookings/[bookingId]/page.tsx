@@ -13,7 +13,9 @@ import { getCurrentUsdRate, getUsdRateHistory } from "@/lib/usd-rate-queries";
 import { paymentInCurrency, roomPaidTotal } from "@/lib/rooms/payments";
 import { canVerifyRoomBooking, isRoomBookingVerified } from "@/lib/room-booking-verification";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { SavedBanner } from "@/components/ui/saved-banner";
+import { ResendCheckInButton } from "@/components/rooms/resend-check-in-button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { BookingForm } from "@/components/rooms/booking-form";
 import { RoomPaymentForm } from "@/components/rooms/room-payment-form";
@@ -24,14 +26,21 @@ export const metadata: Metadata = { title: "Reserva de habitación — Andes" };
 
 const fmt = (k: string) => `${k.slice(8, 10)}/${k.slice(5, 7)}/${k.slice(0, 4)}`;
 
-export default async function RoomBookingPage({ params }: { params: Promise<{ id: string; bookingId: string }> }) {
+export default async function RoomBookingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; bookingId: string }>;
+  searchParams: Promise<{ checkin?: string }>;
+}) {
   const { id, bookingId } = await params;
+  const { checkin } = await searchParams;
   const user = await requireUser();
   const isAdmin = hasAdminAccess(user.role);
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
   const detail = await getBookingDetail(id, bookingId);
   if (!detail) notFound();
-  const { booking: b, room, payments, mirrored, overlaps, verifiedAt, verifiedByName, verifications, datesEdited } = detail;
+  const { booking: b, room, payments, guarantees, checkIn, mirrored, overlaps, verifiedAt, verifiedByName, verifications, datesEdited } = detail;
 
   const [rawPaymentMethods, usdRateInfo, usdHistory] = await Promise.all([
     prisma.paymentMethod.findMany({
@@ -120,6 +129,39 @@ export default async function RoomBookingPage({ params }: { params: Promise<{ id
         ) : null}
       </div>
 
+      <SavedBanner show={checkin === "1"} label="Ingreso registrado. La ficha se genera y se manda por mail en unos segundos." />
+
+      {!b.isBlock && (checkIn || b.status === "confirmed") && (
+        <section className="flex flex-col gap-3">
+          <SectionHeading description="Datos del huésped, inventario, garantía y firma. Una vez firmada no se puede editar.">
+            Ficha de ingreso
+          </SectionHeading>
+          {checkIn ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4 text-sm">
+              <p>
+                Firmada por <span className="font-medium">{checkIn.guestName}</span> · {formatDateTime(checkIn.createdAt)} · registró{" "}
+                {checkIn.userName}
+              </p>
+              <CheckInEmailStatus
+                label={checkIn.guestEmail ? `Mail al huésped (${checkIn.guestEmail})` : "Mail al huésped"}
+                status={checkIn.clientEmailStatus}
+                error={checkIn.clientEmailError}
+                generated={!!checkIn.pdfGeneratedAt}
+              />
+              <CheckInEmailStatus label="Copia al administrador" status={checkIn.adminEmailStatus} error={checkIn.adminEmailError} generated={!!checkIn.pdfGeneratedAt} />
+              <div className="flex flex-wrap gap-2">
+                <a href={`/api/rooms/check-ins?id=${checkIn.id}`} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center rounded-lg border border-foreground/15 px-4 font-medium">
+                  Ver ficha (PDF)
+                </a>
+                <ResendCheckInButton checkInId={checkIn.id} />
+              </div>
+            </div>
+          ) : (
+            <ButtonLink href={`/rooms/${id}/bookings/${bookingId}/check-in`}>Hacer ingreso del huésped</ButtonLink>
+          )}
+        </section>
+      )}
+
       {canVerifyRoomBooking(b.status, b.isBlock) && (
         <RoomBookingVerificationSection
           bookingId={b.id}
@@ -200,6 +242,24 @@ export default async function RoomBookingPage({ params }: { params: Promise<{ id
         ) : (
           <p className="text-sm text-foreground/50">Todavía no hay cobros registrados.</p>
         )}
+        {guarantees.length > 0 ? (
+          <div className="flex flex-col gap-1 text-sm">
+            <p className="font-medium">Garantías</p>
+            <ul className="divide-y divide-foreground/10 overflow-hidden rounded-xl border border-foreground/10">
+              {guarantees.map((g) => (
+                <li key={g.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs text-foreground/50">
+                      {g.paymentMethodName} · {formatDateTime(g.createdAt)} · {g.resolvedAt ? "resuelta" : "activa"}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-medium">{formatMoney(g.amount, g.currency)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-foreground/50">No cuentan como cobro. Se devuelven o se cobran desde Caja → Garantías.</p>
+          </div>
+        ) : null}
         <RoomPaymentForm bookingId={bookingId} paymentMethods={paymentMethods} bookingCurrency={b.currency} usdRate={usdRate} />
       </section>
     </div>
@@ -223,6 +283,35 @@ function ConvertedNote({
     <p className="text-xs text-foreground/50">
       ≈ {formatMoney(value, target)}
       {rate != null ? ` a ${formatMoney(rate, "ars")}` : " (cotización de referencia)"}
+    </p>
+  );
+}
+
+function CheckInEmailStatus({
+  label,
+  status,
+  error,
+  generated,
+}: {
+  label: string;
+  status: "sent" | "failed" | "skipped" | null;
+  error: string | null;
+  generated: boolean;
+}) {
+  const text = !generated
+    ? "generando la ficha…"
+    : status === "sent"
+      ? "enviado"
+      : status === "failed"
+        ? `falló${error ? `: ${error}` : ""}`
+        : status === "skipped"
+          ? `no se mandó${error ? `: ${error}` : ""}`
+          : "pendiente";
+  const tone = status === "sent" ? "text-emerald-600" : status === "failed" ? "text-red-600" : "text-foreground/60";
+  return (
+    <p className="text-xs">
+      <span className="text-foreground/60">{label}: </span>
+      <span className={tone}>{text}</span>
     </p>
   );
 }

@@ -291,6 +291,8 @@ model User {
   conditionSettingsEdits         ConditionSettingsEdit[]
   contractVersions               ContractVersion[]           @relation("ContractVersionCreatedBy")
   ownerContractVersions          OwnerContractVersion[]      @relation("OwnerContractVersionCreatedBy")
+  roomContractVersions           RoomContractVersion[]       @relation("RoomContractVersionCreatedBy")
+  roomCheckIns                   RoomCheckIn[]               @relation("RoomCheckInUser")
   ownerContracts                 OwnerContract[]             @relation("OwnerContractCreatedBy")
   loginEvents                    LoginEvent[]
   storageCleanupRuns             StorageCleanupRun[]
@@ -2372,14 +2374,14 @@ model CompetitorCheckRun {
 /// Singleton (mismo patrón que ConditionSettings) — ventanas de fecha y
 /// duración configurables sin tocar código. Default: hoy/+30/+60, 3 días.
 model CompetitorPriceSettings {
-  id                 Int      @id @default(1)
-  offsetsDays        Int[]    @default([0, 30, 60]) @map("offsets_days")
-  rentalDurationDays Int      @default(3) @map("rental_duration_days")
+  id                      Int      @id @default(1)
+  offsetsDays             Int[]    @default([0, 30, 60]) @map("offsets_days")
+  rentalDurationDays      Int      @default(3) @map("rental_duration_days")
   // v130: timeout de cada búsqueda (competidor × ventana) y reintentos ante
   // un fallo o timeout.
   connectorTimeoutSeconds Int      @default(60) @map("connector_timeout_seconds")
   connectorRetries        Int      @default(1) @map("connector_retries")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
 
   @@map("competitor_price_settings")
 }
@@ -2952,6 +2954,15 @@ model Room {
   checkInTime  String @default("14:00") @map("check_in_time")
   checkOutTime String @default("10:00") @map("check_out_time")
 
+  // Dirección de la habitación: es el "Lugar" de la ficha de ingreso.
+  address String?
+
+  // Inventario que se entrega con la habitación (lista de textos, en orden).
+  // Null = la lista por defecto (`DEFAULT_ROOM_INVENTORY`). Cada ficha de
+  // ingreso guarda su propia copia de lo que se tildó: editar esto no cambia
+  // fichas ya firmadas.
+  inventoryItems Json? @map("inventory_items")
+
   notes String? @db.Text
 
   // Orden manual en el Calendario (menor = más arriba), nulos al final.
@@ -3058,6 +3069,7 @@ model RoomBooking {
 
   cashMovements CashMovement[]
   verifications RoomBookingVerification[]
+  checkIn       RoomCheckIn?
 
   @@unique([feedId, externalUid])
   @@index([roomId, startDate])
@@ -3268,4 +3280,104 @@ model CashCount {
   @@index([createdAt])
   @@index([matches, reviewedAt])
   @@map("cash_counts")
+}
+
+/// Condiciones que el huésped firma en la ficha de ingreso de una habitación
+/// (Configuración → Contrato → Habitaciones). Append-only, igual que
+/// `ContractVersion`: cada ficha apunta a la versión que firmó. Sin ninguna
+/// versión rige el texto original del sistema (`roomCheckInDictionary().legal`).
+model RoomContractVersion {
+  id            String   @id @default(cuid())
+  esTitle       String   @map("es_title")
+  esBody        String   @map("es_body")
+  enTitle       String   @map("en_title")
+  enBody        String   @map("en_body")
+  createdById   String?  @map("created_by_id")
+  createdBy     User?    @relation("RoomContractVersionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String   @map("created_by_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  checkIns RoomCheckIn[]
+
+  @@index([createdAt])
+  @@map("room_contract_versions")
+}
+
+/// Ficha de ingreso firmada de una estadía (check-in): datos del huésped,
+/// inventario, documento, garantía y firma. **Inmutable**: no hay edición ni
+/// borrado. Todo lo que se imprime en el PDF se guarda acá como copia al
+/// momento de firmar (fechas, horarios, plata, habitación), así el PDF
+/// regenerado nunca cambia aunque después se edite la estadía o la habitación.
+/// Nunca se guardan datos de la tarjeta salvo marca y últimos 4 dígitos.
+model RoomCheckIn {
+  id String @id @default(cuid())
+
+  bookingId String      @unique @map("booking_id")
+  booking   RoomBooking @relation(fields: [bookingId], references: [id])
+
+  // Id del borrador del formulario: las fotos y la firma se suben bajo
+  // `uploads/{draftId}/…`, y hace idempotente el guardado (un doble toque
+  // en "Confirmar" no crea dos fichas).
+  draftId String @unique @map("draft_id")
+
+  language Language @default(es)
+
+  guestName        String  @map("guest_name")
+  guestDocNumber   String  @map("guest_doc_number")
+  guestNationality String? @map("guest_nationality")
+  guestAddress     String? @map("guest_address")
+  guestCountry     String? @map("guest_country")
+  guestPhone       String? @map("guest_phone")
+  guestEmail       String? @map("guest_email")
+  emergencyContact String? @map("emergency_contact")
+
+  // Tarjeta presentada en garantía: SOLO marca y últimos 4 dígitos.
+  cardBrand String? @map("card_brand")
+  cardLast4 String? @map("card_last4")
+
+  // Claves de storage de las fotos del documento (string[]).
+  documentKeys Json @map("document_keys")
+
+  // Inventario tildado: [{ label, ok }].
+  inventory      Json    @map("inventory")
+  inventoryNotes String? @map("inventory_notes") @db.Text
+
+  // Copia al momento de firmar.
+  roomName     String   @map("room_name")
+  roomAddress  String?  @map("room_address")
+  startDate    DateTime @map("start_date") @db.Date
+  endDate      DateTime @map("end_date") @db.Date
+  checkInTime  String   @map("check_in_time")
+  checkOutTime String   @map("check_out_time")
+  currency     Currency
+  totalAmount  Decimal  @map("total_amount") @db.Decimal(12, 2)
+  paidAmount   Decimal  @map("paid_amount") @db.Decimal(12, 2)
+
+  // Garantía tomada en el ingreso (si hubo): el movimiento vive en Caja →
+  // Garantías; acá queda la copia de lo que se imprimió.
+  guaranteeAmount     Decimal?  @map("guarantee_amount") @db.Decimal(12, 2)
+  guaranteeCurrency   Currency? @map("guarantee_currency")
+  guaranteeMethodName String?   @map("guarantee_method_name")
+
+  contractVersionId String?              @map("contract_version_id")
+  contractVersion   RoomContractVersion? @relation(fields: [contractVersionId], references: [id])
+
+  signatureKey String @map("signature_key")
+  signerName   String @map("signer_name")
+
+  userId   String? @map("user_id")
+  user     User?   @relation("RoomCheckInUser", fields: [userId], references: [id], onDelete: SetNull)
+  userName String  @map("user_name")
+
+  pdfGeneratedAt    DateTime?        @map("pdf_generated_at")
+  clientEmailStatus ActaEmailStatus? @map("client_email_status")
+  clientEmailError  String?          @map("client_email_error")
+  clientEmailSentAt DateTime?        @map("client_email_sent_at")
+  adminEmailStatus  ActaEmailStatus? @map("admin_email_status")
+  adminEmailError   String?          @map("admin_email_error")
+  adminEmailSentAt  DateTime?        @map("admin_email_sent_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("room_check_ins")
 }

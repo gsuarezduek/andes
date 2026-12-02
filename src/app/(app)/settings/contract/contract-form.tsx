@@ -16,13 +16,18 @@ import { saveContract, type SaveContractState } from "./actions";
 export function ContractForm({
   initial,
   original,
+  save = saveContract,
+  saveLabel = "Guardar contrato",
 }: {
   initial: ContractVersionFields;
   /** Texto original del sistema, para "Volver al texto original". */
   original: ContractVersionFields;
+  /** Acción que guarda la versión (default: el contrato de autos). */
+  save?: (prev: SaveContractState, formData: FormData) => Promise<SaveContractState>;
+  saveLabel?: string;
 }) {
   const [values, setValues] = useState(initial);
-  const [state, action] = useActionState<SaveContractState, FormData>(saveContract, {});
+  const [state, action] = useActionState<SaveContractState, FormData>(save, {});
   const set = (k: keyof ContractVersionFields) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [k]: e.target.value }));
 
@@ -39,7 +44,7 @@ export function ContractForm({
       <LocaleBlock
         prefix="en"
         heading="Texto en inglés"
-        description="Se muestra en los alquileres marcados en inglés, y al cliente que cambie el idioma en la pantalla de firma."
+        description="Se muestra cuando la firma se hace en inglés."
         title={values.enTitle}
         body={values.enBody}
         onTitle={set("enTitle")}
@@ -51,7 +56,7 @@ export function ContractForm({
       )}
       {state.unchanged && (
         <p className="rounded-lg bg-foreground/5 px-3 py-2 text-sm text-foreground/70">
-          No hubo cambios respecto del contrato vigente: no se guardó una versión nueva.
+          No hubo cambios respecto del texto vigente: no se guardó una versión nueva.
         </p>
       )}
 
@@ -65,7 +70,7 @@ export function ContractForm({
           >
             Volver al texto original
           </button>
-          <SubmitButton pendingLabel="Guardando…">Guardar contrato</SubmitButton>
+          <SubmitButton pendingLabel="Guardando…">{saveLabel}</SubmitButton>
         </div>
       </div>
     </form>
