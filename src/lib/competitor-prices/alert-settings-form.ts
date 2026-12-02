@@ -19,6 +19,10 @@ export type ParsedAlertSettings = {
     ruleStale: boolean;
     ruleWeeklyChange: boolean;
     dailyHour: number;
+    highOccupancyPct: number;
+    lowOccupancyPct: number;
+    targetMarginPct: number;
+    scarcityMarginPct: number;
   };
   staleDays: number;
   overrides: { categoryId: string; offsetDays: number; diffThresholdPct: number }[];
@@ -32,6 +36,10 @@ const INT_FIELDS = [
   { key: "weeklyChangePct", label: "Umbral de variación semanal", min: 1, max: 500 },
   { key: "dailyHour", label: "Hora de la revisión diaria", min: 0, max: 23 },
   { key: "staleDays", label: "Días de precio vigente", min: 1, max: 90 },
+  { key: "highOccupancyPct", label: "Ocupación alta", min: 1, max: 100 },
+  { key: "lowOccupancyPct", label: "Ocupación baja", min: 0, max: 99 },
+  { key: "targetMarginPct", label: "Margen objetivo", min: 0, max: 90 },
+  { key: "scarcityMarginPct", label: "Margen con poca oferta", min: 0, max: 90 },
 ] as const;
 
 function parseIntField(raw: string | null, label: string, min: number, max: number): number | { error: string } {
@@ -53,6 +61,8 @@ export function parseAlertSettingsForm(
     if (typeof n === "object") return n;
     ints[f.key] = n;
   }
+  if (ints.lowOccupancyPct >= ints.highOccupancyPct)
+    return { error: "La ocupación baja tiene que ser menor que la alta." };
   const overrides: ParsedAlertSettings["overrides"] = [];
   for (const [name, raw] of entries) {
     if (!name.startsWith("override.")) continue;
@@ -79,6 +89,10 @@ export function parseAlertSettingsForm(
       ruleStale: on("ruleStale"),
       ruleWeeklyChange: on("ruleWeeklyChange"),
       dailyHour: ints.dailyHour,
+      highOccupancyPct: ints.highOccupancyPct,
+      lowOccupancyPct: ints.lowOccupancyPct,
+      targetMarginPct: ints.targetMarginPct,
+      scarcityMarginPct: ints.scarcityMarginPct,
     },
     staleDays: ints.staleDays,
     overrides,

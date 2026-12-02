@@ -100,6 +100,14 @@ export function ComparisonTable({
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                   {row.ourPrice != null ? formatArs(row.ourPrice) : "—"}
+                  {row.occupancy ? (
+                    <span
+                      className="block text-xs text-foreground/50"
+                      title={`Ocupación propia ${row.occupancy.pct}% del ${row.occupancy.fromKey.slice(8)}/${row.occupancy.fromKey.slice(5, 7)} al ${row.occupancy.toKey.slice(8)}/${row.occupancy.toKey.slice(5, 7)}`}
+                    >
+                      {row.occupancy.free} de {row.occupancy.total} libres
+                    </span>
+                  ) : null}
                 </td>
                 {data.competitors.map((c) => {
                   const cell = row.cells[c.id];

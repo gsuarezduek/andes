@@ -1,7 +1,9 @@
 import "server-only";
 import type { Currency, CompetitorPriceStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { formatDateInput } from "@/lib/datetime";
+import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
+import { BLOCKING_RENTAL_STATUSES } from "@/lib/sync/unit-assignment-plan";
+import { fleetOccupancy, rateForDays, windowDayKeys, type Occupancy, type SeasonRow } from "./fleet";
 import { dateToKey, keyToDate } from "@/lib/rooms/dates";
 import { getCompetitorPriceSettings } from "./settings";
 import { competitorPriceDelta } from "./display";
@@ -56,6 +58,8 @@ export type ComparisonRow = {
   deltaPercent: number | null;
   /** Algún competidor cotizó en US$: el % no lo incluye y no hay alerta de diferencia. */
   hasUsd: boolean;
+  /** Ocupación propia de la categoría en los días de la vista; null sin autos propios en ella. */
+  occupancy: Occupancy | null;
 };
 
 export type ComparisonData = {
@@ -82,7 +86,16 @@ export function normalizeOffsetDays(raw: number | undefined, available: number[]
 export type ComparisonSource = {
   competitors: { id: string; name: string; adapterKey: string }[];
   categories: { id: string; label: string }[];
-  ourVehicles: { competitorCategoryId: string | null; dailyRate: Prisma.Decimal | number | null }[];
+  /** Autos propios no archivados con categoría de competencia (para "Nosotros" y la ocupación). */
+  fleet: {
+    id: string;
+    competitorCategoryId: string | null;
+    dailyRate: Prisma.Decimal | number | null;
+    wpCarId: number | null;
+  }[];
+  /** Reservas que bloquean esos autos y tocan el rango cargado. */
+  rentals: { vehicleId: string | null; startAt: Date; endAt: Date }[];
+  seasonRates: SeasonRow[];
   manualCars: {
     competitorId: string;
     label: string;
@@ -121,8 +134,13 @@ export type ComparisonSource = {
 };
 
 /** Lee competidores activos, categorías, tarifas propias, autos con su historial y los "Sin disponibilidad" con retiro entre `fromKey` y `toKey`. */
-export async function loadComparisonSource(range: { fromKey: string; toKey: string }): Promise<ComparisonSource> {
-  const [competitors, categories, ourVehicles, manualCars, stockouts] = await Promise.all([
+export async function loadComparisonSource(range: {
+  fromKey: string;
+  toKey: string;
+  /** Hasta dónde se necesitan reservas (último retiro de una vista + duración). */
+  rentalsToKey: string;
+}): Promise<ComparisonSource> {
+  const [competitors, categories, fleet, manualCars, stockouts, seasonRates] = await Promise.all([
     prisma.competitor.findMany({
       where: { active: true },
       orderBy: { name: "asc" },
@@ -132,8 +150,8 @@ export async function loadComparisonSource(range: { fromKey: string; toKey: stri
     prisma.vehicle.findMany({
       // "Nosotros" es la tarifa de la flota propia (dailyRate la trae el
       // sync de VikRentCar, que un auto de tercero nunca tiene mapeado).
-      where: { ownership: "own", archivedAt: null, competitorCategoryId: { not: null }, dailyRate: { not: null } },
-      select: { competitorCategoryId: true, dailyRate: true },
+      where: { ownership: "own", archivedAt: null, competitorCategoryId: { not: null } },
+      select: { id: true, competitorCategoryId: true, dailyRate: true, wpCarId: true },
     }),
     prisma.competitorCar.findMany({
       where: { competitor: { active: true } },
@@ -152,8 +170,32 @@ export async function loadComparisonSource(range: { fromKey: string; toKey: stri
       },
       orderBy: { quotedAt: "desc" },
     }),
+    prisma.seasonRate.findMany(),
   ]);
-  return { competitors, categories, ourVehicles, manualCars, stockouts };
+  const rentals = await prisma.rental.findMany({
+    where: {
+      vehicleId: { in: fleet.map((v) => v.id) },
+      status: { in: [...BLOCKING_RENTAL_STATUSES] },
+      startAt: { lt: mendozaWallTimeToUtc(`${addDaysToKey(range.rentalsToKey, 1)}T00:00`) },
+      endAt: { gt: mendozaWallTimeToUtc(`${range.fromKey}T00:00`) },
+    },
+    select: { vehicleId: true, startAt: true, endAt: true },
+  });
+  return {
+    competitors,
+    categories,
+    fleet,
+    rentals,
+    manualCars,
+    stockouts,
+    seasonRates: seasonRates.map((r) => ({
+      fromSeconds: r.fromSeconds,
+      toSeconds: r.toSeconds,
+      year: r.year,
+      diffPercent: Number(r.diffPercent),
+      carIds: r.carIds,
+    })),
+  };
 }
 
 /** La fuente como estaba en `asOf`: sin lo cotizado después (para comparar contra "hace una semana"). */
@@ -179,20 +221,33 @@ export function buildComparisonRows(
     now: Date;
     toleranceDays: number;
     staleDays: number;
+    /** Días de alquiler de la vista (tarifa propia con temporadas y ocupación). */
+    rentalDays: number;
+    /** "Hoy" para des-aplicar la temporada de `dailyRate` (por defecto `now`). */
+    rateNow?: Date;
     extraCells?: Map<string, Map<string, ComparisonCell>>;
   },
 ): { rows: ComparisonRow[]; targetKey: string; competitorsWithData: Set<string> } {
   const { offsetDays, now, toleranceDays, staleDays } = opts;
   const targetKey = addDaysToKey(formatDateInput(now), offsetDays);
+  const dayKeys = windowDayKeys(targetKey, opts.rentalDays);
 
-  // "Nosotros" por categoría: promedio del dailyRate (ya viene de VikRentCar,
-  // siempre ARS) de los vehículos propios mapeados a esa categoría.
+  // "Nosotros" por categoría: promedio, entre los autos propios mapeados a
+  // esa categoría, de su tarifa de VikRentCar (siempre ARS) para los días de
+  // la vista, con temporadas (v137). La ocupación, sobre los mismos autos.
   const ourByCategory = new Map<string, number[]>();
-  for (const v of src.ourVehicles) {
-    if (!v.competitorCategoryId || v.dailyRate == null) continue;
-    const list = ourByCategory.get(v.competitorCategoryId) ?? [];
-    list.push(Number(v.dailyRate));
-    ourByCategory.set(v.competitorCategoryId, list);
+  const fleetByCategory = new Map<string, string[]>();
+  for (const v of src.fleet) {
+    if (!v.competitorCategoryId) continue;
+    fleetByCategory.set(v.competitorCategoryId, [...(fleetByCategory.get(v.competitorCategoryId) ?? []), v.id]);
+    const rate = rateForDays(
+      { dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null, wpCarId: v.wpCarId },
+      src.seasonRates,
+      dayKeys,
+      opts.rateNow ?? now,
+    );
+    if (rate == null) continue;
+    ourByCategory.set(v.competitorCategoryId, [...(ourByCategory.get(v.competitorCategoryId) ?? []), rate]);
   }
 
   const cellsByCategory = new Map<string, Map<string, ComparisonCell>>();
@@ -314,6 +369,11 @@ export function buildComparisonRows(
       ourPrice,
       cells: Object.fromEntries(cellsMap),
       deltaPercent: competitorPriceDelta(ourPrice, competitorArsPrices),
+      occupancy: fleetOccupancy(fleetByCategory.get(cat.id) ?? [], src.rentals, {
+        targetKey,
+        days: opts.rentalDays,
+        now,
+      }),
       hasUsd: [...cellsMap.values()].some((c) => c.currency === "usd" && c.price != null),
     };
   });
@@ -328,7 +388,11 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
   const tolerance = settings.dateToleranceDays;
 
   const [src, currentPrices] = await Promise.all([
-    loadComparisonSource({ fromKey: addDaysToKey(targetKey, -tolerance), toKey: addDaysToKey(targetKey, tolerance) }),
+    loadComparisonSource({
+      fromKey: addDaysToKey(targetKey, -tolerance),
+      toKey: addDaysToKey(targetKey, tolerance),
+      rentalsToKey: addDaysToKey(targetKey, settings.rentalDurationDays),
+    }),
     AUTOMATIC_PRICES_ENABLED
       ? prisma.competitorCurrentPrice.findMany({
           where: { pickupOffsetDays: offsetDays },
@@ -368,6 +432,7 @@ export async function getComparisonData(offsetDaysRaw?: number, now = new Date()
     now,
     toleranceDays: tolerance,
     staleDays: settings.stalePriceDays,
+    rentalDays: settings.rentalDurationDays,
     extraCells: autoCells,
   });
 

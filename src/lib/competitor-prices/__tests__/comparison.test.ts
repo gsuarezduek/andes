@@ -22,6 +22,25 @@ describe("normalizeOffsetDays", () => {
 // v136: la Comparación como función pura (la usa también el motor de alertas).
 import { buildComparisonRows, sourceAsOf, type ComparisonSource } from "../comparison";
 
+describe("buildComparisonRows — Nosotros con temporada", () => {
+  it("usa la tarifa de los días de la vista (temporada +20% en enero, ninguna hoy)", () => {
+    const src: ComparisonSource = {
+      competitors: [],
+      categories: [{ id: "eco", label: "Económicos" }],
+      fleet: [{ id: "v1", competitorCategoryId: "eco", dailyRate: 100000, wpCarId: 5 }],
+      rentals: [],
+      // 1 al 10 de enero, cualquier año, +20% para el modelo 5.
+      seasonRates: [{ fromSeconds: 0, toSeconds: 9 * 86400, year: null, diffPercent: 20, carIds: [5] }],
+      manualCars: [],
+      stockouts: [],
+    };
+    const now = new Date("2026-12-02T15:00:00Z");
+    const opts = { toleranceDays: 7, staleDays: 7, rentalDays: 3, now };
+    expect(buildComparisonRows(src, { ...opts, offsetDays: 0 }).rows[0].ourPrice).toBe(100000);
+    expect(buildComparisonRows(src, { ...opts, offsetDays: 30 }).rows[0].ourPrice).toBe(120000);
+  });
+});
+
 describe("buildComparisonRows / sourceAsOf", () => {
   const d = (s: string) => new Date(s);
   const price = (id: string, daily: number, quotedAt: string, pickup = "2027-01-01") => ({
@@ -46,7 +65,12 @@ describe("buildComparisonRows / sourceAsOf", () => {
       { id: "europcar", name: "Europcar", adapterKey: "manual" },
     ],
     categories: [{ id: "eco", label: "Económicos" }],
-    ourVehicles: [{ competitorCategoryId: "eco", dailyRate: 90 }],
+    fleet: [
+      { id: "v1", competitorCategoryId: "eco", dailyRate: 90, wpCarId: 5 },
+      { id: "v2", competitorCategoryId: "eco", dailyRate: null, wpCarId: null },
+    ],
+    rentals: [{ vehicleId: "v1", startAt: d("2027-01-02T15:00:00Z"), endAt: d("2027-01-06T15:00:00Z") }],
+    seasonRates: [],
     manualCars: [
       {
         competitorId: "hertz",
@@ -72,7 +96,7 @@ describe("buildComparisonRows / sourceAsOf", () => {
       },
     ],
   };
-  const opts = { offsetDays: 30, toleranceDays: 7, staleDays: 7 };
+  const opts = { offsetDays: 30, toleranceDays: 7, staleDays: 7, rentalDays: 3 };
 
   it("hoy: el precio más reciente de la ventana y el sin disponibilidad (fuera del %)", () => {
     const { rows, competitorsWithData } = buildComparisonRows(src, { ...opts, now: d("2026-12-07T15:00:00Z") });
@@ -81,6 +105,8 @@ describe("buildComparisonRows / sourceAsOf", () => {
     expect(rows[0].ourPrice).toBe(90);
     expect(Math.round(rows[0].deltaPercent as number)).toBe(-31);
     expect([...competitorsWithData].sort()).toEqual(["europcar", "hertz"]);
+    // v137: retiro 06/01 (hoy 07/12 + 30); v1 reservado hasta el 06/01 al mediodía, v2 libre.
+    expect(rows[0].occupancy).toEqual({ total: 2, free: 1, pct: 50, fromKey: "2027-01-06", toKey: "2027-01-09" });
   });
   it("como estaba hace una semana: sin lo cotizado después", () => {
     const weekAgo = d("2026-12-01T15:00:00Z");

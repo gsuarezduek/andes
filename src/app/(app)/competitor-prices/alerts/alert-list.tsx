@@ -30,6 +30,7 @@ export type AlertView = {
   resolvedByName: string | null;
   resolutionReason: string | null;
   snoozed: boolean;
+  suggestedAction: string | null;
 };
 
 const STATUS_BADGE: Record<CompetitorAlertStatus, { label: string; tone: "red" | "neutral" | "emerald" }> = {
@@ -88,6 +89,12 @@ function AlertItem({ alert: a }: { alert: AlertView }) {
       </div>
       <p className="text-sm font-semibold">{a.title}</p>
       <p className="text-sm text-foreground/80">{a.message}</p>
+      {a.suggestedAction ? (
+        <p className="rounded-lg bg-blue-500/10 px-3 py-2 text-sm text-blue-900 dark:text-blue-200">
+          <span className="font-semibold">Sugerencia: </span>
+          {a.suggestedAction}
+        </p>
+      ) : null}
       <p className="text-xs text-foreground/50">
         Desde {formatDateTime(a.createdAt)}
         {changed ? ` · actualizada ${formatDateTime(a.updatedAt)}` : ""}

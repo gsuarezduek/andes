@@ -174,3 +174,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v135 — Competencia: disponibilidad (sin stock / limitada), nota, modelo cotizado y lugar; corregir sin versionar | [vehiculos](vehiculos.md) |
 | v136 — Competencia: alertas configurables (diferencia, disponibilidad, precios viejos, variación semanal) y panel de alertas | [vehiculos](vehiculos.md) |
 | v137 — Datos para pagar (alias/CBU) a la vista en Asociados y Cuentas corrientes, con copiar | [caja-cuentas](caja-cuentas.md) |
+| v138 — Competencia: ocupación propia y tarifa con temporada en la comparación; acción sugerida en las alertas | [vehiculos](vehiculos.md) |

@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { startTransition, useActionState, type FormEvent, type ReactNode } from "react";
 import { rangeLabel } from "@/lib/competitor-prices/alert-rules";
 import { FormError, SelectField, TextField } from "@/components/ui/fields";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { Button } from "@/components/ui/button";
 import { saveCompetitorAlertSettings, type AlertFormState } from "../actions";
 
 type Settings = {
@@ -21,6 +21,11 @@ type Settings = {
   ruleWeeklyChange: boolean;
   dailyHour: number;
   offsetsDays: number[];
+  highOccupancyPct: number;
+  lowOccupancyPct: number;
+  targetMarginPct: number;
+  scarcityMarginPct: number;
+  rentalDurationDays: number;
 };
 
 function RuleToggle({ name, label, checked, children }: { name: string; label: string; checked: boolean; children: ReactNode }) {
@@ -45,9 +50,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * Formulario de reglas (v136). `<form action>` vuelve los campos a su
- * `defaultValue` al terminar: la `key` con los valores guardados lo remonta
- * con lo nuevo.
+ * Formulario de reglas (v136). Se envía a mano (no `<form action>`, que
+ * vuelve los campos a su `defaultValue` al terminar y borraría lo tipeado si
+ * hay un error); al guardar bien, la `key` con los valores guardados lo
+ * remonta con lo nuevo.
  */
 export function AlertSettingsForm({
   settings: s,
@@ -58,11 +64,16 @@ export function AlertSettingsForm({
   categories: { id: string; label: string }[];
   overrides: Record<string, number>;
 }) {
-  const [state, action] = useActionState<AlertFormState, FormData>(saveCompetitorAlertSettings, {});
+  const [state, action, pending] = useActionState<AlertFormState, FormData>(saveCompetitorAlertSettings, {});
   const key = JSON.stringify([s, overrides]);
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    startTransition(() => action(data));
+  }
 
   return (
-    <form key={key} action={action} className="flex flex-col gap-5">
+    <form key={key} onSubmit={submit} className="flex flex-col gap-5">
       <Section title="Diferencia de precio">
         <RuleToggle name="ruleCheaper" label="Más baratos que la competencia" checked={s.ruleCheaper}>
           Estamos dejando plata en la mesa.
@@ -93,7 +104,7 @@ export function AlertSettingsForm({
         <p className="text-xs text-foreground/60">
           &quot;Competencia&quot; = el promedio (o el más barato) de los precios por día de esa categoría y vista, sin
           contar &quot;Sin disponibilidad&quot;. Si algún competidor cotizó en US$, esa celda no se compara: no se
-          convierten monedas. &quot;Nosotros&quot; es la tarifa diaria vigente.
+          convierten monedas. &quot;Nosotros&quot; es la tarifa de VikRentCar para los días de la vista, con temporadas.
         </p>
       </Section>
 
@@ -176,6 +187,38 @@ export function AlertSettingsForm({
         <TextField id="weeklyChangePct" label="Umbral de variación (%)" inputMode="numeric" defaultValue={s.weeklyChangePct} />
       </Section>
 
+      <Section title="Ocupación propia y sugerencia">
+        <p className="text-xs text-foreground/60">
+          La ocupación es la de nuestros autos de esa categoría del retiro de la vista a {s.rentalDurationDays} días después
+          (reservas, alquileres en curso y autos fuera de servicio). Se suma a cada alerta y cambia el texto y la sugerencia:
+          baratos con ocupación alta → subir; caros con ocupación baja → considerar bajar; la competencia sin autos y
+          ocupación alta → oportunidad de subir.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <TextField id="highOccupancyPct" label="Ocupación alta (%)" inputMode="numeric" defaultValue={s.highOccupancyPct} />
+          <TextField id="lowOccupancyPct" label="Ocupación baja (%)" inputMode="numeric" defaultValue={s.lowOccupancyPct} />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <TextField
+            id="targetMarginPct"
+            label="Margen objetivo (%)"
+            inputMode="numeric"
+            defaultValue={s.targetMarginPct}
+            hint="Precio sugerido = este % debajo de la competencia."
+          />
+          <TextField
+            id="scarcityMarginPct"
+            label="Margen con poca oferta (%)"
+            inputMode="numeric"
+            defaultValue={s.scarcityMarginPct}
+            hint="Ídem cuando la competencia casi no tiene autos y la ocupación es alta."
+          />
+        </div>
+        <p className="text-xs text-foreground/60">
+          La sugerencia es solo un texto en la alerta: nunca cambia las tarifas de Andes ni de VikRentCar.
+        </p>
+      </Section>
+
       <Section title="Revisión diaria">
         <TextField
           id="dailyHour"
@@ -192,9 +235,9 @@ export function AlertSettingsForm({
           Guardado. Las alertas ya se revisaron con estos valores.
         </p>
       ) : null}
-      <SubmitButton className="self-start" pendingLabel="Guardando…">
-        Guardar
-      </SubmitButton>
+      <Button type="submit" className="self-start" disabled={pending}>
+        {pending ? "Guardando…" : "Guardar"}
+      </Button>
     </form>
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type FormEvent } from "react";
 import type { Currency } from "@prisma/client";
 import { formatMoney } from "@/lib/contract";
 import { dailyFromTotal, rentalDays } from "@/lib/competitor-prices/manual";
 import { DEFAULT_QUOTE_LOCATION, parseAmount } from "@/lib/competitor-prices/quote-input";
 import { isDateKey } from "@/lib/rooms/dates";
 import { DateField, FormError, SelectField, TextField } from "@/components/ui/fields";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { Button } from "@/components/ui/button";
 import { updateCompetitorQuoteDetails, type CompetitorFormState } from "./actions";
 
 /** "3 días · $ 82.111/día" a partir de lo tipeado, o null si todavía falta algo. */
@@ -120,15 +120,21 @@ export function QuoteDetailsForm({
   id: string;
   initial: QuoteDetails;
 }) {
-  const [state, action] = useActionState<CompetitorFormState, FormData>(
+  const [state, action, pending] = useActionState<CompetitorFormState, FormData>(
     updateCompetitorQuoteDetails.bind(null, kind, id),
     {},
   );
   const p = `edit-${id}`;
+  // Envío a mano: `<form action>` vaciaría lo tipeado si hay un error (ej. link inválido).
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    startTransition(() => action(data));
+  }
   return (
     <form
       key={[initial.note, initial.location, initial.quoteUrl, initial.quotedModel, initial.availability].join("|")}
-      action={action}
+      onSubmit={submit}
       className="flex flex-col gap-3"
     >
       {kind === "price" ? (
@@ -155,9 +161,9 @@ export function QuoteDetailsForm({
       <TextField id={`${p}-note`} name="note" label="Nota" defaultValue={initial.note ?? ""} />
       <FormError>{state.error}</FormError>
       {state.ok ? <p className="text-sm text-emerald-700 dark:text-emerald-400">Guardado.</p> : null}
-      <SubmitButton variant="secondary" className="self-start" pendingLabel="Guardando…">
-        Guardar cambios
-      </SubmitButton>
+      <Button type="submit" variant="secondary" className="self-start" disabled={pending}>
+        {pending ? "Guardando…" : "Guardar cambios"}
+      </Button>
     </form>
   );
 }

@@ -33,6 +33,7 @@ export type AlertSettingsValue = AlertSettings & {
   lastDailyRunOn: string | null;
   dateToleranceDays: number;
   offsetsDays: number[];
+  rentalDurationDays: number;
 };
 
 export async function getAlertSettings(): Promise<AlertSettingsValue> {
@@ -53,6 +54,11 @@ export async function getAlertSettings(): Promise<AlertSettingsValue> {
     ruleLowAvailability: row?.ruleLowAvailability ?? d.ruleLowAvailability,
     ruleStale: row?.ruleStale ?? d.ruleStale,
     ruleWeeklyChange: row?.ruleWeeklyChange ?? d.ruleWeeklyChange,
+    highOccupancyPct: row?.highOccupancyPct ?? d.highOccupancyPct,
+    lowOccupancyPct: row?.lowOccupancyPct ?? d.lowOccupancyPct,
+    targetMarginPct: row?.targetMarginPct ?? d.targetMarginPct,
+    scarcityMarginPct: row?.scarcityMarginPct ?? d.scarcityMarginPct,
+    rentalDurationDays: priceSettings.rentalDurationDays,
     staleDays: priceSettings.stalePriceDays,
     dateToleranceDays: priceSettings.dateToleranceDays,
     offsetsDays: priceSettings.offsetsDays,
@@ -84,6 +90,7 @@ export async function computeDesiredAlerts(now: Date, settings: AlertSettingsVal
     loadComparisonSource({
       fromKey: addDaysToKey(todayKey, -7 - tol),
       toKey: addDaysToKey(todayKey, maxOffset + tol),
+      rentalsToKey: addDaysToKey(todayKey, maxOffset + settings.rentalDurationDays),
     }),
     prisma.competitorAlertOverride.findMany(),
   ]);
@@ -94,7 +101,14 @@ export async function computeDesiredAlerts(now: Date, settings: AlertSettingsVal
 
   const desired: DesiredAlert[] = [];
   for (const offsetDays of settings.offsetsDays) {
-    const opts = { offsetDays, toleranceDays: tol, staleDays: settings.staleDays };
+    const opts = {
+      offsetDays,
+      toleranceDays: tol,
+      staleDays: settings.staleDays,
+      rentalDays: settings.rentalDurationDays,
+      // `dailyRate` es la tarifa de hoy: la temporada a des-aplicar es la de hoy.
+      rateNow: now,
+    };
     const cur = buildComparisonRows(src, { ...opts, now });
     const prev = buildComparisonRows(before, { ...opts, now: weekAgo });
     for (const row of cur.rows) {
@@ -107,6 +121,7 @@ export async function computeDesiredAlerts(now: Date, settings: AlertSettingsVal
             offsetDays,
             targetKey: cur.targetKey,
             ourPrice: row.ourPrice,
+            occupancy: row.occupancy,
             cells: toAlertCells(row, names),
             activeCompetitors,
             previous: prevRow ? toAlertCells(prevRow, names) : null,
@@ -132,7 +147,16 @@ export async function evaluateCompetitorAlerts(now = new Date()): Promise<AlertR
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ALERTS_LOCK_KEY})`;
       const existing = await tx.competitorAlert.findMany({
         where: { OR: [{ status: { in: ["new", "seen"] } }, { status: "resolved", snoozed: true }] },
-        select: { id: true, fingerprint: true, status: true, snoozed: true, title: true, message: true, payload: true },
+        select: {
+          id: true,
+          fingerprint: true,
+          status: true,
+          snoozed: true,
+          title: true,
+          message: true,
+          payload: true,
+          suggestedAction: true,
+        },
       });
       const changes = reconcileAlerts(desired, existing);
       if (changes.create.length) {
@@ -148,13 +172,21 @@ export async function evaluateCompetitorAlerts(now = new Date()): Promise<AlertR
             title: d.title,
             message: d.message,
             payload: d.payload as Prisma.InputJsonValue,
+            suggestedAction: d.suggestedAction,
+            suggestedPrice: d.suggestedPrice,
           })),
         });
       }
       for (const u of changes.update) {
         await tx.competitorAlert.update({
           where: { id: u.id },
-          data: { title: u.title, message: u.message, payload: u.payload as Prisma.InputJsonValue },
+          data: {
+            title: u.title,
+            message: u.message,
+            payload: u.payload as Prisma.InputJsonValue,
+            suggestedAction: u.suggestedAction,
+            suggestedPrice: u.suggestedPrice,
+          },
         });
       }
       if (changes.resolve.length) {

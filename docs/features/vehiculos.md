@@ -171,3 +171,24 @@ Mejoras 2 y 4 del spec de alertas. Migración `competitor_alerts` (`CompetitorAl
 - **Para tener en cuenta:** con competidores activos sin cargar, "Precios viejos o sin cotizar" abre una alerta por categoría × vista (hasta 18). Se apaga en Configurar, o cargando "Sin disponibilidad".
 - **Pendiente del spec de alertas:** ocupación (3), digest por email (5), acción sugerida (6, el campo `suggestedAction` ya existe), heatmap, tendencia y temporada (7), calidad de carga (8).
 
+## v138 — Competencia: cruce con la ocupación propia y acción sugerida en las alertas
+
+Mejoras 3 y 6 del spec de alertas. Migración `competitor_alert_occupancy`: suma `highOccupancyPct` 80, `lowOccupancyPct` 40, `targetMarginPct` 10 y `scarcityMarginPct` 10 a la configuración, y `CompetitorAlert.suggestedPrice`. tsc/lint/build/1232 tests en verde (+16: `fleet.test.ts`, ocupación y sugerencia en `alert-rules.test.ts`, temporada en `comparison.test.ts`). **Verificado con Playwright a 375px como empleado contra la base local** (datos de prueba borrados).
+
+- **Inspección:** la tarifa propia sí varía por fecha. `SeasonRate` (temporadas de VikRentCar) ya se usa en el presupuestador y en el bot. Por eso **"Nosotros" de cada vista (tabla y alertas) pasó a ser la tarifa de los días de esa vista**: retiro + `rentalDurationDays` (3), promedio por día, des-aplicando la temporada de hoy de `dailyRate` (`rateForDays`, `src/lib/competitor-prices/fleet.ts`, pura). Antes era la tarifa de hoy en las tres vistas.
+- **Ocupación** (`fleetOccupancy`): sobre los autos propios no archivados con esa categoría de competencia. Un auto está ocupado si tiene una reserva `reserved`/`active`/`out_of_service` (`BLOCKING_RENTAL_STATUSES`) que toca del retiro a la devolución. En Hoy cuenta desde ahora. Una categoría sin autos propios no tiene ocupación (no se inventa). La tabla muestra "N de M libres" debajo de "Nosotros" en cada vista.
+- **Cruce** (`evaluateRow`): toda alerta lleva "Ocupación propia X% (N de M autos libres del dd/mm al dd/mm)" y el dato en el payload. Cambian texto y sugerencia según el caso:
+  - baratos + ocupación alta → "oportunidad de subir";
+  - caros + ocupación baja → "riesgo de quedar sin alquilar; considerar bajar";
+  - poca disponibilidad de la competencia + ocupación alta → "oportunidad de subir el precio".
+  Si no hay autos propios, la alerta de precio aparece igual, sin ocupación.
+- **Acción sugerida** (`suggestedAction` + `suggestedPrice`): se ve en un recuadro en cada alerta y nunca toca tarifas (no hay botón de aplicar).
+  - Más baratos y más caros: precio sugerido = base × (1 − margen objetivo), redondeado a $100. Solo se sugiere subir si el objetivo queda arriba de lo que ya cobramos.
+  - Poca disponibilidad con ocupación alta: margen con poca oferta, y solo si hay base (si no, el texto sin $).
+  - Precios viejos: "Cotizar …" con quién falta.
+  - Variación semanal: si quedamos fuera del umbral, "revisar la tarifa propia"; si no, "informativo".
+  Un cambio de sugerencia actualiza la alerta abierta.
+- **Configurar:** sección "Ocupación propia y sugerencia" (ocupación baja < alta, validado).
+- **Fix (venía de v135/v136):** Configurar alertas y "Corregir nota, lugar o link" perdían lo tipeado si el guardado daba error (`<form action>` resetea). Ahora se envían a mano (`onSubmit` + `startTransition`) y el estado de guardado sale de `useActionState`.
+- **Pendiente del spec de alertas:** digest por email (5), heatmap, tendencia y temporada (7) y calidad de carga (8).
+

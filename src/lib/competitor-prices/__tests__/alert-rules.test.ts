@@ -154,6 +154,7 @@ describe("reconcileAlerts (deduplicación)", () => {
     title: desired[0].title,
     message: desired[0].message,
     payload: JSON.parse(JSON.stringify(desired[0].payload)),
+    suggestedAction: desired[0].suggestedAction,
     ...over,
   });
 
@@ -194,5 +195,102 @@ describe("stableJson / isDailyRunDue", () => {
     expect(isDailyRunDue({ todayKey: "2026-12-03", hour: 8, dailyHour: 8, lastRunKey: "2026-12-02" })).toBe(true);
     expect(isDailyRunDue({ todayKey: "2026-12-03", hour: 15, dailyHour: 8, lastRunKey: "2026-12-03" })).toBe(false);
     expect(isDailyRunDue({ todayKey: "2026-12-03", hour: 9, dailyHour: 8, lastRunKey: null })).toBe(true);
+  });
+});
+
+// v137: ocupación propia y acción sugerida.
+describe("cruce con la ocupación propia", () => {
+  const occ = (pct: number, free: number, total = 10) => ({ pct, free, total, fromKey: "2027-01-01", toKey: "2027-01-04" });
+  // Nosotros 100 vs promedio 122 → −18%.
+  const base = row({ ourPrice: 100000, cells: [cell("hertz", 120000), cell("avis", 124000)] });
+
+  it("−18% con ocupación 90% y con 30%: misma alerta, texto y sugerencia distintos", () => {
+    const high = evaluateRow({ ...base, occupancy: occ(90, 1) }, noStale)[0];
+    const low = evaluateRow({ ...base, occupancy: occ(30, 7) }, noStale)[0];
+    expect(high.rule).toBe("cheaper");
+    expect(low.rule).toBe("cheaper");
+    expect(high.fingerprint).toBe(low.fingerprint);
+    expect(high.message).toContain("Ocupación propia 90% (1 de 10 autos libres del 01/01 al 04/01).");
+    expect(high.message).toContain("oportunidad de subir");
+    expect(low.message).toContain("Ocupación propia 30%");
+    expect(low.message).not.toContain("oportunidad de subir");
+    expect(high.suggestedAction).toContain("Con la ocupación alta, hay margen.");
+    expect(high.payload).toMatchObject({ occupancy: { pct: 90, free: 1, total: 10 } });
+  });
+  it("sin dato de reservas la alerta igual existe, sin inventar ocupación", () => {
+    const out = evaluateRow(base, noStale)[0];
+    expect(out.rule).toBe("cheaper");
+    expect(out.message).not.toContain("Ocupación");
+    expect(out.payload).not.toHaveProperty("occupancy");
+  });
+  it("caros con ocupación baja: riesgo de quedar parados", () => {
+    const r = row({ ourPrice: 130000, cells: [cell("hertz", 100000), cell("avis", 100000)], occupancy: occ(20, 8) });
+    const out = evaluateRow(r, noStale)[0];
+    expect(out.rule).toBe("pricier");
+    expect(out.message).toContain("riesgo de quedar sin alquilar; considerar bajar");
+  });
+  it("poca disponibilidad + ocupación alta: oportunidad de subir (sin base no inventa un precio)", () => {
+    const r = row({
+      ourPrice: 100000,
+      occupancy: occ(85, 1),
+      cells: [cell("europcar", null), cell("sixt", null), cell("hertz", 200000)],
+    });
+    const out = evaluateRow(r, noStale).find((a) => a.rule === "low_availability")!;
+    expect(out.message).toContain("oportunidad de subir el precio");
+    expect(out.suggestedPrice).toBeNull();
+    expect(out.suggestedAction).toMatch(/^Oportunidad de subir Económicos \+30/);
+  });
+});
+
+describe("acción sugerida", () => {
+  it("promedio 150.000, margen 10%, nosotros 100.000 → sugiere ~135.000 (texto y precio)", () => {
+    const r = row({ categoryLabel: "SUV", ourPrice: 100000, cells: [cell("hertz", 140000), cell("avis", 160000)] });
+    const out = evaluateRow(r, noStale)[0];
+    expect(out.suggestedPrice).toBe(135000);
+    expect(out.suggestedAction?.replace(/\u00a0/g, " ")).toBe(
+      "Subir SUV +30 a ~$ 135.000/día para quedar 10% debajo del promedio de la competencia ($ 150.000).",
+    );
+    expect(out.payload).toMatchObject({ suggestedPrice: 135000 });
+  });
+  it("más caros: sugiere bajar al mismo objetivo", () => {
+    const r = row({ ourPrice: 130000, cells: [cell("hertz", 100000), cell("avis", 100000)] });
+    expect(evaluateRow(r, noStale)[0]).toMatchObject({ rule: "pricier", suggestedPrice: 90000 });
+  });
+  it("si el margen deja el objetivo por debajo de lo que ya cobramos, no sugiere bajar subiendo", () => {
+    const r = row({ ourPrice: 84000, cells: [cell("hertz", 100000), cell("avis", 100000)] });
+    const out = evaluateRow(r, { ...noStale, targetMarginPct: 20 })[0];
+    expect(out.rule).toBe("cheaper");
+    expect(out.suggestedPrice).toBeNull();
+  });
+  it("precios viejos: 'Cotizar…' sin precio", () => {
+    const r = row({ ourPrice: null, cells: [cell("hertz", 100, { stale: true })] });
+    const out = evaluateRow(r, { ...settings, ruleLowAvailability: false })[0];
+    expect(out.suggestedAction).toBe("Cotizar Económicos +30: Hertz (precio viejo), Europcar (sin cotizar), Sixt (sin cotizar), Avis (sin cotizar), Budget (sin cotizar).");
+    expect(out.suggestedPrice).toBeNull();
+  });
+  it("variación semanal: avisa si el salto nos dejó fuera del umbral", () => {
+    const r = row({
+      ourPrice: 100000,
+      cells: [cell("hertz", 130000), cell("avis", 100000)],
+      previous: [cell("hertz", 100000), cell("avis", 100000)],
+    });
+    const out = evaluateRow(r, { ...noStale, ruleCheaper: false }).find((a) => a.rule === "weekly_change")!;
+    expect(out.suggestedAction).toBe("Informativo: seguimos −13% vs. el promedio de la competencia, dentro del umbral de 15%.");
+  });
+  it("una sugerencia que cambia actualiza la alerta abierta", () => {
+    const d1 = evaluateRow(row({ ourPrice: 100000, cells: [cell("hertz", 140000), cell("avis", 160000)] }), noStale);
+    const changes = reconcileAlerts(d1, [
+      {
+        id: "a1",
+        fingerprint: d1[0].fingerprint,
+        status: "seen",
+        snoozed: false,
+        title: d1[0].title,
+        message: d1[0].message,
+        payload: d1[0].payload,
+        suggestedAction: "otra",
+      },
+    ]);
+    expect(changes.update).toMatchObject([{ id: "a1", suggestedPrice: 135000 }]);
   });
 });

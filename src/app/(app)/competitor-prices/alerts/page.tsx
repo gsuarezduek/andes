@@ -75,6 +75,7 @@ export default async function CompetitorAlertsPage({
     resolvedByName: a.resolvedByName,
     resolutionReason: a.resolutionReason,
     snoozed: a.snoozed,
+    suggestedAction: a.suggestedAction,
   }));
 
   const href = (patch: Record<string, string | null>) => {

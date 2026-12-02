@@ -10,6 +10,10 @@ const base: Record<string, string> = {
   weeklyChangePct: "20",
   dailyHour: "8",
   staleDays: "7",
+  highOccupancyPct: "80",
+  lowOccupancyPct: "40",
+  targetMarginPct: "10",
+  scarcityMarginPct: "10",
   ruleCheaper: "on",
   ruleStale: "on",
 };
@@ -39,6 +43,7 @@ describe("parseAlertSettingsForm", () => {
   });
   it("valida rangos y enteros", () => {
     expect(parse({ diffThresholdPct: "0" })).toEqual({ error: "Umbral de diferencia: tiene que estar entre 1 y 500." });
+    expect(parse({ lowOccupancyPct: "80" })).toEqual({ error: "La ocupación baja tiene que ser menor que la alta." });
     expect(parse({ dailyHour: "24" })).toEqual({ error: "Hora de la revisión diaria: tiene que estar entre 0 y 23." });
     expect(parse({ weeklyChangePct: "x" })).toEqual({ error: "Umbral de variación semanal: poné un número entero." });
     expect(parse({}, [["override.suv.30", "abc"]])).toEqual({ error: "Umbral por categoría: poné un número entero." });

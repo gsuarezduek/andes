@@ -2480,6 +2480,13 @@ model CompetitorAlertSettings {
   ruleLowAvailability     Boolean             @default(true) @map("rule_low_availability")
   ruleStale               Boolean             @default(true) @map("rule_stale")
   ruleWeeklyChange        Boolean             @default(true) @map("rule_weekly_change")
+  // v137: cruce con la ocupación propia (mejora 3) y acción sugerida (mejora 6).
+  highOccupancyPct        Int                 @default(80) @map("high_occupancy_pct")
+  lowOccupancyPct         Int                 @default(40) @map("low_occupancy_pct")
+  /// Precio sugerido = quedar este % debajo de la base de competencia.
+  targetMarginPct         Int                 @default(10) @map("target_margin_pct")
+  /// Ídem con poca disponibilidad de la competencia y ocupación alta.
+  scarcityMarginPct       Int                 @default(10) @map("scarcity_margin_pct")
   /// Hora (Mendoza) de la evaluación diaria; la dispara el cron de /api/sync.
   dailyHour               Int                 @default(8) @map("daily_hour")
   lastDailyRunOn          DateTime?           @map("last_daily_run_on") @db.Date
@@ -2540,11 +2547,13 @@ model CompetitorAlert {
   competitorName String?             @map("competitor_name")
 
   title           String
-  message         String  @db.Text
+  message         String   @db.Text
   payload         Json
-  /// Mejora 6 (todavía vacía).
-  suggestedAction String? @map("suggested_action") @db.Text
-  snoozed         Boolean @default(false)
+  /// v137: qué convendría hacer. Nunca se aplica solo a las tarifas.
+  suggestedAction String?  @map("suggested_action") @db.Text
+  /// Precio por día sugerido (ARS), si la regla tiene base para calcularlo.
+  suggestedPrice  Decimal? @map("suggested_price") @db.Decimal(12, 2)
+  snoozed         Boolean  @default(false)
 
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")

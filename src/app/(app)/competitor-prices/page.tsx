@@ -84,8 +84,9 @@ export default async function CompetitorPricesPage({
         Precio por día (total ÷ días). Por cada competidor se muestra su auto más barato de la categoría, con la
         cotización cuyo retiro cae más cerca de la fecha de la vista; si no hay ninguna, &quot;—&quot;. Las cotizaciones
         viejas cargadas sin fechas cuentan solo en Hoy. &quot;Sin disp.&quot; reemplaza al precio si se cargó después y no
-        entra en el %; &quot;Disp. limitada&quot; sí entra. &quot;Nosotros&quot; es la tarifa diaria de nuestros autos con esa
-        categoría asignada en su ficha. Click en un precio para ver el detalle y el link.
+        entra en el %; &quot;Disp. limitada&quot; sí entra. &quot;Nosotros&quot; es la tarifa de VikRentCar (con
+        temporadas) para los días de la vista, de nuestros autos con esa categoría en su ficha; debajo, cuántos están
+        libres esos días. Click en un precio para ver el detalle y el link.
       </p>
     </div>
   );
