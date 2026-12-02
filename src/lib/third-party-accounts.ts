@@ -22,7 +22,10 @@ export type ThirdPartyBalance = {
   /** Otras cuentas reales de esta misma entidad (ver `PaymentMethod.parentId`)
    *  — para poder elegir por cuál cargar un movimiento puntual sin perder esa
    *  info, aunque el saldo ya viene sumado entre todas. */
-  subaccounts: { id: string; name: string; requiresNote: boolean }[];
+  subaccounts: { id: string; name: string; requiresNote: boolean; reference: string | null }[];
+  /** Datos para pagarle (`PaymentMethod.reference`: alias, CBU…) de la cuenta
+   *  principal — se muestran en su página y en "+ Pago" (cada subcuenta trae el suyo). */
+  reference: string | null;
   /** Conversación de WhatsApp encontrada para `PaymentMethod.whatsappPhone`
    *  (cruce best-effort por teléfono) — null si no hay teléfono cargado, o si
    *  todavía no existe ninguna conversación con ese número. */
@@ -79,7 +82,9 @@ export async function resolveToPrincipal(
     name: string;
     requiresNote: boolean;
     whatsappPhone: string | null;
-    subaccounts: { id: string; name: string; requiresNote: boolean }[];
+    subaccounts: { id: string; name: string; requiresNote: boolean; reference: string | null }[];
+    // Alias/CBU para pagarle (`PaymentMethod.reference`).
+    reference: string | null;
     // Ajuste manual de saldo (solo tiene sentido en `own`, ver comentario en
     // el schema) — 0 en cualquier otra cuenta.
     balanceAdjustment: CurrencyTotals;
@@ -110,6 +115,7 @@ export async function resolveToPrincipal(
       parentId: true,
       active: true,
       requiresNote: true,
+      reference: true,
       whatsappPhone: true,
       balanceAdjustmentArs: true,
       balanceAdjustmentUsd: true,
@@ -131,7 +137,8 @@ export async function resolveToPrincipal(
       whatsappPhone: p.whatsappPhone,
       subaccounts: accounts
         .filter((a) => a.parentId === p.id)
-        .map((a) => ({ id: a.id, name: a.name, requiresNote: a.requiresNote })),
+        .map((a) => ({ id: a.id, name: a.name, requiresNote: a.requiresNote, reference: a.reference })),
+      reference: p.reference,
       balanceAdjustment: { ars: Number(p.balanceAdjustmentArs), usd: Number(p.balanceAdjustmentUsd) },
       hasInvestmentFunds: p.hasInvestmentFunds,
       financeOnly: p.financeOnly,
@@ -209,6 +216,7 @@ export async function getThirdPartyBalances(ownership: PaymentMethodOwnership): 
     requiresNote: p.requiresNote,
     balance: balances.get(p.id)!,
     subaccounts: p.subaccounts,
+    reference: p.reference,
     whatsappConversationId: p.whatsappPhone ? (conversationByPhone.get(p.whatsappPhone) ?? null) : null,
     expenseCategoryId: p.accountExpenseCategoryId,
   }));

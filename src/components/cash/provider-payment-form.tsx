@@ -7,6 +7,7 @@ import { useCashViewer } from "@/components/cash/cash-viewer-context";
 import { CurrencyToggle } from "@/components/cash/currency-toggle";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import { MovementExplainer } from "@/components/cash/movement-explainer";
+import { AccountReference } from "@/components/cash/account-reference";
 import { createCashMovement } from "@/app/(app)/caja/actions";
 import type { Currency } from "@/lib/currency";
 
@@ -35,7 +36,13 @@ export function ProviderPaymentForm({
   onCancel: () => void;
   onSuccess?: () => void;
   account: { id: string; name: string; expenseCategoryId?: string | null };
-  destinoOptions: { id: string; name: string; requiresNote?: boolean; parentId?: string | null }[];
+  destinoOptions: {
+    id: string;
+    name: string;
+    requiresNote?: boolean;
+    parentId?: string | null;
+    reference?: string | null;
+  }[];
   paymentMethods: PaymentMethodOption[];
 }) {
   const [originId, setOriginId] = useState("");
@@ -111,6 +118,9 @@ export function ProviderPaymentForm({
           value={destinoId}
           onChange={setDestinoId}
         />
+      )}
+      {selectedDestino?.reference && (
+        <AccountReference reference={selectedDestino.reference} title={`Datos para pagarle — ${selectedDestino.name}`} />
       )}
       {selectedDestino?.requiresNote && (
         <TextField

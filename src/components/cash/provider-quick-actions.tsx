@@ -29,7 +29,7 @@ export function ProviderQuickActions({
         onSuccess={() => setFormOpen("none")}
         account={provider}
         destinoOptions={[
-          { id: provider.id, name: provider.name, requiresNote: provider.requiresNote },
+          { id: provider.id, name: provider.name, requiresNote: provider.requiresNote, reference: provider.reference },
           ...provider.subaccounts.map((s) => ({ ...s, parentId: provider.id })),
         ]}
         paymentMethods={paymentMethods}

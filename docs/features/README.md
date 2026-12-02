@@ -173,3 +173,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v134 — Cuentas corrientes: "+ Pago / + Deuda / Compensar" también en Asociados, con cartel explicativo en cada formulario | [caja-cuentas](caja-cuentas.md) |
 | v135 — Competencia: disponibilidad (sin stock / limitada), nota, modelo cotizado y lugar; corregir sin versionar | [vehiculos](vehiculos.md) |
 | v136 — Competencia: alertas configurables (diferencia, disponibilidad, precios viejos, variación semanal) y panel de alertas | [vehiculos](vehiculos.md) |
+| v137 — Datos para pagar (alias/CBU) a la vista en Asociados y Cuentas corrientes, con copiar | [caja-cuentas](caja-cuentas.md) |

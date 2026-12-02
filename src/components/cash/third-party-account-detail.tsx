@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/ui/button";
 import { WhatsappAccountLink } from "./whatsapp-link";
 import { BalanceLine } from "./balance-line";
+import { AccountReference } from "./account-reference";
 import { ThirdPartyLedgerMonths } from "./third-party-ledger-months";
 import { CajaSectionNav } from "./caja-section-nav";
 import { groupProviderLedgerByMonth } from "@/lib/provider-ledger-grouping";
@@ -57,6 +58,8 @@ export function ThirdPartyAccountDetail({
         </div>
       </div>
 
+      <AccountReferences account={account} />
+
       {quickActions}
 
       <ThirdPartyLedgerMonths
@@ -74,6 +77,35 @@ export function ThirdPartyAccountDetail({
       <ButtonLink href="/caja" variant="secondary">
         Volver a Caja
       </ButtonLink>
+    </div>
+  );
+}
+
+/**
+ * Datos para pagarle (alias, CBU…) sin ir a Configuración → Medios de pago:
+ * los de la cuenta principal a la vista y, si hay subcuentas con datos
+ * cargados, los de cada una en un desplegable.
+ */
+function AccountReferences({ account }: { account: ThirdPartyBalance }) {
+  const others = account.subaccounts.filter((s) => s.reference);
+  if (!account.reference && others.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      {account.reference && (
+        <AccountReference reference={account.reference} title={`Datos para pagar — ${account.name}`} />
+      )}
+      {others.length > 0 && (
+        <details className="group" open={!account.reference}>
+          <summary className="cursor-pointer text-xs font-medium text-foreground/60">
+            Datos de las otras cuentas ({others.length})
+          </summary>
+          <div className="mt-2 flex flex-col gap-2">
+            {others.map((s) => (
+              <AccountReference key={s.id} reference={s.reference!} title={s.name} />
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

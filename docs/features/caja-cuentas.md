@@ -178,3 +178,12 @@ Pedido del dueño: los empleados cargaban un ingreso cuando era un egreso en Aso
 - **Asociados con los mismos botones que Proveedores**: "+ Ingreso"/"+ Egreso" se reemplazan por **+ Pago**, que primero pregunta "¿De dónde salió la plata?": *De una cuenta de la empresa* (egreso, `ProviderPaymentForm`) o *Un cliente le pagó directo* (ingreso, `AssociateIncomeForm`, ahora titulado "Cobro directo"). Por debajo no cambia nada: se siguen creando el mismo `expense`/`income`, y en Movimientos siguen figurando como Egreso/Ingreso. Los proveedores no tienen la opción de cobro directo (como antes).
 - **Cartel de color bajo el título de cada formulario** (`MovementExplainer`, `src/components/cash/movement-explainer.tsx`): Pago desde la empresa (celeste), Cobro directo (verde), Deuda (ámbar, con ejemplos distintos para asociado —sueldo, extras, algo que pagó con su plata— y proveedor —factura, service—; `DebtMovementForm` recibe `ownership`) y Compensación (violeta, con el ejemplo de las cubiertas).
 - **Desplegado** el 2026-12-02 (deploy de `89ff3a8`, que lo incluye).
+
+## v137 — Datos para pagar (alias/CBU) a la vista en Asociados y Cuentas corrientes
+
+Pedido del dueño: para pagarle a un asociado había que ir a Configuración → Medios de pago a buscar el alias. Sin migración: se muestra la `PaymentMethod.reference` que ya existía. tsc/lint en verde; verificado con Playwright a 375px contra la base local (asociado con alias + subcuenta con CVU, borrados después).
+
+- `resolveToPrincipal`/`getThirdPartyBalances` (`third-party-accounts.ts`) traen `reference` de la principal y de cada subcuenta.
+- **Página del asociado/proveedor**: bajo el título, "Datos para pagar — {principal}"; las subcuentas con datos cargados van en "Datos de las otras cuentas (N)" (desplegable, abierto si la principal no tiene).
+- **"+ Pago"**: bajo el Destino, los datos de la cuenta elegida; cambian al elegir otra subcuenta.
+- `AccountReference` (`src/components/cash/account-reference.tsx`): una línea por renglón con botón de copiar; en "Alias: x" copia solo "x".
