@@ -6,6 +6,7 @@ import { dateToKey, keyToDate } from "@/lib/rooms/dates";
 import { getCompetitorPriceSettings } from "./settings";
 import { buildComparisonRows, loadComparisonSource, sourceAsOf, type ComparisonRow } from "./comparison";
 import { addDaysToKey } from "./manual";
+import { buildQualityView, type QualityView } from "./quality";
 import {
   DEFAULT_ALERT_SETTINGS,
   evaluateRow,
@@ -80,27 +81,23 @@ function toAlertCells(row: ComparisonRow, names: Map<string, string>): AlertCell
     }));
 }
 
-/** Qué alertas tienen que estar abiertas ahora (todas las categorías × vistas). */
-export async function computeDesiredAlerts(now: Date, settings: AlertSettingsValue): Promise<DesiredAlert[]> {
+/**
+ * Las filas de la Comparación de cada vista, hoy y "como estaban hace una
+ * semana" (para la variación). Una sola carga de la base para todas las
+ * vistas; la comparten las alertas y el control de calidad de la carga.
+ */
+async function loadViews(now: Date, settings: AlertSettingsValue) {
   const todayKey = formatDateInput(now);
   const tol = settings.dateToleranceDays;
   const maxOffset = Math.max(0, ...settings.offsetsDays);
   const weekAgo = new Date(now.getTime() - WEEK_AGO_MS);
-  const [src, overrides] = await Promise.all([
-    loadComparisonSource({
-      fromKey: addDaysToKey(todayKey, -7 - tol),
-      toKey: addDaysToKey(todayKey, maxOffset + tol),
-      rentalsToKey: addDaysToKey(todayKey, maxOffset + settings.rentalDurationDays),
-    }),
-    prisma.competitorAlertOverride.findMany(),
-  ]);
+  const src = await loadComparisonSource({
+    fromKey: addDaysToKey(todayKey, -7 - tol),
+    toKey: addDaysToKey(todayKey, maxOffset + tol),
+    rentalsToKey: addDaysToKey(todayKey, maxOffset + settings.rentalDurationDays),
+  });
   const before = sourceAsOf(src, weekAgo);
-  const names = new Map(src.competitors.map((c) => [c.id, c.name]));
-  const activeCompetitors = src.competitors.map((c) => ({ id: c.id, name: c.name }));
-  const overrideFor = new Map(overrides.map((o) => [`${o.categoryId}|${o.offsetDays}`, o.diffThresholdPct]));
-
-  const desired: DesiredAlert[] = [];
-  for (const offsetDays of settings.offsetsDays) {
+  const views = settings.offsetsDays.map((offsetDays) => {
     const opts = {
       offsetDays,
       toleranceDays: tol,
@@ -109,8 +106,27 @@ export async function computeDesiredAlerts(now: Date, settings: AlertSettingsVal
       // `dailyRate` es la tarifa de hoy: la temporada a des-aplicar es la de hoy.
       rateNow: now,
     };
-    const cur = buildComparisonRows(src, { ...opts, now });
-    const prev = buildComparisonRows(before, { ...opts, now: weekAgo });
+    return {
+      offsetDays,
+      cur: buildComparisonRows(src, { ...opts, now }),
+      prev: buildComparisonRows(before, { ...opts, now: weekAgo }),
+    };
+  });
+  return { src, views };
+}
+
+/** Qué alertas tienen que estar abiertas ahora (todas las categorías × vistas). */
+export async function computeDesiredAlerts(now: Date, settings: AlertSettingsValue): Promise<DesiredAlert[]> {
+  const [{ src, views }, overrides] = await Promise.all([
+    loadViews(now, settings),
+    prisma.competitorAlertOverride.findMany(),
+  ]);
+  const names = new Map(src.competitors.map((c) => [c.id, c.name]));
+  const activeCompetitors = src.competitors.map((c) => ({ id: c.id, name: c.name }));
+  const overrideFor = new Map(overrides.map((o) => [`${o.categoryId}|${o.offsetDays}`, o.diffThresholdPct]));
+
+  const desired: DesiredAlert[] = [];
+  for (const { offsetDays, cur, prev } of views) {
     for (const row of cur.rows) {
       const prevRow = prev.rows.find((r) => r.categoryId === row.categoryId);
       desired.push(
@@ -133,6 +149,23 @@ export async function computeDesiredAlerts(now: Date, settings: AlertSettingsVal
     }
   }
   return desired;
+}
+
+/** Control de calidad de la carga (mejora 8): qué falta cotizar en cada vista. */
+export async function getLoadQuality(now = new Date()): Promise<{ views: QualityView[]; staleDays: number }> {
+  const settings = await getAlertSettings();
+  const { src, views } = await loadViews(now, settings);
+  const competitors = src.competitors.map((c) => ({ id: c.id, name: c.name }));
+  return {
+    staleDays: settings.staleDays,
+    views: views.map(({ offsetDays, cur }) =>
+      buildQualityView(cur.rows, competitors, {
+        offsetDays,
+        targetKey: cur.targetKey,
+        rentalDays: settings.rentalDurationDays,
+      }),
+    ),
+  };
 }
 
 export type AlertRunSummary = { created: number; updated: number; resolved: number };

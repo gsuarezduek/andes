@@ -199,3 +199,14 @@ Pedido del dueño: elegir el orden de los competidores. Migración `competitor_o
 - En **Competidores**, cada tarjeta tiene ↑ ↓ (`moveCompetitor` + `moveInOrder`, `src/lib/competitor-prices/ordering.ts`, pura). Intercambia con el vecino del mismo grupo (activos arriba, inactivos abajo) y renumera 1..n. La flecha del borde queda deshabilitada (`canMove`). Un competidor nuevo va al final.
 - Ese orden manda en las columnas de la Comparación, en el selector de Cargar precios, en las listas de nombres de las alertas y en el panel de calidad. Cambiar el orden no reevalúa las alertas: los textos se reordenan en la próxima evaluación.
 
+## v140 — Competencia: control de calidad de la carga semanal
+
+Mejora 8 del spec de alertas. Sin migración. tsc/lint/build/1238 tests en verde (`quality.test.ts`, con el caso del spec: todo cargado salvo Sixt/Económicos/Hoy → lista exactamente ese faltante). **Verificado con Playwright a 375px como empleado** (datos de prueba borrados).
+
+- **Regla** (`buildQualityView`, `src/lib/competitor-prices/quality.ts`, pura). Cada competidor activo × categoría × vista queda como cotizado, limitada, sin disponibilidad o **faltante**. Faltante = no hay precio ni "sin disponibilidad" cotizado dentro de los días vigentes (`stalePriceDays`). Una celda vieja también falta, con la fecha del último dato. Usa la misma Comparación que la tabla y las alertas: `loadViews` en `alerts.ts`, que ahora comparten `computeDesiredAlerts` y `getLoadQuality`.
+- **Cargar precios:** panel "Calidad de la carga" con "N de M" por vista y la lista de faltantes. Se puede plegar, y queda abierta si faltan 8 o menos.
+  - "+ Agregar N filas" (por vista o todas) suma una fila por faltante con competidor, categoría y fechas (retiro de la vista + `rentalDurationDays`) ya puestos. Reemplaza la fila vacía inicial y respeta el tope de 100 por envío.
+  - "Quitar N filas sin completar" saca las que quedaron sin auto ni precio y sin marcar "Sin disponibilidad".
+- **Alertas:** arriba, "Calidad de la carga: Hoy faltan N · …" con link a Cargar precios. La regla "Precios viejos o sin cotizar" (v136) sigue igual: avisa por categoría × vista.
+- **Pendiente del spec de alertas:** digest por email (5, que también incluye este listado; depende de la casilla remitente en Resend) y heatmap, tendencia y temporada (7).
+

@@ -176,3 +176,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v137 — Datos para pagar (alias/CBU) a la vista en Asociados y Cuentas corrientes, con copiar | [caja-cuentas](caja-cuentas.md) |
 | v138 — Competencia: ocupación propia y tarifa con temporada en la comparación; acción sugerida en las alertas | [vehiculos](vehiculos.md) |
 | v139 — Competencia: orden de los competidores (↑ ↓) en la tabla, las listas y las alertas | [vehiculos](vehiculos.md) |
+| v140 — Competencia: control de calidad de la carga (faltantes por vista, agregar filas para completarlos) | [vehiculos](vehiculos.md) |

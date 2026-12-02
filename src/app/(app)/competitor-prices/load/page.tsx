@@ -4,12 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
 import { BulkQuoteForm, type BulkOptions } from "./bulk-quote-form";
+import { getLoadQuality } from "@/lib/competitor-prices/alerts";
 
 export const metadata: Metadata = { title: "Cargar precios — Precios de la competencia — Andes" };
 
 export default async function LoadCompetitorPricesPage() {
   await requireUser();
-  const [competitors, categories, cars] = await Promise.all([
+  const [competitors, categories, cars, quality] = await Promise.all([
     prisma.competitor.findMany({
       where: { active: true },
       orderBy: [{ ordering: "asc" }, { name: "asc" }],
@@ -21,6 +22,7 @@ export default async function LoadCompetitorPricesPage() {
       orderBy: { label: "asc" },
       select: { competitorId: true, label: true, categoryId: true },
     }),
+    getLoadQuality(),
   ]);
 
   const carsByCompetitor: BulkOptions["carsByCompetitor"] = {};
@@ -46,7 +48,7 @@ export default async function LoadCompetitorPricesPage() {
           Primero agregá un competidor en Competidores.
         </p>
       ) : (
-        <BulkQuoteForm options={{ competitors, categories, carsByCompetitor }} />
+        <BulkQuoteForm options={{ competitors, categories, carsByCompetitor }} quality={quality} />
       )}
     </div>
   );

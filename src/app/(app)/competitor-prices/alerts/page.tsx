@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { getCompetitorPriceSettings } from "@/lib/competitor-prices/settings";
 import { RULE_LABELS, rangeLabel } from "@/lib/competitor-prices/alert-rules";
+import { getLoadQuality } from "@/lib/competitor-prices/alerts";
 import { ButtonLink } from "@/components/ui/button";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { CompetitorPricesNav } from "../nav";
@@ -50,7 +51,7 @@ export default async function CompetitorAlertsPage({
     ...(offset != null ? { offsetDays: offset } : {}),
   };
 
-  const [alerts, newCount, categories, priceSettings] = await Promise.all([
+  const [alerts, newCount, categories, priceSettings, quality] = await Promise.all([
     prisma.competitorAlert.findMany({
       where,
       orderBy: status === "resolved" ? { resolvedAt: "desc" } : { createdAt: "desc" },
@@ -59,7 +60,9 @@ export default async function CompetitorAlertsPage({
     prisma.competitorAlert.count({ where: { status: "new" } }),
     prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" }, select: { id: true, label: true } }),
     getCompetitorPriceSettings(),
+    getLoadQuality(),
   ]);
+  const missing = quality.views.reduce((n, v) => n + v.counts.missing, 0);
 
   const views: AlertView[] = alerts.map((a) => ({
     id: a.id,
@@ -102,6 +105,24 @@ export default async function CompetitorAlertsPage({
       </div>
 
       <CompetitorPricesNav active="/competitor-prices/alerts" />
+
+      <Link
+        href="/competitor-prices/load"
+        className={`rounded-xl border px-4 py-3 text-sm hover:bg-foreground/[0.03] ${missing > 0 ? "border-red-500/30" : "border-foreground/10"}`}
+      >
+        <span className="font-medium">Calidad de la carga: </span>
+        {missing === 0 ? (
+          <span className="text-emerald-700 dark:text-emerald-400">todo cotizado en Hoy, +30 y +60 ✓</span>
+        ) : (
+          <span>
+            {quality.views
+              .filter((v) => v.counts.missing > 0)
+              .map((v) => `${rangeLabel(v.offsetDays)} faltan ${v.counts.missing}`)
+              .join(" · ")}{" "}
+            <span className="text-foreground/50">→ completar en Cargar precios</span>
+          </span>
+        )}
+      </Link>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
