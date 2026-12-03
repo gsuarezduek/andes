@@ -5,6 +5,7 @@ import { createBookingSource } from "./source";
 import { upsertBooking } from "./booking-upsert";
 import { syncCarRates } from "./car-rates";
 import { syncWpPaymentGateways } from "./payment-gateways-sync";
+import { syncLocationCatalog } from "./location-catalog-sync";
 import { recordLog, buildMessage, errMsg, type SyncSummary } from "./log";
 
 export type { SyncSummary };
@@ -86,6 +87,12 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
       await syncWpPaymentGateways(src);
     } catch (e) {
       problems.push(`métodos de pago: ${errMsg(e)}`);
+    }
+    // Lugares y costos de traslado para el presupuestador (best-effort).
+    try {
+      await syncLocationCatalog(src);
+    } catch (e) {
+      problems.push(`lugares y traslados: ${errMsg(e)}`);
     }
   } finally {
     await src.close?.();

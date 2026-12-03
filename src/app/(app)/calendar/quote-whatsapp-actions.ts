@@ -10,7 +10,12 @@ import { buildConditionLines } from "@/lib/condition-lines";
 import { deductibleConditions, deductiblesFor } from "@/lib/contract";
 import { renderQuoteMessage } from "@/lib/whatsapp/quote-message";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
-import { formatPriceOptionsBlock, formatPriceOptionsInline, quotePriceOptions } from "@/lib/quote-price-options";
+import {
+  formatDeliveryLines,
+  formatPriceOptionsBlock,
+  formatPriceOptionsInline,
+  quotePriceOptions,
+} from "@/lib/quote-price-options";
 import { isSessionWindowOpen } from "@/lib/whatsapp/conversations";
 import { sendTextMessage } from "@/lib/whatsapp/send";
 
@@ -65,7 +70,10 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
   // El total del presupuesto es el de lista: con descuentos por medio de pago
   // (VikRentCar), el mensaje da primero el precio con descuento aclarando con
   // qué medios, y el de lista para el resto.
-  const priceOptions = total != null ? quotePriceOptions(total, days, priceAdjustments) : [];
+  // El traslado entra en el total de cada forma de pago, con su descuento.
+  const deliveryFee = quote.deliveryFee != null ? Number(quote.deliveryFee) : 0;
+  const priceOptions = total != null ? quotePriceOptions(total, days, priceAdjustments, deliveryFee) : [];
+  const deliveryLines = formatDeliveryLines(quote.pickupPlaceName, quote.returnPlaceName, deliveryFee);
   const conditionLines = buildConditionLines(
     conditions
       ? {
@@ -82,7 +90,10 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
     dias: String(days),
     precioDia: (perDay != null ? formatPriceOptionsInline(priceOptions, "perDay") : null) ?? "a confirmar",
     total: formatPriceOptionsInline(priceOptions, "total") ?? "a confirmar",
-    precios: priceOptions.length > 0 ? formatPriceOptionsBlock(priceOptions) : "💵 Total: a confirmar",
+    precios: [
+      ...deliveryLines,
+      priceOptions.length > 0 ? formatPriceOptionsBlock(priceOptions) : "💵 Total: a confirmar",
+    ].join("\n"),
     condiciones: conditionLines.length > 0 ? `Condiciones:\n${conditionLines.join("\n")}` : "",
     cliente: quote.clientName ? ` ${quote.clientName}` : "",
   });

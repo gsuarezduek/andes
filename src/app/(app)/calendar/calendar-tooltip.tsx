@@ -51,7 +51,13 @@ function QuoteTooltipBody({ quote }: { quote: CalendarQuoteBar }) {
       </p>
       {quote.estimatedTotal != null ? (
         <p className="mt-1 font-medium text-orange-700 dark:text-orange-400">
-          Estimado: {formatArs(quote.estimatedTotal)}
+          Estimado: {formatArs(quote.estimatedTotal + (quote.deliveryFee ?? 0))}
+          {quote.deliveryFee ? ` (incluye traslado de ${formatArs(quote.deliveryFee)})` : ""}
+        </p>
+      ) : null}
+      {quote.pickupPlaceName || quote.returnPlaceName ? (
+        <p className="mt-1 text-foreground/60">
+          Retiro: {quote.pickupPlaceName ?? "—"} · Devolución: {quote.returnPlaceName ?? "—"}
         </p>
       ) : null}
       <p className="mt-1 text-foreground/60">

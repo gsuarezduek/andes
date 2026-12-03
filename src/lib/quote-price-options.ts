@@ -42,11 +42,17 @@ function adjustmentLabel(a: { value: number; unit: "percent" | "fixed" }): strin
  * Opciones de precio para un total de lista. Los medios con el mismo ajuste
  * van juntos; orden de menor a mayor precio (descuentos, lista, recargos).
  * Sin ajustes, una sola opción: el precio de lista.
+ *
+ * `deliveryFee` (traslado por lugar de retiro/devolución) entra en el total y
+ * también recibe el descuento o recargo del medio de pago, como en la web
+ * (VikRentCar ajusta el total de la orden, traslado incluido; decisión del
+ * dueño). El precio por día es solo el del auto: el traslado no se prorratea.
  */
 export function quotePriceOptions(
   total: number,
   days: number,
   adjustments: PaymentPriceAdjustment[],
+  deliveryFee = 0,
 ): QuotePriceOption[] {
   const groups = new Map<string, { value: number; unit: "percent" | "fixed"; methods: string[] }>();
   for (const a of adjustments) {
@@ -57,17 +63,19 @@ export function quotePriceOptions(
     groups.set(key, g);
   }
 
+  const fee = Number.isFinite(deliveryFee) && deliveryFee > 0 ? deliveryFee : 0;
   const options: QuotePriceOption[] = [...groups.values()].map((g) => {
-    const t = applyAdjustment(total, g);
+    // El ajuste va una sola vez sobre el total con traslado (un monto fijo no
+    // se cobra dos veces); el precio por día, sobre el alquiler solo.
     return {
       kind: g.value < 0 ? "discount" : "charge",
       methods: g.methods,
       adjustmentLabel: adjustmentLabel(g),
-      total: t,
-      perDay: quotePricePerDay(t, days),
+      total: applyAdjustment(total + fee, g),
+      perDay: quotePricePerDay(applyAdjustment(total, g), days),
     };
   });
-  options.push({ kind: "list", methods: [], adjustmentLabel: null, total, perDay: quotePricePerDay(total, days) });
+  options.push({ kind: "list", methods: [], adjustmentLabel: null, total: total + fee, perDay: quotePricePerDay(total, days) });
 
   const rank = { discount: 0, list: 1, charge: 2 } as const;
   return options.sort((a, b) => rank[a.kind] - rank[b.kind] || a.total - b.total);
@@ -116,4 +124,21 @@ export function formatPriceOptionsBlock(options: QuotePriceOption[]): string {
       return `${head}: ${perDay}Total ${formatArs(o.total)}`;
     })
     .join("\n");
+}
+
+/**
+ * Lugar y traslado del presupuesto, para encabezar el bloque `{precios}` del
+ * mensaje de WhatsApp (así cualquier plantilla que use `{precios}` explica
+ * por qué el total es más alto): "📍 Retiro y devolución: Aeropuerto…" y
+ * "🚗 Traslado: $ 25.000 (incluido en el total)". Vacío sin lugar cargado.
+ */
+export function formatDeliveryLines(pickup: string | null, dropoff: string | null, fee: number): string[] {
+  const lines: string[] = [];
+  if (pickup && dropoff) {
+    lines.push(pickup === dropoff ? `📍 Retiro y devolución: ${pickup}` : `📍 Retiro: ${pickup} · Devolución: ${dropoff}`);
+  } else if (pickup || dropoff) {
+    lines.push(pickup ? `📍 Retiro: ${pickup}` : `📍 Devolución: ${dropoff}`);
+  }
+  if (fee > 0) lines.push(`🚗 Traslado: ${formatArs(fee)} (incluido en el total)`);
+  return lines;
 }

@@ -105,3 +105,15 @@ Un auto con dos alquileres el mismo día y uno de ellos de 1 solo día medía **
 - **Fix:** al pasar el mouse por la etiqueta se veían las barras de atrás. El hover era `bg-foreground/5`, semitransparente, sobre una columna sticky por la que pasan las barras al scrollear. Ahora el fondo es opaco (`color-mix` de foreground sobre background).
 
 Verificado con Playwright contra la base local (hover, resaltar, Escape, "Ver ficha"; datos de prueba borrados). Sin migración.
+
+## v143 — Presupuestos: lugar de retiro/devolución y traslado como en la web
+
+Pedido del dueño: el presupuestador no tenía lugar, y la web cobra traslado según el auto (aeropuerto: $25.000 un auto, $35.000 una camioneta). En VikRentCar el costo va por **par retiro → devolución** (`locfees`) y cada modelo tiene sus lugares (`cars.idplace/idretplace`): así "Aeropuerto Auto" y "Aeropuerto Camioneta" son lugares distintos con costos distintos. Reglas tomadas del código fuente de VikRentCar (`getLocFee`, `site/controller.php`): costo "cualquier par distinto" primero, después el par exacto o invertido, monto propio por cantidad de días, fijo o por día, IVA encima si la web lo suma.
+
+- **Plugin andes-sync v1.10.0**: endpoint `/places` (`places`, `fees`, `carPlaces`), grupo "Tarifa y temporadas". **Pendiente: instalarlo en WordPress**; sin él no aparece nada en el presupuestador (plugin viejo = sin dato, no se toca lo guardado).
+- **Sync** (`location-catalog-sync.ts`): reemplaza `WpPlace`/`WpLocationFee`/`WpCarPlaces` en cada corrida, best-effort. Cálculo puro y testeado en `src/lib/location-fees.ts`.
+- **Presupuestador** (alta y edición): Retiro y Devolución con los lugares del modelo, **arranca en Oficina** (decisión del dueño) y "Traslado" calculado, editable (tocar un lugar vuelve al calculado). `estimatedTotal` sigue siendo solo el alquiler; el traslado va en `RentalQuote.deliveryFee`, con `pickupPlaceName`/`returnPlaceName` congelados.
+- **Descuento por forma de pago también sobre el traslado** (decisión del dueño, igual que la web): `quotePriceOptions(total, días, ajustes, traslado)`; el precio por día es solo el del auto. El mensaje de WhatsApp suma "📍 Retiro…" y "🚗 Traslado…" arriba del bloque `{precios}`; el tooltip muestra el total con traslado.
+- Presupuestos viejos (sin lugar) no muestran "Oficina" hasta que se editan. El bot de WhatsApp todavía no cotiza traslado.
+
+Migración `add_wp_places_and_quote_delivery_fee`. tsc/lint/1259 tests en verde. **Verificado contra la base local** con un catálogo simulado con los nombres reales de los lugares (sync idempotente; "sin dato" no borra) y **con Playwright a 375px** (camioneta: solo "Aeropuerto Camioneta", $35.000; auto: $25.000; Aeropuerto→Oficina con costo invertido; guardado, tooltip, detalle y edición; mensaje con −5 %: $235.000 → $223.250). Datos de prueba borrados. **Los costos reales sin verificar** hasta instalar el plugin (Remote MySQL cerrado).

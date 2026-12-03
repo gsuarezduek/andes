@@ -516,6 +516,48 @@ model SeasonRate {
 }
 
 // ---------------------------------------------------------------------------
+// Lugares de retiro/devolución y costo de traslado de VikRentCar (plugin
+// andes-sync v1.10.0, endpoint /places). Catálogo de solo lectura: el sync lo
+// borra y lo recrea entero en cada corrida (tablas chicas, sin edición en
+// Andes). El presupuestador del Calendario calcula el traslado igual que la
+// web: costo por par retiro → devolución, y lugares habilitados por modelo
+// (así "Aeropuerto Auto" y "Aeropuerto Camioneta" tienen costos distintos).
+// Lógica pura en src/lib/location-fees.ts.
+// ---------------------------------------------------------------------------
+model WpPlace {
+  id        Int      @id // wp_vikrentcar_places.id
+  name      String
+  ordering  Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("wp_places")
+}
+
+model WpLocationFee {
+  id          Int      @id // wp_vikrentcar_locfees.id
+  fromPlaceId Int      @map("from_place_id")
+  toPlaceId   Int      @map("to_place_id")
+  daily       Boolean // se cobra por día
+  cost        Decimal  @db.Decimal(12, 2)
+  taxPercent  Decimal  @default(0) @map("tax_percent") @db.Decimal(6, 2) // IVA que la web suma encima (0 si los precios lo incluyen)
+  invert      Boolean // vale también de devolución a retiro
+  anyOneway   Boolean  @map("any_oneway") // vale para cualquier par de lugares distintos
+  losOverride Json     @default("[]") @map("los_override") // [{ days, cost }]: costo distinto según la cantidad de días
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("wp_location_fees")
+}
+
+model WpCarPlaces {
+  wpCarId        Int      @id @map("wp_car_id")
+  pickupPlaceIds Int[]    @map("pickup_place_ids") // vacío = todos los lugares
+  returnPlaceIds Int[]    @map("return_place_ids")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("wp_car_places")
+}
+
+// ---------------------------------------------------------------------------
 // Notas del equipo sobre un vehículo (mensajería interna, no el campo `notes`
 // libre de la ficha). Sirven para avisarse situaciones a tener en cuenta entre
 // compañeros. Mientras no se resuelven, se marcan como "notificación" (círculo
@@ -849,6 +891,17 @@ model RentalQuote {
   // Sugerido al crear (Vehicle.dailyRate × días), editable a mano — no se
   // recalcula solo si después cambia la tarifa del auto.
   estimatedTotal Decimal? @map("estimated_total") @db.Decimal(12, 2)
+
+  // Lugar de retiro/devolución (catálogo `WpPlace` de VikRentCar). El id sirve
+  // para precargar el formulario al editar; el nombre queda congelado, por si
+  // el lugar se renombra o se borra en la web. `deliveryFee` = traslado
+  // (calculado como la web, editable), se suma aparte de `estimatedTotal`
+  // (que sigue siendo solo el alquiler del auto, a precio de lista).
+  pickupPlaceId   Int?     @map("pickup_place_id")
+  pickupPlaceName String?  @map("pickup_place_name")
+  returnPlaceId   Int?     @map("return_place_id")
+  returnPlaceName String?  @map("return_place_name")
+  deliveryFee     Decimal? @map("delivery_fee") @db.Decimal(12, 2)
 
   conversationId String?               @map("conversation_id")
   conversation   WhatsAppConversation? @relation(fields: [conversationId], references: [id])

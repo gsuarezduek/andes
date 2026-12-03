@@ -9,10 +9,13 @@ export function PerDayBox({
   perDay,
   days,
   extra,
+  delivery,
 }: {
   perDay: number;
   days: number;
   extra?: { hours: number; amount: number } | null;
+  /** Traslado y total con traslado (solo si hay traslado). */
+  delivery?: { fee: number; total: number } | null;
 }) {
   return (
     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
@@ -24,7 +27,18 @@ export function PerDayBox({
           ? ` + ${extra.hours} hora${extra.hours === 1 ? "" : "s"} extra (${formatArs(extra.amount)})`
           : ""}
       </p>
+      {delivery ? <DeliveryNote fee={delivery.fee} total={delivery.total} /> : null}
     </div>
+  );
+}
+
+function DeliveryNote({ fee, total }: { fee: number; total?: number }) {
+  return (
+    <p className="mt-1 text-xs text-foreground/60">
+      {total != null
+        ? `Total ${formatArs(total)} · incluye traslado de ${formatArs(fee)}`
+        : `Los totales incluyen el traslado (${formatArs(fee)} a precio de lista)`}
+    </p>
   );
 }
 
@@ -37,16 +51,27 @@ export function QuotePriceBox({
   days,
   adjustments,
   extra,
+  deliveryFee = 0,
 }: {
   total: number;
   days: number;
   adjustments: PaymentPriceAdjustment[];
   extra?: { hours: number; amount: number } | null;
+  /** Traslado (lugar de retiro/devolución): entra en el total de cada forma
+   *  de pago, con su descuento; el precio por día es solo el del auto. */
+  deliveryFee?: number;
 }) {
-  const options = quotePriceOptions(total, days, adjustments);
+  const options = quotePriceOptions(total, days, adjustments, deliveryFee);
   if (options.length <= 1) {
-    const perDay = options[0]?.perDay;
-    return perDay != null ? <PerDayBox perDay={perDay} days={days} extra={extra} /> : null;
+    const option = options[0];
+    return option?.perDay != null ? (
+      <PerDayBox
+        perDay={option.perDay}
+        days={days}
+        extra={extra}
+        delivery={deliveryFee > 0 ? { fee: deliveryFee, total: option.total } : null}
+      />
+    ) : null;
   }
   return (
     <div className="flex flex-col gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
@@ -79,6 +104,7 @@ export function QuotePriceBox({
           ? ` + ${extra.hours} hora${extra.hours === 1 ? "" : "s"} extra (${formatArs(extra.amount)}, a precio de lista)`
           : ""}
       </p>
+      {deliveryFee > 0 ? <DeliveryNote fee={deliveryFee} /> : null}
     </div>
   );
 }

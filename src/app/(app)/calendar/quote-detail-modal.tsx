@@ -15,6 +15,8 @@ import { updateQuote, deleteQuote } from "./actions";
 import { sendQuoteWhatsApp } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import { QuotePriceBox } from "./quote-per-day-box";
+import type { LocationCatalog } from "@/lib/location-fees";
+import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
 
 /** Botón "Enviar por WhatsApp" del presupuesto — se muestra en la vista de
  *  solo lectura y en la editable por igual (mandar el mensaje no modifica el
@@ -62,6 +64,8 @@ export function QuoteDetailModal({
   canEdit,
   conversationOptions,
   priceAdjustments,
+  locationCatalog,
+  wpCarId,
   onClose,
 }: {
   quote: CalendarQuoteBar;
@@ -69,6 +73,10 @@ export function QuoteDetailModal({
   conversationOptions: ConversationPickerOption[];
   /** Descuentos/recargos por medio de pago de VikRentCar (ver `quotePriceOptions`). */
   priceAdjustments: PaymentPriceAdjustment[];
+  /** Lugares y costos de traslado de VikRentCar (ver `quoteDeliveryFee`). */
+  locationCatalog: LocationCatalog;
+  /** Modelo de VikRentCar del auto: define qué lugares ofrece. */
+  wpCarId: number | null;
   onClose: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -102,6 +110,12 @@ export function QuoteDetailModal({
   const perDay = quotePricePerDay(Number(totalValue.replace(",", ".")), liveDays);
   const savedDays = quoteBillableDays(quote.startAt, quote.endAt);
   const savedPerDay = quotePricePerDay(quote.estimatedTotal, savedDays);
+  const savedFee = quote.deliveryFee ?? 0;
+  const places = useQuotePlaces(locationCatalog, wpCarId, Math.max(1, liveDays), quote);
+  // Un presupuesto anterior a los lugares no muestra "Oficina" hasta que se
+  // edite: no se sabe dónde era.
+  const showPlaces = editing || quote.pickupPlaceId != null;
+  const liveFee = showPlaces ? places.fee : 0;
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -142,8 +156,19 @@ export function QuoteDetailModal({
               Total estimado{priceAdjustments.length > 0 ? " (precio de lista)" : ""}: {formatArs(quote.estimatedTotal)}
             </p>
           ) : null}
+          {quote.pickupPlaceName || quote.returnPlaceName ? (
+            <p className="text-foreground/60">
+              Retiro en {quote.pickupPlaceName ?? "—"} · Devolución en {quote.returnPlaceName ?? "—"}
+              {savedFee > 0 ? ` · Traslado ${formatArs(savedFee)}` : ""}
+            </p>
+          ) : null}
           {savedPerDay != null && quote.estimatedTotal != null ? (
-            <QuotePriceBox total={quote.estimatedTotal} days={savedDays} adjustments={priceAdjustments} />
+            <QuotePriceBox
+              total={quote.estimatedTotal}
+              days={savedDays}
+              adjustments={priceAdjustments}
+              deliveryFee={savedFee}
+            />
           ) : null}
           {saved.pickupTime || saved.returnTime ? (
             <p className="text-foreground/60">
@@ -228,9 +253,10 @@ export function QuoteDetailModal({
               </p>
             ) : null}
           </details>
+          {showPlaces ? <QuotePlaceFields places={places} /> : null}
           <TextField
             id="estimatedTotal"
-            label={priceAdjustments.length > 0 ? "Total estimado (precio de lista)" : "Total estimado"}
+            label={`${liveFee > 0 ? "Alquiler del auto" : "Total estimado"}${priceAdjustments.length > 0 ? " (precio de lista)" : ""}`}
             type="text"
             inputMode="decimal"
             prefix="$"
@@ -238,7 +264,12 @@ export function QuoteDetailModal({
             onChange={(e) => setTotalValue(e.target.value)}
           />
           {perDay != null ? (
-            <QuotePriceBox total={Number(totalValue.replace(",", "."))} days={liveDays} adjustments={priceAdjustments} />
+            <QuotePriceBox
+              total={Number(totalValue.replace(",", "."))}
+              days={liveDays}
+              adjustments={priceAdjustments}
+              deliveryFee={liveFee}
+            />
           ) : null}
           <TextField id="clientName" label="Cliente" hint="Opcional" type="text" defaultValue={quote.clientName ?? ""} />
           <TextareaField id="note" label="Nota" hint="Opcional" defaultValue={quote.note ?? ""} />

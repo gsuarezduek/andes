@@ -115,6 +115,28 @@ export type RawSeason = {
   idcars: number[]; // modelos (idcar) a los que aplica
 };
 
+/**
+ * Lugares de retiro/devolución y costos de traslado (`/places` del plugin,
+ * v1.10.0): `wp_vikrentcar_places`, `wp_vikrentcar_locfees` y los lugares
+ * habilitados de cada modelo (`cars.idplace`/`idretplace`, vacío = todos).
+ * El cálculo vive en `src/lib/location-fees.ts`.
+ */
+export type RawLocationCatalog = {
+  places: { id: number; name: string; ordering: number }[];
+  fees: {
+    id: number;
+    from: number;
+    to: number;
+    daily: boolean;
+    cost: number;
+    taxPercent: number;
+    invert: boolean;
+    anyOneway: boolean;
+    losOverride: { days: number; cost: number }[];
+  }[];
+  carPlaces: { idcar: number; pickup: number[]; return: number[] }[];
+};
+
 /** Ventana temporal (Unix segundos) sobre la que se sincroniza. */
 export type SyncWindow = { fromUnix: number; toUnix: number; includeStandby: boolean };
 
@@ -131,6 +153,8 @@ export interface BookingSource {
   fetchOptionals(): Promise<RawOptional[]>;
   /** Métodos de pago de VikRentCar. Null = sin dato (plugin viejo o grupo apagado). */
   fetchPaymentGateways(): Promise<RawPaymentGatewayCatalog | null>;
+  /** Lugares y costos de traslado. Null = sin dato (plugin < v1.10.0 o grupo "Tarifa" apagado). */
+  fetchLocationCatalog(): Promise<RawLocationCatalog | null>;
   /** Cierra conexiones abiertas (no-op en REST). */
   close?(): Promise<void>;
 }

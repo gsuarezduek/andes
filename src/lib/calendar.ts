@@ -110,6 +110,12 @@ export type CalendarQuoteBar = {
   clientName: string | null;
   note: string | null;
   estimatedTotal: number | null;
+  /** Lugar de retiro/devolución (catálogo de VikRentCar) y traslado. */
+  pickupPlaceId: number | null;
+  pickupPlaceName: string | null;
+  returnPlaceId: number | null;
+  returnPlaceName: string | null;
+  deliveryFee: number | null;
   createdByName: string | null;
   createdById: string | null;
   conversationId: string | null;
@@ -130,6 +136,9 @@ export type CalendarRow = {
    *  `null` si el modelo no tiene tarifa cargada, o la fila es una reserva sin
    *  unidad asignada. */
   dailyRate: number | null;
+  /** Modelo de VikRentCar (`Vehicle.wpCarId`): define qué lugares de
+   *  retiro/devolución ofrece el presupuestador (ver `placesForCar`). */
+  wpCarId: number | null;
   /** Titular del auto (solo filas de `ownership: "third_party"`, `null` en
    *  el resto) — se muestra en vez de la tarifa, que casi siempre va vacía
    *  para un auto que no sincroniza con VikRentCar. */
@@ -383,6 +392,11 @@ type QuoteRow = {
   clientName: string | null;
   note: string | null;
   estimatedTotal: unknown; // Prisma Decimal | null
+  pickupPlaceId: number | null;
+  pickupPlaceName: string | null;
+  returnPlaceId: number | null;
+  returnPlaceName: string | null;
+  deliveryFee: unknown; // Prisma Decimal | null
   createdById: string | null;
   createdByName: string | null;
   conversationId: string | null;
@@ -408,6 +422,11 @@ function toQuoteBar(q: QuoteRow, windowStart: Date, days: number): CalendarQuote
     clientName: q.clientName?.trim() || null,
     note: q.note?.trim() || null,
     estimatedTotal: q.estimatedTotal == null ? null : Number(q.estimatedTotal),
+    pickupPlaceId: q.pickupPlaceId,
+    pickupPlaceName: q.pickupPlaceName,
+    returnPlaceId: q.returnPlaceId,
+    returnPlaceName: q.returnPlaceName,
+    deliveryFee: q.deliveryFee == null ? null : Number(q.deliveryFee),
     createdByName: q.createdByName,
     createdById: q.createdById,
     conversationId: q.conversationId,
@@ -607,6 +626,11 @@ export async function getCalendarData(opts?: {
         clientName: true,
         note: true,
         estimatedTotal: true,
+        pickupPlaceId: true,
+        pickupPlaceName: true,
+        returnPlaceId: true,
+        returnPlaceName: true,
+        deliveryFee: true,
         createdById: true,
         createdByName: true,
         conversationId: true,
@@ -689,6 +713,7 @@ export async function getCalendarData(opts?: {
         name: null,
         model: null,
         dailyRate: null,
+        wpCarId: null,
         ownerName: null,
         label: bar.bookingModel ? `${bar.bookingModel} · sin unidad` : "Sin unidad asignada",
         outOfService: false,
@@ -731,6 +756,7 @@ export async function getCalendarData(opts?: {
       name: v.name,
       model: v.model,
       dailyRate: v.dailyRate == null ? null : Number(v.dailyRate),
+      wpCarId: v.wpCarId,
       ownerName: v.ownership === "third_party" ? v.ownerName : null,
       label: `${v.brand} ${v.model}`,
       outOfService: v.status === "out_of_service",

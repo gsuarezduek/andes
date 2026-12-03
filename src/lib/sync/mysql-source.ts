@@ -5,6 +5,7 @@ import type {
   BookingSource,
   RawBooking,
   RawCar,
+  RawLocationCatalog,
   RawOptional,
   RawPaymentGatewayCatalog,
   RawSeason,
@@ -262,6 +263,63 @@ export class MysqlBookingSource implements BookingSource {
     };
   }
 
+  async fetchLocationCatalog(): Promise<RawLocationCatalog | null> {
+    // Espeja /places del plugin (v1.10.0).
+    const pool = this.getPool();
+    type PlaceRow = { id: number; name: string | null; ordering: number | null };
+    type FeeRow = {
+      id: number;
+      from: number;
+      to: number;
+      daily: number | null;
+      cost: string | number | null;
+      idiva: number | null;
+      invert: number | string | null;
+      losoverride: string | null;
+      any_oneway: number | null;
+    };
+    type CarPlacesRow = { id: number; idplace: string | null; idretplace: string | null };
+    const [places] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT id, name, ordering FROM \`${PREFIX}places\` ORDER BY ordering, id`,
+    );
+    const [fees] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT id, \`from\`, \`to\`, daily, cost, idiva, invert, losoverride, any_oneway FROM \`${PREFIX}locfees\` ORDER BY id`,
+    );
+    const [cars] = await pool.query<mysql.RowDataPacket[]>(`SELECT id, idplace, idretplace FROM \`${PREFIX}cars\` ORDER BY id`);
+    const [config] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT setting FROM \`${PREFIX}config\` WHERE param = 'ivainclusa'`,
+    );
+    const taxIncluded = Number((config as { setting: string | null }[])[0]?.setting) === 1;
+    const rates = new Map<number, number>();
+    if (!taxIncluded) {
+      const [iva] = await pool.query<mysql.RowDataPacket[]>(`SELECT id, aliq FROM \`${PREFIX}iva\``);
+      for (const r of iva as { id: number; aliq: string | number }[]) rates.set(Number(r.id), Number(r.aliq));
+    }
+    return {
+      places: (places as PlaceRow[]).map((r) => ({
+        id: Number(r.id),
+        name: clean(r.name) ?? `Lugar ${r.id}`,
+        ordering: Number(r.ordering ?? 0),
+      })),
+      fees: (fees as FeeRow[]).map((r) => ({
+        id: Number(r.id),
+        from: Number(r.from),
+        to: Number(r.to),
+        daily: Number(r.daily) === 1,
+        cost: num(r.cost) ?? 0,
+        taxPercent: taxIncluded ? 0 : (rates.get(Number(r.idiva)) ?? 0),
+        invert: Number(r.invert) === 1,
+        anyOneway: Number(r.any_oneway) === 1,
+        losOverride: parseLosOverride(r.losoverride),
+      })),
+      carPlaces: (cars as CarPlacesRow[]).map((r) => ({
+        idcar: Number(r.id),
+        pickup: parseIdList(r.idplace),
+        return: parseIdList(r.idretplace),
+      })),
+    };
+  }
+
   async close(): Promise<void> {
     if (this.pool) {
       await this.pool.end();
@@ -277,6 +335,24 @@ type OptionalRow = {
   perday: number | null;
   hmany: number | null;
 };
+
+/** "3:20000_7:0_" (locfees.losoverride) → [{ days: 3, cost: 20000 }, { days: 7, cost: 0 }]. */
+export function parseLosOverride(v: string | null): { days: number; cost: number }[] {
+  return (v ?? "").split("_").flatMap((part) => {
+    const [days, cost] = part.split(":");
+    const d = Number(days);
+    const c = Number(cost);
+    return Number.isInteger(d) && d > 0 && cost != null && cost.trim() !== "" && Number.isFinite(c) ? [{ days: d, cost: c }] : [];
+  });
+}
+
+/** "1;3;5;" (cars.idplace/idretplace) → [1, 3, 5]. */
+export function parseIdList(v: string | null): number[] {
+  return (v ?? "").split(";").flatMap((part) => {
+    const id = Number(part.trim());
+    return Number.isInteger(id) && id > 0 ? [id] : [];
+  });
+}
 
 function normalizeOrder(r: OrderRow): RawBooking {
   const name =

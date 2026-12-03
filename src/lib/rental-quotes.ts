@@ -10,6 +10,11 @@ export type QuoteInput = {
   clientName: string | null;
   note: string | null;
   estimatedTotal: number | null;
+  pickupPlaceId: number | null;
+  pickupPlaceName: string | null;
+  returnPlaceId: number | null;
+  returnPlaceName: string | null;
+  deliveryFee: number | null;
   conversationId: string | null;
 };
 

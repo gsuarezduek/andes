@@ -1,5 +1,6 @@
 "use client";
 
+import type { LocationCatalog } from "@/lib/location-fees";
 import { useEffect, useRef, useState } from "react";
 import type {
   CalendarBar,
@@ -33,6 +34,7 @@ export function CalendarGrid({
   conversationOptions,
   extraHourPercent,
   priceAdjustments,
+  locationCatalog,
   userId,
   isAdmin,
 }: {
@@ -44,6 +46,7 @@ export function CalendarGrid({
   conversationOptions: ConversationPickerOption[];
   extraHourPercent: number | null;
   priceAdjustments: PaymentPriceAdjustment[];
+  locationCatalog: LocationCatalog;
   userId: string;
   isAdmin: boolean;
 }) {
@@ -464,6 +467,7 @@ export function CalendarGrid({
           conversationOptions={conversationOptions}
           extraHourPercent={extraHourPercent}
           priceAdjustments={priceAdjustments}
+          locationCatalog={locationCatalog}
           onClose={() => setDraftRange(null)}
         />
       ) : null}
@@ -474,6 +478,8 @@ export function CalendarGrid({
           canEdit={canEditQuoteDetail}
           conversationOptions={conversationOptions}
           priceAdjustments={priceAdjustments}
+          locationCatalog={locationCatalog}
+          wpCarId={[...rows, ...thirdPartyRows].find((r) => r.id === quoteDetail.vehicleId)?.wpCarId ?? null}
           onClose={() => setQuoteDetail(null)}
         />
       ) : null}

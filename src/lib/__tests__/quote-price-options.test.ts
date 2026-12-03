@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatArs } from "@/lib/contract";
 import {
+  formatDeliveryLines,
   formatPriceOptionsBlock,
   formatPriceOptionsInline,
   joinMethods,
@@ -76,5 +77,38 @@ describe("textos", () => {
     const options = quotePriceOptions(213_000, 3, []);
     expect(formatPriceOptionsInline(options, "perDay")).toBe(formatArs(71_000));
     expect(formatPriceOptionsBlock(options)).toBe(`💰 Precio por día: ${formatArs(71_000)}\n💵 Total: ${formatArs(213_000)}`);
+  });
+});
+
+describe("quotePriceOptions con traslado", () => {
+  it("el descuento alcanza al traslado; el precio por día es solo el del auto", () => {
+    expect(quotePriceOptions(210_000, 3, [transfer], 25_000)).toEqual([
+      {
+        kind: "discount",
+        methods: ["Transferencia Argentina"],
+        adjustmentLabel: "−5 %",
+        total: 223_250,
+        perDay: 66_500,
+      },
+      { kind: "list", methods: [], adjustmentLabel: null, total: 235_000, perDay: 70_000 },
+    ]);
+  });
+
+  it("un ajuste fijo se aplica una sola vez sobre el total con traslado", () => {
+    const [cash] = quotePriceOptions(100_000, 2, [{ name: "Efectivo", value: -2_000, unit: "fixed" }], 25_000);
+    expect(cash!.total).toBe(123_000);
+  });
+});
+
+describe("formatDeliveryLines", () => {
+  it("mismo lugar en una línea, distintos separados, traslado aparte", () => {
+    expect(formatDeliveryLines("Aeropuerto Mendoza Auto", "Aeropuerto Mendoza Auto", 25_000)).toEqual([
+      "📍 Retiro y devolución: Aeropuerto Mendoza Auto",
+      `🚗 Traslado: ${formatArs(25_000)} (incluido en el total)`,
+    ]);
+    expect(formatDeliveryLines("Oficina Mendoza Ciudad", "Aeropuerto Mendoza Auto", 0)).toEqual([
+      "📍 Retiro: Oficina Mendoza Ciudad · Devolución: Aeropuerto Mendoza Auto",
+    ]);
+    expect(formatDeliveryLines(null, null, 0)).toEqual([]);
   });
 });

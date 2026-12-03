@@ -14,6 +14,8 @@ import { createQuote } from "./actions";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import { QuotePriceBox } from "./quote-per-day-box";
+import type { LocationCatalog } from "@/lib/location-fees";
+import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
 
 /** Horario por defecto al abrir el presupuestador: retiro y devolución a la
  *  misma hora al día siguiente ya facturan 1 día, no 2 — el caso más común.
@@ -44,6 +46,7 @@ export function QuoteFormModal({
   conversationOptions,
   extraHourPercent,
   priceAdjustments,
+  locationCatalog,
   onClose,
 }: {
   vehicleId: string;
@@ -55,6 +58,8 @@ export function QuoteFormModal({
   extraHourPercent: number | null;
   /** Descuentos/recargos por medio de pago de VikRentCar (ver `quotePriceOptions`). */
   priceAdjustments: PaymentPriceAdjustment[];
+  /** Lugares y costos de traslado de VikRentCar (ver `quoteDeliveryFee`). */
+  locationCatalog: LocationCatalog;
   onClose: () => void;
 }) {
   const days = endIndex - startIndex + 1;
@@ -77,6 +82,7 @@ export function QuoteFormModal({
   const timesInvalid = endAt.getTime() <= startAt.getTime();
   const breakdown = timesInvalid ? { days, extraHours: 0 } : quoteDaysBreakdown(startAt, endAt);
 
+  const places = useQuotePlaces(locationCatalog, row.wpCarId, breakdown.days);
   const suggested = estimateQuoteTotal(row.dailyRate, row.todaySeasons, daySeasons, breakdown, extraHourPercent);
   const seasonDaysInRange = rangeDays
     .map((c, i) => ({ key: c.key, seasons: daySeasons[i]! }))
@@ -205,6 +211,8 @@ export function QuoteFormModal({
           )}
         </div>
 
+        <QuotePlaceFields places={places} />
+
         {/* Ya guardado: el calendario se refresca con este mismo presupuesto
             adentro y el aviso lo contaría como una superposición consigo mismo. */}
         {conflicts.length > 0 && !savedUnsent ? (
@@ -223,7 +231,7 @@ export function QuoteFormModal({
 
         <TextField
           id="estimatedTotal"
-          label={hasPriceAdjustments ? "Total estimado (precio de lista)" : "Total estimado"}
+          label={`${places.fee > 0 ? "Alquiler del auto" : "Total estimado"}${hasPriceAdjustments ? " (precio de lista)" : ""}`}
           hint={
             suggested != null
               ? `Sugerido: ${formatArs(suggested.total)} (tarifa × días${seasonDaysInRange.length > 0 ? ", con temporada" : ""})`
@@ -241,6 +249,7 @@ export function QuoteFormModal({
             days={breakdown.days}
             adjustments={priceAdjustments}
             extra={suggested && suggested.extraAmount > 0 ? { hours: breakdown.extraHours, amount: suggested.extraAmount } : null}
+            deliveryFee={places.fee}
           />
         ) : null}
         <TextField id="clientName" label="Cliente" hint="Opcional" type="text" />

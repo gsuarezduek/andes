@@ -5,6 +5,7 @@ import type {
   BookingSource,
   RawBooking,
   RawCar,
+  RawLocationCatalog,
   RawOptional,
   RawPaymentGatewayCatalog,
   RawSeason,
@@ -101,6 +102,22 @@ export class RestBookingSource implements BookingSource {
       const data = await this.get<{ gateways: RawPaymentGatewayCatalog["gateways"] | null; seenNames?: RawPaymentGatewayCatalog["seenNames"] }>("payments");
       if (!data.gateways) return null;
       return { gateways: data.gateways, seenNames: data.seenNames ?? [] };
+    } catch {
+      return null;
+    }
+  }
+
+  async fetchLocationCatalog(): Promise<RawLocationCatalog | null> {
+    // Compat: plugin < v1.10.0 (sin /places, 404) o grupo "Tarifa y
+    // temporadas" apagado (`places: null`) → sin dato: no se toca lo guardado.
+    try {
+      const data = await this.get<{
+        places: RawLocationCatalog["places"] | null;
+        fees?: RawLocationCatalog["fees"];
+        carPlaces?: RawLocationCatalog["carPlaces"];
+      }>("places");
+      if (!data.places) return null;
+      return { places: data.places, fees: data.fees ?? [], carPlaces: data.carPlaces ?? [] };
     } catch {
       return null;
     }

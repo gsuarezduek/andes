@@ -179,3 +179,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v140 — Competencia: control de calidad de la carga (faltantes por vista, agregar filas para completarlos) | [vehiculos](vehiculos.md) |
 | v141 — Compensaciones a la vista en Movimientos, sin sumar en ningún total | [caja-cuentas](caja-cuentas.md) |
 | v142 — Competencia: Panorama (heatmap categoría × vista, tendencia semanal) y temporada alta | [vehiculos](vehiculos.md) |
+| v143 — Presupuestos: lugar de retiro/devolución y traslado como en la web (plugin v1.10.0) | [calendario](calendario.md) |

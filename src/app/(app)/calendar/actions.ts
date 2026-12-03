@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { buildQuoteRange } from "@/lib/quote-estimate";
+import { prisma } from "@/lib/prisma";
 import { createRentalQuote, updateRentalQuote, deleteRentalQuote, type QuoteInput } from "@/lib/rental-quotes";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
 
@@ -12,7 +13,18 @@ function emptyToNull(v: FormDataEntryValue | null): string | null {
   return s === "" ? null : s;
 }
 
-function parseQuoteForm(formData: FormData): QuoteInput {
+function parseAmount(v: FormDataEntryValue | null): number | null {
+  const raw = emptyToNull(v);
+  const n = raw != null ? Number(raw.replace(",", ".")) : null;
+  return n != null && Number.isFinite(n) ? n : null;
+}
+
+function parsePlaceId(v: FormDataEntryValue | null): number | null {
+  const n = Number(emptyToNull(v));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
   const vehicleId = String(formData.get("vehicleId") ?? "").trim();
   const startDate = String(formData.get("startDate") ?? "").trim();
   const endDate = String(formData.get("endDate") ?? startDate).trim();
@@ -22,15 +34,28 @@ function parseQuoteForm(formData: FormData): QuoteInput {
     emptyToNull(formData.get("pickupTime")),
     emptyToNull(formData.get("returnTime")),
   );
-  const totalRaw = emptyToNull(formData.get("estimatedTotal"));
-  const total = totalRaw != null ? Number(totalRaw) : null;
+  // El nombre del lugar se congela al guardar (por si después se renombra o
+  // se borra en VikRentCar); el id solo precarga el formulario al editar.
+  const pickupPlaceId = parsePlaceId(formData.get("pickupPlaceId"));
+  const returnPlaceId = parsePlaceId(formData.get("returnPlaceId"));
+  const placeIds = [pickupPlaceId, returnPlaceId].filter((id): id is number => id != null);
+  const places = placeIds.length
+    ? await prisma.wpPlace.findMany({ where: { id: { in: placeIds } }, select: { id: true, name: true } })
+    : [];
+  const placeName = (id: number | null) => places.find((p) => p.id === id)?.name ?? null;
+  const fee = parseAmount(formData.get("deliveryFee"));
   return {
     vehicleId,
     startAt,
     endAt,
     clientName: emptyToNull(formData.get("clientName")),
     note: emptyToNull(formData.get("note")),
-    estimatedTotal: total != null && !Number.isNaN(total) ? total : null,
+    estimatedTotal: parseAmount(formData.get("estimatedTotal")),
+    pickupPlaceId: placeName(pickupPlaceId) != null ? pickupPlaceId : null,
+    pickupPlaceName: placeName(pickupPlaceId),
+    returnPlaceId: placeName(returnPlaceId) != null ? returnPlaceId : null,
+    returnPlaceName: placeName(returnPlaceId),
+    deliveryFee: fee != null && fee > 0 ? fee : null,
     conversationId: emptyToNull(formData.get("conversationId")),
   };
 }
@@ -43,7 +68,7 @@ export type CreateQuoteResult = { id: string; whatsapp?: SendQuoteWhatsAppResult
  *  motivo vuelve en `whatsapp` para mostrarlo en el mismo modal. */
 export async function createQuote(formData: FormData, send = false): Promise<CreateQuoteResult> {
   const user = await requireUser();
-  const data = parseQuoteForm(formData);
+  const data = await parseQuoteForm(formData);
   const quote = await createRentalQuote(data, user.id, displayName(user));
   revalidatePath("/calendar");
   if (!send) return { id: quote.id };
@@ -52,7 +77,7 @@ export async function createQuote(formData: FormData, send = false): Promise<Cre
 
 export async function updateQuote(id: string, formData: FormData) {
   const user = await requireUser();
-  const data = parseQuoteForm(formData);
+  const data = await parseQuoteForm(formData);
   await updateRentalQuote(id, data, user);
   revalidatePath("/calendar");
 }

@@ -33,7 +33,8 @@ Existen 35 tablas `wp_vikrentcar_*`. Relevantes para Andes:
 | `wp_vikrentcar_customers_orders` | 556 | Join orden↔cliente |
 | `wp_vikrentcar_cars` | 14 | Modelos → seed de `vehicles` |
 | `wp_vikrentcar_categories` | 5 | Categorías (referencia) |
-| `wp_vikrentcar_places` | 7 | Lugares de retiro/devolución |
+| `wp_vikrentcar_places` | 7 | Lugares de retiro/devolución. v143: catálogo completo (`id, name, ordering`) por `/places` → `WpPlace` |
+| `wp_vikrentcar_locfees` | ? | Costo de traslado por par retiro→devolución (`from, to, daily, cost, idiva, invert, losoverride` `"días:costo_"`, `any_oneway`) → `WpLocationFee` (plugin v1.10.0). IVA: si `config.ivainclusa` = 0 se suma `iva.aliq`. **Columnas tomadas del código fuente de VikRentCar, sin verificar contra la base real.** Los lugares de cada modelo salen de `cars.idplace`/`idretplace` (`"1;3;"`, vacío = todos) → `WpCarPlaces` |
 | `wp_vikrentcar_busy` | 2062 | Ocupación; `realback` = devolución real |
 | `wp_vikrentcar_orderhistory` | 3223 | Eventos de la orden → sync incremental |
 | `wp_vikrentcar_gpayments` | ? | Métodos de pago (`id, name, published`) → `wp_payment_methods.active` (plugin v1.8.0, `/payments`). **Columnas sin verificar contra la base real**: si no existe `published`, el plugin toma como activo todo lo que está en la tabla. `orders.idpayment` guarda `"id=Nombre"` como snapshot, por eso un renombre deja el nombre viejo en las órdenes anteriores. **v1.9.0:** también `charge` (valor), `ch_disc` (1 = recargo, 2 = descuento) y `val_pcent` (1 = monto fijo, 2 = porcentaje) → `wp_payment_methods.price_adjustment_value/unit` (con signo: negativo = descuento). VikRentCar lo aplica al total de la orden al pagar con ese método (`site/controller.php`, `notifypayment`). Columnas tomadas del código fuente de VikRentCar (`sql/install.mysql.utf8.sql`), no de la base real: si no existieran, el plugin no informa el ajuste y Andes conserva lo que tenía. |
