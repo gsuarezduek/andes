@@ -2,9 +2,13 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.9.0
+ * Version: 1.10.0
  * Author: MDZ Rent a Car
  *
+ * v1.10.0: nuevo endpoint /places: lugares de retiro/devolución, costos por
+ *          lugar ("Location Fees", locfees) y los lugares habilitados de cada
+ *          modelo (cars.idplace/idretplace). Andes calcula el traslado en el
+ *          presupuestador igual que la web. Grupo "Tarifa y temporadas".
  * v1.9.0: /payments agrega `priceAdjustment` por método: el descuento o
  *         recargo que VikRentCar aplica al total al pagar con ese método
  *         (gpayments.charge + ch_disc + val_pcent). Andes lo usa en sus
@@ -82,7 +86,7 @@ function andes_sync_default_opts()
         'share_financial'     => 1, // orderTotal, carCost
         'share_custdata'      => 1, // custData (texto libre de la reserva)
         'share_booking_extra' => 1, // createdUnix, days, lang, carName, pickupPlace, returnPlace
-        'share_rates'         => 1, // baseDailyRate (/cars) y endpoint /seasons
+        'share_rates'         => 1, // baseDailyRate (/cars) y endpoints /seasons y /places
     ];
 }
 
@@ -145,7 +149,7 @@ function andes_sync_groups()
         'share_financial'     => ['Económico', 'orderTotal, totpaid (pagado), carCost, optionals (+ catálogo /optionals), paymentMethod (+ métodos de pago /payments), couponCode'],
         'share_custdata'      => ['Texto libre de la reserva', 'custData (la "Info de la reserva")'],
         'share_booking_extra' => ['Extras de la reserva', 'createdUnix, days, lang, carName, pickupPlace, returnPlace'],
-        'share_rates'         => ['Tarifa y temporadas', 'baseDailyRate en /cars y el endpoint /seasons'],
+        'share_rates'         => ['Tarifa y temporadas', 'baseDailyRate en /cars, el endpoint /seasons y /places (lugares y costos de traslado)'],
     ];
 }
 
@@ -240,6 +244,12 @@ add_action('rest_api_init', function () {
     register_rest_route('andes/v1', '/payments', [
         'methods'             => 'GET',
         'callback'            => 'andes_sync_payments',
+        'permission_callback' => 'andes_sync_authorized',
+    ]);
+
+    register_rest_route('andes/v1', '/places', [
+        'methods'             => 'GET',
+        'callback'            => 'andes_sync_places',
         'permission_callback' => 'andes_sync_authorized',
     ]);
 });
@@ -516,6 +526,105 @@ function andes_sync_price_adjustment($r)
         'value' => (int) $r['ch_disc'] === 1 ? $charge : -$charge,
         'unit'  => (int) $r['val_pcent'] === 1 ? 'fixed' : 'percent',
     ];
+}
+
+/**
+ * Lugares de retiro/devolución, costos por lugar y lugares de cada modelo, para
+ * que Andes calcule el traslado de un presupuesto igual que la web
+ * (VikRentCar::getLocFee + site/controller.php):
+ *  - `places`: id, nombre y orden.
+ *  - `fees`: un costo por par retiro → devolución (`invert` = vale también al
+ *    revés; `anyOneway` = vale para cualquier par de lugares distintos), fijo o
+ *    por día (`daily`), con montos distintos según la cantidad de días
+ *    (`losOverride`, de "3:20000_5:15000_"). `taxPercent` es el IVA que la web
+ *    suma encima (0 si los precios ya lo incluyen, config `ivainclusa`).
+ *  - `carPlaces`: lugares habilitados de cada modelo (cars.idplace/idretplace,
+ *    "1;3;"). Lista vacía = todos los lugares (así lo trata VikRentCar).
+ * Con el grupo "Tarifa y temporadas" apagado devuelve `places: null` (sin dato).
+ */
+function andes_sync_places(WP_REST_Request $request)
+{
+    if (!andes_sync_share('share_rates')) {
+        return new WP_REST_Response(['places' => null, 'fees' => [], 'carPlaces' => []], 200);
+    }
+
+    global $wpdb;
+    $p = $wpdb->prefix . 'vikrentcar_';
+
+    $places = $wpdb->get_results("SELECT id, name, ordering FROM {$p}places ORDER BY ordering, id", ARRAY_A);
+    $fees   = $wpdb->get_results(
+        "SELECT id, `from`, `to`, daily, cost, idiva, invert, losoverride, any_oneway FROM {$p}locfees ORDER BY id",
+        ARRAY_A
+    );
+    $cars   = $wpdb->get_results("SELECT id, idplace, idretplace FROM {$p}cars ORDER BY id", ARRAY_A);
+    if ($places === null || $fees === null || $cars === null) {
+        return new WP_Error('andes_db', 'Error de base de datos', ['status' => 500]);
+    }
+
+    // IVA: si los precios no lo incluyen (ivainclusa = 0), la web le suma la
+    // alícuota del costo (`idiva`) al mostrarlo y al cobrarlo.
+    $tax_included = (int) $wpdb->get_var(
+        "SELECT setting FROM {$p}config WHERE param = 'ivainclusa'"
+    ) === 1;
+    $rates = [];
+    if (!$tax_included) {
+        foreach ((array) $wpdb->get_results("SELECT id, aliq FROM {$p}iva", ARRAY_A) as $r) {
+            $rates[(int) $r['id']] = (float) $r['aliq'];
+        }
+    }
+
+    $out_places = array_map(function ($r) {
+        return [
+            'id'       => (int) $r['id'],
+            'name'     => andes_sync_clean($r['name']) ?: ('Lugar ' . (int) $r['id']),
+            'ordering' => (int) $r['ordering'],
+        ];
+    }, $places);
+
+    $out_fees = array_map(function ($r) use ($tax_included, $rates) {
+        $overrides = [];
+        foreach (explode('_', (string) $r['losoverride']) as $part) {
+            $kv = explode(':', $part);
+            if (count($kv) === 2 && (int) $kv[0] > 0 && trim($kv[1]) !== '') {
+                $overrides[] = ['days' => (int) $kv[0], 'cost' => (float) $kv[1]];
+            }
+        }
+        $idiva = (int) $r['idiva'];
+        return [
+            'id'          => (int) $r['id'],
+            'from'        => (int) $r['from'],
+            'to'          => (int) $r['to'],
+            'daily'       => (int) $r['daily'] === 1,
+            'cost'        => (float) $r['cost'],
+            'taxPercent'  => $tax_included ? 0 : ($rates[$idiva] ?? 0),
+            'invert'      => (int) $r['invert'] === 1,
+            'anyOneway'   => (int) $r['any_oneway'] === 1,
+            'losOverride' => $overrides,
+        ];
+    }, $fees);
+
+    $out_cars = array_map(function ($r) {
+        return [
+            'idcar'  => (int) $r['id'],
+            'pickup' => andes_sync_id_list($r['idplace']),
+            'return' => andes_sync_id_list($r['idretplace']),
+        ];
+    }, $cars);
+
+    return new WP_REST_Response(['places' => $out_places, 'fees' => $out_fees, 'carPlaces' => $out_cars], 200);
+}
+
+/** "1;3;5;" → [1, 3, 5]. Vacío o null → []. */
+function andes_sync_id_list($v)
+{
+    $ids = [];
+    foreach (explode(';', (string) $v) as $part) {
+        $id = (int) trim($part);
+        if ($id > 0) {
+            $ids[] = $id;
+        }
+    }
+    return $ids;
 }
 
 /**
