@@ -113,6 +113,7 @@ Pedido del dueño: en Categorías solo se podía agregar. tsc/lint/build/1105 te
 - **Renombrar** (`renameCompetitorCategory`): todo lo que la usa la sigue usando con el nombre nuevo.
 - **Borrar** (`deleteCompetitorCategory`, transacción a mano porque el schema no tiene `onDelete`): los vehículos propios y los autos de competidores quedan sin categoría; los rótulos del scraping confirmados en ella vuelven a la cola de revisión (y se limpia la sugerencia); el historial de precios automáticos queda sin categoría; su "precio actual" automático se descarta.
 - Abierto a cualquier usuario, como el resto de la sección. Agregar una categoría con un nombre que ya existe ya no rompe la página.
+- **Desplegado** el 2026-12-01 (deploy de `cfe91b3`).
 
 ## v130 — Competencia: "Actualizar precios ahora" arreglado (mejora 4 del spec)
 
@@ -124,6 +125,7 @@ Primer bloque del spec de mejoras de Competencia (`spec-mejoras-precios-competen
 - **Nunca dos corridas:** el arranque va en una transacción con advisory lock de Postgres. Una corrida abierta hace más de 30 min se cierra sola como "Interrumpida".
 - Migración `competitor_check_status`: columnas nuevas + cierra las corridas que quedaron abiertas + completa el último OK de cada competidor con su historial real.
 - tsc/lint/1121 tests en verde (+12 en `run-control.test.ts` y `engine.test.ts`: timeout, reintento, cancelación, candado, corrida colgada, estado ok). Probado en local contra los sitios reales: el botón responde en <1 s, Futura/Rentauto/Taraborelli terminan con su estado y motivo, Invernalia queda en "Timeout" con el error a la vista. **No se pudo completar una corrida local de punta a punta** porque la Mac entraba en reposo cada 15 min (a batería): queda verificarlo en producción.
+- **Desplegado** el 2026-12-02 (deploy de `bf0da4c`).
 
 ## v132 — Competencia: solo precios a mano, carga múltiple con fechas y total, fecha y aviso de precio viejo
 
@@ -136,6 +138,7 @@ Cambio de enfoque pedido por el dueño sobre el spec de mejoras: **se saca todo 
 - **Tabla:** cada celda muestra la fecha de cotización (🔗 si tiene link) y, si tiene más de 7 días, va en gris con ⏱. El detalle muestra auto, total y días, fechas del alquiler, quién y cuándo, nota y "Ver cotización" (pestaña nueva). Columna Categoría fija al scrollear; sin búsqueda automática solo hay columnas para competidores con autos cargados. Tolerancia y antigüedad: `CompetitorPriceSettings.dateToleranceDays`/`stalePriceDays` (7; sin pantalla de configuración todavía).
 - **Migración de notas:** ` | Ver: <url>` (y "Ver: <url>" sola) pasa a `quoteUrl` y sale de la nota, sin tocar el resto; idempotente.
 - Del spec original quedan pendientes: nota/link editables sin versionar (3), excluir precios viejos del % (5), gráfico (6), reasignar al borrar categoría (7), sugerencia de precio (8), filtros/impresión (9), CSV/API (10) y deep links (11).
+- **Desplegado** el 2026-12-02 (deploy de `b77ddcb`).
 
 ## v135 — Competencia: disponibilidad, nota, modelo cotizado y lugar
 
@@ -148,6 +151,7 @@ Primer bloque del spec de alertas (`spec-alertas-competencia.md`, mejora 1). Sir
 - **Fix:** al quitar una fila en Cargar precios, los errores por fila (por posición) quedaban corridos a otra fila.
 - **Inspección para la mejora 3 (ocupación):** el cruce es viable. `Vehicle.competitorCategoryId` (autos propios, `ownership: own`, no archivados) más `Rental.vehicleId` con `startAt`/`endAt` y estado `reserved`/`active`/`out_of_service` dan cupo y ocupación por categoría y fechas. Las reservas sin unidad asignada no cuentan (v133 las asigna solas). "Nosotros" sigue siendo el `dailyRate` vigente, que no varía por fecha.
 - **Pendiente del spec de alertas:** reglas configurables y panel de alertas (2 y 4), ocupación (3), digest (5), acción sugerida (6), heatmap/tendencia/temporada (7) y calidad de carga (8).
+- **Desplegado** el 2026-12-02 (deploy de `89ff3a8`).
 
 ## v136 — Competencia: alertas configurables y panel de alertas
 
@@ -170,6 +174,7 @@ Mejoras 2 y 4 del spec de alertas. Migración `competitor_alerts` (`CompetitorAl
   En la Comparación, la categoría muestra "🔔 N alertas" y la celda de un competidor con alerta propia lleva un borde rojo. "% sin los precios en US$" avisa cuando la fila tiene precios en dólares.
 - **Para tener en cuenta:** con competidores activos sin cargar, "Precios viejos o sin cotizar" abre una alerta por categoría × vista (hasta 18). Se apaga en Configurar, o cargando "Sin disponibilidad".
 - **Pendiente del spec de alertas:** ocupación (3), digest por email (5), acción sugerida (6, el campo `suggestedAction` ya existe), heatmap, tendencia y temporada (7), calidad de carga (8).
+- **Desplegado** el 2026-12-02 (deploy de `d367fbd`).
 
 ## v138 — Competencia: cruce con la ocupación propia y acción sugerida en las alertas
 
@@ -191,6 +196,7 @@ Mejoras 3 y 6 del spec de alertas. Migración `competitor_alert_occupancy`: suma
 - **Configurar:** sección "Ocupación propia y sugerencia" (ocupación baja < alta, validado).
 - **Fix (venía de v135/v136):** Configurar alertas y "Corregir nota, lugar o link" perdían lo tipeado si el guardado daba error (`<form action>` resetea). Ahora se envían a mano (`onSubmit` + `startTransition`) y el estado de guardado sale de `useActionState`.
 - **Pendiente del spec de alertas:** digest por email (5), heatmap, tendencia y temporada (7) y calidad de carga (8).
+- **Desplegado** el 2026-12-02 (deploy de `4466061`).
 
 ## v139 — Competencia: orden de los competidores
 
@@ -198,6 +204,7 @@ Pedido del dueño: elegir el orden de los competidores. Migración `competitor_o
 
 - En **Competidores**, cada tarjeta tiene ↑ ↓ (`moveCompetitor` + `moveInOrder`, `src/lib/competitor-prices/ordering.ts`, pura). Intercambia con el vecino del mismo grupo (activos arriba, inactivos abajo) y renumera 1..n. La flecha del borde queda deshabilitada (`canMove`). Un competidor nuevo va al final.
 - Ese orden manda en las columnas de la Comparación, en el selector de Cargar precios, en las listas de nombres de las alertas y en el panel de calidad. Cambiar el orden no reevalúa las alertas: los textos se reordenan en la próxima evaluación.
+- **Desplegado** el 2026-12-02 (deploy de `91fd5d8`).
 
 ## v140 — Competencia: control de calidad de la carga semanal
 
@@ -209,6 +216,7 @@ Mejora 8 del spec de alertas. Sin migración. tsc/lint/build/1238 tests en verde
   - "Quitar N filas sin completar" saca las que quedaron sin auto ni precio y sin marcar "Sin disponibilidad".
 - **Alertas:** arriba, "Calidad de la carga: Hoy faltan N · …" con link a Cargar precios. La regla "Precios viejos o sin cotizar" (v136) sigue igual: avisa por categoría × vista.
 - **Pendiente del spec de alertas:** digest por email (5, que también incluye este listado; depende de la casilla remitente en Resend) y heatmap, tendencia y temporada (7).
+- **Desplegado** el 2026-12-02 (deploy de `8675dba`).
 
 ## v142 — Competencia: Panorama (heatmap y tendencia) y temporada alta
 
@@ -225,4 +233,5 @@ Mejora 7 del spec de alertas. Migración `competitor_seasons`: `CompetitorSeason
   - Se destacan en la columna del Panorama, en la Comparación ("🎉 Temporada alta: …" junto al retiro) y en las alertas cuyo `payload.targetKey` cae adentro. Esto se calcula al mostrar; no toca las alertas.
   - No cambia umbrales.
 - **Pendiente del spec de alertas:** solo el digest por email y el webhook (5), que dependen de la casilla remitente en Resend.
+- **Desplegado** el 2026-12-02 (deploy de `0372138`).
 
