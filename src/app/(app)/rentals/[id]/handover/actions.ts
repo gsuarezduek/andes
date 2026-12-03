@@ -18,7 +18,16 @@ import { isClientNameMissing } from "@/lib/remote-signature";
 import { pendingEvidenceSchema } from "@/lib/pending-evidence-schema";
 import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
-import { deductibleConditions, deductiblesFor, kmPackPriceFor } from "@/lib/contract";
+import {
+  computeBalance,
+  deductibleConditions,
+  deductiblesFor,
+  kmPackPriceFor,
+  mergeLinkedPayments,
+  paidTotal,
+  sameLinkedPayments,
+  type ContractPricing,
+} from "@/lib/contract";
 import type { InspectionInput, SaveResult } from "@/lib/inspection-input";
 import { resolveSignedContractVersionId } from "@/lib/contract-version";
 
@@ -198,6 +207,42 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
       const hasPricing =
         data.pricing && Object.values(data.pricing).some((v) => v !== undefined && v !== "");
 
+      // Pagos: las líneas que ya están en Caja (seña, "Agregar pago", import
+      // de VikRentCar) se toman de la base, no del wizard — un borrador viejo
+      // del celular, o uno abierto antes de que entrara una seña, las borraba
+      // del contrato y quedaban solo en Caja (el cobro no descontaba del
+      // saldo). Se leen dentro de la transacción para no perder una seña que
+      // entre mientras se guarda. Las líneas nuevas crean su ingreso en Caja
+      // más abajo y quedan vinculadas con su `cashMovementId`.
+      const current = await tx.rental.findUnique({ where: { id: rental.id }, select: { pricing: true } });
+      const savedPayments = ((current?.pricing ?? {}) as ContractPricing).payments ?? [];
+      const incomingPayments = data.pricing?.payments ?? [];
+      const mergedPayments = mergeLinkedPayments(savedPayments, incomingPayments);
+      const newPayments = mergedPayments.filter((p) => !p.cashMovementId);
+      const incomeRows = newPayments.length
+        ? paymentsToCashMovements(newPayments, {
+            rentalId: rental.id,
+            createdById: user.id,
+            createdByName: displayName(user),
+            description: `Ingreso de entrega — ${data.clientName}`,
+          })
+        : [];
+      let rowIdx = 0;
+      const payments = mergedPayments.map((p) =>
+        p.cashMovementId ? p : { ...p, cashMovementId: incomeRows[rowIdx++]!.id },
+      );
+      let pricingToSave = data.pricing;
+      if (hasPricing && data.pricing && payments.length) {
+        const paid = paidTotal(payments);
+        pricingToSave = { ...data.pricing, payments, paid };
+        // Se restauró (o descartó) alguna línea que ya estaba en Caja: el
+        // saldo que mandó el wizard quedó viejo.
+        if (!sameLinkedPayments(savedPayments, incomingPayments) && data.pricing.total != null) {
+          pricingToSave.balance =
+            computeBalance({ total: data.pricing.total, sena: data.pricing.sena, paid }) ?? undefined;
+        }
+      }
+
       await tx.rental.update({
         where: { id: rental.id },
         data: {
@@ -223,7 +268,7 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
           clientDocNumber: data.clientDocNumber || rental.clientDocNumber,
           clientAddress: data.clientAddress || rental.clientAddress,
           ...(licenseExpiry ? { licenseExpiry } : {}),
-          ...(hasPricing ? { pricing: data.pricing } : {}),
+          ...(hasPricing ? { pricing: pricingToSave } : {}),
           ...(data.additionalDrivers?.length
             ? { additionalDrivers: data.additionalDrivers }
             : {}),
@@ -239,15 +284,9 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
       // vinculado a esta reserva — el empleado no lo anota dos veces. Las
       // líneas que ya traían `cashMovementId` (cargadas antes de la entrega
       // vía "Agregar pago", o importadas del sync) ya tienen su movimiento:
-      // no se recrea, para no contarlas dos veces.
-      const newPayments = data.pricing?.payments?.filter((p) => !p.cashMovementId) ?? [];
-      if (newPayments.length) {
-        const incomeRows = paymentsToCashMovements(newPayments, {
-            rentalId: rental.id,
-            createdById: user.id,
-            createdByName: displayName(user),
-            description: `Ingreso de entrega — ${data.clientName}`,
-          });
+      // no se recrea, para no contarlas dos veces. `incomeRows` se armó
+      // arriba, junto con los pagos del contrato.
+      if (incomeRows.length) {
         await tx.cashMovement.createMany({ data: incomeRows });
         // Comisión automática del medio de pago de cada ingreso (si la tiene).
         for (const row of incomeRows) {

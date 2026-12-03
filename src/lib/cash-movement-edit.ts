@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { CashMovementFieldChange } from "@/lib/cash";
 import { diffDescriptionAndAmount } from "@/lib/movement-audit";
 import { currencyLabels } from "@/lib/currency";
-import { formatMoney, roundMoney } from "@/lib/contract";
+import { computeBalance, formatMoney, paidTotal, roundMoney, type ContractPricing } from "@/lib/contract";
 import { guaranteeSideOf, rebalanceGuarantee, type CounterpartAction } from "@/lib/guarantee-rebalance";
 import { syncCommission, syncExpenseCommission, deleteCommissionOf } from "@/lib/commissions-sync";
 import { syncAutoInvoice } from "@/lib/auto-invoice";
@@ -341,6 +341,26 @@ export function assertMovementDeletable(existing: CashMovement) {
   }
 }
 
+/**
+ * Si el movimiento eliminado era una línea de pago del contrato de la reserva
+ * (`RentalPayment.cashMovementId`), la saca también de ahí y recalcula
+ * Paga/Saldo — si no, el cobro anulado seguía descontando del saldo. Es la
+ * única forma de anular un pago ya registrado en Caja: el wizard de la
+ * entrega no deja quitarlos (ver `mergeLinkedPayments`).
+ */
+async function removeRentalPaymentLine(tx: Tx, rentalId: string, cashMovementId: string) {
+  const rental = await tx.rental.findUnique({ where: { id: rentalId }, select: { pricing: true } });
+  const pricing = (rental?.pricing ?? {}) as ContractPricing;
+  if (!pricing.payments?.some((p) => p.cashMovementId === cashMovementId)) return;
+  const nextPayments = pricing.payments.filter((p) => p.cashMovementId !== cashMovementId);
+  const nextPaid = paidTotal(nextPayments);
+  const nextPricing: ContractPricing = { ...pricing, payments: nextPayments, paid: nextPaid };
+  if (pricing.total != null) {
+    nextPricing.balance = computeBalance({ total: pricing.total, sena: pricing.sena, paid: nextPaid }) ?? undefined;
+  }
+  await tx.rental.update({ where: { id: rentalId }, data: { pricing: nextPricing } });
+}
+
 /** Soft delete (ver `CashMovement.deletedAt`), con el motivo en el historial. */
 export async function applyMovementDelete(
   tx: Tx,
@@ -378,7 +398,10 @@ export async function applyMovementDelete(
   });
   // Si este movimiento generó un egreso de comisión, se va con él.
   if (actor.id) await deleteCommissionOf(tx, existing.id, { id: actor.id, name: actor.name });
-  if (existing.rentalId) await autoUnverifyRental(tx, existing.rentalId, "Se eliminó un movimiento de Caja de la reserva.");
+  if (existing.rentalId) {
+    await removeRentalPaymentLine(tx, existing.rentalId, existing.id);
+    await autoUnverifyRental(tx, existing.rentalId, "Se eliminó un movimiento de Caja de la reserva.");
+  }
   if (existing.roomBookingId) {
     await autoUnverifyRoomBooking(tx, existing.roomBookingId, "Se eliminó un movimiento de Caja de la reserva.");
   }

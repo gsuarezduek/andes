@@ -300,6 +300,28 @@ export function guaranteeTotal(payments: RentalPayment[]): number {
   return roundMoney(payments.filter((p) => p.isGuarantee).reduce((a, p) => a + p.amount, 0));
 }
 
+/**
+ * Une los pagos guardados en la reserva con los de un borrador del wizard.
+ * Las líneas con `cashMovementId` ya están en Caja: manda la versión
+ * guardada (el borrador del celular puede ser viejo, o haber quitado una
+ * línea) y nunca se pierden — para anular una, se elimina el movimiento en
+ * Caja. Del borrador solo se toman las líneas nuevas (sin `cashMovementId`).
+ */
+export function mergeLinkedPayments(saved: RentalPayment[], draft: RentalPayment[]): RentalPayment[] {
+  return [...saved.filter((p) => p.cashMovementId), ...draft.filter((p) => !p.cashMovementId)];
+}
+
+/** true si las dos listas tienen las mismas líneas vinculadas a Caja. */
+export function sameLinkedPayments(a: RentalPayment[], b: RentalPayment[]): boolean {
+  const ids = (list: RentalPayment[]) =>
+    list
+      .map((p) => p.cashMovementId)
+      .filter((id): id is string => !!id)
+      .sort()
+      .join(",");
+  return ids(a) === ids(b);
+}
+
 /** Checklist de verificación del contrato (entrega). Configurable por el admin. */
 export const CANONICAL_CHECKLIST = [
   "Lavado y aspirado",

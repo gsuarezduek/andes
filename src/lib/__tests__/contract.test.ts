@@ -11,7 +11,9 @@ import {
   kmPackKm,
   kmPackAmount,
   kmPackPriceFor,
+  mergeLinkedPayments,
   paidTotal,
+  sameLinkedPayments,
   paymentAdjustedAmount,
   usdPaymentAmounts,
   usdPaymentDetail,
@@ -162,6 +164,40 @@ describe("guaranteeTotal", () => {
 
   it("0 sin garantías", () => {
     expect(guaranteeTotal([payment({ amount: 10_000, adjustedAmount: 10_000 })])).toBe(0);
+  });
+});
+
+describe("mergeLinkedPayments", () => {
+  const sena = payment({ amount: 22_500, adjustedAmount: 24_750, adjustmentPercent: 10, cashMovementId: "cm-sena" });
+  const nueva = payment({ amount: 76_500, adjustedAmount: 76_500 });
+
+  it("conserva una seña ya en Caja que el borrador no traía (borrador viejo o línea quitada)", () => {
+    const merged = mergeLinkedPayments([sena], [nueva]);
+    expect(merged).toEqual([sena, nueva]);
+    expect(paidTotal(merged)).toBe(99_000);
+  });
+
+  it("manda la versión guardada de una línea vinculada (ej. medio confirmado después)", () => {
+    const confirmed = { ...sena, methodName: "Tarjeta", unconfirmed: false };
+    expect(mergeLinkedPayments([confirmed], [{ ...sena, unconfirmed: true }, nueva])).toEqual([confirmed, nueva]);
+  });
+
+  it("descarta una línea vinculada del borrador que ya no está en la reserva (se eliminó en Caja)", () => {
+    expect(mergeLinkedPayments([], [sena, nueva])).toEqual([nueva]);
+  });
+
+  it("devolución: sin pagos guardados vinculados, quedan las líneas nuevas", () => {
+    expect(mergeLinkedPayments([], [nueva])).toEqual([nueva]);
+  });
+});
+
+describe("sameLinkedPayments", () => {
+  it("compara solo las líneas vinculadas a Caja, sin importar el orden", () => {
+    const a = payment({ amount: 1, adjustedAmount: 1, cashMovementId: "a" });
+    const b = payment({ amount: 2, adjustedAmount: 2, cashMovementId: "b" });
+    const nueva = payment({ amount: 3, adjustedAmount: 3 });
+    expect(sameLinkedPayments([a, b], [b, nueva, a])).toBe(true);
+    expect(sameLinkedPayments([a, b], [a, nueva])).toBe(false);
   });
 });
 

@@ -18,7 +18,7 @@ import {
 } from "@/lib/client/upload-queue";
 import { registerPendingInspection } from "@/lib/client/pending-inspections";
 import { getDictionary } from "@/lib/i18n";
-import { computeBalance } from "@/lib/contract";
+import { computeBalance, mergeLinkedPayments, paidTotal, sameLinkedPayments, type RentalPayment } from "@/lib/contract";
 import { computeComparison } from "@/lib/comparison";
 import { formatDateTimeInput } from "@/lib/datetime";
 import { parseDecimal } from "@/lib/number-input";
@@ -173,6 +173,22 @@ export function InspectionWizard(props: InspectionWizardProps) {
             if (freshBaseline[key] !== undefined) pricing[key] = freshBaseline[key];
             else delete pricing[key];
           }
+          // Pagos: los que ya están en Caja (seña, "Agregar pago", import de
+          // VikRentCar) salen de la reserva, no del borrador — si entró uno
+          // después de abrir el wizard, el borrador viejo lo borraba del
+          // contrato y quedaba solo en Caja. Del borrador, solo las líneas nuevas.
+          const savedPayments: RentalPayment[] = Array.isArray(saved.payments) ? saved.payments : [];
+          const payments = mergeLinkedPayments(d.payments, savedPayments);
+          if (!sameLinkedPayments(payments, savedPayments)) {
+            pricing.paid = payments.length ? String(paidTotal(payments)) : "";
+            const bal = computeBalance({
+              total: parseDecimal(pricing.total),
+              sena: parseDecimal(pricing.sena),
+              paid: parseDecimal(pricing.paid),
+            });
+            if (bal != null) pricing.balance = String(bal);
+          }
+          merged.payments = payments;
           merged.pricing = pricing;
           merged.pricingBaseline = freshBaseline;
           return merged;

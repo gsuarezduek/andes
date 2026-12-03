@@ -180,3 +180,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v141 — Compensaciones a la vista en Movimientos, sin sumar en ningún total | [caja-cuentas](caja-cuentas.md) |
 | v142 — Competencia: Panorama (heatmap categoría × vista, tendencia semanal) y temporada alta | [vehiculos](vehiculos.md) |
 | v143 — Presupuestos: lugar de retiro/devolución y traslado como en la web (plugin v1.10.0) | [calendario](calendario.md) |
+| v144 — Entrega: los pagos que ya están en Caja no se pierden del contrato (Quitar, borrador viejo, eliminar en Caja) | [entrega-devolucion](entrega-devolucion.md) |

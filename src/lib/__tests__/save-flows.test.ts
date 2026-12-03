@@ -39,17 +39,23 @@ import { saveReturn } from "@/app/(app)/rentals/[id]/return/actions";
 /** tx capturado por la última llamada a $transaction, con spies para asertar. */
 let tx: {
   inspection: { create: ReturnType<typeof vi.fn> };
-  rental: { update: ReturnType<typeof vi.fn> };
+  rental: { findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
   vehicle: { update: ReturnType<typeof vi.fn> };
   rentalDocument: { createMany: ReturnType<typeof vi.fn> };
   cashMovement: { createMany: ReturnType<typeof vi.fn> };
 };
 
+/** `rental.pricing` que ve la transacción (pagos ya guardados en la reserva). */
+let txSavedPricing: unknown = null;
+
 function wireTransaction(inspectionId = "insp1") {
   prismaMock.$transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => {
     tx = {
       inspection: { create: vi.fn().mockResolvedValue({ id: inspectionId }) },
-      rental: { update: vi.fn().mockResolvedValue({}) },
+      rental: {
+        findUnique: vi.fn().mockResolvedValue({ pricing: txSavedPricing }),
+        update: vi.fn().mockResolvedValue({}),
+      },
       vehicle: { update: vi.fn().mockResolvedValue({}) },
       rentalDocument: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
       cashMovement: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
@@ -75,6 +81,7 @@ const baseInput: InspectionInput = {
 beforeEach(() => {
   vi.clearAllMocks();
   requireUserMock.mockResolvedValue({ id: "user1", role: "empleado" });
+  txSavedPricing = null;
   wireTransaction();
 });
 
@@ -231,6 +238,10 @@ describe("saveHandover", () => {
   it("no duplica en Caja un pago que ya tiene cashMovementId (cargado antes con 'Agregar pago' o importado del sync)", async () => {
     prismaMock.rental.findUnique.mockResolvedValue({ id: "r1", status: "reserved", inspections: [] });
     prismaMock.vehicle.findUnique.mockResolvedValue({ id: "v1" });
+    txSavedPricing = {
+      payments: [{ methodId: "pm1", methodName: "Efectivo", amount: 20_000, adjustedAmount: 20_000, cashMovementId: "cm_old" }],
+      paid: 20_000,
+    };
 
     await saveHandover({
       ...baseInput,
@@ -255,6 +266,41 @@ describe("saveHandover", () => {
     const movements = tx.cashMovement.createMany.mock.calls[0][0].data;
     expect(movements).toHaveLength(1);
     expect(movements[0]).toMatchObject({ amount: 10_000, paymentMethodName: "Transferencia" });
+  });
+
+  it("restaura una seña ya en Caja que el wizard mandó faltando (borrador viejo o 'Quitar') y recalcula el saldo", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue({ id: "r1", status: "reserved", inspections: [] });
+    prismaMock.vehicle.findUnique.mockResolvedValue({ id: "v1" });
+    const sena = {
+      methodId: "pm-card",
+      methodName: "Tarjeta",
+      adjustmentPercent: 10,
+      amount: 22_500,
+      adjustedAmount: 24_750,
+      cashMovementId: "cm_sena",
+    };
+    txSavedPricing = { payments: [sena], paid: 22_500 };
+
+    await saveHandover({
+      ...baseInput,
+      pricing: {
+        total: 112_500,
+        paid: 76_500,
+        balance: 36_000,
+        payments: [{ methodId: "pm1", methodName: "Efectivo", amount: 76_500, adjustedAmount: 76_500 }],
+      },
+    });
+
+    const pricing = tx.rental.update.mock.calls[0][0].data.pricing;
+    expect(pricing.payments).toHaveLength(2);
+    expect(pricing.payments[0]).toMatchObject({ cashMovementId: "cm_sena", amount: 22_500 });
+    expect(pricing.paid).toBe(99_000);
+    expect(pricing.balance).toBe(13_500);
+
+    // Solo la línea nueva crea su ingreso, y queda vinculada a él en el contrato.
+    const movements = tx.cashMovement.createMany.mock.calls[0][0].data;
+    expect(movements).toHaveLength(1);
+    expect(pricing.payments[1].cashMovementId).toBe(movements[0].id);
   });
 
   it("registra el autor del daño (reportedById) en la inspección", async () => {

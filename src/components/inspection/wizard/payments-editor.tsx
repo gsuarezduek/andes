@@ -139,15 +139,27 @@ export function PaymentsEditor({
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="font-medium">{formatArs(p.adjustedAmount)}</span>
-                  <button type="button" onClick={() => onRemove(i)} className="text-xs text-red-600">
-                    Quitar
-                  </button>
+                  {p.cashMovementId ? (
+                    // Ya está en Caja (seña, "Agregar pago" o import de
+                    // VikRentCar): quitarlo acá solo lo borraría del contrato y
+                    // dejaría el cobro en Caja. Se anula eliminándolo en Caja.
+                    <span className="text-xs text-foreground/50">En Caja</span>
+                  ) : (
+                    <button type="button" onClick={() => onRemove(i)} className="text-xs text-red-600">
+                      Quitar
+                    </button>
+                  )}
                 </span>
               </div>
               {usdPaymentDetail(p) && (
                 <span className="text-xs text-foreground/50">Recibido en dólares: {usdPaymentDetail(p)}</span>
               )}
               {p.note && <span className="text-xs text-foreground/50">{p.note}</span>}
+              {p.cashMovementId && (
+                <span className="text-xs text-foreground/50">
+                  Cargado antes de la entrega. Si está mal, se elimina desde Caja.
+                </span>
+              )}
               {p.unconfirmed && (
                 <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
                   Importado de VikRentCar — todavía no se confirmó el medio real (se puede confirmar
