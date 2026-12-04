@@ -25,6 +25,7 @@ import { WeekScheduleGrid } from "@/components/schedule/week-schedule-grid";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { HomeTaskList } from "@/components/home/home-task-list";
+import { getWhatsAppReminders } from "@/lib/whatsapp/conversations";
 import { SnoozeServiceButton } from "@/components/vehicle/snooze-service-button";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -54,7 +55,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const agendaDay = normalizeAgendaDay(params.day, todayKey);
   const isAdmin = hasAdminAccess(user.role);
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
-  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, cashBalance, lastCashCount, cashAccountHref, cashCountIssues] =
+  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, cashBalance, lastCashCount, cashAccountHref, cashCountIssues, whatsapp] =
     await Promise.all([
       getDashboardData(),
       getRentalPickerOptions(),
@@ -65,6 +66,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       getLastCashCount(),
       getCashAccountHref(canSeeFinanceOnly),
       isAdmin ? getUnreviewedCashCountIssues() : Promise.resolve([]),
+      getWhatsAppReminders(),
     ]);
   // Arqueo de efectivo: el resultado (coincidía / diferencia) solo lo ven los admins.
   const lastCashCountView = lastCashCount
@@ -96,7 +98,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     alerts.upcomingServices.length > 0 ||
     alerts.unassigned.length > 0 ||
     alerts.unpaidFinished.length > 0 ||
-    cashCountIssues.length > 0;
+    cashCountIssues.length > 0 ||
+    whatsapp.today.length > 0 ||
+    whatsapp.dueInquiries > 0;
 
   return (
     <div className="flex flex-col gap-8">
@@ -159,6 +163,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </span>
               </Link>
             ))}
+            {whatsapp.today.map((c) => (
+              <Link key={c.id} href={`/whatsapp/${c.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+                <span className="font-medium text-amber-700 dark:text-amber-400">
+                  {c.event.kind === "pickup" ? "Retira" : "Devuelve"} hoy y escribió por WhatsApp
+                </span>
+                <span className="text-right text-foreground/70">
+                  {c.name} · {formatTime(c.event.at)}
+                </span>
+              </Link>
+            ))}
+            {whatsapp.dueInquiries > 0 ? (
+              <Link href="/whatsapp?filter=open" className="flex items-center justify-between gap-3 rounded-lg border border-foreground/15 px-4 py-3 text-sm">
+                <span className="font-medium">Consultas de WhatsApp sin cerrar</span>
+                <span className="text-right text-foreground/70">{whatsapp.dueInquiries} para hacer seguimiento</span>
+              </Link>
+            ) : null}
             {alerts.upcomingServices.map((v) => (
               <div
                 key={v.id}

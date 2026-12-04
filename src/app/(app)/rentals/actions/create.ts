@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
+import { displayName } from "@/lib/user-display";
+import { setConversationRental } from "@/lib/whatsapp/conversations";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap";
 import { rentalSchema, zodFieldErrors, type FormState } from "./schemas";
@@ -12,7 +14,7 @@ export async function createRental(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
 
   const parsed = rentalSchema.safeParse({
     clientName: formData.get("clientName"),
@@ -86,6 +88,8 @@ export async function createRental(
     }
   }
 
+  const conversationId = String(formData.get("conversationId") ?? "");
+  const teamNote = String(formData.get("teamNote") ?? "").trim();
   const rental = await prisma.rental.create({
     data: {
       clientName: parsed.data.clientName,
@@ -103,8 +107,18 @@ export async function createRental(
       language: parsed.data.language,
       origin: "manual",
       status: "reserved",
+      ...(teamNote
+        ? { teamNotes: { create: { text: teamNote, createdById: user.id, createdByName: displayName(user) } } }
+        : {}),
     },
   });
+
+  // Alta desde un chat: se vincula (y cierra la consulta como ganada). Si falla,
+  // la reserva ya está creada: no se le muestra un error al empleado.
+  if (conversationId) {
+    await setConversationRental(conversationId, rental.id).catch((err) => console.error("link rental to chat failed", err));
+    revalidatePath("/whatsapp", "layout");
+  }
 
   revalidatePath("/rentals");
   redirect(`/rentals/${rental.id}`);

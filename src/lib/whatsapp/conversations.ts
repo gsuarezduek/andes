@@ -3,8 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { phoneDigitForms } from "@/lib/whatsapp/phone";
 import { SESSION_WINDOW_MS } from "@/lib/whatsapp/send";
-import { isMarkedUnread, priorityRank, rentalToday, slaStatus, type SlaConfig, type TodayEvent } from "@/lib/whatsapp/triage";
-import { OPEN_INQUIRY } from "@/lib/whatsapp/inquiries";
+import { isInquiryDue, isMarkedUnread, priorityRank, rentalToday, slaStatus, type SlaConfig, type TodayEvent } from "@/lib/whatsapp/triage";
+import { OPEN_INQUIRY, closeWonInquiries } from "@/lib/whatsapp/inquiries";
 import type { WhatsAppCategory } from "@prisma/client";
 
 export function isSessionWindowOpen(lastInboundAt: Date | null): boolean {
@@ -131,6 +131,7 @@ export async function setConversationRental(conversationId: string, rentalId: st
       ? { rentalId, pendingConfirmationAt: null, followUpAt: null, transferredAt: null }
       : { rentalId },
   });
+  if (rentalId) await closeWonInquiries(conversationId);
 }
 
 const STATE_PRIORITY: Record<ConversationState, number> = {
@@ -190,10 +191,54 @@ async function todayEventFinder(now: Date) {
   };
 }
 
-/** Valores por defecto del schema, para llamadores sin la config a mano. */
-const DEFAULT_SLA: SlaConfig = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20 };
+/**
+ * Avisos para el Inicio: consultas sin cerrar, y clientes que retiran o
+ * devuelven hoy, escribieron y todavía no tienen respuesta.
+ */
+export async function getWhatsAppReminders() {
+  const now = new Date();
+  const config = await prisma.whatsAppBotConfig.findUnique({ where: { id: 1 }, select: { inquiryFollowUpHours: true } });
+  const cutoff = new Date(now.getTime() - (config?.inquiryFollowUpHours ?? DEFAULT_CONFIG.inquiryFollowUpHours) * 3_600_000);
+  const [dueInquiries, waiting, todayEventOf] = await Promise.all([
+    // Mismo criterio que `isInquiryDue`.
+    prisma.whatsAppInquiry.count({
+      where: {
+        ...OPEN_INQUIRY,
+        openedAt: { lte: cutoff },
+        conversation: {
+          archivedAt: null,
+          confirmedAt: null,
+          OR: [{ lastMessageAt: null }, { lastMessageAt: { lte: cutoff } }],
+        },
+      },
+    }),
+    prisma.whatsAppConversation.findMany({
+      where: {
+        archivedAt: null,
+        lastInboundAt: { gte: mendozaWallTimeToUtc(`${formatDateInput(now)}T00:00`) },
+        AND: [
+          { OR: [{ lastOutboundAt: null }, { lastOutboundAt: { lt: prisma.whatsAppConversation.fields.lastInboundAt } }] },
+          { OR: [{ handledAt: null }, { handledAt: { lt: prisma.whatsAppConversation.fields.lastInboundAt } }] },
+        ],
+      },
+      orderBy: { lastInboundAt: "asc" },
+      select: { id: true, phoneE164: true, rentalId: true, customer: { select: { name: true } } },
+    }),
+    todayEventFinder(now),
+  ]);
+  return {
+    dueInquiries,
+    today: waiting.flatMap((c) => {
+      const event = todayEventOf(c);
+      return event ? [{ id: c.id, name: c.customer?.name || c.phoneE164, event }] : [];
+    }),
+  };
+}
 
-export async function listConversations(sla: SlaConfig = DEFAULT_SLA) {
+/** Valores por defecto del schema, para llamadores sin la config a mano. */
+const DEFAULT_CONFIG = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20, inquiryFollowUpHours: 24 };
+
+export async function listConversations(config: SlaConfig & { inquiryFollowUpHours: number } = DEFAULT_CONFIG) {
   const now = new Date();
   const [conversations, stats, todayEventOf] = await Promise.all([
     prisma.whatsAppConversation.findMany({
@@ -231,7 +276,8 @@ export async function listConversations(sla: SlaConfig = DEFAULT_SLA) {
         unreadCount: stats.get(c.id)?.unread ?? 0,
         needsReply: needsReply(c),
         state,
-        sla: slaStatus({ ...c, awaitingSince }, sla, now),
+        sla: slaStatus({ ...c, awaitingSince }, config, now),
+        inquiryDue: isInquiryDue({ ...c, openedAt: openInquiry?.openedAt ?? null }, config.inquiryFollowUpHours, now),
         rank: priorityRank({ ...c, awaitingSince, state, inquiryStart: openInquiry?.startDate ?? null, today: todayEvent }, now),
       };
     })
@@ -362,6 +408,8 @@ export async function getConversation(id: string) {
       customer: true,
       assignedTo: { select: { id: true, name: true } },
       rental: { select: RENTAL_CARD_SELECT },
+      // La abierta si hay; si no, la última cerrada.
+      inquiries: { orderBy: { openedAt: "desc" }, take: 5 },
       messages: {
         orderBy: { createdAt: "asc" },
         include: { media: true },

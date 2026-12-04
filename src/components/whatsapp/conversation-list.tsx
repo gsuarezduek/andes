@@ -11,6 +11,7 @@ import { mediaLabel, messagePreview } from "@/lib/whatsapp/message-preview";
 import { formatMinutes, isMarkedUnread } from "@/lib/whatsapp/triage";
 import { CATEGORIES, JOB_STATUSES, categoryInfo } from "@/lib/whatsapp/categories";
 import { dateToKey } from "@/lib/rooms/dates";
+import { LostInquiryModal } from "@/components/whatsapp/lost-inquiry-modal";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { isFollowUpStale } from "@/lib/whatsapp/follow-up";
@@ -26,6 +27,13 @@ function shortMoment(d: Date): string {
 }
 
 const shortDate = (d: Date) => dateToKey(d).slice(5).split("-").reverse().join("/");
+
+/** "5 h", "3 días". */
+function formatAge(from: Date): string {
+  const hours = Math.max(1, Math.floor((Date.now() - from.getTime()) / 3_600_000));
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} días`;
+}
 
 const STATE_BG: Record<Conversation["state"], string> = {
   confirm: "bg-emerald-500/5 dark:bg-emerald-500/10",
@@ -54,6 +62,7 @@ export function ConversationList({
   globalBotEnabled,
   followUpStaleDays,
   archivedView = false,
+  openView = false,
   jobAttachments,
 }: {
   conversations: Conversation[];
@@ -62,6 +71,8 @@ export function ConversationList({
   followUpStaleDays: number;
   /** Viendo "Archivadas": la acción pasa a ser desarchivar. */
   archivedView?: boolean;
+  /** Viendo "Sin cerrar": muestra hace cuánto consultó y permite marcar perdidas. */
+  openView?: boolean;
   /** Solo en la bandeja de Postulaciones: los archivos que mandó cada uno. */
   jobAttachments?: JobAttachment[];
 }) {
@@ -73,6 +84,7 @@ export function ConversationList({
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmAll, setConfirmAll] = useState(false);
+  const [losing, setLosing] = useState(false);
   const [bulkError, setBulkError] = useState<string>();
   const [pending, startBulk] = useTransition();
 
@@ -221,6 +233,11 @@ export function ConversationList({
             >
               {archivedView ? "Desarchivar" : "Archivar"}
             </button>
+            {openView ? (
+              <button type="button" className={bulkButton} disabled={pending || chosen.length === 0} onClick={() => setLosing(true)}>
+                Marcar perdidas
+              </button>
+            ) : null}
             <select
               aria-label="Etiquetar las elegidas"
               className={`${bulkButton} bg-background`}
@@ -256,6 +273,16 @@ export function ConversationList({
         )}
         {bulkError && !confirmAll ? <p className="text-sm text-red-600">{bulkError}</p> : null}
       </div>
+
+      <LostInquiryModal
+        open={losing}
+        conversationIds={chosen.map((c) => c.id)}
+        onClose={() => setLosing(false)}
+        onDone={() => {
+          setLosing(false);
+          stopSelecting();
+        }}
+      />
 
       <Modal open={confirmAll} onClose={() => setConfirmAll(false)} title="Marcar todos como leídos">
         <p className="text-sm text-foreground/70">
@@ -340,6 +367,14 @@ export function ConversationList({
                     ) : null}
                   </div>
                   <p className="truncate text-sm text-foreground/60">{messagePreview(c.lastMessage)}</p>
+                  {openView && c.openInquiry ? (
+                    <p className="text-xs text-foreground/60" suppressHydrationWarning>
+                      Consultó hace {formatAge(c.openInquiry.openedAt)}
+                      {c.openInquiry.startDate && dateToKey(c.openInquiry.startDate) < formatDateInput(new Date())
+                        ? " · la fecha ya pasó"
+                        : ""}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 text-right">
                   <div className="flex items-center gap-1.5">

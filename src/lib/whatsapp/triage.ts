@@ -100,6 +100,21 @@ export function formatMinutes(minutes: number): string {
   return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
+/**
+ * Consulta "sin cerrar": pasaron las horas configuradas desde que se abrió y
+ * desde el último mensaje de cualquiera de los dos. Un seguimiento (o una
+ * respuesta del cliente) reinicia la cuenta, así el aviso vuelve solo.
+ */
+export function isInquiryDue(
+  c: { openedAt: Date | null; lastMessageAt: Date | null; confirmedAt: Date | null; archivedAt: Date | null },
+  hours: number,
+  now: Date,
+): boolean {
+  if (!c.openedAt || c.confirmedAt || c.archivedAt) return false;
+  const last = Math.max(c.openedAt.getTime(), c.lastMessageAt?.getTime() ?? 0);
+  return now.getTime() - last >= hours * 3_600_000;
+}
+
 // --- Prioridad del listado ------------------------------------------------
 
 /** Retiro o devolución que cae hoy (hora de Mendoza). */

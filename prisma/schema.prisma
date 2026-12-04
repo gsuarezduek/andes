@@ -2874,6 +2874,8 @@ model WhatsAppInquiry {
   passengers  Int?
   carCategory String?   @map("car_category")
   extras      String[]  @default([])
+  // Una persona corrigió los datos: desde ahí la IA solo completa lo vacío.
+  editedAt    DateTime? @map("edited_at")
 
   // Reserva que cerró la consulta (ver closeWonInquiries).
   wonAt    DateTime? @map("won_at")

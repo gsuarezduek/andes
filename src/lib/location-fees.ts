@@ -110,3 +110,21 @@ export function quoteDeliveryFee(
 export function deliveryFeeToQuote(pickupName: string | null, returnName: string | null, fee: number): boolean {
   return fee <= 0 && (placeCode(pickupName) === "OTR" || placeCode(returnName) === "OTR");
 }
+
+const placeKey = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+
+/** Lugar del catálogo que nombró el cliente ("aeropuerto" → "Aeropuerto El Plumerillo"); null si ninguno coincide. */
+export function matchPlaceId(places: { id: number; name: string }[], text: string | null): number | null {
+  const wanted = text ? placeKey(text) : "";
+  if (wanted.length < 3) return null;
+  return (
+    places.find((p) => placeKey(p.name) === wanted)?.id ??
+    places.find((p) => placeKey(p.name).includes(wanted) || wanted.includes(placeKey(p.name)))?.id ??
+    null
+  );
+}

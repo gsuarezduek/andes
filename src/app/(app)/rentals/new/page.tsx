@@ -2,23 +2,53 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
-import { RentalForm } from "../rental-form";
+import { getChatPrefill } from "@/lib/whatsapp/chat-prefill";
+import { inquiryNote } from "@/lib/whatsapp/classification-parse";
+import { RentalForm, type RentalFormInitial } from "../rental-form";
 import { createRental } from "../actions/create";
 import { getBookingPlaceOptions } from "@/lib/booking-options";
 
 export const metadata: Metadata = { title: "Nuevo alquiler — Andes" };
 
-export default async function NewRentalPage() {
-  await requireUser();
+/** Horario que se precarga cuando el cliente no dijo la hora. */
+const DEFAULT_TIME = "09:00";
 
-  const [vehicles, placeOptions] = await Promise.all([
+export default async function NewRentalPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ chat?: string; vehicle?: string }>;
+}) {
+  await requireUser();
+  const { chat, vehicle } = await searchParams;
+
+  const [vehicles, placeOptions, prefill] = await Promise.all([
     prisma.vehicle.findMany({
       where: { archivedAt: null },
       orderBy: [{ brand: "asc" }, { model: "asc" }],
       select: { id: true, plate: true, name: true, brand: true, model: true, ownership: true },
     }),
     getBookingPlaceOptions(),
+    getChatPrefill(chat),
   ]);
+  const asked = prefill?.inquiry;
+  const initial: RentalFormInitial | undefined =
+    prefill && asked
+      ? {
+          conversationId: prefill.conversationId,
+          values: {
+            clientName: prefill.name ?? "",
+            clientEmail: prefill.email ?? "",
+            clientPhone: prefill.phone,
+            vehicleId: vehicles.some((v) => v.id === vehicle) ? vehicle! : "",
+            startAt: asked.startDate ? `${asked.startDate}T${asked.pickupTime ?? DEFAULT_TIME}` : "",
+            endAt: asked.endDate ? `${asked.endDate}T${asked.returnTime ?? asked.pickupTime ?? DEFAULT_TIME}` : "",
+            pickupPlace: asked.pickupPlace ?? "",
+            returnPlace: asked.returnPlace ?? asked.pickupPlace ?? "",
+            teamNote: inquiryNote(asked) ?? "",
+          },
+          timesAssumed: Boolean(asked.startDate && (!asked.pickupTime || !asked.returnTime)),
+        }
+      : undefined;
 
   const options = vehicles.map((v) => ({
     id: v.id,
@@ -29,7 +59,7 @@ export default async function NewRentalPage() {
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-5">
       <h1 className="text-2xl font-bold tracking-tight">Nuevo alquiler manual</h1>
-      <RentalForm action={createRental} vehicles={options} placeOptions={placeOptions} />
+      <RentalForm action={createRental} vehicles={options} placeOptions={placeOptions} initial={initial} />
     </div>
   );
 }

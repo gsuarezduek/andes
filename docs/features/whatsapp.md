@@ -190,3 +190,13 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - **Tema y canal de origen** se ven y se corrigen desde el chat.
 - **Fix:** si un envío fallaba, se borraba lo escrito (reset automático de React 19).
 - Sin migración. Probado en local a 1280 y 375px con reemplazos de Claude y Chakra. **Sin verificar:** la calidad del borrador con el modelo real. Faltan completar por el equipo `/licencia` y `/butaca`.
+
+## v150 — Panel de la consulta, consultas sin cerrar y métricas
+
+- **Panel "Consulta" en el chat** (`inquiry-panel.tsx`): fechas, horarios, lugares, personas, auto y extras que sacó la IA, más los modelos libres en esas fechas con precio estimado (`inquiry-fleet.ts`, mismo cálculo que el bot: `findAvailableVehicles`). Con las dos horas dichas respeta el horario; si no, pide el auto libre los días completos. Lo que se corrige a mano no lo pisa la IA (`editedAt`): solo completa lo vacío.
+- **Cotizar / Reservar:** abren el presupuesto del Calendario o "Nuevo alquiler" ya completos. En la URL viaja solo el id del chat (`chat-prefill.ts`). El lugar se busca entre los del auto elegido (la web separa auto y camioneta). El alta vincula el chat y deja el pedido como nota de equipo, editable antes de guardar. El bot sigue sin crear reservas: lo hace siempre una persona.
+- **Cierre de la consulta:** ganada sola cuando aparece una reserva confirmada **posterior** a la consulta, vinculada o del mismo teléfono (`closeWonInquiries`: cron, alta y vínculo a mano). Perdida, a mano y con motivo, desde el chat o en lote.
+- **"Sin cerrar":** consultas sin reserva y sin mensajes de nadie en las últimas X horas (Bandeja, 24 por defecto). Un seguimiento reinicia la cuenta y el aviso vuelve solo. "Confirmado" y archivadas no aparecen.
+- **Inicio → Alertas:** cantidad de consultas sin cerrar, y clientes que retiran o devuelven hoy y esperan respuesta.
+- **Métricas** (`/whatsapp/metricas`, solo admin; `metrics.ts`): chats por día, primera respuesta en horario de atención (y aparte la de una persona), % de consultas que terminan en reserva, motivos de pérdida y canal. No es la "conversión" de Reportes, que divide alquileres sobre conversaciones del mes.
+- Migración `whatsapp_inquiry_edited` (una columna). Probado en local a 1280 y 375px, de la consulta a la reserva. **Sin desplegar todavía.** Las consultas de antes del deploy se arman con los chats de los últimos 30 días.

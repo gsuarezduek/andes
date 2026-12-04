@@ -5,6 +5,7 @@
  * `computeRentalPayments`/`serviceOverdueSeverity`.
  */
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
@@ -206,23 +207,43 @@ export async function checkAvailability(input: {
   const priceConfirmed = isPriceConfirmedForDate(parsed.range.startUtc, now);
 
   const query = input.vehicleQuery?.trim();
+  const available = await findAvailableVehicles(
+    { ...input, range: parsed.range, priceConfirmed, now },
+    query
+      ? {
+          OR: [
+            { brand: { contains: query, mode: "insensitive" } },
+            { model: { contains: query, mode: "insensitive" } },
+            { name: { contains: query, mode: "insensitive" } },
+          ],
+        }
+      : {},
+  );
+
+  return {
+    ok: true,
+    available: available.slice(0, MAX_AVAILABILITY_RESULTS).map(({ vehicle, quote }) => ({
+      label: vehicleBrandModel(vehicle),
+      quote,
+    })),
+    truncated: available.length > MAX_AVAILABILITY_RESULTS,
+    priceConfirmed,
+  };
+}
+
+/**
+ * Autos libres en el rango con su cotización, del más barato al más caro. Lo
+ * comparten la tool del bot y el panel de la consulta en el chat.
+ */
+export async function findAvailableVehicles(
+  input: { startDate: string; endDate: string; range: AvailabilityRange; priceConfirmed: boolean; now: Date },
+  where: Prisma.VehicleWhereInput = {},
+) {
   const vehicles = await prisma.vehicle.findMany({
-    where: {
-      archivedAt: null,
-      status: { not: "out_of_service" },
-      ...(query
-        ? {
-            OR: [
-              { brand: { contains: query, mode: "insensitive" } },
-              { model: { contains: query, mode: "insensitive" } },
-              { name: { contains: query, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-    },
+    where: { archivedAt: null, status: { not: "out_of_service" }, ...where },
     select: { id: true, brand: true, model: true, name: true, dailyRate: true, wpCarId: true },
   });
-  if (vehicles.length === 0) return { ok: true, available: [], truncated: false, priceConfirmed };
+  if (vehicles.length === 0) return [];
 
   const [rentals, seasonRates, priceAdjustments] = await Promise.all([
     prisma.rental.findMany({
@@ -236,21 +257,21 @@ export async function checkAvailability(input: {
   ]);
   const seasonRows: SeasonRateRow[] = seasonRates.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) }));
 
-  const available = filterAvailableVehicles(
+  return filterAvailableVehicles(
     vehicles.map((v) => ({ ...v, dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null })),
     rentals,
-    parsed.range,
+    input.range,
   )
     .map((v) => ({
       vehicle: v,
-      quote: priceConfirmed
+      quote: input.priceConfirmed
         ? estimateBotQuote({
             dailyRate: v.dailyRate,
             wpCarId: v.wpCarId ?? null,
             seasonRows,
             startDate: input.startDate,
             endDate: input.endDate,
-            now,
+            now: input.now,
             priceAdjustments,
           })
         : null,
@@ -259,14 +280,4 @@ export async function checkAvailability(input: {
       (a, b) =>
         (a.quote?.total ?? a.vehicle.dailyRate ?? Infinity) - (b.quote?.total ?? b.vehicle.dailyRate ?? Infinity),
     );
-
-  return {
-    ok: true,
-    available: available.slice(0, MAX_AVAILABILITY_RESULTS).map(({ vehicle, quote }) => ({
-      label: vehicleBrandModel(vehicle),
-      quote,
-    })),
-    truncated: available.length > MAX_AVAILABILITY_RESULTS,
-    priceConfirmed,
-  };
 }

@@ -14,7 +14,7 @@ import { createQuote } from "./actions";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import { QuotePriceBox } from "./quote-per-day-box";
-import type { LocationCatalog } from "@/lib/location-fees";
+import { matchPlaceId, placesForCar, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
 
 /** Horario por defecto al abrir el presupuestador: retiro y devolución a la
@@ -33,6 +33,21 @@ function fmtShortDate(s: string): string {
   return `${d}/${m}`;
 }
 
+/** Datos con los que se abre el presupuesto cuando viene de un chat de WhatsApp. */
+export type InitialQuote = {
+  vehicleId: string;
+  startKey: string;
+  endKey: string;
+  pickupTime: string | null;
+  returnTime: string | null;
+  /** Como lo dijo el cliente: se busca entre los lugares de ese auto (la web separa auto y camioneta). */
+  pickupPlace: string | null;
+  returnPlace: string | null;
+  clientName: string | null;
+  note: string | null;
+  conversation: ConversationPickerOption;
+};
+
 /** Alta de un presupuesto — se abre al completar la selección de días (dos
  *  toques) en una fila del Calendario. Todo el resumen/sugerido se calcula
  *  100% en el cliente, a partir de los datos que ya trajo `getCalendarData`
@@ -47,6 +62,7 @@ export function QuoteFormModal({
   extraHourPercent,
   priceAdjustments,
   locationCatalog,
+  initial,
   onClose,
 }: {
   vehicleId: string;
@@ -60,6 +76,7 @@ export function QuoteFormModal({
   priceAdjustments: PaymentPriceAdjustment[];
   /** Lugares y costos de traslado de VikRentCar (ver `quoteDeliveryFee`). */
   locationCatalog: LocationCatalog;
+  initial?: InitialQuote | null;
   onClose: () => void;
 }) {
   const days = endIndex - startIndex + 1;
@@ -76,13 +93,27 @@ export function QuoteFormModal({
   // hora (retiro hoy 9am + devolución mañana 9am ya factura 1 día, no 2) —
   // editable, y se puede vaciar para volver al criterio de "días de
   // calendario" (ver `buildQuoteRange`).
-  const [pickupTime, setPickupTime] = useState(DEFAULT_TIME);
-  const [returnTime, setReturnTime] = useState(singleDay ? SINGLE_DAY_RETURN_TIME : DEFAULT_TIME);
+  const [pickupTime, setPickupTime] = useState(initial?.pickupTime ?? DEFAULT_TIME);
+  const [returnTime, setReturnTime] = useState(
+    // Sin hora de devolución dicha, vuelve a la misma hora que retira: no suma horas extra.
+    initial?.returnTime ?? (singleDay ? SINGLE_DAY_RETURN_TIME : (initial?.pickupTime ?? DEFAULT_TIME)),
+  );
   const { startAt, endAt } = buildQuoteRange(startKey, endKey, pickupTime || null, returnTime || null);
   const timesInvalid = endAt.getTime() <= startAt.getTime();
   const breakdown = timesInvalid ? { days, extraHours: 0 } : quoteDaysBreakdown(startAt, endAt);
 
-  const places = useQuotePlaces(locationCatalog, row.wpCarId, breakdown.days);
+  const places = useQuotePlaces(
+    locationCatalog,
+    row.wpCarId,
+    breakdown.days,
+    initial
+      ? {
+          pickupPlaceId: matchPlaceId(placesForCar(locationCatalog, row.wpCarId, "pickup"), initial.pickupPlace),
+          returnPlaceId: matchPlaceId(placesForCar(locationCatalog, row.wpCarId, "return"), initial.returnPlace),
+          deliveryFee: null,
+        }
+      : undefined,
+  );
   const suggested = estimateQuoteTotal(row.dailyRate, row.todaySeasons, daySeasons, breakdown, extraHourPercent);
   const seasonDaysInRange = rangeDays
     .map((c, i) => ({ key: c.key, seasons: daySeasons[i]! }))
@@ -106,7 +137,7 @@ export function QuoteFormModal({
   const totalNumber = Number(total.replace(",", "."));
   const perDay = quotePricePerDay(totalNumber, breakdown.days);
   const hasPriceAdjustments = priceAdjustments.length > 0;
-  const [conversation, setConversation] = useState<ConversationPickerOption | null>(null);
+  const [conversation, setConversation] = useState<ConversationPickerOption | null>(initial?.conversation ?? null);
   const [pending, start] = useTransition();
   const [retrying, startRetry] = useTransition();
   const [error, setError] = useState<string>();
@@ -252,8 +283,8 @@ export function QuoteFormModal({
             deliveryFee={places.fee}
           />
         ) : null}
-        <TextField id="clientName" label="Cliente" hint="Opcional" type="text" />
-        <TextareaField id="note" label="Nota" hint="Opcional" />
+        <TextField id="clientName" label="Cliente" hint="Opcional" type="text" defaultValue={initial?.clientName ?? undefined} />
+        <TextareaField id="note" label="Nota" hint="Opcional" defaultValue={initial?.note ?? undefined} />
 
         <div>
           <p className="mb-1.5 text-sm font-medium text-foreground/80">Conversación de WhatsApp</p>

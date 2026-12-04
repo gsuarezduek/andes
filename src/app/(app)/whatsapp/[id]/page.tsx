@@ -20,6 +20,9 @@ import { PinToggle } from "@/components/whatsapp/pin-toggle";
 import { ConversationStateToggles } from "@/components/whatsapp/state-toggle";
 import { ChatRentalCard, OtherRentals, todayLabel } from "@/components/whatsapp/chat-rental-card";
 import { ChatTags } from "@/components/whatsapp/chat-tags";
+import { InquiryPanel } from "@/components/whatsapp/inquiry-panel";
+import { inquiryData } from "@/lib/whatsapp/inquiries";
+import { getInquiryFleet } from "@/lib/whatsapp/inquiry-fleet";
 import { getChatRentals } from "@/lib/whatsapp/chat-rentals";
 import { RentalLinkPicker } from "@/components/whatsapp/rental-link-picker";
 
@@ -47,7 +50,11 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
 
   const windowOpen = isSessionWindowOpen(conversation.lastInboundAt);
 
-  const [chatRentals, rentalOptions, approvedTemplates, botConfig, quickReplies] = await Promise.all([
+  const inquiry = conversation.inquiries.find((i) => !i.wonAt && !i.lostAt) ?? conversation.inquiries[0] ?? null;
+  const inquiryOpen = inquiry != null && !inquiry.wonAt && !inquiry.lostAt;
+
+  const [fleet, chatRentals, rentalOptions, approvedTemplates, botConfig, quickReplies] = await Promise.all([
+    inquiryOpen ? getInquiryFleet(inquiryData(inquiry)) : Promise.resolve(null),
     getChatRentals(conversation),
     conversation.rental ? Promise.resolve([]) : getRentalPickerOptions(),
     windowOpen
@@ -64,8 +71,30 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const [current, ...otherRentals] = chatRentals;
   const today = chatRentals.find((r) => r.today)?.today ?? null;
 
+  const inquirySection = inquiry ? (
+    <section className={PANEL}>
+      <h2 className={PANEL_TITLE}>Consulta</h2>
+      <InquiryPanel
+        conversationId={conversation.id}
+        inquiry={{
+          id: inquiry.id,
+          data: inquiryData(inquiry),
+          wonAt: inquiry.wonAt,
+          rentalId: inquiry.rentalId,
+          lostAt: inquiry.lostAt,
+          lostReason: inquiry.lostReason,
+          lostNote: inquiry.lostNote,
+          lostByName: inquiry.lostByName,
+        }}
+        fleet={fleet}
+      />
+    </section>
+  ) : null;
+
   const side = (
     <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto">
+      {/* Con la consulta abierta va primero; ya cerrada, abajo de la reserva. */}
+      {inquiryOpen ? inquirySection : null}
       <section className={PANEL}>
         <h2 className={PANEL_TITLE}>Reserva</h2>
         {current ? (
@@ -78,6 +107,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         )}
         {!conversation.rental ? <RentalLinkPicker conversationId={conversation.id} options={rentalOptions} /> : null}
       </section>
+      {inquiryOpen ? null : inquirySection}
       <section className={PANEL}>
         <h2 className={PANEL_TITLE}>Chat</h2>
         <ChatTags

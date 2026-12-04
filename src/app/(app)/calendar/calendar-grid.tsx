@@ -16,7 +16,7 @@ import { ColumnShade, Row, RowShade } from "./calendar-row";
 import { RoomRow } from "./room-calendar-row";
 import { Tooltip, type Hover } from "./calendar-tooltip";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
-import { QuoteFormModal } from "./quote-form-modal";
+import { QuoteFormModal, type InitialQuote } from "./quote-form-modal";
 import { QuoteDetailModal } from "./quote-detail-modal";
 import type { ConversationPickerOption } from "@/lib/rental-quotes";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -37,6 +37,7 @@ export function CalendarGrid({
   locationCatalog,
   userId,
   isAdmin,
+  initialQuote,
 }: {
   columns: CalendarColumn[];
   rows: CalendarRow[];
@@ -49,14 +50,22 @@ export function CalendarGrid({
   locationCatalog: LocationCatalog;
   userId: string;
   isAdmin: boolean;
+  /** Presupuesto precargado desde un chat de WhatsApp. */
+  initialQuote: InitialQuote | null;
 }) {
   const [hover, setHover] = useState<Hover>(null);
   // Selección de un presupuesto en curso: día de inicio elegido, esperando
   // el segundo toque (día de fin) en la misma fila.
   const [pick, setPick] = useState<{ vehicleId: string; startIndex: number } | null>(null);
   const [draftRange, setDraftRange] = useState<{ vehicleId: string; startIndex: number; endIndex: number } | null>(
-    null,
+    () => {
+      if (!initialQuote) return null;
+      const startIndex = columns.findIndex((c) => c.key === initialQuote.startKey);
+      const endIndex = columns.findIndex((c) => c.key === initialQuote.endKey);
+      return startIndex >= 0 && endIndex >= startIndex ? { vehicleId: initialQuote.vehicleId, startIndex, endIndex } : null;
+    },
   );
+  const [prefill, setPrefill] = useState(initialQuote);
   const [quoteDetail, setQuoteDetail] = useState<CalendarQuoteBar | null>(null);
   // Auto resaltado con un click en su etiqueta: el resto queda con sombra
   // (misma `RowShade` que al presupuestar). Otro click, Escape o un click
@@ -468,7 +477,14 @@ export function CalendarGrid({
           extraHourPercent={extraHourPercent}
           priceAdjustments={priceAdjustments}
           locationCatalog={locationCatalog}
-          onClose={() => setDraftRange(null)}
+          initial={prefill}
+          onClose={() => {
+            setDraftRange(null);
+            if (!prefill) return;
+            // El próximo presupuesto arranca vacío, y recargar no vuelve a abrir este.
+            setPrefill(null);
+            window.history.replaceState(null, "", `/calendar?from=${prefill.startKey}`);
+          }}
         />
       ) : null}
 

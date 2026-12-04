@@ -23,6 +23,7 @@ const COMMANDS: Command[] = [
   { id: "home", label: "Inicio", href: "/", group: "Ir a", keywords: ["home", "dashboard", "hoy", "alertas"] },
   { id: "rentals", label: "Alquileres", href: "/rentals", group: "Ir a", keywords: ["reservas", "entregas", "devoluciones"] },
   { id: "whatsapp", label: "WhatsApp", href: "/whatsapp", group: "Ir a", keywords: ["chat", "mensajes", "clientes", "inbox"] },
+  { id: "whatsapp-metrics", label: "Métricas de WhatsApp", href: "/whatsapp/metricas", group: "Ir a", keywords: ["conversion", "respuesta", "canal", "consultas perdidas"], adminOnly: true },
   { id: "calendar", label: "Calendario", href: "/calendar", group: "Ir a", keywords: ["agenda", "timeline", "gantt", "disponibilidad"] },
   { id: "vehicles", label: "Vehículos", href: "/vehicles", group: "Ir a", keywords: ["autos", "flota", "patente", "service"] },
   { id: "third-party-vehicles", label: "Terceros", href: "/third-party-vehicles", group: "Ir a", keywords: ["vehiculos de terceros", "autos de terceros", "titular"] },

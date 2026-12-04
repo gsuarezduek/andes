@@ -7,6 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
 import { getLocationCatalog } from "@/lib/location-catalog";
 import Link from "next/link";
+import { getChatPrefill } from "@/lib/whatsapp/chat-prefill";
+import { inquiryNote } from "@/lib/whatsapp/classification-parse";
+import type { InitialQuote } from "./quote-form-modal";
 import { CalendarGrid } from "./calendar-grid";
 import { CalendarLegend } from "./calendar-legend";
 import { MonthPicker } from "./month-picker";
@@ -16,21 +19,44 @@ export const metadata: Metadata = { title: "Calendario — Andes" };
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; month?: string }>;
+  searchParams: Promise<{ from?: string; month?: string; quote?: string; to?: string; chat?: string }>;
 }) {
   const user = await requireUser();
-  const { from, month } = await searchParams;
+  const { from, month, quote, to, chat } = await searchParams;
   // Una sola vista rodante (90 días, columnas angostas con horario de
   // retiro/devolución en cada barra — ver `calendar-row.tsx`): se sacaron
   // los presets de "22 días"/"Mes" a pedido del dueño, para no duplicar la
   // misma información en distintas densidades de columna.
-  const [data, conversationOptions, conditions, priceAdjustments, locationCatalog] = await Promise.all([
+  const [data, conversationOptions, conditions, priceAdjustments, locationCatalog, prefill] = await Promise.all([
     getCalendarData({ from, days: WIDE_DAYS, month }),
     listConversationPickerOptions(),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true } }),
     getPaymentPriceAdjustments(),
     getLocationCatalog(),
+    quote ? getChatPrefill(chat) : null,
   ]);
+  // "Cotizar" desde un chat: abre el presupuesto ya armado (auto, fechas, horarios, lugares y cliente).
+  const initialQuote: InitialQuote | null =
+    quote && from && to && prefill
+      ? {
+          vehicleId: quote,
+          startKey: from,
+          endKey: to,
+          pickupTime: prefill.inquiry.pickupTime,
+          returnTime: prefill.inquiry.returnTime,
+          pickupPlace: prefill.inquiry.pickupPlace,
+          // Sin lugar de devolución dicho, vuelve donde lo retira.
+          returnPlace: prefill.inquiry.returnPlace ?? prefill.inquiry.pickupPlace,
+          clientName: prefill.name,
+          note: inquiryNote(prefill.inquiry),
+          conversation: {
+            id: prefill.conversationId,
+            phoneE164: prefill.phone,
+            customerName: prefill.name,
+            label: prefill.name ? `${prefill.name} — ${prefill.phone}` : prefill.phone,
+          },
+        }
+      : null;
 
   const rangeStart = data.columns[0]?.key;
   const rangeEnd = data.columns[data.columns.length - 1]?.key;
@@ -83,6 +109,7 @@ export default async function CalendarPage({
         locationCatalog={locationCatalog}
         userId={user.id}
         isAdmin={hasAdminAccess(user.role)}
+        initialQuote={initialQuote}
       />
     </div>
   );

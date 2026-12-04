@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     whatsAppConversation: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    whatsAppInquiry: { findMany: vi.fn().mockResolvedValue([]) },
     $queryRaw: vi.fn().mockResolvedValue([]),
     rental: { findMany: vi.fn().mockResolvedValue([]) },
   },

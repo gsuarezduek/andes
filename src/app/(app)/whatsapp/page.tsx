@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
+import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 import type { WhatsAppCategory } from "@prisma/client";
 import { listConversations, listJobAttachments } from "@/lib/whatsapp/conversations";
@@ -32,6 +33,7 @@ type FilterValue =
   | "unread"
   | "confirmed"
   | "followup"
+  | "open"
   | "jobs"
   | "archived";
 
@@ -43,6 +45,7 @@ const FILTER_TABS: { value: FilterValue; label: string; activeClass: string }[] 
   { value: "unread", label: "No leídas", activeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
   { value: "confirmed", label: "Confirmado", activeClass: "bg-violet-500/15 text-violet-700 dark:text-violet-400" },
   { value: "followup", label: "Hacer seguimiento", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
+  { value: "open", label: "Sin cerrar", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
   { value: "jobs", label: "Postulaciones", activeClass: "bg-orange-500/15 text-orange-700 dark:text-orange-400" },
   { value: "archived", label: "Archivadas", activeClass: "bg-foreground/10 text-foreground" },
 ];
@@ -112,6 +115,7 @@ function FilterTabs({
 const EMPTY_STATE_LABEL: Record<FilterValue, string> = {
   all: "",
   alert: "No hay mensajes con palabras sensibles sin atender.",
+  open: "No hay consultas de alquiler sin cerrar.",
   jobs: "No hay postulaciones laborales.",
   confirm: "No hay conversaciones en \"A confirmar\".",
   transfer: "No hay conversaciones transferidas.",
@@ -126,7 +130,7 @@ export default async function WhatsAppPage({
 }: {
   searchParams: Promise<{ filter?: string; cat?: string }>;
 }) {
-  await requireUser();
+  const user = await requireUser();
   const { filter, cat } = await searchParams;
   const active: FilterValue = FILTER_TABS.find((t) => t.value === filter)?.value ?? "all";
   const category = active === "jobs" ? null : parseCategory(cat);
@@ -157,6 +161,7 @@ export default async function WhatsAppPage({
     if (value === "jobs") return jobs;
     if (value === "all") return inbox;
     if (value === "alert") return inbox.filter((c) => c.alertAt != null);
+    if (value === "open") return inbox.filter((c) => c.inquiryDue);
     return inbox.filter((c) => c.state === value);
   };
   const counts = Object.fromEntries(FILTER_TABS.map((t) => [t.value, inFilter(t.value).length])) as Record<
@@ -177,7 +182,17 @@ export default async function WhatsAppPage({
         title={
           <div>
             <h1 className="text-2xl font-bold tracking-tight">WhatsApp</h1>
-            <p className="text-sm text-foreground/60">Conversaciones con clientes.</p>
+            <p className="text-sm text-foreground/60">
+              Conversaciones con clientes.
+              {hasAdminAccess(user.role) ? (
+                <>
+                  {" "}
+                  <Link href="/whatsapp/metricas" className="whitespace-nowrap font-medium underline underline-offset-2">
+                    Ver métricas
+                  </Link>
+                </>
+              ) : null}
+            </p>
           </div>
         }
         globalToggle={<GlobalBotToggle enabled={botConfig.enabled} />}
@@ -208,6 +223,12 @@ export default async function WhatsAppPage({
         />
       </BotTrainingPanel>
 
+      {active === "open" ? (
+        <p className="text-sm text-foreground/60">
+          Consultas de alquiler sin reserva y sin mensajes en las últimas {botConfig.inquiryFollowUpHours} h. Escribiles
+          para retomar, o marcalas como perdidas. Si el cliente reserva, se cierran solas.
+        </p>
+      ) : null}
       {conversations.length === 0 ? (
         <>
           {filters}
@@ -223,6 +244,7 @@ export default async function WhatsAppPage({
         <ConversationList
           key={`${active}-${category ?? ""}`}
           archivedView={active === "archived"}
+          openView={active === "open"}
           conversations={conversations}
           filters={filters}
           jobAttachments={active === "jobs" ? jobAttachments : undefined}

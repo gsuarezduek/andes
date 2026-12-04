@@ -7,8 +7,9 @@ import { displayName } from "@/lib/user-display";
 import { prisma } from "@/lib/prisma";
 import { sendTextMessage, sendMediaMessage, reopenWithTemplate } from "@/lib/whatsapp/send";
 import { sniffBinaryType } from "@/lib/whatsapp/attachment-kind";
-import { JOB_STATUSES, SOURCES, parseCategory } from "@/lib/whatsapp/categories";
-import { saveInquiry } from "@/lib/whatsapp/inquiries";
+import { JOB_STATUSES, LOST_REASONS, SOURCES, parseCategory } from "@/lib/whatsapp/categories";
+import { editInquiry, loseInquiries, reopenInquiry, saveInquiry } from "@/lib/whatsapp/inquiries";
+import { cleanInquiry, type InquiryData } from "@/lib/whatsapp/classification-parse";
 import { classifyConversation } from "@/lib/whatsapp/classify";
 import { draftReply, type ReplyDraft } from "@/lib/whatsapp/bot/draft";
 import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
@@ -192,6 +193,45 @@ export async function setSource(conversationId: string, value: string): Promise<
   const source = SOURCES.find((s) => s.value === value)?.value ?? null;
   if (value && !source) return { error: "Canal inválido." };
   await prisma.whatsAppConversation.update({ where: { id: conversationId }, data: { source } });
+  revalidatePath("/whatsapp", "layout");
+  return {};
+}
+
+/** Corrige a mano los datos de la consulta que sacó la IA. */
+export async function updateInquiry(inquiryId: string, data: InquiryData): Promise<{ error?: string }> {
+  await requireUser();
+  if (data.startDate && data.endDate && data.endDate < data.startDate) {
+    return { error: "La devolución no puede ser antes del retiro." };
+  }
+  try {
+    await editInquiry(inquiryId, cleanInquiry(data));
+    revalidatePath("/whatsapp", "layout");
+    return {};
+  } catch (err) {
+    console.error("whatsapp inquiry update failed", err);
+    return { error: "No se pudo guardar. Probá de nuevo." };
+  }
+}
+
+/** Cierra como perdidas las consultas abiertas de uno o varios chats. */
+export async function markInquiriesLost(ids: string[], reason: string, note: string): Promise<{ error?: string; count?: number }> {
+  const user = await requireUser();
+  const cleanIds = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  const parsed = LOST_REASONS.find((r) => r.value === reason)?.value;
+  if (cleanIds.length === 0 || !parsed) return { error: "Elegí el motivo." };
+  try {
+    const count = await loseInquiries(cleanIds, parsed, String(note ?? "").trim().slice(0, 300) || null, displayName(user));
+    revalidatePath("/whatsapp", "layout");
+    return { count };
+  } catch (err) {
+    console.error("whatsapp inquiry lost failed", err);
+    return { error: "No se pudo guardar. Probá de nuevo." };
+  }
+}
+
+export async function reopenLostInquiry(inquiryId: string): Promise<{ error?: string }> {
+  await requireUser();
+  if (!(await reopenInquiry(inquiryId))) return { error: "Este chat ya tiene otra consulta abierta." };
   revalidatePath("/whatsapp", "layout");
   return {};
 }

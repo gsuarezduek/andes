@@ -186,3 +186,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v147 — WhatsApp: acciones en lote, vista previa de adjuntos y fix de los PDF del chat | [whatsapp](whatsapp.md) |
 | v148 — WhatsApp: etiquetas con IA, alertas, tiempo sin respuesta y bandeja de CVs | [whatsapp](whatsapp.md) |
 | v149 — WhatsApp: ficha de la reserva en el chat, plantillas base y borrador con IA | [whatsapp](whatsapp.md) |
+| v150 — WhatsApp: panel de la consulta, cotizar/reservar precargado, consultas sin cerrar y métricas | [whatsapp](whatsapp.md) |

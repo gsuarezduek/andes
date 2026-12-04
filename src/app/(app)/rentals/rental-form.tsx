@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { TextField, SelectField, FormError } from "@/components/ui/fields";
+import { TextField, TextareaField, SelectField, FormError } from "@/components/ui/fields";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ButtonLink } from "@/components/ui/button";
 import { OptionOrTextField } from "@/components/ui/option-or-text-field";
@@ -24,17 +24,28 @@ const EMPTY_VALUES = {
   pickupPlace: "",
   returnPlace: "",
   language: "es",
+  teamNote: "",
+};
+
+/** Alta desde un chat de WhatsApp: datos precargados y el chat a vincular. */
+export type RentalFormInitial = {
+  conversationId: string;
+  values: Partial<typeof EMPTY_VALUES>;
+  /** El cliente no dijo alguna de las horas: la precargada hay que confirmarla. */
+  timesAssumed: boolean;
 };
 
 export function RentalForm({
   action,
   vehicles,
   placeOptions,
+  initial,
 }: {
   action: Action;
   vehicles: VehicleOption[];
   /** Lugares de retiro/devolución de la web (ver `getBookingPlaceOptions`). */
   placeOptions: string[];
+  initial?: RentalFormInitial;
 }) {
   const [state, formAction] = useActionState(action, {});
   const fieldErrors = state.fieldErrors ?? {};
@@ -46,7 +57,7 @@ export function RentalForm({
   // reserva del mismo auto) borraba todo lo tipeado, incluidos campos
   // obligatorios como el nombre, y "Asignar igual" nunca llegaba a
   // reenviar el auto/fechas que el empleado realmente había elegido.
-  const [values, setValues] = useState(EMPTY_VALUES);
+  const [values, setValues] = useState({ ...EMPTY_VALUES, ...initial?.values });
   const setField =
     (key: keyof typeof values) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
       setValues((v) => ({ ...v, [key]: e.target.value }));
@@ -77,6 +88,14 @@ export function RentalForm({
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
+      {initial ? (
+        <>
+          <input type="hidden" name="conversationId" value={initial.conversationId} />
+          <p className="rounded-lg bg-foreground/5 px-3 py-2 text-sm">
+            Datos tomados del chat de WhatsApp: revisalos antes de guardar. La reserva queda vinculada a ese chat.
+          </p>
+        </>
+      ) : null}
       <TextField
         id="clientName"
         label="Nombre del cliente"
@@ -164,6 +183,12 @@ export function RentalForm({
         />
       </div>
 
+      {initial?.timesAssumed ? (
+        <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
+          El cliente no dijo todos los horarios. Confirmá la hora de retiro y la de devolución.
+        </p>
+      ) : null}
+
       {isThirdParty && (
         <div className="grid gap-4 sm:grid-cols-2">
           <OptionOrTextField
@@ -202,6 +227,17 @@ export function RentalForm({
           </option>
         ))}
       </SelectField>
+
+      {initial ? (
+        <TextareaField
+          id="teamNote"
+          label="Nota para el equipo"
+          hint="Queda en la reserva. Borrala si no hace falta"
+          value={values.teamNote}
+          onChange={(e) => setValues((v) => ({ ...v, teamNote: e.target.value }))}
+          rows={2}
+        />
+      ) : null}
 
       {state.overlapConfirm ? (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">

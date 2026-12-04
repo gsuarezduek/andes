@@ -37,29 +37,46 @@ const text = (v: unknown, max = 80): string | null => {
 const time = (v: unknown): string | null =>
   typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null;
 
-/** `todayKey` = hoy en Mendoza: una fecha pasada es un año mal interpretado, se descarta. */
-export function parseClassification(raw: unknown, todayKey: string): Classification {
+/** Solo valores bien formados. Una fecha anterior a `minKey` se descarta. */
+export function cleanInquiry(raw: unknown, minKey = ""): InquiryData {
   const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const startDate = isDateKey(input.startDate) && input.startDate >= todayKey ? input.startDate : null;
-  const endDate =
-    isDateKey(input.endDate) && input.endDate >= (startDate ?? todayKey) ? input.endDate : null;
+  const startDate = isDateKey(input.startDate) && input.startDate >= minKey ? input.startDate : null;
+  const endDate = isDateKey(input.endDate) && input.endDate >= (startDate ?? minKey) ? input.endDate : null;
   const passengers = Number(input.passengers);
   const extras = Array.isArray(input.extras) ? input.extras : [];
   return {
+    startDate,
+    endDate,
+    pickupTime: time(input.pickupTime),
+    returnTime: time(input.returnTime),
+    pickupPlace: text(input.pickupPlace),
+    returnPlace: text(input.returnPlace),
+    passengers: Number.isInteger(passengers) && passengers >= 1 && passengers <= 20 ? passengers : null,
+    carCategory: text(input.carCategory),
+    extras: [...new Set(extras.map((e) => text(e, 40)).filter((e): e is string => e !== null))].slice(0, 10),
+  };
+}
+
+/** `todayKey` = hoy en Mendoza: una fecha pasada es un año mal interpretado, se descarta. */
+export function parseClassification(raw: unknown, todayKey: string): Classification {
+  const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
     category: parseCategory(input.category),
     source: SOURCES.find((s) => s.value === input.source)?.value ?? null,
-    inquiry: {
-      startDate,
-      endDate,
-      pickupTime: time(input.pickupTime),
-      returnTime: time(input.returnTime),
-      pickupPlace: text(input.pickupPlace),
-      returnPlace: text(input.returnPlace),
-      passengers: Number.isInteger(passengers) && passengers >= 1 && passengers <= 20 ? passengers : null,
-      carCategory: text(input.carCategory),
-      extras: [...new Set(extras.map((e) => text(e, 40)).filter((e): e is string => e !== null))].slice(0, 10),
-    },
+    inquiry: cleanInquiry(input, todayKey),
   };
+}
+
+/** Lo que pidió el cliente además del auto y las fechas, en una línea para el equipo. */
+export function inquiryNote(d: InquiryData): string | null {
+  const parts = [
+    d.carCategory ? `auto: ${d.carCategory}` : null,
+    d.passengers ? `${d.passengers} persona${d.passengers === 1 ? "" : "s"}` : null,
+    d.pickupPlace ? `retiro en ${d.pickupPlace}` : null,
+    d.returnPlace ? `devolución en ${d.returnPlace}` : null,
+    d.extras.length > 0 ? `extras: ${d.extras.join(", ")}` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? `Pedido por WhatsApp: ${parts.join(" · ")}` : null;
 }
 
 /**
@@ -87,6 +104,11 @@ export function mergeInquiry(prev: InquiryData, next: InquiryData): InquiryData 
     carCategory: next.carCategory ?? prev.carCategory,
     extras: next.extras.length > 0 ? next.extras : prev.extras,
   };
+}
+
+/** Datos que corrigió una persona: lo nuevo solo completa lo que está vacío. */
+export function fillInquiry(prev: InquiryData, next: InquiryData): InquiryData {
+  return mergeInquiry(next, prev);
 }
 
 export type TranscriptMessage = {
