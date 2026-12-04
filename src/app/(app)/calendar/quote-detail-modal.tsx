@@ -15,7 +15,7 @@ import { updateQuote, deleteQuote } from "./actions";
 import { sendQuoteWhatsApp } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import { QuotePriceBox } from "./quote-per-day-box";
-import type { LocationCatalog } from "@/lib/location-fees";
+import { deliveryFeeToQuote, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
 
 /** Botón "Enviar por WhatsApp" del presupuesto — se muestra en la vista de
@@ -159,7 +159,11 @@ export function QuoteDetailModal({
           {quote.pickupPlaceName || quote.returnPlaceName ? (
             <p className="text-foreground/60">
               Retiro en {quote.pickupPlaceName ?? "—"} · Devolución en {quote.returnPlaceName ?? "—"}
-              {savedFee > 0 ? ` · Traslado ${formatArs(savedFee)}` : ""}
+              {savedFee > 0
+                ? ` · Traslado ${formatArs(savedFee)}`
+                : deliveryFeeToQuote(quote.pickupPlaceName, quote.returnPlaceName, savedFee)
+                  ? " · Traslado a cotizar"
+                  : ""}
             </p>
           ) : null}
           {savedPerDay != null && quote.estimatedTotal != null ? (

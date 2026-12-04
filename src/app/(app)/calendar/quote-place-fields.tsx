@@ -5,6 +5,7 @@ import { SelectField, TextField } from "@/components/ui/fields";
 import { formatArs } from "@/lib/contract";
 import {
   defaultPlaceId,
+  deliveryFeeToQuote,
   placesForCar,
   quoteDeliveryFee,
   type LocationCatalog,
@@ -18,6 +19,8 @@ export type QuotePlaces = {
   /** Traslado vigente: el calculado o el que se escribió a mano. */
   fee: number;
   computedFee: number;
+  /** Lugar "Otro" sin costo cargado: el traslado se cotiza aparte. */
+  toQuote: boolean;
   feeInput: string;
   pickupOptions: { id: number; name: string }[];
   returnOptions: { id: number; name: string }[];
@@ -56,6 +59,10 @@ export function useQuotePlaces(
   const feeInput = feeOverride ?? (computedFee > 0 ? String(computedFee) : "");
   const parsed = Number(feeInput.replace(",", "."));
   const fee = enabled && Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  const nameOf = (options: typeof pickupOptions, id: number | null) => options.find((p) => p.id === id)?.name ?? null;
+  const toQuote =
+    enabled &&
+    deliveryFeeToQuote(nameOf(pickupOptions, pickupPlaceId), nameOf(returnOptions, returnPlaceId), computedFee);
 
   return {
     enabled,
@@ -63,6 +70,7 @@ export function useQuotePlaces(
     returnPlaceId,
     fee,
     computedFee,
+    toQuote,
     feeInput,
     pickupOptions,
     returnOptions,
@@ -116,12 +124,17 @@ export function QuotePlaceFields({ places }: { places: QuotePlaces }) {
           id="deliveryFee"
           label="Traslado"
           hint={
-            edited
-              ? `Calculado como la web: ${places.computedFee > 0 ? formatArs(places.computedFee) : "sin costo"}`
-              : places.computedFee > 0
-                ? "Calculado como la web, según el auto y los lugares"
-                : "Sin costo para estos lugares"
+            places.toQuote
+              ? places.fee > 0
+                ? "A cotizar (cargado a mano)"
+                : "A cotizar: escribí el costo si ya lo tenés"
+              : edited
+                ? `Calculado como la web: ${places.computedFee > 0 ? formatArs(places.computedFee) : "sin costo"}`
+                : places.computedFee > 0
+                  ? "Calculado como la web, según el auto y los lugares"
+                  : "Sin costo para estos lugares"
           }
+          placeholder={places.toQuote ? "A cotizar" : undefined}
           type="text"
           inputMode="decimal"
           prefix="$"

@@ -12,6 +12,7 @@
  */
 import { formatArs } from "@/lib/contract";
 import { quotePricePerDay } from "@/lib/quote-estimate";
+import { deliveryFeeToQuote } from "@/lib/location-fees";
 
 /** Descuento/recargo de un método de pago activo. `value` con signo: negativo = descuento. */
 export type PaymentPriceAdjustment = { name: string; value: number; unit: "percent" | "fixed" };
@@ -140,5 +141,6 @@ export function formatDeliveryLines(pickup: string | null, dropoff: string | nul
     lines.push(pickup ? `📍 Retiro: ${pickup}` : `📍 Devolución: ${dropoff}`);
   }
   if (fee > 0) lines.push(`🚗 Traslado: ${formatArs(fee)} (incluido en el total)`);
+  else if (deliveryFeeToQuote(pickup, dropoff, fee)) lines.push("🚗 Traslado: a cotizar (no incluido en el total)");
   return lines;
 }

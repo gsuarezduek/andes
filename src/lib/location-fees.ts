@@ -101,3 +101,12 @@ export function quoteDeliveryFee(
   const fee = findLocationFee(catalog.fees, pickupPlaceId, returnPlaceId);
   return fee ? locationFeeAmount(fee, days) : 0;
 }
+
+/**
+ * El traslado se cotiza aparte: alguno de los dos lugares es "Otro" (en
+ * VikRentCar, "Otro (cotizar por WhatsApp o mail)", sin costo cargado) y no
+ * hay costo para el par. En vez de "sin costo", el presupuesto dice "A cotizar".
+ */
+export function deliveryFeeToQuote(pickupName: string | null, returnName: string | null, fee: number): boolean {
+  return fee <= 0 && (placeCode(pickupName) === "OTR" || placeCode(returnName) === "OTR");
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   defaultPlaceId,
+  deliveryFeeToQuote,
   findLocationFee,
   locationFeeAmount,
   placesForCar,
@@ -94,5 +95,18 @@ describe("quoteDeliveryFee", () => {
     expect(quoteDeliveryFee(catalog, AIRPORT_TRUCK, AIRPORT_TRUCK, 3)).toBe(35_000);
     expect(quoteDeliveryFee(catalog, OFFICE, OFFICE, 3)).toBe(0);
     expect(quoteDeliveryFee(catalog, null, OFFICE, 3)).toBe(0);
+  });
+});
+
+describe("deliveryFeeToQuote", () => {
+  const OTHER = "Otro (cotizar por WhatsApp o mail)";
+  it("'Otro' sin costo cargado se cotiza aparte", () => {
+    expect(deliveryFeeToQuote(OTHER, "Oficina Mendoza Ciudad", 0)).toBe(true);
+    expect(deliveryFeeToQuote("Oficina Mendoza Ciudad", OTHER, 0)).toBe(true);
+  });
+  it("con costo (cargado o escrito a mano), o sin 'Otro', no", () => {
+    expect(deliveryFeeToQuote(OTHER, OTHER, 40_000)).toBe(false);
+    expect(deliveryFeeToQuote("Oficina Mendoza Ciudad", "Oficina Mendoza Ciudad", 0)).toBe(false);
+    expect(deliveryFeeToQuote(null, null, 0)).toBe(false);
   });
 });

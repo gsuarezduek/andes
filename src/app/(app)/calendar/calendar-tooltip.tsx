@@ -1,3 +1,4 @@
+import { deliveryFeeToQuote } from "@/lib/location-fees";
 import type { CalendarBar, CalendarColumnSeason, CalendarNote, CalendarQuoteBar, RoomCalendarBar } from "@/lib/calendar";
 import { formatDateTime } from "@/lib/datetime";
 import { formatArs, formatMoney } from "@/lib/contract";
@@ -58,6 +59,9 @@ function QuoteTooltipBody({ quote }: { quote: CalendarQuoteBar }) {
       {quote.pickupPlaceName || quote.returnPlaceName ? (
         <p className="mt-1 text-foreground/60">
           Retiro: {quote.pickupPlaceName ?? "—"} · Devolución: {quote.returnPlaceName ?? "—"}
+          {deliveryFeeToQuote(quote.pickupPlaceName, quote.returnPlaceName, quote.deliveryFee ?? 0)
+            ? " · Traslado a cotizar"
+            : ""}
         </p>
       ) : null}
       <p className="mt-1 text-foreground/60">

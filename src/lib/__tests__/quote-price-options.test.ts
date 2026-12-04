@@ -110,5 +110,9 @@ describe("formatDeliveryLines", () => {
       "📍 Retiro: Oficina Mendoza Ciudad · Devolución: Aeropuerto Mendoza Auto",
     ]);
     expect(formatDeliveryLines(null, null, 0)).toEqual([]);
+    expect(formatDeliveryLines("Otro (cotizar por WhatsApp o mail)", "Oficina Mendoza Ciudad", 0)).toEqual([
+      "📍 Retiro: Otro (cotizar por WhatsApp o mail) · Devolución: Oficina Mendoza Ciudad",
+      "🚗 Traslado: a cotizar (no incluido en el total)",
+    ]);
   });
 });
