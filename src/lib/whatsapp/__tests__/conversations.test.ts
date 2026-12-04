@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
-    whatsAppConversation: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+    whatsAppConversation: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    $queryRaw: vi.fn().mockResolvedValue([]),
     rental: { findMany: vi.fn() },
   },
 }));
@@ -16,6 +17,7 @@ import {
   setConversationRental,
   setConfirmed,
   setTransferred,
+  bulkUpdateConversations,
 } from "@/lib/whatsapp/conversations";
 import { isFollowUpStale } from "@/lib/whatsapp/follow-up";
 
@@ -360,5 +362,48 @@ describe("autoLinkRentalIfUnambiguous", () => {
     await autoLinkRentalIfUnambiguous("c1", "+5492611234567");
 
     expect(prismaMock.whatsAppConversation.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("marcado a mano como no leído", () => {
+  const base = {
+    rentalId: null,
+    pendingConfirmationAt: null,
+    followUpAt: null,
+    confirmedAt: null,
+    transferredAt: null,
+    lastInboundAt: d("2026-12-01T10:00:00Z"),
+    lastOutboundAt: d("2026-12-01T10:05:00Z"),
+    lastReadAt: d("2026-12-01T10:06:00Z"),
+  };
+
+  it("vuelve a 'unread' aunque ya esté contestado y leído", () => {
+    expect(conversationState({ ...base, markedUnreadAt: d("2026-12-01T11:00:00Z") })).toBe("unread");
+  });
+
+  it("se resuelve solo al abrir el chat o al contestar después", () => {
+    const markedUnreadAt = d("2026-12-01T11:00:00Z");
+    expect(conversationState({ ...base, markedUnreadAt, lastReadAt: d("2026-12-01T11:01:00Z") })).toBe("read");
+    expect(conversationState({ ...base, markedUnreadAt, lastOutboundAt: d("2026-12-01T11:01:00Z") })).toBe("read");
+  });
+});
+
+describe("bulkUpdateConversations", () => {
+  beforeEach(() => {
+    prismaMock.whatsAppConversation.updateMany.mockReset().mockResolvedValue({ count: 2 });
+  });
+
+  it("marcar leído no alcanza a los que recibieron un mensaje después de lo que se veía en pantalla", async () => {
+    const seen = d("2026-12-01T12:00:00Z");
+    await bulkUpdateConversations(["a", "b"], "read", seen);
+    expect(prismaMock.whatsAppConversation.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["a", "b"] }, OR: [{ lastInboundAt: null }, { lastInboundAt: { lte: seen } }] },
+      data: { lastReadAt: seen, handledAt: seen, markedUnreadAt: null },
+    });
+  });
+
+  it("archivar también quita el fijado", async () => {
+    await bulkUpdateConversations(["a"], "archive", new Date());
+    expect(prismaMock.whatsAppConversation.updateMany.mock.calls[0][0].data).toMatchObject({ pinnedAt: null });
   });
 });

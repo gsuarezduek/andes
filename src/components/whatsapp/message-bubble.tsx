@@ -1,6 +1,7 @@
 import { formatDateTime } from "@/lib/datetime";
 import { linkifyText } from "@/lib/linkify";
 import { splitByMatch } from "@/lib/highlight-match";
+import { mediaLabel } from "@/lib/whatsapp/message-preview";
 import type { WhatsAppDirection } from "@prisma/client";
 
 export type MessageData = {
@@ -13,7 +14,15 @@ export type MessageData = {
   sentViaApp: boolean;
   createdAt: Date;
   sentByName: string | null;
-  media: { storageKey: string; mimeType: string; kind: string; deletedAt?: Date | null } | null;
+  media: MediaInfo | null;
+};
+
+type MediaInfo = {
+  storageKey: string;
+  mimeType: string;
+  kind: string;
+  fileName?: string | null;
+  deletedAt?: Date | null;
 };
 
 export function MessageBubble({ message, highlightQuery }: { message: MessageData; highlightQuery?: string }) {
@@ -85,7 +94,7 @@ const KIND_LABEL: Record<string, string> = {
   document: "documento",
 };
 
-function MediaPreview({ media }: { media: { storageKey: string; mimeType: string; kind: string; deletedAt?: Date | null } }) {
+function MediaPreview({ media }: { media: MediaInfo }) {
   if (media.deletedAt) {
     return (
       <p className="mb-1.5 rounded-lg border border-current/20 px-2.5 py-1.5 text-xs opacity-70">
@@ -116,6 +125,7 @@ function MediaPreview({ media }: { media: { storageKey: string; mimeType: string
     return (
       <div className="mb-1.5">
         <iframe src={href} title="Adjunto PDF" className="h-64 w-full rounded-lg border border-foreground/10" />
+        {media.fileName ? <p className="mt-1 truncate text-xs opacity-70">{media.fileName}</p> : null}
         <a href={href} target="_blank" rel="noreferrer" className="mt-1 block text-xs underline">
           Abrir en una pestaña nueva ↗
         </a>
@@ -123,8 +133,12 @@ function MediaPreview({ media }: { media: { storageKey: string; mimeType: string
     );
   }
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="mb-1.5 block text-sm underline">
-      📎 Ver adjunto ({media.kind})
+    <a
+      href={`${href}&download=1${media.fileName ? `&name=${encodeURIComponent(media.fileName)}` : ""}`}
+      className="mb-1.5 block break-words text-sm underline"
+    >
+      {mediaLabel(media)}
+      {media.fileName ? ` · ${media.fileName}` : ""} ↓
     </a>
   );
 }

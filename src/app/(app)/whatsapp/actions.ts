@@ -13,6 +13,8 @@ import {
   setFollowUp,
   setConfirmed,
   setTransferred,
+  bulkUpdateConversations,
+  type BulkOp,
 } from "@/lib/whatsapp/conversations";
 
 export type MessageActionState = { error?: string };
@@ -97,6 +99,33 @@ export async function toggleConversationPinned(conversationId: string, pinned: b
   await setConversationPinned(conversationId, pinned);
   revalidatePath(`/whatsapp/${conversationId}`);
   revalidatePath("/whatsapp");
+}
+
+const BULK_OPS: BulkOp[] = ["read", "unread", "archive", "unarchive"];
+
+/**
+ * Marcar leído / no leído y archivar, de a uno o en lote. `seenUntil`: ver
+ * `bulkUpdateConversations`. Devuelve `{ error }` en vez de tirar.
+ */
+export async function bulkConversations(
+  ids: string[],
+  op: BulkOp,
+  seenUntil: string,
+): Promise<{ error?: string; count?: number }> {
+  await requireUser();
+  const cleanIds = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  const seen = new Date(seenUntil);
+  if (cleanIds.length === 0 || !BULK_OPS.includes(op) || Number.isNaN(seen.getTime())) {
+    return { error: "No hay conversaciones para actualizar." };
+  }
+  try {
+    const count = await bulkUpdateConversations(cleanIds, op, seen);
+    revalidatePath("/whatsapp", "layout");
+    return { count };
+  } catch (err) {
+    console.error("whatsapp bulk update failed", err);
+    return { error: "No se pudo actualizar. Probá de nuevo." };
+  }
 }
 
 /** Marca/descarta "A confirmar" a mano — el bot lo prende solo (ver whatsapp/bot/respond.ts), esto es el escape manual. */

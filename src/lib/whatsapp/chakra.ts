@@ -312,7 +312,7 @@ export interface InboundMessageEvent {
   timestamp: Date;
   contactName?: string;
   text?: string;
-  media?: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind };
+  media?: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind; fileName?: string };
 }
 
 interface MetaMessage {
@@ -324,7 +324,7 @@ interface MetaMessage {
   image?: { id: string; mime_type: string; caption?: string };
   audio?: { id: string; mime_type: string };
   video?: { id: string; mime_type: string; caption?: string };
-  document?: { id: string; mime_type: string; caption?: string };
+  document?: { id: string; mime_type: string; caption?: string; filename?: string };
   sticker?: { id: string; mime_type: string };
 }
 
@@ -370,7 +370,12 @@ export function parseInboundEvent(payload: unknown): InboundMessageEvent[] {
           events.push({
             ...base,
             text: (mediaField as { caption?: string }).caption,
-            media: { mediaId: mediaField.id, mimeType: mediaField.mime_type ?? null, kind: MEDIA_KIND_BY_TYPE[m.type] },
+            media: {
+              mediaId: mediaField.id,
+              mimeType: mediaField.mime_type ?? null,
+              kind: MEDIA_KIND_BY_TYPE[m.type],
+              ...(m.document?.filename ? { fileName: m.document.filename } : {}),
+            },
           });
         }
         // Otros tipos (location, contacts, button, interactive, reaction, unsupported) se ignoran a propósito.
@@ -385,7 +390,7 @@ export interface OutboundEchoEvent {
   toE164: string;
   timestamp: Date;
   text?: string;
-  media?: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind };
+  media?: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind; fileName?: string };
 }
 
 interface MetaMessageEcho extends Omit<MetaMessage, "from"> {
@@ -434,7 +439,12 @@ export function parseOutboundEchoEvents(payload: unknown): OutboundEchoEvent[] {
           events.push({
             ...base,
             text: (mediaField as { caption?: string }).caption,
-            media: { mediaId: mediaField.id, mimeType: mediaField.mime_type ?? null, kind: MEDIA_KIND_BY_TYPE[m.type] },
+            media: {
+              mediaId: mediaField.id,
+              mimeType: mediaField.mime_type ?? null,
+              kind: MEDIA_KIND_BY_TYPE[m.type],
+              ...(m.document?.filename ? { fileName: m.document.filename } : {}),
+            },
           });
         }
       }

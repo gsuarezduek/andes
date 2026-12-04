@@ -74,15 +74,18 @@ export async function processWhatsAppWebhook(
 /** Descarga best-effort un adjunto y lo persiste en `WhatsAppMedia`. Un fallo no debe tirar abajo el mensaje en sí. */
 async function downloadAndStoreMedia(
   account: ChakraAccount,
-  media: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind },
+  media: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind; fileName?: string },
 ): Promise<string | undefined> {
   try {
     const { buffer, mimeType } = await downloadMedia(account, media.mediaId);
-    const resolvedMime = mimeType || media.mimeType || "application/octet-stream";
+    // Si la descarga no trae un tipo útil vale el que declaró el webhook: con
+    // `nosniff`, una foto o un audio servidos como octet-stream no se ven.
+    const generic = !mimeType || mimeType.startsWith("application/octet-stream");
+    const resolvedMime = (generic ? media.mimeType : mimeType) || "application/octet-stream";
     const id = randomUUID();
     const key = `whatsapp/${id}.${extensionForMime(resolvedMime)}`;
     await storage().put(key, buffer, resolvedMime);
-    await prisma.whatsAppMedia.create({ data: { id, storageKey: key, mimeType: resolvedMime, kind: media.kind } });
+    await prisma.whatsAppMedia.create({ data: { id, storageKey: key, mimeType: resolvedMime, kind: media.kind, fileName: media.fileName?.slice(0, 200) } });
     return id;
   } catch {
     return undefined;
@@ -109,7 +112,8 @@ async function handleInboundMessage(account: ChakraAccount, event: InboundMessag
       lastMessageAt: event.timestamp,
       lastInboundAt: event.timestamp,
     },
-    update: { lastMessageAt: event.timestamp, lastInboundAt: event.timestamp, customerId: customer.id },
+    // Un chat archivado vuelve al inbox apenas el cliente escribe.
+    update: { lastMessageAt: event.timestamp, lastInboundAt: event.timestamp, customerId: customer.id, archivedAt: null },
   });
 
   const mediaId = event.media ? await downloadAndStoreMedia(account, event.media) : undefined;

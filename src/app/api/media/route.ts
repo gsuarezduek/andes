@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth-helpers";
 import { storage } from "@/lib/storage";
 import { prisma } from "@/lib/prisma";
+import { mediaContentDisposition } from "@/lib/media-disposition";
+import { sniffBinaryType } from "@/lib/whatsapp/attachment-kind";
 
 export const runtime = "nodejs";
 
@@ -17,9 +19,19 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const { body, contentType } = await storage().get(key);
+    const { body, contentType: storedType } = await storage().get(key);
+    // Adjuntos guardados sin tipo: se reconoce por los primeros bytes.
+    const contentType = storedType.startsWith("application/octet-stream")
+      ? (sniffBinaryType(body) ?? storedType)
+      : storedType;
+    const disposition = mediaContentDisposition(
+      contentType,
+      req.nextUrl.searchParams.get("download") === "1",
+      req.nextUrl.searchParams.get("name"),
+    );
     const baseHeaders = {
       "Content-Type": contentType,
+      ...(disposition ? { "Content-Disposition": disposition } : {}),
       "Cache-Control": "private, max-age=3600",
       // Defensa en profundidad: aunque el Content-Type ya se calcula
       // server-side (nunca del cliente), esto evita que el navegador

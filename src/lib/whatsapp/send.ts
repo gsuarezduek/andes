@@ -111,7 +111,7 @@ export async function sendMediaMessage(
 
   const now = new Date();
   await prisma.$transaction([
-    prisma.whatsAppMedia.create({ data: { id, storageKey: key, mimeType: file.mimeType, kind } }),
+    prisma.whatsAppMedia.create({ data: { id, storageKey: key, mimeType: file.mimeType, kind, fileName: file.filename.slice(0, 200) } }),
     prisma.whatsAppMessage.create({
       data: {
         conversationId,

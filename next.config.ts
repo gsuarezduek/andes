@@ -14,7 +14,8 @@ const scriptSrc =
     ? "'self' 'unsafe-inline' 'unsafe-eval'"
     : "'self' 'unsafe-inline'";
 
-const contentSecurityPolicy = [
+/** `frameAncestors`: quién puede embeber la respuesta en un <iframe>. */
+const buildCsp = (frameAncestors: "'none'" | "'self'") => [
   "default-src 'self'",
   `script-src ${scriptSrc}`,
   // Los estilos de Tailwind son clases estáticas; el único inline real son
@@ -34,7 +35,7 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  `frame-ancestors ${frameAncestors}`,
 ].join("; ");
 
 const securityHeaders = [
@@ -44,12 +45,24 @@ const securityHeaders = [
   // El wizard usa cámara (fotos) y geolocalización (tag de la inspección);
   // el resto de las APIs sensibles no se usan en ningún lado.
   { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=(), payment=()" },
-  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "Content-Security-Policy", value: buildCsp("'none'") },
+];
+
+// El chat de WhatsApp muestra los PDF en un <iframe> que apunta a /api/media:
+// con el DENY general, Chrome lo rechaza (ERR_BLOCKED_BY_RESPONSE). Solo esta
+// ruta admite ser embebida, y solo por la propia app.
+const mediaHeaders = [
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Content-Security-Policy", value: buildCsp("'self'") },
 ];
 
 const nextConfig: NextConfig = {
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // Si dos entradas definen el mismo header, gana la última.
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/api/media", headers: mediaHeaders },
+    ];
   },
   experimental: {
     // Default de Next es 1 MB — lo pisaba en silencio cualquier adjunto de

@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { phoneVariants } from "@/lib/whatsapp/phone";
 import { SESSION_WINDOW_MS } from "@/lib/whatsapp/send";
+import { isMarkedUnread } from "@/lib/whatsapp/triage";
 
 export function isSessionWindowOpen(lastInboundAt: Date | null): boolean {
   return Boolean(lastInboundAt && Date.now() - lastInboundAt.getTime() < SESSION_WINDOW_MS);
@@ -45,6 +46,7 @@ export function conversationState(c: {
   lastInboundAt: Date | null;
   lastOutboundAt: Date | null;
   lastReadAt: Date | null;
+  markedUnreadAt?: Date | null;
 }): ConversationState {
   if (c.pendingConfirmationAt && !c.rentalId) return "confirm";
   // Se resuelve solo apenas hay una salida (humano, o el bot si lo
@@ -53,7 +55,7 @@ export function conversationState(c: {
   const transferResolved =
     c.transferredAt != null && c.lastOutboundAt != null && c.lastOutboundAt.getTime() > c.transferredAt.getTime();
   if (c.transferredAt && !c.rentalId && !transferResolved) return "transfer";
-  if (needsReply(c)) return "unread";
+  if (needsReply(c) || isMarkedUnread(c)) return "unread";
   if (c.confirmedAt) return "confirmed";
   const clientRepliedSince = c.lastInboundAt != null && c.lastInboundAt.getTime() > (c.followUpAt?.getTime() ?? -Infinity);
   if (c.followUpAt && !c.rentalId && !clientRepliedSince) return "followup";
@@ -73,10 +75,10 @@ export async function markConversationRead(conversationId: string) {
  */
 export async function countNeedsReply(): Promise<number> {
   const rows = await prisma.whatsAppConversation.findMany({
-    where: { lastInboundAt: { not: null } },
-    select: { lastInboundAt: true, lastOutboundAt: true, lastReadAt: true },
+    where: { lastInboundAt: { not: null }, archivedAt: null },
+    select: { lastInboundAt: true, lastOutboundAt: true, lastReadAt: true, markedUnreadAt: true },
   });
-  return rows.filter(needsReply).length;
+  return rows.filter((c) => needsReply(c) || isMarkedUnread(c)).length;
 }
 
 /**
@@ -111,19 +113,46 @@ const STATE_PRIORITY: Record<ConversationState, number> = {
   read: 5,
 };
 
+/**
+ * Mensajes entrantes posteriores a la última lectura o salida, por
+ * conversación. Una sola consulta para todo el listado.
+ */
+async function unreadCounts(): Promise<Map<string, number>> {
+  const rows = await prisma.$queryRaw<{ id: string; unread: number }[]>`
+    SELECT c.id, COUNT(m.id)::int AS unread
+    FROM whatsapp_conversations c
+    JOIN whatsapp_messages m ON m.conversation_id = c.id AND m.direction = 'in'
+      AND m.created_at > COALESCE(GREATEST(c.last_read_at, c.last_outbound_at), 'epoch'::timestamp)
+    GROUP BY c.id`;
+  return new Map(rows.map((r) => [r.id, r.unread]));
+}
+
 export async function listConversations() {
-  const conversations = await prisma.whatsAppConversation.findMany({
-    orderBy: { lastMessageAt: "desc" },
-    include: {
-      customer: true,
-      assignedTo: { select: { id: true, name: true } },
-      messages: { orderBy: { createdAt: "desc" }, take: 1 },
-    },
-  });
+  const [conversations, unread] = await Promise.all([
+    prisma.whatsAppConversation.findMany({
+      orderBy: { lastMessageAt: "desc" },
+      include: {
+        customer: true,
+        assignedTo: { select: { id: true, name: true } },
+        messages: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: {
+            body: true,
+            viaTemplate: true,
+            templateName: true,
+            media: { select: { kind: true, mimeType: true, fileName: true } },
+          },
+        },
+      },
+    }),
+    unreadCounts(),
+  ]);
   return conversations
     .map(({ messages, ...c }) => ({
       ...c,
       lastMessage: messages[0] ?? null,
+      unreadCount: unread.get(c.id) ?? 0,
       needsReply: needsReply(c),
       state: conversationState(c),
     }))
@@ -176,6 +205,33 @@ export async function setTransferred(conversationId: string, on: boolean) {
     where: { id: conversationId },
     data: { transferredAt: on ? new Date() : null },
   });
+}
+
+export type BulkOp = "read" | "unread" | "archive" | "unarchive";
+
+/**
+ * Acciones en lote del listado. `seenUntil` es el último entrante que el
+ * empleado tenía en pantalla: un mensaje que llegó después no se marca como
+ * leído sin que nadie lo haya visto.
+ */
+export async function bulkUpdateConversations(ids: string[], op: BulkOp, seenUntil: Date): Promise<number> {
+  const now = new Date();
+  const where = { id: { in: ids } };
+  if (op === "read") {
+    const { count } = await prisma.whatsAppConversation.updateMany({
+      where: { ...where, OR: [{ lastInboundAt: null }, { lastInboundAt: { lte: seenUntil } }] },
+      data: { lastReadAt: seenUntil, handledAt: seenUntil, markedUnreadAt: null },
+    });
+    return count;
+  }
+  const data =
+    op === "unread"
+      ? { markedUnreadAt: now, handledAt: null }
+      : op === "archive"
+        ? { archivedAt: now, pinnedAt: null }
+        : { archivedAt: null };
+  const { count } = await prisma.whatsAppConversation.updateMany({ where, data });
+  return count;
 }
 
 /** Fija (o quita el fijado, `pinned: false`) una conversación — propio de Andes, compartido para todo el equipo. */

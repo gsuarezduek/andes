@@ -157,3 +157,12 @@ Antes, `check_availability` devolvía `Vehicle.dailyRate`, que es la tarifa **de
 ## v116 — Aviso de sonido de WhatsApp: ruta en vez de Server Action
 
 El log de producción mostraba "Failed to find Server Action … older or newer deployment" repetido. Causa: `WhatsappSoundNotifier` (montado en el layout) llamaba al Server Action `getInboundMessageCount` cada 10 s, y el ID de un Server Action cambia en cada deploy. Una pestaña abierta antes del deploy quedaba llamando a un ID inexistente para siempre (el `.catch` lo silenciaba y no sonaba más). Ahora consulta `GET /api/whatsapp/inbound-count` (con sesión, mismo patrón que `/api/presence`), cuya URL no cambia entre builds, y se pausa con la pestaña en segundo plano. Se borró el action. **Regla para el futuro: nada que se pollee en segundo plano debe ser un Server Action; usar una ruta.** tsc/lint en verde; ruta verificada contra el servidor local (307 sin sesión, 200 con sesión).
+
+## v147 — Acciones en lote, vista previa de adjuntos y fix de los PDF del chat
+
+- **Fix ERR_BLOCKED_BY_RESPONSE en `/api/media`:** no era CORP/COEP. El PDF del chat se muestra en un `<iframe>` y los headers globales (`X-Frame-Options: DENY` + `frame-ancestors 'none'`) lo bloqueaban. `/api/media` ahora admite ser embebida solo por la propia app (`next.config.ts`); el resto de las rutas sigue igual.
+- **Seguridad de adjuntos:** `/api/media` muestra en el navegador solo fotos, audios, videos y PDF; cualquier otro tipo se descarga (`src/lib/media-disposition.ts`). Antes un `.html` mandado por WhatsApp se abría con la sesión del empleado. Un adjunto guardado sin tipo se reconoce por sus primeros bytes.
+- **Listado:** cantidad de mensajes sin leer por chat, tipo de adjunto en la vista previa ("📄 PDF · cv.pdf"; `message-preview.ts`) y botón por fila para marcar leído / no leído. El nombre original del archivo se guarda desde ahora (`WhatsAppMedia.fileName`).
+- **En lote:** "Marcar todos como leídos" respeta filtro y búsqueda; "Seleccionar" permite marcar leídas/no leídas y archivar. Lo que llegó después de lo que se veía en pantalla no se marca (`seenUntil`).
+- **Marcas nuevas:** `markedUnreadAt`, `handledAt` ("leído a mano": no hace falta contestar; abrir el chat no lo prende) y `archivedAt` (vuelve al inbox si el cliente escribe).
+- Migración `whatsapp_inbox_bulk` (solo columnas nuevas). Probado en local a 1280 y 375px con el error reproducido en Chromium.

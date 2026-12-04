@@ -2732,6 +2732,17 @@ model WhatsAppConversation {
   // respuesta": ver needsReply en src/lib/whatsapp/conversations.ts.
   lastReadAt     DateTime? @map("last_read_at")
 
+  // "Marcar como no leído" a mano desde el listado. Vale mientras sea más
+  // nuevo que la última lectura y la última salida (no hace falta limpiarlo al
+  // abrir el hilo): ver isMarkedUnread en src/lib/whatsapp/triage.ts.
+  markedUnreadAt DateTime? @map("marked_unread_at")
+  // "Marcar como leído" a mano (uno o en lote): además de leído, quiere decir
+  // "no hace falta contestar". Abrir el hilo NO lo prende: un chat leído sin
+  // contestar sigue contando tiempo sin respuesta.
+  handledAt      DateTime? @map("handled_at")
+  // Fuera del inbox. Vuelve solo apenas el cliente escribe de nuevo.
+  archivedAt     DateTime? @map("archived_at")
+
   // El bot responde mientras esté true. Se apaga solo al escalar a un
   // humano (ver WhatsAppBotEscalation) o a mano desde el hilo.
   botEnabled Boolean @default(true) @map("bot_enabled")
@@ -2841,6 +2852,7 @@ model WhatsAppMedia {
   storageKey String            @map("storage_key")
   mimeType   String            @map("mime_type")
   kind       WhatsAppMediaKind
+  fileName   String?           @map("file_name") // nombre original, solo documentos
 
   // Se completa cuando el archivo se borra a propósito desde Configuración →
   // Nube → Limpieza (el mensaje queda, el adjunto no). La UI lo muestra como

@@ -20,7 +20,7 @@ import { Playground } from "@/components/whatsapp-bot/playground";
 
 export const metadata: Metadata = { title: "WhatsApp — Andes" };
 
-type FilterValue = "all" | "confirm" | "transfer" | "unread" | "confirmed" | "followup";
+type FilterValue = "all" | "confirm" | "transfer" | "unread" | "confirmed" | "followup" | "archived";
 
 const FILTER_TABS: { value: FilterValue; label: string; activeClass: string }[] = [
   { value: "all", label: "Todas", activeClass: "bg-foreground/10 text-foreground" },
@@ -29,6 +29,7 @@ const FILTER_TABS: { value: FilterValue; label: string; activeClass: string }[] 
   { value: "unread", label: "No leídas", activeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
   { value: "confirmed", label: "Confirmado", activeClass: "bg-violet-500/15 text-violet-700 dark:text-violet-400" },
   { value: "followup", label: "Hacer seguimiento", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
+  { value: "archived", label: "Archivadas", activeClass: "bg-foreground/10 text-foreground" },
 ];
 
 function FilterTabs({ counts, active }: { counts: Record<FilterValue, number>; active: FilterValue }) {
@@ -56,6 +57,7 @@ const EMPTY_STATE_LABEL: Record<FilterValue, string> = {
   unread: "No hay conversaciones no leídas.",
   confirmed: "No hay conversaciones marcadas \"Confirmado\".",
   followup: "No hay conversaciones en \"Hacer seguimiento\".",
+  archived: "No hay conversaciones archivadas.",
 };
 
 export default async function WhatsAppPage({
@@ -65,10 +67,7 @@ export default async function WhatsAppPage({
 }) {
   await requireUser();
   const { filter } = await searchParams;
-  const active: FilterValue =
-    filter === "confirm" || filter === "transfer" || filter === "unread" || filter === "confirmed" || filter === "followup"
-      ? filter
-      : "all";
+  const active: FilterValue = FILTER_TABS.find((t) => t.value === filter)?.value ?? "all";
 
   // Bot de IA y entrenamiento: visible para cualquier empleado, no solo admin
   // — es entrenamiento en equipo, no una función administrativa.
@@ -87,15 +86,15 @@ export default async function WhatsAppPage({
       },
     }),
   ]);
-  const counts: Record<FilterValue, number> = {
-    all: allConversations.length,
-    confirm: allConversations.filter((c) => c.state === "confirm").length,
-    transfer: allConversations.filter((c) => c.state === "transfer").length,
-    unread: allConversations.filter((c) => c.state === "unread").length,
-    confirmed: allConversations.filter((c) => c.state === "confirmed").length,
-    followup: allConversations.filter((c) => c.state === "followup").length,
-  };
-  const conversations = active === "all" ? allConversations : allConversations.filter((c) => c.state === active);
+  const archived = allConversations.filter((c) => c.archivedAt != null);
+  const inbox = allConversations.filter((c) => c.archivedAt == null);
+  const inFilter = (value: FilterValue) =>
+    value === "archived" ? archived : value === "all" ? inbox : inbox.filter((c) => c.state === value);
+  const counts = Object.fromEntries(FILTER_TABS.map((t) => [t.value, inFilter(t.value).length])) as Record<
+    FilterValue,
+    number
+  >;
+  const conversations = inFilter(active);
 
   return (
     <div className="flex flex-col gap-5">
@@ -145,6 +144,8 @@ export default async function WhatsAppPage({
         </>
       ) : (
         <ConversationList
+          key={active}
+          archivedView={active === "archived"}
           conversations={conversations}
           filters={<FilterTabs counts={counts} active={active} />}
           globalBotEnabled={botConfig.enabled}
