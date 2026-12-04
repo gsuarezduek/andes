@@ -67,8 +67,18 @@ try {
   console.log(`Paga:  ${fmt(pricing.paid)} → ${fmt(paid)}`);
   console.log(`Saldo: ${fmt(pricing.balance)} → ${fmt(next.balance)}`);
 
+  // Saldo negativo = el cobro ya estaba contado de otra forma (típico: la
+  // seña cargada en el campo "Seña" del contrato en vez de como línea de
+  // pago). Sumarlo lo contaría dos veces.
+  const overpaid = next.balance != null && next.balance < 0;
+  if (overpaid) {
+    console.log("\nEl saldo quedaría negativo: este cobro ya parece estar contado en el contrato (¿en el campo Seña?).");
+  }
+
   if (!apply) {
     console.log("\nSimulación: no se escribió nada. Repetir con --apply para guardar.");
+  } else if (overpaid) {
+    throw new Error("No se guardó nada: el saldo quedaría negativo.");
   } else {
     await prisma.$transaction(async (tx) => {
       await tx.rental.update({ where: { id: rentalId }, data: { pricing: next } });
