@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { businessMinutesBetween, findAlertTerm, formatMinutes, priorityRank, slaStatus } from "@/lib/whatsapp/triage";
+import { businessMinutesBetween, findAlertTerm, formatMinutes, priorityRank, rentalToday, slaStatus } from "@/lib/whatsapp/triage";
 
 const d = (s: string) => new Date(s);
 const WORDS = ["defensa del consumidor", "abogado", "retención", "daños", "reclamo"];
@@ -83,4 +83,26 @@ describe("priorityRank", () => {
 
 it("formatMinutes", () => {
   expect([45, 120, 190].map(formatMinutes)).toEqual(["45 min", "2 h", "3 h 10 min"]);
+});
+
+describe("rentalToday", () => {
+  const now = new Date("2026-12-04T15:00:00Z"); // 12:00 en Mendoza
+  const rental = {
+    status: "reserved",
+    bookingConfirmed: true,
+    startAt: new Date("2026-12-04T20:00:00Z"),
+    endAt: new Date("2026-12-08T13:00:00Z"),
+  };
+
+  it("retiro de una reserva confirmada que sale hoy", () => {
+    expect(rentalToday(rental, now)).toEqual({ kind: "pickup", at: rental.startAt });
+    expect(rentalToday({ ...rental, bookingConfirmed: false }, now)).toBeNull();
+    expect(rentalToday({ ...rental, startAt: new Date("2026-12-05T13:00:00Z") }, now)).toBeNull();
+  });
+
+  it("devolución de un alquiler en curso; el día es el de Mendoza, no el UTC", () => {
+    const active = { ...rental, status: "active", startAt: new Date("2026-12-01T13:00:00Z") };
+    expect(rentalToday({ ...active, endAt: new Date("2026-12-05T01:00:00Z") }, now)?.kind).toBe("return"); // 22:00 de hoy
+    expect(rentalToday({ ...active, endAt: new Date("2026-12-05T04:00:00Z") }, now)).toBeNull();
+  });
 });

@@ -183,3 +183,6 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v144 — Entrega: los pagos que ya están en Caja no se pierden del contrato (Quitar, borrador viejo, eliminar en Caja) | [entrega-devolucion](entrega-devolucion.md) |
 | v145 — Descuento opcional por pago en efectivo (10% sobre el saldo, casilla al cargar el pago) | [caja](caja.md) |
 | v146 — Reserva → Pagos: la garantía separada de los pagos del alquiler | [reservas](reservas.md) |
+| v147 — WhatsApp: acciones en lote, vista previa de adjuntos y fix de los PDF del chat | [whatsapp](whatsapp.md) |
+| v148 — WhatsApp: etiquetas con IA, alertas, tiempo sin respuesta y bandeja de CVs | [whatsapp](whatsapp.md) |
+| v149 — WhatsApp: ficha de la reserva en el chat, plantillas base y borrador con IA | [whatsapp](whatsapp.md) |

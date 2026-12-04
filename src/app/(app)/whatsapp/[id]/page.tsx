@@ -1,30 +1,30 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import {
   getConversation,
-  findRelatedRentals,
   isSessionWindowOpen,
   markConversationRead,
   autoLinkRentalIfUnambiguous,
 } from "@/lib/whatsapp/conversations";
 import { getRentalPickerOptions } from "@/lib/cash";
 import { listQuickReplies } from "@/lib/whatsapp/quick-replies";
-import { formatDate } from "@/lib/datetime";
-import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { rentalStatusDisplay } from "@/lib/rental-ui";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ConversationThread } from "@/components/whatsapp/conversation-thread";
 import { CustomerInfoForm } from "@/components/whatsapp/customer-info-form";
 import { BotToggle } from "@/components/whatsapp/bot-toggle";
 import { PinToggle } from "@/components/whatsapp/pin-toggle";
 import { ConversationStateToggles } from "@/components/whatsapp/state-toggle";
+import { ChatRentalCard, OtherRentals, todayLabel } from "@/components/whatsapp/chat-rental-card";
+import { ChatTags } from "@/components/whatsapp/chat-tags";
+import { getChatRentals } from "@/lib/whatsapp/chat-rentals";
 import { RentalLinkPicker } from "@/components/whatsapp/rental-link-picker";
-import { linkRental } from "@/app/(app)/whatsapp/actions";
+
+const PANEL = "flex flex-col gap-3 rounded-xl border border-foreground/10 p-4";
+const PANEL_TITLE = "text-sm font-semibold";
 
 export const metadata: Metadata = { title: "WhatsApp — Andes" };
 
@@ -47,8 +47,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
 
   const windowOpen = isSessionWindowOpen(conversation.lastInboundAt);
 
-  const [relatedRentals, rentalOptions, approvedTemplates, botConfig, quickReplies] = await Promise.all([
-    conversation.rental ? Promise.resolve([]) : findRelatedRentals(conversation.phoneE164),
+  const [chatRentals, rentalOptions, approvedTemplates, botConfig, quickReplies] = await Promise.all([
+    getChatRentals(conversation),
     conversation.rental ? Promise.resolve([]) : getRentalPickerOptions(),
     windowOpen
       ? Promise.resolve([])
@@ -61,12 +61,49 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     windowOpen ? listQuickReplies() : Promise.resolve([]),
   ]);
 
+  const [current, ...otherRentals] = chatRentals;
+  const today = chatRentals.find((r) => r.today)?.today ?? null;
+
+  const side = (
+    <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto">
+      <section className={PANEL}>
+        <h2 className={PANEL_TITLE}>Reserva</h2>
+        {current ? (
+          <>
+            <ChatRentalCard conversationId={conversation.id} rental={current} />
+            <OtherRentals conversationId={conversation.id} rentals={otherRentals} />
+          </>
+        ) : (
+          <p className="text-sm text-foreground/60">Este teléfono no figura en ninguna reserva.</p>
+        )}
+        {!conversation.rental ? <RentalLinkPicker conversationId={conversation.id} options={rentalOptions} /> : null}
+      </section>
+      <section className={PANEL}>
+        <h2 className={PANEL_TITLE}>Chat</h2>
+        <ChatTags
+          conversationId={conversation.id}
+          category={conversation.category}
+          categoryManual={conversation.categoryManual}
+          source={conversation.source}
+        />
+        {conversation.customer ? (
+          <CustomerInfoForm
+            customerId={conversation.customer.id}
+            conversationId={conversation.id}
+            name={conversation.customer.name}
+            email={conversation.customer.email}
+          />
+        ) : null}
+      </section>
+    </aside>
+  );
+
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <AutoRefresh intervalMs={8000} />
       <div className="flex items-center justify-between gap-3">
         <div>
-          <ButtonLink href="/whatsapp" variant="secondary" className="mb-2 h-9 px-3 text-xs">
+          <ButtonLink href="/whatsapp" variant="secondary" className="mb-2 h-9 whitespace-nowrap px-3 text-xs">
             ← Conversaciones
           </ButtonLink>
           <h1 className="text-xl font-bold tracking-tight">{conversation.customer?.name || conversation.phoneE164}</h1>
@@ -90,74 +127,35 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         confirmed={conversation.confirmedAt != null}
       />
 
-      <section className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
-        {conversation.customer ? (
-          <CustomerInfoForm
-            customerId={conversation.customer.id}
+      {/* En la compu, la ficha queda fija a la derecha; en el celular va arriba del hilo. */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="lg:order-2">{side}</div>
+        <div className="min-w-0">
+          <ConversationThread
             conversationId={conversation.id}
-            name={conversation.customer.name}
-            email={conversation.customer.email}
+            messages={conversation.messages}
+            windowOpen={windowOpen}
+            templates={approvedTemplates}
+            quickReplies={quickReplies}
+            notice={
+              conversation.alertAt || today ? (
+                <div className="flex flex-col gap-2 text-sm font-medium">
+                  {conversation.alertAt ? (
+                    <p className="rounded-lg bg-red-500/10 px-3 py-2 text-red-700 dark:text-red-400">
+                      ⚠ Escribió «{conversation.alertTerm}». Contestá con cuidado.
+                    </p>
+                  ) : null}
+                  {today ? (
+                    <p className="rounded-lg bg-amber-500/15 px-3 py-2 text-amber-800 dark:text-amber-300">
+                      {todayLabel(today)}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null
+            }
           />
-        ) : null}
-        <div className={`flex flex-col gap-2 ${conversation.customer ? "border-t border-foreground/10 pt-3" : ""}`}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-foreground/50">Reserva vinculada</p>
-          {conversation.rental ? (
-            (() => {
-              const { label, tone } = rentalStatusDisplay(conversation.rental.status, conversation.rental.bookingConfirmed);
-              return (
-                <div className="flex items-center justify-between gap-2">
-                  <Link href={`/rentals/${conversation.rental.id}`} className="text-sm hover:underline">
-                    {conversation.rental.clientName} · {formatDate(conversation.rental.startAt)}
-                  </Link>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Badge tone={tone}>{label}</Badge>
-                    <form action={linkRental.bind(null, conversation.id, null)}>
-                      <button type="submit" className="text-xs text-foreground/40 hover:text-red-600">
-                        Quitar vínculo
-                      </button>
-                    </form>
-                  </div>
-                </div>
-              );
-            })()
-          ) : (
-            <>
-              {relatedRentals.length > 0 ? (
-                <div className="flex flex-col gap-1.5">
-                  <p className="text-xs text-foreground/50">Coincidencias automáticas por teléfono:</p>
-                  {relatedRentals.map((r) => {
-                    const { label, tone } = rentalStatusDisplay(r.status, r.bookingConfirmed);
-                    return (
-                      <div key={r.id} className="flex items-center justify-between gap-2 text-sm">
-                        <Link href={`/rentals/${r.id}`} className="hover:underline">
-                          {r.clientName} · {formatDate(r.startAt)}
-                        </Link>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Badge tone={tone}>{label}</Badge>
-                          <form action={linkRental.bind(null, conversation.id, r.id)}>
-                            <button type="submit" className="text-xs font-medium underline">
-                              Vincular
-                            </button>
-                          </form>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : null}
-              <RentalLinkPicker conversationId={conversation.id} options={rentalOptions} />
-            </>
-          )}
         </div>
-      </section>
-
-      <ConversationThread
-        conversationId={conversation.id}
-        messages={conversation.messages}
-        windowOpen={windowOpen}
-        templates={approvedTemplates}
-        quickReplies={quickReplies}
-      />
+      </div>
     </div>
   );
 }

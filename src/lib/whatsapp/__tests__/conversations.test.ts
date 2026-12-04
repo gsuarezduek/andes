@@ -1,10 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     whatsAppConversation: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     $queryRaw: vi.fn().mockResolvedValue([]),
-    rental: { findMany: vi.fn() },
+    rental: { findMany: vi.fn().mockResolvedValue([]) },
   },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -319,6 +319,25 @@ describe("setTransferred", () => {
 describe("autoLinkRentalIfUnambiguous", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "r2" }]);
+  });
+  afterEach(() => {
+    prismaMock.$queryRaw.mockResolvedValue([]);
+  });
+
+  it("con una vigente y otras viejas, vincula la vigente", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue({ rentalId: null });
+    prismaMock.rental.findMany.mockResolvedValue([
+      { id: "vieja", status: "finished" },
+      { id: "r2", status: "reserved" },
+      { id: "cancelada", status: "cancelled" },
+    ]);
+
+    await autoLinkRentalIfUnambiguous("c1", "+5492611234567");
+
+    expect(prismaMock.whatsAppConversation.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ rentalId: "r2" }) }),
+    );
   });
 
   it("no hace nada si la conversación ya tiene un vínculo (elegido o quitado a mano)", async () => {

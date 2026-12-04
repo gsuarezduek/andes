@@ -102,13 +102,28 @@ export function formatMinutes(minutes: number): string {
 
 // --- Prioridad del listado ------------------------------------------------
 
+/** Retiro o devolución que cae hoy (hora de Mendoza). */
+export type TodayEvent = { kind: "pickup" | "return"; at: Date };
+
+export function rentalToday(
+  r: { status: string; bookingConfirmed: boolean; startAt: Date; endAt: Date },
+  now: Date,
+): TodayEvent | null {
+  const today = formatDateInput(now);
+  if (r.status === "reserved" && r.bookingConfirmed && formatDateInput(r.startAt) === today) {
+    return { kind: "pickup", at: r.startAt };
+  }
+  if (r.status === "active" && formatDateInput(r.endAt) === today) return { kind: "return", at: r.endAt };
+  return null;
+}
+
 /** Una consulta con retiro dentro de estos días es "próxima". */
 export const UPCOMING_INQUIRY_DAYS = 14;
 
 /**
- * 0 = reclamo o palabra sensible sin resolver, 1 = consulta sin cerrar con
- * retiro próximo que espera algo de nosotros, 2 = el resto (ahí manda el
- * estado de siempre, ver `listConversations`).
+ * 0 = reclamo o palabra sensible sin resolver, 1 = espera algo de nosotros y
+ * retira/devuelve hoy o consulta por un retiro próximo, 2 = el resto (ahí manda
+ * el estado de siempre, ver `listConversations`).
  */
 export function priorityRank(
   c: {
@@ -117,11 +132,13 @@ export function priorityRank(
     awaitingSince: Date | null;
     state: string;
     inquiryStart: Date | null;
+    today?: TodayEvent | null;
   },
   now: Date,
 ): 0 | 1 | 2 {
   const pending = c.awaitingSince != null || c.state === "unread" || c.state === "transfer" || c.state === "confirm";
   if (c.alertAt || (c.category === "claim" && pending)) return 0;
+  if (c.today && pending) return 1;
   if (c.inquiryStart && pending) {
     const days = Math.round((c.inquiryStart.getTime() - keyToDate(formatDateInput(now)).getTime()) / DAY_MS);
     if (days >= 0 && days <= UPCOMING_INQUIRY_DAYS) return 1;

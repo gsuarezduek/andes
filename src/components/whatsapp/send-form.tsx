@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useRef, useEffect, useCallback, useMemo, useState, type KeyboardEvent, type ChangeEvent } from "react";
+import { useActionState, useRef, useEffect, useCallback, useMemo, useState, type KeyboardEvent, type ChangeEvent, type FormEvent } from "react";
 import { FormError } from "@/components/ui/fields";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { sendMessage, type MessageActionState } from "@/app/(app)/whatsapp/actions";
+import { sendMessage, suggestReply, type MessageActionState } from "@/app/(app)/whatsapp/actions";
+import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
 import { matchQuickReplies } from "@/lib/whatsapp/quick-reply-match";
 import type { QuickReplyOption } from "@/lib/whatsapp/quick-replies";
 import { QuickReplyDropdown } from "@/components/whatsapp/quick-reply-dropdown";
@@ -35,6 +36,12 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
   const [attachedPreviewUrl, setAttachedPreviewUrl] = useState<string | null>(null);
   const [attachmentError, setAttachmentError] = useState<string>();
 
+  // Borrador con IA: solo llena el cuadro de texto. `previous` es lo que había
+  // escrito, para poder volver atrás.
+  const [drafting, setDrafting] = useState(false);
+  const [draft, setDraft] = useState<{ previous: string; warning: string | null } | null>(null);
+  const [composerError, setComposerError] = useState<string>();
+
   const filtered = useMemo(() => matchQuickReplies(replies, slashQuery ?? ""), [replies, slashQuery]);
   const dropdownOpen = slashQuery !== null && !suppressed;
   const clampedIndex = Math.min(activeIndex, Math.max(filtered.length - 1, 0));
@@ -47,9 +54,12 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
     el.style.height = `${el.scrollHeight}px`;
   }, []);
 
+  const resetAllowed = useRef(false);
   useEffect(() => {
     if (!state.error) {
+      resetAllowed.current = true;
       formRef.current?.reset();
+      resetAllowed.current = false;
       // reset() no dispara "input", así que volvemos al alto inicial a mano.
       autoResize();
     }
@@ -101,6 +111,42 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
     el.setSelectionRange(el.value.length, el.value.length);
   }
 
+  async function handleSuggest() {
+    setComposerError(undefined);
+    setDrafting(true);
+    const result = await suggestReply(conversationId).catch(() => ({ error: "Sin conexión. Probá de nuevo.", draft: undefined }));
+    setDrafting(false);
+    if (!result.draft) {
+      setComposerError(result.error);
+      return;
+    }
+    // Se lee recién ahora: pudo seguir escribiendo mientras se armaba.
+    const previous = textRef.current?.value ?? "";
+    insertReplyText(result.draft.text);
+    setDraft({ previous, warning: result.draft.warning });
+  }
+
+  function undoDraft() {
+    insertReplyText(draft?.previous ?? "");
+    setDraft(null);
+  }
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    setSlashQuery(null); // cierra el picker al enviar, no hace falta esperar el resultado
+    const el = textRef.current;
+    if (el && hasBlank(el.value)) {
+      e.preventDefault();
+      setComposerError("Antes de enviar, completá lo que está entre corchetes.");
+      const start = el.value.search(/\[\s*completar/i);
+      const end = el.value.indexOf("]", start);
+      el.focus();
+      el.setSelectionRange(start, end < 0 ? el.value.length : end + 1);
+      return;
+    }
+    setComposerError(undefined);
+    setDraft(null);
+  }
+
   function openManager(seed?: string) {
     setManagerSeed(seed);
     setManagerOpen(true);
@@ -148,7 +194,7 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
       setActiveIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (filtered.length > 0) insertReplyText(filtered[clampedIndex].text);
+      if (filtered.length > 0) insertReplyText(filtered[clampedIndex].filled);
       else openManager(slashQuery || undefined);
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -161,21 +207,35 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
       <form
         ref={formRef}
         action={formAction}
-        onSubmit={() => setSlashQuery(null)} // cierra el picker al enviar, no hace falta esperar el resultado
-        onReset={() => {
-          // Dispara cuando `formRef.current?.reset()` corre arriba (envío
-          // exitoso) — recién ahí se limpia el adjunto, no al intentar
-          // enviar: si falla, el archivo elegido sigue ahí para reintentar
-          // (igual que el texto, que tampoco se borra en el error).
+        onSubmit={handleSubmit}
+        onReset={(e) => {
+          // React 19 resetea solo el <form action> al terminar, también si el
+          // envío falló. Se frena: lo escrito y el adjunto solo se borran con
+          // el reset de arriba (envío exitoso).
+          if (!resetAllowed.current) {
+            e.preventDefault();
+            return;
+          }
           setAttachment(null);
           setAttachmentError(undefined);
         }}
         className="flex flex-col gap-2 border-t border-foreground/10 pt-3"
       >
-        <FormError>{state.error ?? attachmentError}</FormError>
+        <FormError>{composerError ?? state.error ?? attachmentError}</FormError>
         {attachedFile && (
           <AttachmentPreview file={attachedFile} previewUrl={attachedPreviewUrl} onRemove={removeAttachment} />
         )}
+        {draft ? (
+          <div className="rounded-lg bg-violet-500/10 px-3 py-2 text-sm text-violet-800 dark:text-violet-300">
+            <p>
+              Borrador de la IA. Revisalo antes de enviarlo.{" "}
+              <button type="button" onClick={undoDraft} className="font-medium underline underline-offset-2">
+                Deshacer
+              </button>
+            </p>
+            {draft.warning ? <p className="mt-1 font-medium">Ojo: {draft.warning}</p> : null}
+          </div>
+        ) : null}
         {/* Los botones de adjuntar/emoji quedaron en la fila de abajo, no acá
             — con los dos adentro de esta fila, en un celular angosto el
             textarea quedaba apretado a un tercio del ancho disponible. */}
@@ -186,7 +246,7 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
               query={slashQuery ?? ""}
               activeIndex={clampedIndex}
               onHover={setActiveIndex}
-              onSelect={(r) => insertReplyText(r.text)}
+              onSelect={(r) => insertReplyText(r.filled)}
               onManage={() => openManager(slashQuery || undefined)}
             />
           )}
@@ -232,10 +292,18 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
           </div>
           <button
             type="button"
-            onClick={() => openManager()}
-            className="truncate text-xs font-medium text-foreground/50 hover:text-foreground"
+            onClick={handleSuggest}
+            disabled={drafting}
+            className="h-9 shrink-0 rounded-lg border border-foreground/15 px-2.5 text-xs font-medium hover:bg-foreground/5 disabled:opacity-50"
           >
-            🗂️ Plantillas rápidas <span className="hidden text-foreground/35 sm:inline">(o escribí &quot;/&quot;)</span>
+            {drafting ? "Escribiendo…" : "✨ Sugerir respuesta"}
+          </button>
+          <button
+            type="button"
+            onClick={() => openManager()}
+            className="h-9 min-w-0 truncate px-2 text-xs font-medium text-foreground/60 hover:text-foreground"
+          >
+            🗂️ Plantillas <span className="hidden text-foreground/35 sm:inline">(o escribí &quot;/&quot;)</span>
           </button>
         </div>
       </form>

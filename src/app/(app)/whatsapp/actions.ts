@@ -7,9 +7,11 @@ import { displayName } from "@/lib/user-display";
 import { prisma } from "@/lib/prisma";
 import { sendTextMessage, sendMediaMessage, reopenWithTemplate } from "@/lib/whatsapp/send";
 import { sniffBinaryType } from "@/lib/whatsapp/attachment-kind";
-import { JOB_STATUSES, parseCategory } from "@/lib/whatsapp/categories";
+import { JOB_STATUSES, SOURCES, parseCategory } from "@/lib/whatsapp/categories";
 import { saveInquiry } from "@/lib/whatsapp/inquiries";
 import { classifyConversation } from "@/lib/whatsapp/classify";
+import { draftReply, type ReplyDraft } from "@/lib/whatsapp/bot/draft";
+import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
 import {
   setConversationRental,
   setConversationPinned,
@@ -40,6 +42,7 @@ export async function sendMessage(
   const user = await requireUser();
   const text = String(formData.get("text") ?? "").trim();
   const file = formData.get("file");
+  if (hasBlank(text)) return { error: "Falta completar lo que está entre corchetes." };
 
   try {
     if (file instanceof File && file.size > 0) {
@@ -57,6 +60,20 @@ export async function sendMessage(
   revalidatePath(`/whatsapp/${conversationId}`);
   revalidatePath("/whatsapp");
   return {};
+}
+
+/**
+ * Borrador con IA para el cuadro de texto. Nunca envía: lo revisa y lo manda el
+ * operador con el botón de siempre.
+ */
+export async function suggestReply(conversationId: string): Promise<{ error?: string; draft?: ReplyDraft }> {
+  await requireUser();
+  try {
+    return { draft: await draftReply(conversationId) };
+  } catch (err) {
+    console.error("whatsapp draft failed", err);
+    return { error: "No se pudo armar el borrador. Probá de nuevo en un momento." };
+  }
 }
 
 /** Una variable por línea, en el mismo orden que espera la plantilla. */
@@ -167,6 +184,16 @@ export async function tagConversations(ids: string[], category: string | null): 
     console.error("whatsapp tag failed", err);
     return { error: "No se pudo etiquetar. Probá de nuevo." };
   }
+}
+
+/** Por dónde nos conoció el cliente; vacío = directo. */
+export async function setSource(conversationId: string, value: string): Promise<{ error?: string }> {
+  await requireUser();
+  const source = SOURCES.find((s) => s.value === value)?.value ?? null;
+  if (value && !source) return { error: "Canal inválido." };
+  await prisma.whatsAppConversation.update({ where: { id: conversationId }, data: { source } });
+  revalidatePath("/whatsapp", "layout");
+  return {};
 }
 
 /** Marca/descarta "A confirmar" a mano — el bot lo prende solo (ver whatsapp/bot/respond.ts), esto es el escape manual. */

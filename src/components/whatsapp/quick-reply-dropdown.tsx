@@ -36,7 +36,7 @@ export function QuickReplyDropdown({
                 className={`block w-full px-3 py-2 text-left text-sm ${i === activeIndex ? "bg-foreground/10" : "hover:bg-foreground/5"}`}
               >
                 <p className="font-medium">/{r.shortcut}</p>
-                <p className="truncate text-xs text-foreground/60">{r.text}</p>
+                <p className="truncate text-xs text-foreground/60">{r.filled}</p>
               </button>
             </li>
           ))}

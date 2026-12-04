@@ -31,3 +31,23 @@ export function phoneVariants(e164: string): string[] {
 
   return Array.from(variants);
 }
+
+/**
+ * Todas las formas (solo dígitos) en que pudo quedar cargado a mano el mismo
+ * número: "+54 9 261 123-4567", "0261 15 123-4567", "2611234567"… Se compara
+ * contra el teléfono de la reserva sin espacios ni signos.
+ */
+export function phoneDigitForms(e164: string): string[] {
+  const digits = e164.replace(/\D/g, "");
+  const forms = new Set([digits, `00${digits}`]);
+  const national = digits.match(/^549?(\d{10})$/)?.[1];
+  if (national) {
+    for (const prefix of ["", "0", "9", "54", "549"]) forms.add(prefix + national);
+    // El "15" va después del código de área, que puede tener 2, 3 o 4 dígitos.
+    for (const area of [2, 3, 4]) {
+      const with15 = `${national.slice(0, area)}15${national.slice(area)}`;
+      for (const prefix of ["", "0", "54", "549"]) forms.add(prefix + with15);
+    }
+  }
+  return [...forms];
+}

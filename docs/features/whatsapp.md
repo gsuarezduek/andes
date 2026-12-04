@@ -179,3 +179,14 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - **Postulaciones:** pestaña aparte con estado y descarga de archivos; no suman al contador del menú ni aparecen en la bandeja comercial.
 - Todo se configura en Bot de IA → **Bandeja**. Migración `whatsapp_classification`.
 - Probado en local con webhook real y un reemplazo local de la API de Claude. **Sin verificar:** la calidad de las etiquetas con el modelo real, y el campo `referral` de los anuncios (forma tomada de la doc de Meta).
+
+## v149 — El chat muestra la reserva, plantillas base y borrador con IA
+
+- **Ficha de la reserva** (`src/lib/whatsapp/chat-rentals.ts`, `chat-rental-card.tsx`): al costado del hilo en la compu, arriba en el celular. Muestra estado, fechas y lugares, total/pagado/saldo, garantía sin devolver e incidencias (devolución vencida, daños nuevos, notas sin resolver). Elige sola la reserva más relevante (en curso > próxima > terminada), esté vinculada o no.
+- **Cruce por teléfono** (`phoneDigitForms`): compara solo dígitos y reconoce el mismo celular escrito con 0, 15, 54, espacios o guiones. El auto-vínculo prefiere la única reserva vigente aunque haya otras viejas. El bot sigue con `phoneVariants`.
+- **Retira / Devuelve hoy:** etiqueta en el listado y aviso arriba del cuadro de texto. Si además espera respuesta, sube junto con las consultas de retiro próximo.
+- **Plantillas base** (`quick-reply-base.ts`): requisitos, pagos, seguro, provincia, km, licencia y butaca, con un botón en "Plantillas" (no pisa las existentes). Los importes van como `{franquicia}`, `{franquicia_reducida}`, `{km_dia}`, `{km_extra}` y salen de Configuración → Condiciones al usarlas. Lo que el sistema no sabe queda como `[completar: …]` y **un mensaje con ese texto no se puede enviar**.
+- **"Sugerir respuesta"** (`bot/draft.ts`): usa las mismas instrucciones, políticas y herramientas que el bot (`bot/context.ts`, compartido) y solo llena el cuadro de texto. Nunca envía (pedido del dueño). Funciona con el bot apagado.
+- **Tema y canal de origen** se ven y se corrigen desde el chat.
+- **Fix:** si un envío fallaba, se borraba lo escrito (reset automático de React 19).
+- Sin migración. Probado en local a 1280 y 375px con reemplazos de Claude y Chakra. **Sin verificar:** la calidad del borrador con el modelo real. Faltan completar por el equipo `/licencia` y `/butaca`.

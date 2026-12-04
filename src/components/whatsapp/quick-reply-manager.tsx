@@ -5,8 +5,9 @@ import { TextField, TextareaField, FormError } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { ConfirmDeleteCard } from "@/components/ui/confirm-delete-card";
-import { createQuickReply, updateQuickReply, deleteQuickReply } from "@/app/(app)/whatsapp/quick-reply-actions";
+import { createQuickReply, updateQuickReply, deleteQuickReply, loadBaseQuickReplies } from "@/app/(app)/whatsapp/quick-reply-actions";
 import type { QuickReplyOption } from "@/lib/whatsapp/quick-replies";
+import { BASE_QUICK_REPLIES, QUICK_REPLY_FIELDS } from "@/lib/whatsapp/quick-reply-base";
 
 function CreateForm({
   initialShortcut,
@@ -149,7 +150,7 @@ function QuickReplyRow({
         <p className="min-w-0 font-medium">/{reply.shortcut}</p>
         <div className="flex shrink-0 items-center gap-2 text-xs">
           {onUse && (
-            <button type="button" onClick={() => onUse(reply.text)} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+            <button type="button" onClick={() => onUse(reply.filled)} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
               Usar
             </button>
           )}
@@ -161,7 +162,7 @@ function QuickReplyRow({
           </button>
         </div>
       </div>
-      <p className="whitespace-pre-wrap text-foreground/60">{reply.text}</p>
+      <p className="whitespace-pre-wrap text-foreground/60">{reply.filled}</p>
     </li>
   );
 }
@@ -187,11 +188,35 @@ export function QuickReplyManagerModal({
   onUse?: (text: string) => void;
   initialShortcut?: string;
 }) {
+  const missing = BASE_QUICK_REPLIES.filter((b) => !replies.some((r) => r.shortcut === b.shortcut));
+  const [loading, startLoading] = useTransition();
+  const [loadError, setLoadError] = useState<string>();
+
+  function loadBase() {
+    setLoadError(undefined);
+    startLoading(async () => {
+      const result = await loadBaseQuickReplies();
+      if (result.replies) onChange(result.replies);
+      else setLoadError(result.error);
+    });
+  }
+
   return (
     <Modal open={open} onClose={onClose} title="Plantillas rápidas" className="max-w-lg">
       <p className="mb-3 text-xs text-foreground/50">
         Se invocan escribiendo <span className="font-medium">/</span> seguido del atajo, al escribir un mensaje.
+        Los importes se completan solos con lo cargado en Configuración → Condiciones:{" "}
+        {QUICK_REPLY_FIELDS.map((f) => `{${f}}`).join(", ")}.
       </p>
+      {missing.length > 0 ? (
+        <div className="mb-3 rounded-lg border border-foreground/10 p-3 text-sm">
+          <p className="text-foreground/70">Plantillas sugeridas: {missing.map((m) => `/${m.shortcut}`).join(", ")}.</p>
+          <Button type="button" variant="secondary" className="mt-2 h-9 px-3 text-sm" onClick={loadBase} disabled={loading}>
+            {loading ? "Agregando…" : "Agregarlas"}
+          </Button>
+          <FormError>{loadError}</FormError>
+        </div>
+      ) : null}
       <CreateForm
         initialShortcut={initialShortcut}
         onCreated={(reply) => onChange([...replies, reply].sort((a, b) => a.shortcut.localeCompare(b.shortcut)))}

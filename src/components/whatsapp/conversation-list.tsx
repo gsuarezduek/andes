@@ -311,6 +311,11 @@ export function ConversationList({
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className={`truncate ${isUnread(c) ? "font-bold" : "font-medium"}`}>{c.customer?.name || c.phoneE164}</p>
                     {c.alertAt ? <Badge tone="red">⚠ {c.alertTerm}</Badge> : null}
+                    {c.todayEvent ? (
+                      <Badge tone="amber">
+                        {c.todayEvent.kind === "pickup" ? "Retira" : "Devuelve"} hoy {formatTime(c.todayEvent.at)}
+                      </Badge>
+                    ) : null}
                     {c.category ? <Badge tone={categoryInfo(c.category).tone}>{categoryInfo(c.category).short}</Badge> : null}
                     {c.openInquiry?.startDate ? (
                       <span className="text-xs font-medium text-foreground/60">

@@ -18,7 +18,7 @@ export function CustomerInfoForm({
   return (
     <form
       action={updateCustomer.bind(null, customerId, conversationId)}
-      className="flex flex-col gap-3 sm:flex-row sm:items-end"
+      className="flex flex-col gap-3 sm:flex-row sm:items-end lg:flex-col lg:items-stretch"
     >
       <TextField id="name" label="Nombre" defaultValue={name ?? ""} placeholder="Nombre del cliente" />
       <TextField id="email" label="Email" type="email" defaultValue={email ?? ""} placeholder="cliente@ejemplo.com" />

@@ -1,8 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { phoneVariants } from "@/lib/whatsapp/phone";
+import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
+import { phoneDigitForms } from "@/lib/whatsapp/phone";
 import { SESSION_WINDOW_MS } from "@/lib/whatsapp/send";
-import { isMarkedUnread, priorityRank, slaStatus, type SlaConfig } from "@/lib/whatsapp/triage";
+import { isMarkedUnread, priorityRank, rentalToday, slaStatus, type SlaConfig, type TodayEvent } from "@/lib/whatsapp/triage";
 import { OPEN_INQUIRY } from "@/lib/whatsapp/inquiries";
 import type { WhatsAppCategory } from "@prisma/client";
 
@@ -165,12 +166,36 @@ async function inboundStats(): Promise<Map<string, InboundStats>> {
   return new Map(rows.map((r) => [r.id, r]));
 }
 
+/** Reservas que se retiran o se devuelven hoy: para avisar en el listado si ese cliente escribe. */
+async function todayEventFinder(now: Date) {
+  const from = mendozaWallTimeToUtc(`${formatDateInput(now)}T00:00`);
+  const day = { gte: from, lt: new Date(from.getTime() + 86_400_000) };
+  const rentals = await prisma.rental.findMany({
+    where: {
+      OR: [
+        { status: "reserved", bookingConfirmed: true, startAt: day },
+        { status: "active", endAt: day },
+      ],
+    },
+    select: { id: true, clientPhone: true, status: true, bookingConfirmed: true, startAt: true, endAt: true },
+  });
+  const events = rentals.flatMap((r) => {
+    const event = rentalToday(r, now);
+    return event ? [{ id: r.id, phone: r.clientPhone?.replace(/\D/g, "") || null, event }] : [];
+  });
+  return (c: { rentalId: string | null; phoneE164: string }): TodayEvent | null => {
+    if (events.length === 0) return null;
+    const forms = phoneDigitForms(c.phoneE164);
+    return events.find((e) => e.id === c.rentalId || (e.phone && forms.includes(e.phone)))?.event ?? null;
+  };
+}
+
 /** Valores por defecto del schema, para llamadores sin la config a mano. */
 const DEFAULT_SLA: SlaConfig = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20 };
 
 export async function listConversations(sla: SlaConfig = DEFAULT_SLA) {
   const now = new Date();
-  const [conversations, stats] = await Promise.all([
+  const [conversations, stats, todayEventOf] = await Promise.all([
     prisma.whatsAppConversation.findMany({
       orderBy: { lastMessageAt: "desc" },
       include: {
@@ -190,21 +215,24 @@ export async function listConversations(sla: SlaConfig = DEFAULT_SLA) {
       },
     }),
     inboundStats(),
+    todayEventFinder(now),
   ]);
   return conversations
     .map(({ messages, inquiries, ...c }) => {
       const state = conversationState(c);
       const awaitingSince = stats.get(c.id)?.awaitingSince ?? null;
       const openInquiry = inquiries?.[0] ?? null;
+      const todayEvent = todayEventOf(c);
       return {
         ...c,
         lastMessage: messages[0] ?? null,
         openInquiry,
+        todayEvent,
         unreadCount: stats.get(c.id)?.unread ?? 0,
         needsReply: needsReply(c),
         state,
         sla: slaStatus({ ...c, awaitingSince }, sla, now),
-        rank: priorityRank({ ...c, awaitingSince, state, inquiryStart: openInquiry?.startDate ?? null }, now),
+        rank: priorityRank({ ...c, awaitingSince, state, inquiryStart: openInquiry?.startDate ?? null, today: todayEvent }, now),
       };
     })
     .sort((a, b) => {
@@ -215,9 +243,14 @@ export async function listConversations(sla: SlaConfig = DEFAULT_SLA) {
       // Reclamos y palabras sensibles, después consultas con retiro próximo (la
       // más cercana primero) y después el resto, por estado.
       if (a.rank !== b.rank) return a.rank - b.rank;
-      if (a.rank === 1) return a.openInquiry!.startDate!.getTime() - b.openInquiry!.startDate!.getTime();
+      if (a.rank === 1) return rankDate(a) - rankDate(b);
       return STATE_PRIORITY[a.state] - STATE_PRIORITY[b.state];
     });
+}
+
+/** Dentro de las urgentes por fecha: primero quien retira o devuelve hoy, después el retiro más cercano. */
+function rankDate(c: { todayEvent: { at: Date } | null; openInquiry: { startDate: Date | null } | null }): number {
+  return c.todayEvent ? c.todayEvent.at.getTime() - 86_400_000 * 2 : (c.openInquiry?.startDate?.getTime() ?? Infinity);
 }
 
 /** Marca/descarta "A confirmar" a mano — el bot lo prende solo (ver reply.ts), esto es el escape manual. */
@@ -360,14 +393,22 @@ export async function getConversationForRental(rentalId: string) {
 }
 
 /**
- * Reservas cuyo teléfono cargado (VikRentCar o alta manual) coincide con
- * alguna variante plausible del E.164 de esta conversación. Best-effort: no
- * hay FK entre `Rental` y `Customer` (ver nota en el schema), así que este
- * cruce puede no encontrar nada si el teléfono se tipeó muy distinto.
+ * Ids de las reservas con el mismo teléfono que este chat, escrito como sea
+ * (ver `phoneDigitForms`). No hay FK entre `Rental` y `Customer`.
  */
+export async function rentalIdsByPhone(phoneE164: string): Promise<string[]> {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM rentals
+    WHERE regexp_replace(client_phone, '[^0-9]', '', 'g') = ANY(${phoneDigitForms(phoneE164)})`;
+  return rows.map((r) => r.id);
+}
+
+/** Reservas candidatas a ser las de este chat, por teléfono. */
 export async function findRelatedRentals(phoneE164: string) {
+  const ids = await rentalIdsByPhone(phoneE164);
+  if (ids.length === 0) return [];
   return prisma.rental.findMany({
-    where: { clientPhone: { in: phoneVariants(phoneE164) } },
+    where: { id: { in: ids } },
     orderBy: { createdAt: "desc" },
     take: 5,
     select: RENTAL_CARD_SELECT,
@@ -376,7 +417,8 @@ export async function findRelatedRentals(phoneE164: string) {
 
 /**
  * Vincula sola la conversación cuando `findRelatedRentals` encuentra
- * exactamente UNA candidata — con 0 o 2+ sigue haciendo falta elegir a mano
+ * exactamente UNA candidata vigente (reservada o en curso) o, si no hay
+ * vigentes, una sola en total — con 0 o 2+ sigue haciendo falta elegir a mano
  * (`linkRental`/`RentalLinkPicker`), para no arriesgar vincular la reserva
  * equivocada cuando hay ambigüedad. Nunca pisa un vínculo ya
  * elegido/quitado a mano: si `rentalId` no es null (haya quedado en algo o
@@ -392,7 +434,9 @@ export async function autoLinkRentalIfUnambiguous(conversationId: string, phoneE
   if (!conversation || conversation.rentalId) return;
 
   const candidates = await findRelatedRentals(phoneE164);
-  if (candidates.length !== 1) return;
+  const current = candidates.filter((r) => r.status === "reserved" || r.status === "active");
+  const options = current.length > 0 ? current : candidates;
+  if (options.length !== 1) return;
 
-  await setConversationRental(conversationId, candidates[0].id);
+  await setConversationRental(conversationId, options[0].id);
 }

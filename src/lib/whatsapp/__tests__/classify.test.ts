@@ -6,6 +6,7 @@ const { prismaMock, create } = vi.hoisted(() => ({
     whatsAppConversation: { findUnique: vi.fn(), updateMany: vi.fn() },
     whatsAppInquiry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     rental: { findFirst: vi.fn() },
+    $queryRaw: vi.fn().mockResolvedValue([]),
   },
   create: vi.fn(),
 }));

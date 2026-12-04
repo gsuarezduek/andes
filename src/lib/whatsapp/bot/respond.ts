@@ -4,21 +4,16 @@
  * espera Chakra/Meta) apenas se persiste el mensaje del cliente.
  */
 import "server-only";
-import { getBotGeneralConditions } from "@/lib/whatsapp/bot/general-conditions";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/whatsapp/phone";
 import { sendBotTextMessage } from "@/lib/whatsapp/send";
-import { generateBotReply, type BotTools, type TranscriptTurn } from "@/lib/whatsapp/bot/reply";
+import { generateBotReply } from "@/lib/whatsapp/bot/reply";
+import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT } from "@/lib/whatsapp/bot/context";
 import { findMatch } from "@/lib/whatsapp/bot/security";
-import { buildKnowledgeBlock } from "@/lib/whatsapp/bot/knowledge";
-import { findRentalContext, formatRentalContextLine, todayContextLine } from "@/lib/whatsapp/bot/rental-context";
-import { checkAvailability } from "@/lib/whatsapp/bot/availability";
-import { findMyReservations } from "@/lib/whatsapp/bot/my-reservations";
 import { setPendingConfirmation, setFollowUp } from "@/lib/whatsapp/conversations";
 
 const DEFAULT_HANDOFF_MESSAGE =
   "Gracias por escribirnos. Ya le paso tu consulta a alguien del equipo para que te ayude en breve.";
-const TRANSCRIPT_LIMIT = 20;
 
 export async function maybeRespondWithBot(conversationId: string): Promise<void> {
   const config = await prisma.whatsAppBotConfig.findUnique({ where: { id: 1 } });
@@ -61,49 +56,14 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
     return;
   }
 
-  const transcript: TranscriptTurn[] = messages
-    .map((m): TranscriptTurn | null => {
-      if (m.direction === "in") return { role: "user", content: m.body || "[el cliente mandó un adjunto]" };
-      return m.body ? { role: "assistant", content: m.body } : null;
-    })
-    .filter((t): t is TranscriptTurn => t !== null);
+  const transcript = toTranscript(messages);
   if (transcript.length === 0) return;
 
-  const [knowledgeBlock, rental, customer, conditions] = await Promise.all([
-    buildKnowledgeBlock(),
-    findRentalContext(conversation.phoneE164),
-    conversation.customerId ? prisma.customer.findUnique({ where: { id: conversation.customerId } }) : null,
-    getBotGeneralConditions(),
-  ]);
-  const contextLine = [
-    customer?.name ? `El cliente se llama ${customer.name}.` : "Todavía no se sabe el nombre del cliente.",
-    formatRentalContextLine(rental) ?? "No tiene ningún alquiler activo o reservado registrado en el sistema.",
-    todayContextLine(),
-  ].join(" ");
-
-  // El teléfono de la reserva SIEMPRE es el de esta conversación — nunca un
-  // parámetro que el modelo pueda controlar (ver my-reservations.ts).
-  const tools: BotTools = {
-    checkAvailability: (i) => checkAvailability(i),
-    getMyReservations: (i) => findMyReservations({ phoneE164: conversation.phoneE164, ...i }),
-  };
+  const input = await buildReplyInput(config, conversation, transcript);
 
   let result;
   try {
-    result = await generateBotReply({
-      config: {
-        prompt: config.prompt,
-        blockedWords: config.blockedWords as string[],
-        escalationWords,
-        examples: config.examples as { question: string; answer: string }[],
-      },
-      knowledgeBlock,
-      conditions,
-      policies: config.policies as { topic: string; text: string }[],
-      contextLine,
-      transcript,
-      tools,
-    });
+    result = await generateBotReply(input);
   } catch (err) {
     // Best-effort: si Claude falla, no se manda nada — la conversación queda
     // como cualquier mensaje entrante sin responder, un humano la ve en el inbox.

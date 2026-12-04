@@ -1,0 +1,62 @@
+import "server-only";
+import type { WhatsAppBotConfig, WhatsAppConversation, WhatsAppMessage } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getBotGeneralConditions } from "@/lib/whatsapp/bot/general-conditions";
+import { buildKnowledgeBlock } from "@/lib/whatsapp/bot/knowledge";
+import { findRentalContext, formatRentalContextLine, todayContextLine } from "@/lib/whatsapp/bot/rental-context";
+import { checkAvailability } from "@/lib/whatsapp/bot/availability";
+import { findMyReservations } from "@/lib/whatsapp/bot/my-reservations";
+import type { generateBotReply, TranscriptTurn } from "@/lib/whatsapp/bot/reply";
+
+export const TRANSCRIPT_LIMIT = 20;
+
+type Message = Pick<WhatsAppMessage, "direction" | "body">;
+
+/** La charla en el formato del modelo. Los salientes sin texto no aportan nada. */
+export function toTranscript(messages: Message[]): TranscriptTurn[] {
+  return messages.flatMap((m): TranscriptTurn[] => {
+    if (m.direction === "in") return [{ role: "user", content: m.body || "[el cliente mandó un adjunto]" }];
+    return m.body ? [{ role: "assistant", content: m.body }] : [];
+  });
+}
+
+/**
+ * Todo lo que la IA necesita para contestar un chat puntual: instrucciones,
+ * políticas, condiciones, la reserva del cliente y las herramientas. Lo usan el
+ * bot y el borrador que revisa el operador.
+ */
+export async function buildReplyInput(
+  config: WhatsAppBotConfig,
+  conversation: Pick<WhatsAppConversation, "phoneE164" | "customerId">,
+  transcript: TranscriptTurn[],
+): Promise<Parameters<typeof generateBotReply>[0]> {
+  const [knowledgeBlock, rental, customer, conditions] = await Promise.all([
+    buildKnowledgeBlock(),
+    findRentalContext(conversation.phoneE164),
+    conversation.customerId ? prisma.customer.findUnique({ where: { id: conversation.customerId } }) : null,
+    getBotGeneralConditions(),
+  ]);
+  return {
+    config: {
+      prompt: config.prompt,
+      blockedWords: config.blockedWords as string[],
+      escalationWords: config.escalationWords as string[],
+      examples: config.examples as { question: string; answer: string }[],
+    },
+    knowledgeBlock,
+    conditions,
+    policies: config.policies as { topic: string; text: string }[],
+    contextLine: [
+      customer?.name ? `El cliente se llama ${customer.name}.` : "Todavía no se sabe el nombre del cliente.",
+      formatRentalContextLine(rental) ?? "No tiene ningún alquiler activo o reservado registrado en el sistema.",
+      todayContextLine(),
+    ].join(" "),
+    transcript,
+    // El teléfono de la reserva SIEMPRE es el de esta conversación — nunca un
+    // parámetro que el modelo pueda controlar (ver my-reservations.ts).
+    tools: {
+      checkAvailability: (i) => checkAvailability(i),
+      getMyReservations: (i) => findMyReservations({ phoneE164: conversation.phoneE164, ...i }),
+    },
+  };
+}

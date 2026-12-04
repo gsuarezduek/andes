@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { prisma } from "@/lib/prisma";
 import { normalizeShortcut } from "@/lib/whatsapp/quick-reply-match";
-import type { QuickReplyOption } from "@/lib/whatsapp/quick-replies";
+import { addBaseQuickReplies, withFilled, type QuickReplyOption } from "@/lib/whatsapp/quick-replies";
 
 export type QuickReplyActionState = { error?: string; reply?: QuickReplyOption };
 
@@ -36,7 +36,7 @@ export async function createQuickReply(
     select: SELECT,
   });
   revalidatePath("/whatsapp");
-  return { reply: created };
+  return { reply: await withFilled(created) };
 }
 
 /** Ligada con `.bind(null, id)` desde el form de edición. */
@@ -54,11 +54,24 @@ export async function updateQuickReply(
 
   const updated = await prisma.whatsAppQuickReply.update({ where: { id }, data: { shortcut, text }, select: SELECT });
   revalidatePath("/whatsapp");
-  return { reply: updated };
+  return { reply: await withFilled(updated) };
 }
 
 export async function deleteQuickReply(id: string) {
   await requireUser();
   await prisma.whatsAppQuickReply.delete({ where: { id } });
   revalidatePath("/whatsapp");
+}
+
+/** Suma las plantillas base que falten (requisitos, pagos, seguro…). Devuelve la lista completa. */
+export async function loadBaseQuickReplies(): Promise<{ error?: string; replies?: QuickReplyOption[] }> {
+  const user = await requireUser();
+  try {
+    const replies = await addBaseQuickReplies({ id: user.id, name: displayName(user) });
+    revalidatePath("/whatsapp");
+    return { replies };
+  } catch (err) {
+    console.error("load base quick replies failed", err);
+    return { error: "No se pudieron agregar. Probá de nuevo." };
+  }
 }

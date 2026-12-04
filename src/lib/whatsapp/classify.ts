@@ -11,11 +11,10 @@ import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { client, MODEL } from "@/lib/competitor-prices/llm";
 import { formatDateInput } from "@/lib/datetime";
-import { phoneVariants } from "@/lib/whatsapp/phone";
 import { CATEGORIES, SOURCES } from "@/lib/whatsapp/categories";
 import { findAlertTerm } from "@/lib/whatsapp/triage";
 import { saveInquiry } from "@/lib/whatsapp/inquiries";
-import { conversationState } from "@/lib/whatsapp/conversations";
+import { conversationState, rentalIdsByPhone } from "@/lib/whatsapp/conversations";
 import {
   buildTranscript,
   isClosingCourtesy,
@@ -143,7 +142,7 @@ export async function classifyConversation(conversationId: string): Promise<void
   const messages = [...conversation.messages].reverse();
 
   const currentRental = await prisma.rental.findFirst({
-    where: { clientPhone: { in: phoneVariants(conversation.phoneE164) }, status: { in: ["active", "reserved"] } },
+    where: { id: { in: await rentalIdsByPhone(conversation.phoneE164) }, status: { in: ["active", "reserved"] } },
     select: { status: true },
     orderBy: { startAt: "asc" },
   });

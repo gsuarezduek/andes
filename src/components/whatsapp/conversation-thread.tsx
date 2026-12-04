@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { MessageBubble, type MessageData } from "@/components/whatsapp/message-bubble";
 import { SendForm } from "@/components/whatsapp/send-form";
 import { ReopenForm } from "@/components/whatsapp/reopen-form";
@@ -29,12 +29,15 @@ export function ConversationThread({
   windowOpen,
   templates,
   quickReplies,
+  notice,
 }: {
   conversationId: string;
   messages: MessageData[];
   windowOpen: boolean;
   templates: TemplateOption[];
   quickReplies: QuickReplyOption[];
+  /** Aviso fijo arriba del cuadro de texto: se abre el chat por abajo y lo del encabezado no se ve. */
+  notice?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const q = query.trim();
@@ -78,6 +81,8 @@ export function ConversationThread({
           filtered.map((m) => <MessageBubble key={m.id} message={m} highlightQuery={q || undefined} />)
         )}
       </div>
+
+      {notice ? <div>{notice}</div> : null}
 
       {windowOpen ? (
         <SendForm conversationId={conversationId} quickReplies={quickReplies} />
