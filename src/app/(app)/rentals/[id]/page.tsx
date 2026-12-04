@@ -390,6 +390,10 @@ export default async function RentalDetailPage({
             <PaymentHistorySection
               movements={rental.cashMovements.map((m) => ({
                 id: m.id,
+                type: m.type,
+                isGuarantee: m.isGuarantee,
+                guaranteeSourceId: m.guaranteeSourceId,
+                guaranteeResolvedAt: m.guaranteeResolvedAt,
                 description: m.description,
                 amount: Number(m.amount),
                 currency: m.currency,
