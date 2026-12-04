@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/ui/fields";
 import { PendingInvoiceCard } from "./pending-invoice-card";
 import { InvoiceLauncher } from "./invoice-launcher";
 import { CurrencyTotalsDisplay } from "./currency-totals-display";
@@ -11,11 +12,13 @@ import { formatDate } from "@/lib/datetime";
 import { sumByCurrency } from "@/lib/currency";
 import { invoiceGroup, type InvoiceGroup } from "@/lib/invoicing-rules";
 import {
-  incomeMonthKey,
-  invoiceLogMonthKey,
+  incomeDayKey,
+  initialInvoicingRange,
+  invoiceLogDayKey,
   invoicingMonthOptions,
+  isInInvoicingPeriod,
   summarizeInvoicing,
-  type InvoicingMonth,
+  type InvoicingPeriod,
 } from "@/lib/invoicing-period";
 import { formatDateInput } from "@/lib/datetime";
 import { deleteInvoice } from "@/app/(app)/caja/invoicing-actions";
@@ -37,6 +40,12 @@ const GROUPS: { key: InvoiceGroup; label: string; hint: string }[] = [
   },
 ];
 
+const PERIOD_SUFFIX: Record<InvoicingPeriod["kind"], string> = {
+  all: "",
+  month: " en este mes",
+  range: " entre estas fechas",
+};
+
 const STATUS_LABELS: Record<StatusFilter, string> = { pending: "Pendientes", invoiced: "Facturados", all: "Todos" };
 
 /**
@@ -47,23 +56,24 @@ const STATUS_LABELS: Record<StatusFilter, string> = { pending: "Pendientes", inv
  * "Pedidos de clientes". Abajo, el libro de facturas cargadas — un registro
  * suelto, sin vínculo formal con los ingresos (ver modelo `Invoice`).
  *
- * Arriba, "Total" (todo el historial) o "Por mes": el mes filtra las
- * tarjetas, la lista y el libro de facturas. Un ingreso cuenta en el mes en
- * que entró, esté pendiente o ya facturado (ver `invoicing-period.ts`).
+ * Arriba, "Total" (todo el historial), "Por mes" o "Personalizado" (desde /
+ * hasta): el período filtra las tarjetas, la lista y el libro de facturas. Un
+ * ingreso cuenta en el día en que entró, esté pendiente o ya facturado (ver
+ * `invoicing-period.ts`).
  */
 export function InvoicingSection({ invoicing, invoices }: { invoicing: Invoicing; invoices: InvoiceRow[] }) {
   const [group, setGroup] = useState<InvoiceGroup>("account");
   const [status, setStatus] = useState<StatusFilter>("pending");
 
-  const [month, setMonth] = useState<InvoicingMonth>("all");
+  const [period, setPeriod] = useState<InvoicingPeriod>({ kind: "all" });
 
   const everything = [...invoicing.pending, ...invoicing.completed];
   const monthOptions = invoicingMonthOptions(
-    [...everything.map(incomeMonthKey), ...invoices.map(invoiceLogMonthKey)],
+    [...everything.map(incomeDayKey), ...invoices.map(invoiceLogDayKey)],
     new Date(),
   );
-  const all = month === "all" ? everything : everything.filter((m) => incomeMonthKey(m) === month);
-  const monthInvoices = month === "all" ? invoices : invoices.filter((inv) => invoiceLogMonthKey(inv) === month);
+  const all = everything.filter((m) => isInInvoicingPeriod(incomeDayKey(m), period));
+  const periodInvoices = invoices.filter((inv) => isInInvoicingPeriod(invoiceLogDayKey(inv), period));
   const summary = summarizeInvoicing(all);
   const inGroup = (g: InvoiceGroup) => all.filter((m) => invoiceGroup(m) === g);
   const pendingIn = (g: InvoiceGroup) => all.filter((m) => !m.invoicedAt && invoiceGroup(m) === g);
@@ -77,7 +87,7 @@ export function InvoicingSection({ invoicing, invoices }: { invoicing: Invoicing
 
   return (
     <div className="flex flex-col gap-5">
-      <MonthPicker month={month} options={monthOptions} onChange={setMonth} />
+      <PeriodPicker period={period} monthOptions={monthOptions} onChange={setPeriod} />
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-center">
@@ -164,9 +174,7 @@ export function InvoicingSection({ invoicing, invoices }: { invoicing: Invoicing
         {visible.length === 0 ? (
           <p className="rounded-lg border border-foreground/10 px-3 py-2 text-sm text-foreground/50">
             {status === "pending"
-              ? month === "all"
-                ? "Nada pendiente de facturar acá."
-                : "Nada pendiente de facturar acá en este mes."
+              ? `Nada pendiente de facturar acá${PERIOD_SUFFIX[period.kind]}.`
               : "Sin ingresos para mostrar."}
           </p>
         ) : (
@@ -187,19 +195,21 @@ export function InvoicingSection({ invoicing, invoices }: { invoicing: Invoicing
 
       <section className="flex flex-col gap-2 border-t border-foreground/10 pt-4">
         <div className="flex items-center justify-between">
-          <SectionTitle>Facturas cargadas ({monthInvoices.length})</SectionTitle>
+          <SectionTitle>Facturas cargadas ({periodInvoices.length})</SectionTitle>
           <InvoiceLauncher />
         </div>
         <p className="text-xs text-foreground/50">
           Planilla de referencia (monto, fecha, razón social, CUIT) — no está vinculada con los ingresos de arriba.
         </p>
-        {monthInvoices.length === 0 ? (
+        {periodInvoices.length === 0 ? (
           <p className="rounded-lg border border-foreground/10 px-3 py-2 text-sm text-foreground/50">
-            {month === "all" ? "Todavía no se cargó ninguna factura." : "No hay facturas cargadas con fecha de este mes."}
+            {period.kind === "all"
+              ? "Todavía no se cargó ninguna factura."
+              : `No hay facturas cargadas con fecha${PERIOD_SUFFIX[period.kind]}.`}
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {monthInvoices.map((inv) => (
+            {periodInvoices.map((inv) => (
               <InvoiceLogRow key={inv.id} invoice={inv} />
             ))}
           </ul>
@@ -214,18 +224,21 @@ function countLabel(n: number) {
 }
 
 /**
- * "Total" (todo el historial, la vista de siempre) o "Por mes", con flechas
- * para ir al mes anterior/siguiente entre los que tienen datos.
+ * "Total" (todo el historial, la vista de siempre), "Por mes", con flechas
+ * para ir al mes anterior/siguiente entre los que tienen datos, o
+ * "Personalizado", con fecha desde y hasta.
  */
-function MonthPicker({
-  month,
-  options,
+function PeriodPicker({
+  period,
+  monthOptions: options,
   onChange,
 }: {
-  month: InvoicingMonth;
-  options: { key: string; label: string }[];
-  onChange: (m: InvoicingMonth) => void;
+  period: InvoicingPeriod;
+  monthOptions: { key: string; label: string }[];
+  onChange: (p: InvoicingPeriod) => void;
 }) {
+  const month = period.kind === "month" ? period.month : null;
+  const setMonth = (key: string) => onChange({ kind: "month", month: key });
   const currentKey = formatDateInput(new Date()).slice(0, 7);
   const index = options.findIndex((o) => o.key === month);
   const older = index >= 0 ? options[index + 1] : undefined;
@@ -241,32 +254,40 @@ function MonthPicker({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1.5">
-        <button type="button" className={pill(month === "all")} aria-pressed={month === "all"} onClick={() => onChange("all")}>
+        <button type="button" className={pill(period.kind === "all")} aria-pressed={period.kind === "all"} onClick={() => onChange({ kind: "all" })}>
           Total
         </button>
         <button
           type="button"
-          className={pill(month !== "all")}
-          aria-pressed={month !== "all"}
-          onClick={() => month === "all" && onChange(currentKey)}
+          className={pill(period.kind === "month")}
+          aria-pressed={period.kind === "month"}
+          onClick={() => period.kind !== "month" && setMonth(currentKey)}
         >
           Por mes
         </button>
+        <button
+          type="button"
+          className={pill(period.kind === "range")}
+          aria-pressed={period.kind === "range"}
+          onClick={() => onChange(initialInvoicingRange(period, new Date()))}
+        >
+          Personalizado
+        </button>
       </div>
-      {month !== "all" && (
+      {month !== null && (
         <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
           <button
             type="button"
             className={arrow}
             disabled={!older}
-            onClick={() => older && onChange(older.key)}
+            onClick={() => older && setMonth(older.key)}
             aria-label="Mes anterior"
           >
             ‹
           </button>
           <select
             value={month}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => setMonth(e.target.value)}
             className="h-9 min-w-0 flex-1 rounded-lg border border-foreground/15 bg-background px-2 text-sm sm:w-52 sm:flex-none"
             aria-label="Mes"
           >
@@ -280,11 +301,22 @@ function MonthPicker({
             type="button"
             className={arrow}
             disabled={!newer}
-            onClick={() => newer && onChange(newer.key)}
+            onClick={() => newer && setMonth(newer.key)}
             aria-label="Mes siguiente"
           >
             ›
           </button>
+        </div>
+      )}
+      {period.kind === "range" && (
+        <div className="grid w-full grid-cols-2 gap-2 sm:max-w-sm">
+          <DateField
+            id="invoicing_from"
+            label="Desde"
+            value={period.from}
+            onChange={(from) => onChange({ ...period, from })}
+          />
+          <DateField id="invoicing_to" label="Hasta" value={period.to} onChange={(to) => onChange({ ...period, to })} />
         </div>
       )}
     </div>

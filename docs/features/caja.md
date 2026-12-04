@@ -183,3 +183,11 @@ La empresa hace un 10% de descuento a quien paga el saldo en efectivo (no la se�
 - Nunca en una garantía. En dólares no se precarga el importe. Solo alquileres de autos, no Habitaciones (decisión del dueño). En la devolución, el saldo precargado es el del contrato más los cargos de la liquidación, menos lo ya cargado (`contractBalance` nuevo en el wizard).
 - Migración `add_payment_method_optional_discount`. tsc/lint/1276 tests en verde (+9 en `payment-amount-fields.test.ts`). Probado a 375px en local: total 100, seña 30, pago de 70 con descuento → Caja 63, saldo 0.
 - Falta: cargar el 10% en la cuenta Efectivo de producción.
+
+## v151 — Facturación: rango de fechas personalizado
+
+Pedido del dueño: además de "Total" y "Por mes" (v102), un tercer botón **"Personalizado"** con Desde / Hasta (`DateField`, tipeables en el celular).
+- Filtra lo mismo que el mes: las tarjetas, la lista de ingresos y el libro "Facturas cargadas". Un ingreso cuenta en el día en que entró (`createdAt`, hora Mendoza); una factura cargada, por su `date`. Los dos extremos son inclusive.
+- Arranca con el mes que se estaba mirando completo o, viniendo de "Total", del 1° del mes actual a hoy. Un extremo vacío no limita de ese lado; con las fechas invertidas se lee al derecho.
+- `InvoicingMonth` pasó a `InvoicingPeriod` (`all`/`month`/`range`) en `src/lib/invoicing-period.ts`, con `isInInvoicingPeriod` e `initialInvoicingRange` (testeadas). Todo client-side, sin migración.
+- tsc, lint, 1350 tests y build en verde; verificado con Playwright a 375px contra la base local, incluido un ingreso de las 23:30 (datos de prueba borrados). **Sin desplegar todavía.**

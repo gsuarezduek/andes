@@ -2,22 +2,52 @@ import { formatDateInput } from "@/lib/datetime";
 import { sumByCurrency, type Currency, type CurrencyTotals } from "@/lib/currency";
 
 /**
- * Vista por mes de Caja → Facturación (pura, sin Prisma, testeada). Un
- * ingreso pertenece al mes en que entró (`createdAt`, hora Mendoza) — tanto
+ * Filtro de fechas de Caja → Facturación (puro, sin Prisma, testeado). Un
+ * ingreso pertenece al día en que entró (`createdAt`, hora Mendoza) — tanto
  * si sigue pendiente como si ya se facturó —, así las tarjetas y la lista de
- * un mes hablan siempre del mismo conjunto de ingresos.
+ * un período hablan siempre del mismo conjunto de ingresos.
  */
+export type InvoicingPeriod =
+  /** Todo el historial (la vista de siempre). */
+  | { kind: "all" }
+  /** "YYYY-MM". */
+  | { kind: "month"; month: string }
+  /** "YYYY-MM-DD", ambos inclusive. Un extremo vacío ("") no limita de ese lado. */
+  | { kind: "range"; from: string; to: string };
 
-/** "all" = todo el historial (la vista de siempre); si no, "YYYY-MM". */
-export type InvoicingMonth = "all" | string;
-
-export function incomeMonthKey(m: { createdAt: Date }): string {
-  return formatDateInput(m.createdAt).slice(0, 7);
+/** Día ("YYYY-MM-DD", hora Mendoza) en que entró un ingreso. */
+export function incomeDayKey(m: { createdAt: Date }): string {
+  return formatDateInput(m.createdAt);
 }
 
 /** `Invoice.date` es `@db.Date` (fecha pura, guardada a medianoche UTC): no pasa por la zona horaria. */
-export function invoiceLogMonthKey(inv: { date: Date }): string {
-  return inv.date.toISOString().slice(0, 7);
+export function invoiceLogDayKey(inv: { date: Date }): string {
+  return inv.date.toISOString().slice(0, 10);
+}
+
+/** ¿El día cae en el período? Un rango con las fechas invertidas se lee al derecho. */
+export function isInInvoicingPeriod(dayKey: string, period: InvoicingPeriod): boolean {
+  if (period.kind === "all") return true;
+  if (period.kind === "month") return dayKey.slice(0, 7) === period.month;
+  const inverted = !!period.from && !!period.to && period.from > period.to;
+  const from = inverted ? period.to : period.from;
+  const to = inverted ? period.from : period.to;
+  return (!from || dayKey >= from) && (!to || dayKey <= to);
+}
+
+/**
+ * Rango con el que arranca "Personalizado": el mes que se estaba mirando
+ * completo o, viniendo de "Total", del 1° del mes actual a hoy.
+ */
+export function initialInvoicingRange(period: InvoicingPeriod, now: Date): { kind: "range"; from: string; to: string } {
+  if (period.kind === "range") return period;
+  if (period.kind === "month") {
+    const [y, m] = period.month.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { kind: "range", from: `${period.month}-01`, to: `${period.month}-${lastDay}` };
+  }
+  const today = formatDateInput(now);
+  return { kind: "range", from: `${today.slice(0, 7)}-01`, to: today };
 }
 
 const MONTH_FORMATTER = new Intl.DateTimeFormat("es-AR", { month: "long", timeZone: "UTC" });
@@ -30,11 +60,12 @@ export function invoicingMonthLabel(key: string): string {
 }
 
 /**
- * Meses para el selector: los que tienen algún ingreso o factura cargada,
- * más el mes actual (aunque esté vacío), del más nuevo al más viejo.
+ * Meses para el selector, a partir de los días ("YYYY-MM-DD") con algún
+ * ingreso o factura cargada, más el mes actual (aunque esté vacío), del más
+ * nuevo al más viejo.
  */
-export function invoicingMonthOptions(keys: string[], now: Date): { key: string; label: string }[] {
-  const all = new Set([...keys, formatDateInput(now).slice(0, 7)]);
+export function invoicingMonthOptions(dayKeys: string[], now: Date): { key: string; label: string }[] {
+  const all = new Set([...dayKeys, formatDateInput(now)].map((k) => k.slice(0, 7)));
   return [...all]
     .sort((a, b) => (a < b ? 1 : -1))
     .map((key) => ({ key, label: invoicingMonthLabel(key) }));
