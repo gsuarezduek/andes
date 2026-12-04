@@ -2,7 +2,9 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { phoneVariants } from "@/lib/whatsapp/phone";
 import { SESSION_WINDOW_MS } from "@/lib/whatsapp/send";
-import { isMarkedUnread } from "@/lib/whatsapp/triage";
+import { isMarkedUnread, priorityRank, slaStatus, type SlaConfig } from "@/lib/whatsapp/triage";
+import { OPEN_INQUIRY } from "@/lib/whatsapp/inquiries";
+import type { WhatsAppCategory } from "@prisma/client";
 
 export function isSessionWindowOpen(lastInboundAt: Date | null): boolean {
   return Boolean(lastInboundAt && Date.now() - lastInboundAt.getTime() < SESSION_WINDOW_MS);
@@ -62,9 +64,34 @@ export function conversationState(c: {
   return "read";
 }
 
-/** Marca el hilo como visto desde Andes — se llama al abrir la conversación (ver [id]/page.tsx). */
+/**
+ * Marca el hilo como visto desde Andes — se llama al abrir la conversación (ver
+ * [id]/page.tsx). Una postulación nueva pasa a "Visto".
+ */
 export async function markConversationRead(conversationId: string) {
   await prisma.whatsAppConversation.update({ where: { id: conversationId }, data: { lastReadAt: new Date() } });
+  await prisma.whatsAppConversation.updateMany({
+    where: { id: conversationId, category: "job", jobStatus: null },
+    data: { jobStatus: "seen" },
+  });
+}
+
+/** Adjuntos que mandó cada postulante (documentos y fotos), para bajarlos desde la bandeja. */
+export async function listJobAttachments(conversationIds: string[]) {
+  if (conversationIds.length === 0) return [];
+  return prisma.whatsAppMessage.findMany({
+    where: {
+      conversationId: { in: conversationIds },
+      direction: "in",
+      media: { is: { kind: { in: ["document", "image"] }, deletedAt: null } },
+    },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      conversationId: true,
+      media: { select: { storageKey: true, kind: true, mimeType: true, fileName: true } },
+    },
+  });
 }
 
 /**
@@ -75,7 +102,8 @@ export async function markConversationRead(conversationId: string) {
  */
 export async function countNeedsReply(): Promise<number> {
   const rows = await prisma.whatsAppConversation.findMany({
-    where: { lastInboundAt: { not: null }, archivedAt: null },
+    // Las postulaciones tienen su propia bandeja: no suman al contador del menú.
+    where: { lastInboundAt: { not: null }, archivedAt: null, OR: [{ category: null }, { category: { not: "job" } }] },
     select: { lastInboundAt: true, lastOutboundAt: true, lastReadAt: true, markedUnreadAt: true },
   });
   return rows.filter((c) => needsReply(c) || isMarkedUnread(c)).length;
@@ -113,22 +141,36 @@ const STATE_PRIORITY: Record<ConversationState, number> = {
   read: 5,
 };
 
+type InboundStats = { id: string; unread: number; awaitingSince: Date | null };
+
 /**
- * Mensajes entrantes posteriores a la última lectura o salida, por
- * conversación. Una sola consulta para todo el listado.
+ * Por conversación: entrantes sin leer (posteriores a la última lectura o
+ * salida) y desde cuándo espera una respuesta (primer entrante posterior a la
+ * última salida o al "leído" a mano; abrir el chat no corta la espera). Una
+ * sola consulta para todo el listado.
  */
-async function unreadCounts(): Promise<Map<string, number>> {
-  const rows = await prisma.$queryRaw<{ id: string; unread: number }[]>`
-    SELECT c.id, COUNT(m.id)::int AS unread
+async function inboundStats(): Promise<Map<string, InboundStats>> {
+  const rows = await prisma.$queryRaw<InboundStats[]>`
+    SELECT c.id,
+      COUNT(m.id) FILTER (
+        WHERE m.created_at > COALESCE(GREATEST(c.last_read_at, c.last_outbound_at), 'epoch'::timestamp)
+      )::int AS unread,
+      MIN(m.created_at) FILTER (
+        WHERE m.created_at > COALESCE(c.handled_at, 'epoch'::timestamp)
+      ) AS "awaitingSince"
     FROM whatsapp_conversations c
     JOIN whatsapp_messages m ON m.conversation_id = c.id AND m.direction = 'in'
-      AND m.created_at > COALESCE(GREATEST(c.last_read_at, c.last_outbound_at), 'epoch'::timestamp)
+      AND m.created_at > COALESCE(c.last_outbound_at, 'epoch'::timestamp)
     GROUP BY c.id`;
-  return new Map(rows.map((r) => [r.id, r.unread]));
+  return new Map(rows.map((r) => [r.id, r]));
 }
 
-export async function listConversations() {
-  const [conversations, unread] = await Promise.all([
+/** Valores por defecto del schema, para llamadores sin la config a mano. */
+const DEFAULT_SLA: SlaConfig = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20 };
+
+export async function listConversations(sla: SlaConfig = DEFAULT_SLA) {
+  const now = new Date();
+  const [conversations, stats] = await Promise.all([
     prisma.whatsAppConversation.findMany({
       orderBy: { lastMessageAt: "desc" },
       include: {
@@ -144,23 +186,36 @@ export async function listConversations() {
             media: { select: { kind: true, mimeType: true, fileName: true } },
           },
         },
+        inquiries: { where: OPEN_INQUIRY, take: 1 },
       },
     }),
-    unreadCounts(),
+    inboundStats(),
   ]);
   return conversations
-    .map(({ messages, ...c }) => ({
-      ...c,
-      lastMessage: messages[0] ?? null,
-      unreadCount: unread.get(c.id) ?? 0,
-      needsReply: needsReply(c),
-      state: conversationState(c),
-    }))
+    .map(({ messages, inquiries, ...c }) => {
+      const state = conversationState(c);
+      const awaitingSince = stats.get(c.id)?.awaitingSince ?? null;
+      const openInquiry = inquiries?.[0] ?? null;
+      return {
+        ...c,
+        lastMessage: messages[0] ?? null,
+        openInquiry,
+        unreadCount: stats.get(c.id)?.unread ?? 0,
+        needsReply: needsReply(c),
+        state,
+        sla: slaStatus({ ...c, awaitingSince }, sla, now),
+        rank: priorityRank({ ...c, awaitingSince, state, inquiryStart: openInquiry?.startDate ?? null }, now),
+      };
+    })
     .sort((a, b) => {
       // Fijadas primero (siempre) — mismo criterio que WhatsApp: un pin gana
       // incluso a "A confirmar". Después, por prioridad de estado.
       const pinDiff = Number(b.pinnedAt != null) - Number(a.pinnedAt != null);
       if (pinDiff !== 0) return pinDiff;
+      // Reclamos y palabras sensibles, después consultas con retiro próximo (la
+      // más cercana primero) y después el resto, por estado.
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      if (a.rank === 1) return a.openInquiry!.startDate!.getTime() - b.openInquiry!.startDate!.getTime();
       return STATE_PRIORITY[a.state] - STATE_PRIORITY[b.state];
     });
 }
@@ -220,7 +275,7 @@ export async function bulkUpdateConversations(ids: string[], op: BulkOp, seenUnt
   if (op === "read") {
     const { count } = await prisma.whatsAppConversation.updateMany({
       where: { ...where, OR: [{ lastInboundAt: null }, { lastInboundAt: { lte: seenUntil } }] },
-      data: { lastReadAt: seenUntil, handledAt: seenUntil, markedUnreadAt: null },
+      data: { lastReadAt: seenUntil, handledAt: seenUntil, markedUnreadAt: null, alertAt: null, alertTerm: null },
     });
     return count;
   }
@@ -232,6 +287,21 @@ export async function bulkUpdateConversations(ids: string[], op: BulkOp, seenUnt
         : { archivedAt: null };
   const { count } = await prisma.whatsAppConversation.updateMany({ where, data });
   return count;
+}
+
+/**
+ * Etiqueta puesta por una persona: la IA no la pisa. Con `null` vuelve a
+ * "Automática" y se analiza de nuevo (`classifiedAt: null`, lo toma el cron).
+ */
+export async function setCategories(ids: string[], category: WhatsAppCategory | null): Promise<void> {
+  await prisma.whatsAppConversation.updateMany({
+    where: { id: { in: ids } },
+    data: category ? { category, categoryManual: true } : { categoryManual: false, classifiedAt: null },
+  });
+  // No era una consulta de alquiler: que no quede en "Sin cerrar" ni en las métricas.
+  if (category === "job" || category === "vendor") {
+    await prisma.whatsAppInquiry.deleteMany({ where: { conversationId: { in: ids }, ...OPEN_INQUIRY } });
+  }
 }
 
 /** Fija (o quita el fijado, `pinned: false`) una conversación — propio de Andes, compartido para todo el equipo. */

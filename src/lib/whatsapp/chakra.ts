@@ -35,6 +35,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { WhatsAppMediaKind } from "@prisma/client";
+import type { InboundReferral } from "@/lib/whatsapp/source";
 
 const API_ROOT = "https://api.chakrahq.com";
 const EXT_BASE = `${API_ROOT}/v1/ext`; // mensajería y plantillas
@@ -311,6 +312,8 @@ export interface InboundMessageEvent {
   fromE164: string;
   timestamp: Date;
   contactName?: string;
+  /** Anuncio desde el que escribió (Click to WhatsApp). Forma tomada de la doc de Meta, sin verificar contra un payload real. */
+  referral?: InboundReferral;
   text?: string;
   media?: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind; fileName?: string };
 }
@@ -326,6 +329,7 @@ interface MetaMessage {
   video?: { id: string; mime_type: string; caption?: string };
   document?: { id: string; mime_type: string; caption?: string; filename?: string };
   sticker?: { id: string; mime_type: string };
+  referral?: { source_url?: string; headline?: string };
 }
 
 /**
@@ -362,6 +366,7 @@ export function parseInboundEvent(payload: unknown): InboundMessageEvent[] {
           fromE164: `+${m.from}`,
           timestamp: new Date(Number(m.timestamp) * 1000),
           contactName,
+          ...(m.referral ? { referral: { sourceUrl: m.referral.source_url, headline: m.referral.headline } } : {}),
         };
         const mediaField = m.image ?? m.audio ?? m.video ?? m.document ?? m.sticker;
         if (m.type === "text" && m.text) {

@@ -166,3 +166,16 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - **En lote:** "Marcar todos como leídos" respeta filtro y búsqueda; "Seleccionar" permite marcar leídas/no leídas y archivar. Lo que llegó después de lo que se veía en pantalla no se marca (`seenUntil`).
 - **Marcas nuevas:** `markedUnreadAt`, `handledAt` ("leído a mano": no hace falta contestar; abrir el chat no lo prende) y `archivedAt` (vuelve al inbox si el cliente escribe).
 - Migración `whatsapp_inbox_bulk` (solo columnas nuevas). Probado en local a 1280 y 375px con el error reproducido en Chromium.
+
+## v148 — Etiquetas con IA, alertas, tiempo sin respuesta y bandeja de CVs
+
+- **Clasificación** (`src/lib/whatsapp/classify.ts`): cada entrante se etiqueta con IA (consulta, reserva, reclamo, pago, CV, proveedor, cortesía) y se sacan los datos de la consulta. Corre aunque el bot esté apagado y nunca le escribe al cliente. Espera 5 s para no analizar cada mensaje de una ráfaga. `classifiedAt` = último entrante analizado; el cron de `/api/sync` toma lo que falte (60 chats por corrida, últimos 30 días), así se etiquetan también los chats viejos. Todo lo que devuelve el modelo se valida en `classification-parse.ts`.
+- **La etiqueta puesta a mano manda** (`categoryManual`) hasta volver a "Automática".
+- **Consulta de alquiler** = `WhatsAppInquiry`, con fechas, horarios, lugar, personas, auto y extras. Como mucho una abierta por chat (índice único parcial, escrito a mano en la migración).
+- **Orden del listado** (`priorityRank` en `triage.ts`): fijadas, reclamos y palabras sensibles, consultas con retiro en los próximos 14 días (la más cercana primero), y el resto por estado como antes.
+- **Palabras sensibles:** se detectan al llegar el mensaje, sin IA. La alerta se apaga cuando contesta una persona (no el bot) o al marcar leído ese chat; "Marcar todos" no la toca.
+- **Tiempo sin respuesta:** en horario de atención (9 a 20, todos los días, como la política del bot). Abrir el chat no corta la espera; contestar o "marcar leído" sí. No corre para CV, proveedores ni cortesía, ni pasados 7 días.
+- **Cortesía → leído solo:** apagado por defecto. Exige además que lo último nuestro no haya sido una pregunta.
+- **Postulaciones:** pestaña aparte con estado y descarga de archivos; no suman al contador del menú ni aparecen en la bandeja comercial.
+- Todo se configura en Bot de IA → **Bandeja**. Migración `whatsapp_classification`.
+- Probado en local con webhook real y un reemplazo local de la API de Claude. **Sin verificar:** la calidad de las etiquetas con el modelo real, y el campo `referral` de los anuncios (forma tomada de la doc de Meta).

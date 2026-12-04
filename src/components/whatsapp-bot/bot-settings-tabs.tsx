@@ -3,13 +3,14 @@
 import { useState, type ReactNode } from "react";
 import { TabBar } from "@/components/ui/tabs";
 
-const SECTIONS = ["Personalidad", "Políticas", "Seguridad", "Estados", "Ejemplos", "Documentos", "Calidad", "Probar"];
+const SECTIONS = ["Personalidad", "Políticas", "Seguridad", "Estados", "Bandeja", "Ejemplos", "Documentos", "Calidad", "Probar"];
 
 export function BotSettingsTabs({
   personality,
   policies,
   security,
   states,
+  inbox,
   examples,
   documents,
   quality,
@@ -19,13 +20,15 @@ export function BotSettingsTabs({
   policies: ReactNode;
   security: ReactNode;
   states: ReactNode;
+  /** Etiquetas con IA, alertas y tiempo de respuesta: valen aunque el bot esté apagado. */
+  inbox: ReactNode;
   examples: ReactNode;
   documents: ReactNode;
   quality: ReactNode;
   playground: ReactNode;
 }) {
   const [active, setActive] = useState(0);
-  const panels = [personality, policies, security, states, examples, documents, quality, playground];
+  const panels = [personality, policies, security, states, inbox, examples, documents, quality, playground];
 
   return (
     <div className="flex flex-col gap-5">

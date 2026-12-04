@@ -15,6 +15,8 @@ import { storage } from "@/lib/storage";
 import { getDecryptedAccount, getDecryptedWebhookSecret } from "@/lib/whatsapp/settings";
 import { maybeRespondWithBot } from "@/lib/whatsapp/bot/respond";
 import { autoLinkRentalIfUnambiguous } from "@/lib/whatsapp/conversations";
+import { classifyAfterInbound, flagAlertTerm } from "@/lib/whatsapp/classify";
+import { detectSource } from "@/lib/whatsapp/source";
 import {
   verifyWebhookSignature,
   parseInboundEvent,
@@ -111,6 +113,7 @@ async function handleInboundMessage(account: ChakraAccount, event: InboundMessag
       customerId: customer.id,
       lastMessageAt: event.timestamp,
       lastInboundAt: event.timestamp,
+      source: detectSource(event.text, event.referral),
     },
     // Un chat archivado vuelve al inbox apenas el cliente escribe.
     update: { lastMessageAt: event.timestamp, lastInboundAt: event.timestamp, customerId: customer.id, archivedAt: null },
@@ -129,6 +132,14 @@ async function handleInboundMessage(account: ChakraAccount, event: InboundMessag
     },
   });
 
+  await flagAlertTerm(conversation.id, event.text, event.timestamp).catch((err) =>
+    console.error("whatsapp alert term failed", err),
+  );
+
+  // Etiqueta y datos de la consulta. Aparte del bot: corre aunque esté apagado.
+  after(() =>
+    classifyAfterInbound(conversation.id, event.timestamp).catch((err) => console.error("whatsapp classify failed", err)),
+  );
   // Fire-and-forget: no bloquea el 200 que espera el BSP (reintenta agresivo
   // si tarda). Un fallo del bot no debe romper la confirmación del webhook.
   after(() => maybeRespondWithBot(conversation.id).catch((err) => console.error("whatsapp bot failed", err)));
@@ -160,7 +171,14 @@ async function handleOutboundEcho(account: ChakraAccount, event: OutboundEchoEve
   const conversation = await prisma.whatsAppConversation.upsert({
     where: { phoneE164: event.toE164 },
     create: { phoneE164: event.toE164, customerId: customer.id, lastMessageAt: event.timestamp, lastOutboundAt: event.timestamp },
-    update: { lastMessageAt: event.timestamp, lastOutboundAt: event.timestamp, customerId: customer.id },
+    // Contestó una persona desde el teléfono: la alerta por palabra sensible ya la vio alguien.
+    update: {
+      lastMessageAt: event.timestamp,
+      lastOutboundAt: event.timestamp,
+      customerId: customer.id,
+      alertAt: null,
+      alertTerm: null,
+    },
   });
 
   const mediaId = event.media ? await downloadAndStoreMedia(account, event.media) : undefined;

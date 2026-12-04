@@ -20,6 +20,9 @@ function extensionForMime(mime: string): string {
 
 export const SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/** Contestó una persona: se apaga la alerta por palabra sensible. El bot no la apaga. */
+const ALERT_ATTENDED = { alertAt: null, alertTerm: null };
+
 async function requireAccount() {
   const account = await getDecryptedAccount();
   if (!account) throw new Error("No hay ninguna cuenta de WhatsApp conectada. Configurala primero en Configuración → WhatsApp.");
@@ -63,7 +66,7 @@ async function sendOutboundText(
     }),
     prisma.whatsAppConversation.update({
       where: { id: conversationId },
-      data: { lastMessageAt: now, lastOutboundAt: now },
+      data: { lastMessageAt: now, lastOutboundAt: now, ...(sender.sentByBot ? {} : ALERT_ATTENDED) },
     }),
   ]);
 }
@@ -125,7 +128,7 @@ export async function sendMediaMessage(
     }),
     prisma.whatsAppConversation.update({
       where: { id: conversationId },
-      data: { lastMessageAt: now, lastOutboundAt: now },
+      data: { lastMessageAt: now, lastOutboundAt: now, ...ALERT_ATTENDED },
     }),
   ]);
 }
@@ -173,7 +176,7 @@ export async function reopenWithTemplate(
     }),
     prisma.whatsAppConversation.update({
       where: { id: conversationId },
-      data: { lastMessageAt: now, lastOutboundAt: now },
+      data: { lastMessageAt: now, lastOutboundAt: now, ...ALERT_ATTENDED },
     }),
   ]);
 }

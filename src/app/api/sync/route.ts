@@ -1,9 +1,10 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { runBookingSync } from "@/lib/sync/engine";
 import { runRoomSync, type RoomSyncSummary } from "@/lib/rooms/sync";
 import { isValidCronRequest } from "@/lib/cron-auth";
 import { maybeRunDailyCompetitorAlerts, type AlertRunSummary } from "@/lib/competitor-prices/alerts";
+import { classifyPending } from "@/lib/whatsapp/classify";
 
 export const runtime = "nodejs";
 // El sync puede tardar unos segundos; no lo cachees.
@@ -43,6 +44,9 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     competitorAlerts = { error: e instanceof Error ? e.message : String(e) };
   }
+  // Chats de WhatsApp sin etiquetar (viejos, o que fallaron al llegar). Después
+  // de responder: son llamadas a la IA y no tienen que demorar al cron.
+  after(() => classifyPending().catch((err) => console.error("whatsapp classify pending failed", err)));
   const status = summary.result === "error" ? 502 : 200;
   return NextResponse.json({ ...summary, rooms, competitorAlerts }, { status });
 }

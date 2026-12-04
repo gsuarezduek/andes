@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { prisma } from "@/lib/prisma";
+import { cleanInboxPatch, inboxSettings, type InboxSettings } from "@/lib/whatsapp/inbox-settings";
 import { uploadDocument } from "@/lib/whatsapp/bot/documents";
 import { buildKnowledgeBlock } from "@/lib/whatsapp/bot/knowledge";
 import { generateBotReply, type BotTools, type TranscriptTurn } from "@/lib/whatsapp/bot/reply";
@@ -80,6 +81,14 @@ export async function updateFollowUpStaleDays(days: number) {
   const clamped = Math.max(1, Math.min(30, Math.round(days) || 1));
   await getOrCreateConfig();
   await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: { followUpStaleDays: clamped } });
+  revalidateBotPages();
+}
+
+/** Pestaña "Bandeja": etiquetas con IA, palabras sensibles y tiempos de respuesta. */
+export async function updateInboxSettings(patch: Partial<InboxSettings>) {
+  await requireUser();
+  const config = await getOrCreateConfig();
+  await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: cleanInboxPatch(inboxSettings(config), patch) });
   revalidateBotPages();
 }
 

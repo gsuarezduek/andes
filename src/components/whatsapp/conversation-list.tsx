@@ -2,19 +2,30 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { formatDateTime } from "@/lib/datetime";
+import { formatDateInput, formatDateTime, formatTime } from "@/lib/datetime";
 import { Badge } from "@/components/ui/badge";
 import { PinToggle } from "@/components/whatsapp/pin-toggle";
 import { useDebouncedCallback } from "@/lib/client/use-debounced-callback";
-import { bulkConversations, searchConversationIdsByMessage } from "@/app/(app)/whatsapp/actions";
-import { messagePreview } from "@/lib/whatsapp/message-preview";
-import { isMarkedUnread } from "@/lib/whatsapp/triage";
+import { bulkConversations, searchConversationIdsByMessage, setJobStatus, tagConversations } from "@/app/(app)/whatsapp/actions";
+import { mediaLabel, messagePreview } from "@/lib/whatsapp/message-preview";
+import { formatMinutes, isMarkedUnread } from "@/lib/whatsapp/triage";
+import { CATEGORIES, JOB_STATUSES, categoryInfo } from "@/lib/whatsapp/categories";
+import { dateToKey } from "@/lib/rooms/dates";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { isFollowUpStale } from "@/lib/whatsapp/follow-up";
-import type { BulkOp, listConversations } from "@/lib/whatsapp/conversations";
+import type { BulkOp, listConversations, listJobAttachments } from "@/lib/whatsapp/conversations";
 
 type Conversation = Awaited<ReturnType<typeof listConversations>>[number];
+type JobAttachment = Awaited<ReturnType<typeof listJobAttachments>>[number];
+
+/** Hoy: solo la hora. Otro día: "02/12" (la fila en el celular no da para más). */
+function shortMoment(d: Date): string {
+  const key = formatDateInput(d);
+  return key === formatDateInput(new Date()) ? formatTime(d) : key.slice(5).split("-").reverse().join("/");
+}
+
+const shortDate = (d: Date) => dateToKey(d).slice(5).split("-").reverse().join("/");
 
 const STATE_BG: Record<Conversation["state"], string> = {
   confirm: "bg-emerald-500/5 dark:bg-emerald-500/10",
@@ -43,6 +54,7 @@ export function ConversationList({
   globalBotEnabled,
   followUpStaleDays,
   archivedView = false,
+  jobAttachments,
 }: {
   conversations: Conversation[];
   filters?: React.ReactNode;
@@ -50,6 +62,8 @@ export function ConversationList({
   followUpStaleDays: number;
   /** Viendo "Archivadas": la acción pasa a ser desarchivar. */
   archivedView?: boolean;
+  /** Solo en la bandeja de Postulaciones: los archivos que mandó cada uno. */
+  jobAttachments?: JobAttachment[];
 }) {
   const [query, setQuery] = useState("");
   const [messageMatchIds, setMessageMatchIds] = useState<Set<string> | null>(null);
@@ -102,7 +116,9 @@ export function ConversationList({
     );
   }, [query, conversations, messageMatchIds]);
 
-  const unread = filtered.filter(isUnread);
+  // "Marcar todos" no toca los chats con una palabra sensible: un reclamo se
+  // resuelve contestando o de a uno, nunca barriendo la lista.
+  const unread = filtered.filter((c) => isUnread(c) && !c.alertAt);
   // Solo cuenta lo que sigue en pantalla: el listado se refresca solo y una
   // conversación elegida pudo salir del filtro.
   const chosen = filtered.filter((c) => selected.has(c.id));
@@ -123,6 +139,15 @@ export function ConversationList({
       }
       setConfirmAll(false);
       stopSelecting();
+    });
+  }
+
+  function runTag(value: string) {
+    setBulkError(undefined);
+    startBulk(async () => {
+      const result = await tagConversations(chosen.map((c) => c.id), value === "auto" ? null : value);
+      if (result.error) setBulkError(result.error);
+      else stopSelecting();
     });
   }
 
@@ -196,6 +221,23 @@ export function ConversationList({
             >
               {archivedView ? "Desarchivar" : "Archivar"}
             </button>
+            <select
+              aria-label="Etiquetar las elegidas"
+              className={`${bulkButton} bg-background`}
+              disabled={pending || chosen.length === 0}
+              value=""
+              onChange={(e) => runTag(e.target.value)}
+            >
+              <option value="" disabled>
+                Etiquetar…
+              </option>
+              {CATEGORIES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+              <option value="auto">Automática (IA)</option>
+            </select>
             <button type="button" className="h-9 px-2 text-sm text-foreground/60 hover:text-foreground" onClick={stopSelecting}>
               Cancelar
             </button>
@@ -219,7 +261,7 @@ export function ConversationList({
         <p className="text-sm text-foreground/70">
           Se marca{unread.length === 1 ? " 1 conversación" : `n ${unread.length} conversaciones`} de la vista actual
           {query.trim() ? " (con la búsqueda aplicada)" : ""} y dejan de contar como sin responder, para todo el equipo.
-          Si el cliente vuelve a escribir, aparecen de nuevo.
+          Si el cliente vuelve a escribir, aparecen de nuevo. Los que tienen una alerta (⚠) no se tocan.
         </p>
         {bulkError ? <p className="mt-2 text-sm text-red-600">{bulkError}</p> : null}
         <div className="mt-4 flex gap-2">
@@ -250,7 +292,9 @@ export function ConversationList({
                   toggle(c.id);
                 }}
                 className={`flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-foreground/[0.03] ${
-                  stale ? "bg-orange-500/5 dark:bg-orange-500/10" : STATE_BG[c.state]
+                  c.alertAt ? "border-l-4 border-l-red-600" : ""
+                } ${
+                  c.alertAt ? STATE_BG.transfer : stale ? "bg-orange-500/5 dark:bg-orange-500/10" : STATE_BG[c.state]
                 }`}
               >
                 {selecting ? (
@@ -266,9 +310,22 @@ export function ConversationList({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className={`truncate ${isUnread(c) ? "font-bold" : "font-medium"}`}>{c.customer?.name || c.phoneE164}</p>
+                    {c.alertAt ? <Badge tone="red">⚠ {c.alertTerm}</Badge> : null}
+                    {c.category ? <Badge tone={categoryInfo(c.category).tone}>{categoryInfo(c.category).short}</Badge> : null}
+                    {c.openInquiry?.startDate ? (
+                      <span className="text-xs font-medium text-foreground/60">
+                        📅 {shortDate(c.openInquiry.startDate)}
+                        {c.openInquiry.endDate ? ` al ${shortDate(c.openInquiry.endDate)}` : ""}
+                      </span>
+                    ) : null}
                     {c.state === "confirm" ? <Badge tone="emerald">A confirmar</Badge> : null}
                     {c.state === "transfer" ? <Badge tone="red">🚩 Transferido</Badge> : null}
-                    {c.state === "unread" ? <Badge tone="amber">No leído</Badge> : null}
+                    {/* En el celular alcanza con el contador verde y la negrita. */}
+                    {c.state === "unread" ? (
+                      <span className="hidden sm:inline">
+                        <Badge tone="amber">No leído</Badge>
+                      </span>
+                    ) : null}
                     {c.state === "confirmed" ? <Badge tone="violet">Confirmado</Badge> : null}
                     {c.state === "followup" ? (
                       <Badge tone={stale ? "orange" : "blue"}>{stale ? "Hacer seguimiento · vencido" : "Hacer seguimiento"}</Badge>
@@ -282,7 +339,9 @@ export function ConversationList({
                 <div className="flex shrink-0 flex-col items-end gap-1 text-right">
                   <div className="flex items-center gap-1.5">
                     {c.lastMessageAt ? (
-                      <span className="text-xs text-foreground/50">{formatDateTime(c.lastMessageAt)}</span>
+                      <span className="whitespace-nowrap text-xs text-foreground/50" title={formatDateTime(c.lastMessageAt)} suppressHydrationWarning>
+                        {shortMoment(c.lastMessageAt)}
+                      </span>
                     ) : null}
                     {!selecting ? (
                       <>
@@ -291,6 +350,20 @@ export function ConversationList({
                       </>
                     ) : null}
                   </div>
+                  {c.sla && c.sla.minutes > 0 ? (
+                    <span
+                      title="Tiempo sin respuesta, en horario de atención"
+                      className={`whitespace-nowrap text-xs font-medium ${
+                        c.sla.level === "late"
+                          ? "text-red-600 dark:text-red-400"
+                          : c.sla.level === "warn"
+                            ? "text-amber-700 dark:text-amber-400"
+                            : "text-foreground/50"
+                      }`}
+                    >
+                      ⏱ {formatMinutes(c.sla.minutes)}
+                    </span>
+                  ) : null}
                   {c.unreadCount > 0 ? (
                     <span
                       className="min-w-5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-center text-xs font-bold leading-none text-white"
@@ -302,6 +375,13 @@ export function ConversationList({
                   {c.assignedTo ? <span className="text-xs text-foreground/50">{c.assignedTo.name}</span> : null}
                 </div>
               </Link>
+              {jobAttachments ? (
+                <JobRow
+                  conversationId={c.id}
+                  status={c.jobStatus ?? "new"}
+                  attachments={jobAttachments.filter((a) => a.conversationId === c.id)}
+                />
+              ) : null}
             </li>
             );
           })}
@@ -331,5 +411,47 @@ function ReadToggle({ unread, disabled, onToggle }: { unread: boolean; disabled:
         className={`size-2.5 rounded-full ${unread ? "bg-emerald-600" : "border-[1.5px] border-foreground/30"}`}
       />
     </button>
+  );
+}
+
+/** Estado de la postulación y descarga de lo que mandó. Fuera del <Link> de la fila. */
+function JobRow({ conversationId, status, attachments }: { conversationId: string; status: string; attachments: JobAttachment[] }) {
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-3.5 text-sm">
+      <select
+        aria-label="Estado de la postulación"
+        value={status}
+        disabled={pending}
+        onChange={(e) => {
+          const next = e.target.value;
+          start(async () => {
+            await setJobStatus(conversationId, next);
+          });
+        }}
+        className="h-9 rounded-lg border border-foreground/15 bg-background px-2 text-sm"
+      >
+        {JOB_STATUSES.map((s) => (
+          <option key={s.value} value={s.value}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+      {attachments.length === 0 ? <span className="text-xs text-foreground/50">Sin archivos</span> : null}
+      {attachments.map((a) =>
+        a.media ? (
+          <a
+            key={a.id}
+            href={`/api/media?key=${encodeURIComponent(a.media.storageKey)}&download=1&name=${encodeURIComponent(
+              a.media.fileName ?? a.media.storageKey.split("/").pop()!,
+            )}`}
+            className="max-w-full truncate underline underline-offset-2"
+          >
+            {mediaLabel(a.media)}
+            {a.media.fileName ? ` · ${a.media.fileName}` : ""} ↓
+          </a>
+        ) : null,
+      )}
+    </div>
   );
 }

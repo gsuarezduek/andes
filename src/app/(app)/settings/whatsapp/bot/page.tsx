@@ -12,6 +12,8 @@ import { ExamplesEditor } from "@/components/whatsapp-bot/examples-editor";
 import { DocumentsPanel } from "@/components/whatsapp-bot/documents-panel";
 import { QualityPanel } from "@/components/whatsapp-bot/quality-panel";
 import { Playground } from "@/components/whatsapp-bot/playground";
+import { InboxSettingsPanel } from "@/components/whatsapp-bot/inbox-settings-panel";
+import { inboxSettings } from "@/lib/whatsapp/inbox-settings";
 
 export const metadata: Metadata = { title: "Bot de WhatsApp — Andes" };
 
@@ -59,6 +61,7 @@ export default async function WhatsAppBotSettingsPage() {
         }
         states={<StatesPanel followUpStaleDays={config.followUpStaleDays} />}
         examples={<ExamplesEditor examples={config.examples as { question: string; answer: string }[]} />}
+        inbox={<InboxSettingsPanel config={inboxSettings(config)} />}
         documents={<DocumentsPanel documents={documents} maxDocuments={MAX_DOCUMENTS} />}
         quality={<QualityPanel escalations={escalations} />}
         playground={<Playground />}

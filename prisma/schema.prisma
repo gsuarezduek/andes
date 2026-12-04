@@ -228,6 +228,43 @@ enum WhatsAppDirection {
   out // de Andes hacia el cliente
 }
 
+/// De qué trata un chat de WhatsApp. La pone la IA (ver
+/// src/lib/whatsapp/classify.ts) o una persona, que manda sobre la IA.
+enum WhatsAppCategory {
+  inquiry // consulta de alquiler
+  booking // reserva existente / logística
+  claim // reclamo / daños
+  payment
+  job // postulación laboral (CV)
+  vendor // proveedor / spam
+  courtesy // "gracias", "ok"
+}
+
+/// Estado de una postulación laboral. Null = nueva.
+enum WhatsAppJobStatus {
+  seen
+  discarded
+  interview
+}
+
+/// Canal por el que llegó el cliente. Null = directo / no se sabe.
+enum WhatsAppSource {
+  google
+  instagram
+  facebook
+  website
+  referral // recomendación de otra persona
+}
+
+/// Por qué una consulta de alquiler no terminó en reserva.
+enum WhatsAppLostReason {
+  price
+  no_availability
+  rented_elsewhere
+  no_reply
+  other
+}
+
 /// Tipo de adjunto multimedia de un mensaje de WhatsApp.
 enum WhatsAppMediaKind {
   image
@@ -850,6 +887,7 @@ model Rental {
   cashMovements         CashMovement[]
   maintenanceLogs       MaintenanceLog[]
   whatsAppConversations WhatsAppConversation[]
+  whatsAppInquiries     WhatsAppInquiry[]
   tasks                 Task[]
   permits               Permit[]
 
@@ -2743,6 +2781,22 @@ model WhatsAppConversation {
   // Fuera del inbox. Vuelve solo apenas el cliente escribe de nuevo.
   archivedAt     DateTime? @map("archived_at")
 
+  // Etiqueta del chat. `categoryManual`: la eligió una persona y la IA no la
+  // toca hasta que vuelva a "Automática".
+  category       WhatsAppCategory?
+  categoryManual Boolean           @default(false) @map("category_manual")
+  // Último entrante ya analizado por la IA: si `lastInboundAt` es más nuevo,
+  // hay algo sin clasificar.
+  classifiedAt   DateTime?         @map("classified_at")
+
+  // Palabra sensible en un mensaje del cliente ("abogado", "reclamo"…). Se
+  // apaga cuando contesta una persona (no el bot) o al marcar leído a mano.
+  alertTerm String?   @map("alert_term")
+  alertAt   DateTime? @map("alert_at")
+
+  jobStatus WhatsAppJobStatus? @map("job_status")
+  source    WhatsAppSource?
+
   // El bot responde mientras esté true. Se apaga solo al escalar a un
   // humano (ver WhatsAppBotEscalation) o a mano desde el hilo.
   botEnabled Boolean @default(true) @map("bot_enabled")
@@ -2789,12 +2843,54 @@ model WhatsAppConversation {
   messages     WhatsAppMessage[]
   escalations  WhatsAppBotEscalation[]
   rentalQuotes RentalQuote[]
+  inquiries    WhatsAppInquiry[]
 
   @@index([lastMessageAt])
   @@index([customerId])
   @@index([assignedToId])
   @@index([rentalId])
   @@map("whatsapp_conversations")
+}
+
+/// Una consulta de alquiler dentro de un chat, con los datos que la IA sacó de
+/// la conversación. Abierta mientras `wonAt` y `lostAt` sean null; como mucho
+/// una abierta por conversación (índice único parcial en la migración). Si el
+/// cliente vuelve a consultar después de cerrada, se abre otra.
+model WhatsAppInquiry {
+  id String @id @default(cuid())
+
+  conversationId String               @map("conversation_id")
+  conversation   WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  openedAt DateTime @default(now()) @map("opened_at")
+
+  // Fechas puras: keyToDate/dateToKey (src/lib/rooms/dates.ts).
+  startDate   DateTime? @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+  pickupTime  String?   @map("pickup_time") // "HH:mm"
+  returnTime  String?   @map("return_time")
+  pickupPlace String?   @map("pickup_place")
+  returnPlace String?   @map("return_place")
+  passengers  Int?
+  carCategory String?   @map("car_category")
+  extras      String[]  @default([])
+
+  // Reserva que cerró la consulta (ver closeWonInquiries).
+  wonAt    DateTime? @map("won_at")
+  rentalId String?   @map("rental_id")
+  rental   Rental?   @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+
+  lostAt     DateTime?           @map("lost_at")
+  lostReason WhatsAppLostReason? @map("lost_reason")
+  lostNote   String?             @map("lost_note")
+  lostByName String?             @map("lost_by_name") // nombre congelado, sin FK
+
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([conversationId, openedAt])
+  @@index([openedAt])
+  @@index([rentalId])
+  @@map("whatsapp_inquiries")
 }
 
 /// Un mensaje individual, entrante o saliente. `waMessageId` es el id que
@@ -2950,6 +3046,15 @@ model WhatsAppBotConfig {
   // criterio de cuándo entra a ese estado (eso lo decide el bot al instante,
   // vía el outcome de la tool `respond`).
   followUpStaleDays Int @default(3) @map("follow_up_stale_days")
+
+  // Inbox (no dependen de que el bot esté prendido):
+  classifyEnabled      Boolean @default(true) @map("classify_enabled") // etiquetar con IA cada chat entrante
+  autoReadCourtesy     Boolean @default(false) @map("auto_read_courtesy") // "gracias" tras una charla cerrada → leído
+  alertWords           Json    @default("[\"defensa del consumidor\", \"abogado\", \"retención\", \"daños\", \"reclamo\"]") @map("alert_words")
+  slaMinutes           Int     @default(120) @map("sla_minutes") // minutos hábiles sin respuesta para marcar en rojo
+  businessOpenHour     Int     @default(9) @map("business_open_hour") // hora de Mendoza, todos los días
+  businessCloseHour    Int     @default(20) @map("business_close_hour")
+  inquiryFollowUpHours Int     @default(24) @map("inquiry_follow_up_hours") // consulta sin reserva → "Sin cerrar"
 
   updatedAt DateTime @updatedAt @map("updated_at")
 

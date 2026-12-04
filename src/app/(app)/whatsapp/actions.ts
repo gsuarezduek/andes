@@ -1,11 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { prisma } from "@/lib/prisma";
 import { sendTextMessage, sendMediaMessage, reopenWithTemplate } from "@/lib/whatsapp/send";
 import { sniffBinaryType } from "@/lib/whatsapp/attachment-kind";
+import { JOB_STATUSES, parseCategory } from "@/lib/whatsapp/categories";
+import { saveInquiry } from "@/lib/whatsapp/inquiries";
+import { classifyConversation } from "@/lib/whatsapp/classify";
 import {
   setConversationRental,
   setConversationPinned,
@@ -14,6 +18,7 @@ import {
   setConfirmed,
   setTransferred,
   bulkUpdateConversations,
+  setCategories,
   type BulkOp,
 } from "@/lib/whatsapp/conversations";
 
@@ -125,6 +130,42 @@ export async function bulkConversations(
   } catch (err) {
     console.error("whatsapp bulk update failed", err);
     return { error: "No se pudo actualizar. Probá de nuevo." };
+  }
+}
+
+/** Estado de una postulación laboral ("new" = sin revisar). */
+export async function setJobStatus(conversationId: string, status: string): Promise<{ error?: string }> {
+  await requireUser();
+  const parsed = JOB_STATUSES.find((s) => s.value === status)?.value;
+  if (!parsed) return { error: "Estado inválido." };
+  await prisma.whatsAppConversation.update({
+    where: { id: conversationId },
+    data: { jobStatus: parsed === "new" ? null : parsed },
+  });
+  revalidatePath("/whatsapp", "layout");
+  return {};
+}
+
+/** Etiqueta uno o varios chats a mano; `category: null` = volver a "Automática". */
+export async function tagConversations(ids: string[], category: string | null): Promise<{ error?: string }> {
+  await requireUser();
+  const cleanIds = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  const parsed = parseCategory(category);
+  if (cleanIds.length === 0 || (category !== null && !parsed)) return { error: "Elegí una etiqueta." };
+  try {
+    await setCategories(cleanIds, parsed);
+    if (parsed === "inquiry") {
+      for (const id of cleanIds) await saveInquiry(id, null, { openIfMissing: true });
+    }
+    // De a uno se vuelve a analizar en el momento; en lote lo toma el cron.
+    if (!parsed && cleanIds.length === 1) {
+      after(() => classifyConversation(cleanIds[0]).catch((err) => console.error("whatsapp reclassify failed", err)));
+    }
+    revalidatePath("/whatsapp", "layout");
+    return {};
+  } catch (err) {
+    console.error("whatsapp tag failed", err);
+    return { error: "No se pudo etiquetar. Probá de nuevo." };
   }
 }
 

@@ -398,7 +398,7 @@ describe("bulkUpdateConversations", () => {
     await bulkUpdateConversations(["a", "b"], "read", seen);
     expect(prismaMock.whatsAppConversation.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ["a", "b"] }, OR: [{ lastInboundAt: null }, { lastInboundAt: { lte: seen } }] },
-      data: { lastReadAt: seen, handledAt: seen, markedUnreadAt: null },
+      data: { lastReadAt: seen, handledAt: seen, markedUnreadAt: null, alertAt: null, alertTerm: null },
     });
   });
 

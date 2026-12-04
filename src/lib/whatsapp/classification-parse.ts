@@ -1,0 +1,126 @@
+import type { WhatsAppCategory, WhatsAppSource } from "@prisma/client";
+import { parseCategory, SOURCES } from "@/lib/whatsapp/categories";
+import { mediaLabel } from "@/lib/whatsapp/message-preview";
+import { formatDateTime } from "@/lib/datetime";
+import { isDateKey } from "@/lib/rooms/dates";
+
+/**
+ * Parte pura de la clasificación con IA: armar el texto que ve el modelo y
+ * validar lo que devuelve. Nada de lo que conteste se usa sin pasar por acá.
+ */
+
+export type InquiryData = {
+  startDate: string | null; // "YYYY-MM-DD"
+  endDate: string | null;
+  pickupTime: string | null; // "HH:mm"
+  returnTime: string | null;
+  pickupPlace: string | null;
+  returnPlace: string | null;
+  passengers: number | null;
+  carCategory: string | null;
+  extras: string[];
+};
+
+export type Classification = {
+  /** Null = todavía no se entiende de qué trata ("Hola"). */
+  category: WhatsAppCategory | null;
+  inquiry: InquiryData;
+  source: WhatsAppSource | null;
+};
+
+const text = (v: unknown, max = 80): string | null => {
+  if (typeof v !== "string") return null;
+  const clean = v.replace(/\s+/g, " ").trim().slice(0, max);
+  return clean || null;
+};
+
+const time = (v: unknown): string | null =>
+  typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null;
+
+/** `todayKey` = hoy en Mendoza: una fecha pasada es un año mal interpretado, se descarta. */
+export function parseClassification(raw: unknown, todayKey: string): Classification {
+  const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const startDate = isDateKey(input.startDate) && input.startDate >= todayKey ? input.startDate : null;
+  const endDate =
+    isDateKey(input.endDate) && input.endDate >= (startDate ?? todayKey) ? input.endDate : null;
+  const passengers = Number(input.passengers);
+  const extras = Array.isArray(input.extras) ? input.extras : [];
+  return {
+    category: parseCategory(input.category),
+    source: SOURCES.find((s) => s.value === input.source)?.value ?? null,
+    inquiry: {
+      startDate,
+      endDate,
+      pickupTime: time(input.pickupTime),
+      returnTime: time(input.returnTime),
+      pickupPlace: text(input.pickupPlace),
+      returnPlace: text(input.returnPlace),
+      passengers: Number.isInteger(passengers) && passengers >= 1 && passengers <= 20 ? passengers : null,
+      carCategory: text(input.carCategory),
+      extras: [...new Set(extras.map((e) => text(e, 40)).filter((e): e is string => e !== null))].slice(0, 10),
+    },
+  };
+}
+
+/**
+ * Datos nuevos sobre los que ya tenía la consulta: lo que el modelo no encontró
+ * no borra nada (solo ve los últimos mensajes). Las fechas van de a par, para no
+ * mezclar el retiro viejo con una devolución nueva.
+ */
+export function mergeInquiry(prev: InquiryData, next: InquiryData): InquiryData {
+  const dates = next.startDate
+    ? {
+        startDate: next.startDate,
+        endDate: next.endDate ?? (prev.endDate && prev.endDate >= next.startDate ? prev.endDate : null),
+      }
+    : {
+        startDate: prev.startDate && next.endDate && next.endDate < prev.startDate ? null : prev.startDate,
+        endDate: next.endDate ?? prev.endDate,
+      };
+  return {
+    ...dates,
+    pickupTime: next.pickupTime ?? prev.pickupTime,
+    returnTime: next.returnTime ?? prev.returnTime,
+    pickupPlace: next.pickupPlace ?? prev.pickupPlace,
+    returnPlace: next.returnPlace ?? prev.returnPlace,
+    passengers: next.passengers ?? prev.passengers,
+    carCategory: next.carCategory ?? prev.carCategory,
+    extras: next.extras.length > 0 ? next.extras : prev.extras,
+  };
+}
+
+export type TranscriptMessage = {
+  direction: "in" | "out";
+  body: string | null;
+  createdAt: Date;
+  viaTemplate?: boolean;
+  media: { kind: string; mimeType: string; fileName?: string | null } | null;
+};
+
+const MAX_BODY = 1500;
+
+/** La charla en texto plano, del mensaje más viejo al más nuevo. */
+export function buildTranscript(messages: TranscriptMessage[]): string {
+  return messages
+    .map((m) => {
+      const who = m.direction === "in" ? "CLIENTE" : "NOSOTROS";
+      const media = m.media ? `[${mediaLabel(m.media)}${m.media.fileName ? ` "${m.media.fileName}"` : ""}] ` : "";
+      const body = m.body ? m.body.slice(0, MAX_BODY) : m.media ? "" : m.viaTemplate ? "[plantilla]" : "[adjunto]";
+      return `${who} (${formatDateTime(m.createdAt)}): ${media}${body}`.trim();
+    })
+    .join("\n");
+}
+
+/**
+ * ¿Se puede marcar como leído solo? El modelo dijo "cortesía", pero además
+ * tiene que haber una respuesta nuestra antes, y esa respuesta no puede ser una
+ * pregunta: un "ok" a "¿te lo reservo?" es una aceptación.
+ */
+export function isClosingCourtesy(input: {
+  category: WhatsAppCategory | null;
+  lastOutboundBody: string | null;
+  hasOpenState: boolean;
+}): boolean {
+  if (input.category !== "courtesy" || input.hasOpenState) return false;
+  return Boolean(input.lastOutboundBody) && !/[?¿]/.test(input.lastOutboundBody!);
+}

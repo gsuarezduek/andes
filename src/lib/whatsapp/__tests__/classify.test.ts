@@ -1,0 +1,100 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const { prismaMock, create } = vi.hoisted(() => ({
+  prismaMock: {
+    whatsAppBotConfig: { upsert: vi.fn() },
+    whatsAppConversation: { findUnique: vi.fn(), updateMany: vi.fn() },
+    whatsAppInquiry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    rental: { findFirst: vi.fn() },
+  },
+  create: vi.fn(),
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/env", () => ({ env: { hasLlm: true } }));
+vi.mock("@/lib/competitor-prices/llm", () => ({ MODEL: "test", client: () => ({ messages: { create } }) }));
+
+import { classifyConversation } from "@/lib/whatsapp/classify";
+
+const inboundAt = new Date("2026-12-04T15:00:00Z");
+const msg = (direction: "in" | "out", body: string, createdAt: Date, extra = {}) => ({
+  direction, body, createdAt, media: null, sentByBot: false, viaTemplate: false, ...extra,
+});
+const chat = (messages: unknown[], extra = {}) => ({
+  id: "c1", phoneE164: "+5492610000000", category: null, categoryManual: false, classifiedAt: null, alertAt: null,
+  handledAt: null, source: null, rentalId: null, pendingConfirmationAt: null, transferredAt: null, followUpAt: null,
+  confirmedAt: null, lastReadAt: null, lastOutboundAt: null, lastInboundAt: inboundAt, messages, ...extra,
+});
+const answer = (input: unknown) => create.mockResolvedValue({ content: [{ type: "tool_use", input }] });
+const written = () => prismaMock.whatsAppConversation.updateMany.mock.calls[0][0].data;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  prismaMock.whatsAppBotConfig.upsert.mockResolvedValue({ classifyEnabled: true, autoReadCourtesy: true, alertWords: ["abogado"] });
+  prismaMock.whatsAppConversation.updateMany.mockResolvedValue({ count: 1 });
+  prismaMock.whatsAppInquiry.findFirst.mockResolvedValue(null);
+  prismaMock.rental.findFirst.mockResolvedValue(null);
+});
+
+describe("classifyConversation", () => {
+  it("una consulta abre la ficha con lo que dijo el cliente", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(chat([msg("in", "quiero un auto", inboundAt)]));
+    answer({ category: "inquiry", passengers: 4 });
+    await classifyConversation("c1");
+    expect(written()).toMatchObject({ category: "inquiry", classifiedAt: inboundAt });
+    expect(prismaMock.whatsAppInquiry.create.mock.calls[0][0].data).toMatchObject({ conversationId: "c1", passengers: 4 });
+  });
+
+  it("no gasta una llamada si ya se analizó el último mensaje", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(chat([], { classifiedAt: inboundAt }));
+    await classifyConversation("c1");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("la etiqueta puesta a mano no se toca, y un CV marcado a mano no abre consulta", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(
+      chat([msg("in", "hola", inboundAt)], { category: "job", categoryManual: true }),
+    );
+    answer({ category: "inquiry" });
+    await classifyConversation("c1");
+    expect(written()).not.toHaveProperty("category");
+    expect(prismaMock.whatsAppInquiry.create).not.toHaveBeenCalled();
+  });
+
+  it("marca leída la cortesía solo si lo último nuestro no fue una pregunta", async () => {
+    const before = new Date(inboundAt.getTime() - 60_000);
+    answer({ category: "courtesy" });
+    for (const [body, read] of [["Abrimos a las 9", true], ["¿Te lo reservo?", false]] as const) {
+      prismaMock.whatsAppConversation.updateMany.mockClear();
+      prismaMock.whatsAppConversation.findUnique.mockResolvedValue(
+        chat([msg("in", "ok", inboundAt), msg("out", body, before)], { lastOutboundAt: before }),
+      );
+      await classifyConversation("c1");
+      expect("handledAt" in written()).toBe(read);
+    }
+  });
+
+  it("marca la alerta de un chat viejo que solo contestó el bot, no la que ya atendió una persona", async () => {
+    const before = new Date(inboundAt.getTime() - 60_000);
+    answer({ category: "claim" });
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(
+      chat([msg("out", "hola", inboundAt, { sentByBot: true }), msg("in", "llamo a mi abogado", before)]),
+    );
+    await classifyConversation("c1");
+    expect(written()).toMatchObject({ alertTerm: "abogado", alertAt: before });
+
+    prismaMock.whatsAppConversation.updateMany.mockClear();
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(
+      chat([msg("out", "ya lo vemos", inboundAt), msg("in", "llamo a mi abogado", before)]),
+    );
+    await classifyConversation("c1");
+    expect(written()).not.toHaveProperty("alertAt");
+  });
+
+  it("si entró otro mensaje mientras pensaba, no abre consulta con datos viejos", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(chat([msg("in", "hola", inboundAt)]));
+    prismaMock.whatsAppConversation.updateMany.mockResolvedValue({ count: 0 });
+    answer({ category: "inquiry" });
+    await classifyConversation("c1");
+    expect(prismaMock.whatsAppInquiry.create).not.toHaveBeenCalled();
+  });
+});
