@@ -16,4 +16,5 @@ export const paymentSchema = z.object({
   needsInvoice: z.boolean().optional(),
   invoicingName: z.string().trim().min(1).max(200).optional(),
   invoicingCuit: z.string().trim().min(1).max(20).optional(),
+  discountPercent: z.number().positive().lt(100).optional(),
 });

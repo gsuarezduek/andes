@@ -28,6 +28,7 @@ export default async function PaymentMethodsSettingsPage() {
   const items = rawItems.map((it) => ({
     ...it,
     adjustmentPercent: it.adjustmentPercent ? Number(it.adjustmentPercent) : null,
+    optionalDiscountPercent: it.optionalDiscountPercent ? Number(it.optionalDiscountPercent) : null,
     commissionPercent: it.commissionPercent ? Number(it.commissionPercent) : null,
     commissionFixed: it.commissionFixed ? Number(it.commissionFixed) : null,
     expenseCommissionPercent: it.expenseCommissionPercent ? Number(it.expenseCommissionPercent) : null,

@@ -154,12 +154,23 @@ export default async function RentalDetailPage({
     // Una cuenta Bitcoin no recibe ingresos ni egresos (solo traspasos en BTC).
     where: { active: true, isBitcoin: false, ...(canSeeFinanceOnly ? {} : { financeOnly: false }) },
     orderBy: { ordering: "asc" },
-    select: { id: true, name: true, adjustmentPercent: true, reference: true, requiresNote: true, ownership: true, parentId: true },
+    select: {
+      id: true,
+      name: true,
+      adjustmentPercent: true,
+      optionalDiscountPercent: true,
+      reference: true,
+      requiresNote: true,
+      ownership: true,
+      parentId: true,
+    },
   });
   const paymentMethods = rawPaymentMethods.map((m) => ({
     id: m.id,
     name: m.name,
     adjustmentPercent: m.adjustmentPercent ? Number(m.adjustmentPercent) : undefined,
+    // Solo alquileres de autos ofrecen el descuento opcional (decisión del dueño).
+    optionalDiscountPercent: m.optionalDiscountPercent ? Number(m.optionalDiscountPercent) : undefined,
     reference: m.reference ?? undefined,
     requiresNote: m.requiresNote,
     parentId: m.parentId,
@@ -221,7 +232,7 @@ export default async function RentalDetailPage({
               accounts={serviceAccounts}
             />
           )}
-          {canAddPayment && <AddPaymentButton rentalId={rental.id} paymentMethods={paymentMethods} usdRate={usdRate} />}
+          {canAddPayment && <AddPaymentButton rentalId={rental.id} paymentMethods={paymentMethods} usdRate={usdRate} pendingBalance={balance} />}
           {canExtendRental && (
             <ExtendRentalButton
               rentalId={rental.id}

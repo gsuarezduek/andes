@@ -117,6 +117,11 @@ export type RentalPayment = {
   needsInvoice?: boolean;
   invoicingName?: string;
   invoicingCuit?: string;
+  // Descuento opcional de la cuenta que el empleado eligió aplicar (ej. 10
+  // por pagar el saldo en efectivo — `PaymentMethod.optionalDiscountPercent`).
+  // Informativo: ya está incluido en `adjustmentPercent` (negativo), que es
+  // lo que separa `amount` (cancela el saldo) de `adjustedAmount` (cobrado).
+  discountPercent?: number;
 };
 
 /** Cómo se formatea/edita cada campo de pricing. */

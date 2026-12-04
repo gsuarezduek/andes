@@ -11,6 +11,7 @@ import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import { saveReturn } from "./actions";
 import { createRemoteSignature } from "../remote-sign-actions";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
+import { computeRentalPayments } from "@/lib/rental-payments";
 
 export const metadata: Metadata = { title: "Devolución — Andes" };
 
@@ -54,7 +55,15 @@ export default async function ReturnPage({
       // Una cuenta Bitcoin no recibe ingresos ni egresos (solo traspasos en BTC).
       where: { active: true, isBitcoin: false, ...(canSeeFinanceOnly ? {} : { financeOnly: false }) },
       orderBy: { ordering: "asc" },
-      select: { id: true, name: true, adjustmentPercent: true, reference: true, requiresNote: true, parentId: true },
+      select: {
+        id: true,
+        name: true,
+        adjustmentPercent: true,
+        optionalDiscountPercent: true,
+        reference: true,
+        requiresNote: true,
+        parentId: true,
+      },
     }),
   ]);
 
@@ -84,10 +93,12 @@ export default async function ReturnPage({
         maxFuel={rental.vehicle.fuelLevels}
         language={rental.language}
         usdRate={(await getCurrentUsdRate())?.rate ?? null}
+        contractBalance={computeRentalPayments(rental).balance}
         paymentMethods={paymentMethods.map((m) => ({
           id: m.id,
           name: m.name,
           adjustmentPercent: m.adjustmentPercent ? Number(m.adjustmentPercent) : undefined,
+          optionalDiscountPercent: m.optionalDiscountPercent ? Number(m.optionalDiscountPercent) : undefined,
           reference: m.reference ?? undefined,
           requiresNote: m.requiresNote,
           parentId: m.parentId,

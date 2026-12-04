@@ -17,8 +17,24 @@ type MethodForPayment = {
   id: string;
   name: string;
   adjustmentPercent?: number;
+  /** Ver `PaymentMethod.optionalDiscountPercent`: descuento que se elige por pago. */
+  optionalDiscountPercent?: number;
   requiresNote?: boolean;
 };
+
+/**
+ * % que lleva la línea de pago: el del medio (que se aplica siempre) menos el
+ * descuento opcional, si el empleado lo marcó. Sin descuento, el del medio
+ * tal cual (mismo valor que antes de existir el descuento opcional).
+ */
+export function effectiveAdjustmentPercent(
+  method: Pick<MethodForPayment, "adjustmentPercent" | "optionalDiscountPercent"> | undefined,
+  applyDiscount: boolean,
+): number | undefined {
+  if (!method) return undefined;
+  if (!applyDiscount || !method.optionalDiscountPercent) return method.adjustmentPercent;
+  return (method.adjustmentPercent ?? 0) - method.optionalDiscountPercent;
+}
 
 /** Estado inicial: pesos, sin importe, con la cotización de referencia ya cargada. */
 export function emptyPaymentAmount(usdRate: number | null): PaymentAmountState {
@@ -48,16 +64,21 @@ export function buildPayment(
     needsInvoice?: boolean;
     invoicingName?: string;
     invoicingCuit?: string;
+    /** El empleado marcó "Aplicar descuento" (ver `OptionalDiscountCheckbox`). Nunca en una garantía. */
+    applyDiscount?: boolean;
   },
 ): RentalPayment | null {
   if (!isPaymentAmountReady(state)) return null;
   if (method.requiresNote && !opts.note.trim()) return null;
   if (opts.needsInvoice && (!opts.invoicingName?.trim() || !opts.invoicingCuit?.trim())) return null;
   const amount = parseDecimal(state.amount) ?? 0;
+  const discount = opts.applyDiscount && !opts.isGuarantee ? method.optionalDiscountPercent : undefined;
+  const pct = effectiveAdjustmentPercent(method, !!discount);
   const base = {
     methodId: method.id,
     methodName: method.name,
-    adjustmentPercent: method.adjustmentPercent,
+    adjustmentPercent: pct,
+    discountPercent: discount || undefined,
     note: method.requiresNote ? opts.note.trim() : undefined,
     isGuarantee: opts.isGuarantee || undefined,
     needsInvoice: opts.needsInvoice || undefined,
@@ -66,10 +87,57 @@ export function buildPayment(
   };
   if (state.currency === "usd") {
     const rate = parseDecimal(state.rate) ?? 0;
-    const usd = usdPaymentAmounts(amount, rate, method.adjustmentPercent);
+    const usd = usdPaymentAmounts(amount, rate, pct);
     return { ...base, amount: usd.amount, adjustedAmount: usd.adjustedAmount, usdAmount: amount, exchangeRate: rate };
   }
-  return { ...base, amount, adjustedAmount: paymentAdjustedAmount(amount, method.adjustmentPercent) };
+  return { ...base, amount, adjustedAmount: paymentAdjustedAmount(amount, pct) };
+}
+
+/**
+ * Casilla "Aplicar X% de descuento" para una cuenta con descuento opcional
+ * (ej. 10% por pagar el saldo en efectivo). Solo se muestra si la cuenta lo
+ * ofrece. Al marcarla, el llamador precarga el importe con el saldo pendiente:
+ * ese importe cancela el saldo y Caja registra lo cobrado con el descuento.
+ */
+export function OptionalDiscountCheckbox({
+  idPrefix,
+  percent,
+  checked,
+  onChange,
+}: {
+  idPrefix: string;
+  percent: number | undefined;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  if (!percent) return null;
+  return (
+    <label htmlFor={`${idPrefix}_discount`} className="flex items-start gap-2 text-sm text-foreground/70">
+      <input
+        id={`${idPrefix}_discount`}
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 h-4 w-4 rounded border-foreground/30"
+      />
+      <span>
+        Aplicar {percent}% de descuento
+        <span className="block text-xs text-foreground/50">
+          El importe cancela el saldo; se cobra y entra a Caja con el descuento.
+        </span>
+      </span>
+    </label>
+  );
+}
+
+/**
+ * Importe a precargar al marcar el descuento: el saldo pendiente, en pesos.
+ * `null` si no hay saldo positivo o el pago es en dólares (no se adivina la
+ * conversión): el empleado tipea el importe.
+ */
+export function discountPrefill(state: PaymentAmountState, pendingBalance: number | null | undefined): PaymentAmountState | null {
+  if (state.currency !== "ars" || pendingBalance == null || pendingBalance <= 0) return null;
+  return { ...state, amount: String(pendingBalance) };
 }
 
 /**
@@ -81,11 +149,14 @@ export function PaymentAmountFields({
   value,
   onChange,
   adjustmentPercent,
+  amountLabel,
 }: {
   idPrefix: string;
   value: PaymentAmountState;
   onChange: (next: PaymentAmountState) => void;
   adjustmentPercent?: number;
+  /** Etiqueta del importe en pesos (por defecto "Importe"). */
+  amountLabel?: string;
 }) {
   const isUsd = value.currency === "usd";
   const amount = parseDecimal(value.amount) ?? 0;
@@ -98,7 +169,7 @@ export function PaymentAmountFields({
       <div className="grid grid-cols-[7fr_3fr] gap-2">
         <TextField
           id={`${idPrefix}_amount`}
-          label={isUsd ? "Importe en dólares" : "Importe"}
+          label={isUsd ? "Importe en dólares" : (amountLabel ?? "Importe")}
           type="text"
           inputMode="decimal"
           prefix={isUsd ? "US$" : "$"}

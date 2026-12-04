@@ -1401,6 +1401,12 @@ model PaymentMethod {
   id                String                 @id @default(cuid())
   name              String
   adjustmentPercent Decimal?               @map("adjustment_percent") @db.Decimal(6, 2)
+  // Descuento que el empleado puede ELEGIR aplicar al cargar un pago de un
+  // alquiler con esta cuenta (casilla "Aplicar X% de descuento"), a
+  // diferencia de `adjustmentPercent`, que se aplica siempre. Caso: 10% por
+  // pagar el saldo en efectivo (no la seña). Positivo (10 = 10% menos);
+  // null = la cuenta no ofrece descuento. Solo cuentas propias.
+  optionalDiscountPercent Decimal?         @map("optional_discount_percent") @db.Decimal(6, 2)
   reference         String?                @map("reference") @db.Text
   // Si está activo, al elegir este medio (entrega o Caja) se pide un texto
   // libre obligatorio ("¿A dónde fue?") — pensado para un medio catch-all

@@ -67,6 +67,8 @@ export type PaymentMethodUpdateInput = {
   id: string;
   name: string;
   adjustmentPercent: string;
+  // Ver `PaymentMethod.optionalDiscountPercent` en el schema. Solo cuentas propias.
+  optionalDiscountPercent: string;
   reference: string;
   requiresNote: boolean;
   isCash: boolean;
@@ -190,6 +192,10 @@ export async function updatePaymentMethods(updates: PaymentMethodUpdateInput[]) 
     { mode: CommissionMode; percent: number | null; fixed: number | null; categoryId: string | null }
   >();
   for (const u of valid) {
+    const discount = percentOrNull(u.optionalDiscountPercent);
+    if (discount != null && (discount < 0 || discount >= 100)) {
+      throw new Error(`Descuento opcional inválido en "${u.name.trim()}": va de 0 a menos de 100.`);
+    }
     const percent = percentOrNull(u.commissionPercent);
     const fixed = percentOrNull(u.commissionFixed);
     if ((percent != null && (percent < 0 || percent > 100)) || (fixed != null && fixed < 0)) {
@@ -243,6 +249,7 @@ export async function updatePaymentMethods(updates: PaymentMethodUpdateInput[]) 
         data: {
           name: u.name.trim(),
           adjustmentPercent: percentOrNull(u.adjustmentPercent),
+          optionalDiscountPercent: u.ownership === "own" && !isBitcoin ? percentOrNull(u.optionalDiscountPercent) || null : null,
           reference: strOrNull(u.reference),
           requiresNote: u.requiresNote,
           isCash: isBitcoin ? false : u.isCash,

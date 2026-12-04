@@ -18,6 +18,7 @@ import type { PaymentMethod, PaymentMethodOwnership, CommissionMode } from "@pri
 export type PlainPaymentMethod = Omit<
   PaymentMethod,
   | "adjustmentPercent"
+  | "optionalDiscountPercent"
   | "commissionPercent"
   | "commissionFixed"
   | "expenseCommissionPercent"
@@ -27,6 +28,7 @@ export type PlainPaymentMethod = Omit<
   | "balanceAdjustmentBtc"
 > & {
   adjustmentPercent: number | null;
+  optionalDiscountPercent: number | null;
   commissionPercent: number | null;
   commissionFixed: number | null;
   expenseCommissionPercent: number | null;
@@ -53,6 +55,7 @@ import {
 type Draft = {
   name: string;
   adjustmentPercent: string;
+  optionalDiscountPercent: string;
   reference: string;
   ownership: PaymentMethodOwnership;
   requiresNote: boolean;
@@ -95,6 +98,7 @@ function draftFrom(it: PlainPaymentMethod): Draft {
   return {
     name: it.name,
     adjustmentPercent: it.adjustmentPercent?.toString() ?? "",
+    optionalDiscountPercent: it.optionalDiscountPercent?.toString() ?? "",
     reference: it.reference ?? "",
     ownership: it.ownership,
     requiresNote: it.requiresNote,
@@ -123,6 +127,7 @@ function draftsEqual(a: Draft, b: Draft): boolean {
   return (
     a.name === b.name &&
     a.adjustmentPercent === b.adjustmentPercent &&
+    a.optionalDiscountPercent === b.optionalDiscountPercent &&
     a.reference === b.reference &&
     a.ownership === b.ownership &&
     a.requiresNote === b.requiresNote &&
@@ -505,6 +510,18 @@ function PaymentMethodRow({
                 placeholder="Ej. 10 o -5"
               />
             </div>
+            {draft.ownership === "own" && !draft.isBitcoin && (
+              <TextField
+                id={`optionalDiscountPercent-${item.id}`}
+                label="% de descuento opcional"
+                hint="Al cargar un pago de un alquiler con esta cuenta, el empleado puede marcar “Aplicar descuento”: cancela el saldo completo y Caja registra lo cobrado con el descuento. Ej. 10 por pago en efectivo. Vacío = no se ofrece."
+                value={draft.optionalDiscountPercent}
+                onChange={(e) => setField(item.id, "optionalDiscountPercent", e.target.value)}
+                type="text"
+                inputMode="decimal"
+                placeholder="Ej. 10"
+              />
+            )}
             <TextareaField
               id={`reference-${item.id}`}
               label="Referencia (alias/CVU)"

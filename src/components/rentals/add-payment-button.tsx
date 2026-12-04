@@ -8,8 +8,11 @@ import { Modal } from "@/components/ui/modal";
 import { PaymentIcon } from "@/components/ui/icons";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import {
+  OptionalDiscountCheckbox,
   PaymentAmountFields,
   buildPayment,
+  discountPrefill,
+  effectiveAdjustmentPercent,
   emptyPaymentAmount,
   isPaymentAmountReady,
   type PaymentAmountState,
@@ -21,6 +24,7 @@ type PaymentMethodOption = {
   id: string;
   name: string;
   adjustmentPercent?: number;
+  optionalDiscountPercent?: number;
   reference?: string;
   requiresNote?: boolean;
   parentId?: string | null;
@@ -37,9 +41,12 @@ export function AddPaymentButton({
   rentalId,
   paymentMethods,
   usdRate = null,
+  pendingBalance = null,
 }: {
   rentalId: string;
   paymentMethods: PaymentMethodOption[];
+  /** Saldo pendiente de la reserva: se precarga al marcar el descuento opcional. */
+  pendingBalance?: number | null;
   /** Valor de referencia del USD (Caja) — precarga la cotización de un pago en dólares. */
   usdRate?: number | null;
 }) {
@@ -48,6 +55,7 @@ export function AddPaymentButton({
   const [amount, setAmount] = useState<PaymentAmountState>(emptyPaymentAmount(usdRate));
   const [note, setNote] = useState("");
   const [isGuarantee, setIsGuarantee] = useState(false);
+  const [applyDiscount, setApplyDiscount] = useState(false);
   const [needsInvoice, setNeedsInvoice] = useState(false);
   const [invoicingName, setInvoicingName] = useState("");
   const [invoicingCuit, setInvoicingCuit] = useState("");
@@ -62,6 +70,7 @@ export function AddPaymentButton({
     setAmount(emptyPaymentAmount(usdRate));
     setNote("");
     setIsGuarantee(false);
+    setApplyDiscount(false);
     setNeedsInvoice(false);
     setInvoicingName("");
     setInvoicingCuit("");
@@ -69,9 +78,27 @@ export function AddPaymentButton({
     setOpen(true);
   }
 
+  function selectMethod(id: string) {
+    setMethodId(id);
+    setApplyDiscount(false);
+  }
+  function toggleDiscount(checked: boolean) {
+    setApplyDiscount(checked);
+    const prefill = checked ? discountPrefill(amount, pendingBalance) : null;
+    if (prefill) setAmount(prefill);
+  }
+  const discountOn = applyDiscount && !isGuarantee;
+
   function confirm() {
     if (!selectedMethod) return;
-    const payment = buildPayment(selectedMethod, amount, { note, isGuarantee, needsInvoice, invoicingName, invoicingCuit });
+    const payment = buildPayment(selectedMethod, amount, {
+      note,
+      isGuarantee,
+      needsInvoice,
+      invoicingName,
+      invoicingCuit,
+      applyDiscount: discountOn,
+    });
     if (!payment) return;
     setError(undefined);
     start(async () => {
@@ -103,18 +130,29 @@ export function AddPaymentButton({
           label="Medio de pago"
           options={paymentMethods}
           value={methodId}
-          onChange={setMethodId}
+          onChange={selectMethod}
           placeholder="Buscar medio de pago…"
           formatOption={(m) =>
             `${m.name}${m.adjustmentPercent ? ` (${m.adjustmentPercent > 0 ? "+" : ""}${m.adjustmentPercent}%)` : ""}`
           }
         />
+        {!isGuarantee && (
+          <div className="mt-3">
+            <OptionalDiscountCheckbox
+              idPrefix="add_payment"
+              percent={selectedMethod?.optionalDiscountPercent}
+              checked={applyDiscount}
+              onChange={toggleDiscount}
+            />
+          </div>
+        )}
         <div className="mt-3">
           <PaymentAmountFields
             idPrefix="add_payment"
             value={amount}
             onChange={setAmount}
-            adjustmentPercent={selectedMethod?.adjustmentPercent}
+            adjustmentPercent={effectiveAdjustmentPercent(selectedMethod, discountOn)}
+            amountLabel={discountOn ? "Importe que cancela del saldo" : undefined}
           />
         </div>
         {selectedMethod?.reference && (

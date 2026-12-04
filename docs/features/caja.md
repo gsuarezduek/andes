@@ -174,3 +174,12 @@ Pedido del dueño: una garantía de $100.000 devuelta completa, si después se c
 - Vale para el admin y para el pedido de un empleado (se recalcula al aprobar). No deja superar lo tomado, cambiar la moneda, ni cambiar el importe de la toma de una garantía ya resuelta.
 - Editar lo cobrado de una garantía ya no le genera comisión (no aplica a garantías, ver `caja-cuentas.md`).
 - Lógica en `resolveMovementEdit`/`applyMovementEdit` (`src/lib/cash-movement-edit.ts`). Sin migración. tsc/lint/1097 tests y build en verde. **Verificado contra la base local** con una garantía de prueba de $100.000 devuelta completa: devolución → $97.000 creó el ingreso de $3.000; cobrado → $5.000 bajó la devolución a $95.000; devolución → $100.000 eliminó el ingreso; superar lo tomado y editar la toma resuelta dieron error; ninguna comisión generada. Datos de prueba borrados.
+
+## v145 — Descuento opcional por pago en efectivo (10% sobre el saldo)
+
+La empresa hace un 10% de descuento a quien paga el saldo en efectivo (no la seña). El `adjustmentPercent` del medio no servía porque se aplica siempre.
+- Campo nuevo `PaymentMethod.optionalDiscountPercent` (solo cuentas propias), en Configuración → Medios de pago: "% de descuento opcional".
+- Al cargar un pago de un alquiler con esa cuenta ("Agregar pago" de la reserva, entrega y devolución) aparece la casilla "Aplicar 10% de descuento". Al marcarla, el importe se precarga con el saldo pendiente (decisión del dueño) y la línea lleva `adjustmentPercent` −10: `amount` (70) cancela el saldo, `adjustedAmount` (63) es lo que entra a Caja y a Reportes. La línea guarda `discountPercent` y el movimiento de Caja dice "(10% de descuento)". El acta muestra "Efectivo (−10%)".
+- Nunca en una garantía. En dólares no se precarga el importe. Solo alquileres de autos, no Habitaciones (decisión del dueño). En la devolución, el saldo precargado es el del contrato más los cargos de la liquidación, menos lo ya cargado (`contractBalance` nuevo en el wizard).
+- Migración `add_payment_method_optional_discount`. tsc/lint/1276 tests en verde (+9 en `payment-amount-fields.test.ts`). Probado a 375px en local: total 100, seña 30, pago de 70 con descuento → Caja 63, saldo 0.
+- Falta: cargar el 10% en la cuenta Efectivo de producción.

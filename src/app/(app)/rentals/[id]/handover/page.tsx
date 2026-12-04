@@ -61,7 +61,15 @@ export default async function HandoverPage({
       // Una cuenta Bitcoin no recibe ingresos ni egresos (solo traspasos en BTC).
       where: { active: true, isBitcoin: false, ...(canSeeFinanceOnly ? {} : { financeOnly: false }) },
       orderBy: { ordering: "asc" },
-      select: { id: true, name: true, adjustmentPercent: true, reference: true, requiresNote: true, parentId: true },
+      select: {
+        id: true,
+        name: true,
+        adjustmentPercent: true,
+        optionalDiscountPercent: true,
+        reference: true,
+        requiresNote: true,
+        parentId: true,
+      },
     }),
   ]);
 
@@ -165,6 +173,7 @@ export default async function HandoverPage({
           id: m.id,
           name: m.name,
           adjustmentPercent: m.adjustmentPercent ? Number(m.adjustmentPercent) : undefined,
+          optionalDiscountPercent: m.optionalDiscountPercent ? Number(m.optionalDiscountPercent) : undefined,
           reference: m.reference ?? undefined,
           requiresNote: m.requiresNote,
           parentId: m.parentId,

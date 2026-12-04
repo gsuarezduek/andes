@@ -687,7 +687,9 @@ export function paymentsToCashMovements(
   return payments.map((p) => ({
     id: randomUUID(),
     type: "income" as const,
-    description: opts.description,
+    // El descuento opcional (ej. 10% por efectivo) explica por qué lo cobrado
+    // es menos que lo que canceló del saldo de la reserva.
+    description: p.discountPercent ? `${opts.description} (${p.discountPercent}% de descuento)` : opts.description,
     // Un pago en dólares entra a Caja en dólares (lo que realmente hay en mano),
     // no en su equivalente en pesos.
     amount: p.usdAmount != null ? paymentAdjustedAmount(p.usdAmount, p.adjustmentPercent) : p.adjustedAmount,

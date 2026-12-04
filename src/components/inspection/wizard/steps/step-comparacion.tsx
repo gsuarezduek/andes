@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { formatArs, type RentalPayment } from "@/lib/contract";
+import { formatArs, paidTotal, roundMoney, type RentalPayment } from "@/lib/contract";
 import { formatDateTime } from "@/lib/datetime";
 import { isLateReturn, lateReturnDetail } from "@/lib/late-return";
 import { settlementLate } from "@/lib/settlement";
@@ -225,6 +225,11 @@ export function StepComparacion({ ctx }: { ctx: StepContext }) {
             onRemove={(index) => patch({ payments: draft.payments.filter((_, i) => i !== index) })}
             totalLabel="Cobrado"
             usdRate={props.usdRate}
+            // Lo que falta cobrar: saldo del contrato de la entrega + cargos
+            // de esta devolución − lo ya cargado acá.
+            pendingBalance={roundMoney(
+              Math.max(0, props.contractBalance ?? 0) + settlement.balanceDue - paidTotal(draft.payments),
+            )}
           />
         </div>
       )}

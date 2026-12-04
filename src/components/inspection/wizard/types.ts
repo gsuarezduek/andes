@@ -107,7 +107,19 @@ export type InspectionWizardProps = {
   deductibleBase?: number;
   deductibleReduced?: number;
   /** Medios de pago activos (Configuración → Medios de pago), para "Agregar pago" en la entrega. */
-  paymentMethods?: { id: string; name: string; adjustmentPercent?: number; reference?: string; requiresNote?: boolean; parentId?: string | null }[];
+  paymentMethods?: {
+    id: string;
+    name: string;
+    adjustmentPercent?: number;
+    optionalDiscountPercent?: number;
+    reference?: string;
+    requiresNote?: boolean;
+    parentId?: string | null;
+  }[];
+  /** Devolución: saldo pendiente del contrato de la entrega (sin los cargos
+   *  de la devolución). Junto con el "Saldo a cobrar" de la Liquidación, es
+   *  lo que se precarga al marcar el descuento opcional de un pago. */
+  contractBalance?: number | null;
   /** Valor de referencia del USD (Caja): precarga la cotización de un pago en dólares. */
   usdRate?: number | null;
   /** custdata de VikRentCar: info de la reserva escrita por el staff (solo lectura). */
