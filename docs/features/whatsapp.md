@@ -199,4 +199,12 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - **"Sin cerrar":** consultas sin reserva y sin mensajes de nadie en las últimas X horas (Bandeja, 24 por defecto). Un seguimiento reinicia la cuenta y el aviso vuelve solo. "Confirmado" y archivadas no aparecen.
 - **Inicio → Alertas:** cantidad de consultas sin cerrar, y clientes que retiran o devuelven hoy y esperan respuesta.
 - **Métricas** (`/whatsapp/metricas`, solo admin; `metrics.ts`): chats por día, primera respuesta en horario de atención (y aparte la de una persona), % de consultas que terminan en reserva, motivos de pérdida y canal. No es la "conversión" de Reportes, que divide alquileres sobre conversaciones del mes.
-- Migración `whatsapp_inquiry_edited` (una columna). Probado en local a 1280 y 375px, de la consulta a la reserva. **Sin desplegar todavía.** Las consultas de antes del deploy se arman con los chats de los últimos 30 días.
+- Migración `whatsapp_inquiry_edited` (una columna). Probado en local a 1280 y 375px, de la consulta a la reserva. Desplegado el 4/12/2026 junto con v147–v149. Las consultas de antes del deploy se arman con los chats de los últimos 30 días.
+
+## v152 — Lista de chats ordenada por último mensaje
+
+- Pedido del dueño: por defecto, la lista se ordena como WhatsApp, por el último mensaje (entrante o saliente), el más reciente arriba (`lastMessageAt`).
+- Selector **"Ordenar por"** al lado del buscador: "Último mensaje" (default) o "Prioridad", el orden de antes (reclamos, retiros próximos y después por estado). La elección queda en una cookie del dispositivo (`andes-wa-sort`, un año), igual que el tema.
+- El orden vale en todas las pestañas y en el filtro por tema. En los dos órdenes las fijadas siguen arriba, como en WhatsApp. Las alertas (⚠ y la pestaña "Alertas") no cambian.
+- El orden vive en `list-sort.ts` (`sortConversations`, con tests). En "Prioridad", un empate ahora se desempata por el mensaje más reciente.
+- Sin migración. Probado en local a 375 y 1280px: los dos órdenes, la elección recordada al cambiar de pestaña y la pestaña Alertas.

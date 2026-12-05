@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { requireUser } from "@/lib/auth-helpers";
@@ -13,6 +14,7 @@ import { cleanInquiry, type InquiryData } from "@/lib/whatsapp/classification-pa
 import { classifyConversation } from "@/lib/whatsapp/classify";
 import { draftReply, type ReplyDraft } from "@/lib/whatsapp/bot/draft";
 import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
+import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
 import {
   setConversationRental,
   setConversationPinned,
@@ -300,4 +302,17 @@ export async function updateCustomer(customerId: string, conversationId: string,
   const email = String(formData.get("email") ?? "").trim() || null;
   await prisma.customer.update({ where: { id: customerId }, data: { name, email } });
   revalidatePath(`/whatsapp/${conversationId}`);
+}
+
+/** Recuerda en este dispositivo cómo ordenar la lista de chats. */
+export async function setChatSort(value: string): Promise<void> {
+  await requireUser();
+  const cookieStore = await cookies();
+  cookieStore.set(CHAT_SORT_COOKIE, parseChatSort(value), {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  revalidatePath("/whatsapp");
 }

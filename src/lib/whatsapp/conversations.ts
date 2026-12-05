@@ -5,6 +5,7 @@ import { phoneDigitForms } from "@/lib/whatsapp/phone";
 import { SESSION_WINDOW_MS } from "@/lib/whatsapp/send";
 import { isInquiryDue, isMarkedUnread, priorityRank, rentalToday, slaStatus, type SlaConfig, type TodayEvent } from "@/lib/whatsapp/triage";
 import { OPEN_INQUIRY, closeWonInquiries } from "@/lib/whatsapp/inquiries";
+import { sortConversations, type ChatSort } from "@/lib/whatsapp/list-sort";
 import type { WhatsAppCategory } from "@prisma/client";
 
 export function isSessionWindowOpen(lastInboundAt: Date | null): boolean {
@@ -134,15 +135,6 @@ export async function setConversationRental(conversationId: string, rentalId: st
   if (rentalId) await closeWonInquiries(conversationId);
 }
 
-const STATE_PRIORITY: Record<ConversationState, number> = {
-  confirm: 0,
-  transfer: 1,
-  unread: 2,
-  confirmed: 3,
-  followup: 4,
-  read: 5,
-};
-
 type InboundStats = { id: string; unread: number; awaitingSince: Date | null };
 
 /**
@@ -238,7 +230,10 @@ export async function getWhatsAppReminders() {
 /** Valores por defecto del schema, para llamadores sin la config a mano. */
 const DEFAULT_CONFIG = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20, inquiryFollowUpHours: 24 };
 
-export async function listConversations(config: SlaConfig & { inquiryFollowUpHours: number } = DEFAULT_CONFIG) {
+export async function listConversations(
+  config: SlaConfig & { inquiryFollowUpHours: number } = DEFAULT_CONFIG,
+  sort: ChatSort = "recent",
+) {
   const now = new Date();
   const [conversations, stats, todayEventOf] = await Promise.all([
     prisma.whatsAppConversation.findMany({
@@ -262,41 +257,25 @@ export async function listConversations(config: SlaConfig & { inquiryFollowUpHou
     inboundStats(),
     todayEventFinder(now),
   ]);
-  return conversations
-    .map(({ messages, inquiries, ...c }) => {
-      const state = conversationState(c);
-      const awaitingSince = stats.get(c.id)?.awaitingSince ?? null;
-      const openInquiry = inquiries?.[0] ?? null;
-      const todayEvent = todayEventOf(c);
-      return {
-        ...c,
-        lastMessage: messages[0] ?? null,
-        openInquiry,
-        todayEvent,
-        unreadCount: stats.get(c.id)?.unread ?? 0,
-        needsReply: needsReply(c),
-        state,
-        sla: slaStatus({ ...c, awaitingSince }, config, now),
-        inquiryDue: isInquiryDue({ ...c, openedAt: openInquiry?.openedAt ?? null }, config.inquiryFollowUpHours, now),
-        rank: priorityRank({ ...c, awaitingSince, state, inquiryStart: openInquiry?.startDate ?? null, today: todayEvent }, now),
-      };
-    })
-    .sort((a, b) => {
-      // Fijadas primero (siempre) — mismo criterio que WhatsApp: un pin gana
-      // incluso a "A confirmar". Después, por prioridad de estado.
-      const pinDiff = Number(b.pinnedAt != null) - Number(a.pinnedAt != null);
-      if (pinDiff !== 0) return pinDiff;
-      // Reclamos y palabras sensibles, después consultas con retiro próximo (la
-      // más cercana primero) y después el resto, por estado.
-      if (a.rank !== b.rank) return a.rank - b.rank;
-      if (a.rank === 1) return rankDate(a) - rankDate(b);
-      return STATE_PRIORITY[a.state] - STATE_PRIORITY[b.state];
-    });
-}
-
-/** Dentro de las urgentes por fecha: primero quien retira o devuelve hoy, después el retiro más cercano. */
-function rankDate(c: { todayEvent: { at: Date } | null; openInquiry: { startDate: Date | null } | null }): number {
-  return c.todayEvent ? c.todayEvent.at.getTime() - 86_400_000 * 2 : (c.openInquiry?.startDate?.getTime() ?? Infinity);
+  const rows = conversations.map(({ messages, inquiries, ...c }) => {
+    const state = conversationState(c);
+    const awaitingSince = stats.get(c.id)?.awaitingSince ?? null;
+    const openInquiry = inquiries?.[0] ?? null;
+    const todayEvent = todayEventOf(c);
+    return {
+      ...c,
+      lastMessage: messages[0] ?? null,
+      openInquiry,
+      todayEvent,
+      unreadCount: stats.get(c.id)?.unread ?? 0,
+      needsReply: needsReply(c),
+      state,
+      sla: slaStatus({ ...c, awaitingSince }, config, now),
+      inquiryDue: isInquiryDue({ ...c, openedAt: openInquiry?.openedAt ?? null }, config.inquiryFollowUpHours, now),
+      rank: priorityRank({ ...c, awaitingSince, state, inquiryStart: openInquiry?.startDate ?? null, today: todayEvent }, now),
+    };
+  });
+  return sortConversations(rows, sort);
 }
 
 /** Marca/descarta "A confirmar" a mano — el bot lo prende solo (ver reply.ts), esto es el escape manual. */

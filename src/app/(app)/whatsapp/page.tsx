@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +11,8 @@ import { inboxSettings } from "@/lib/whatsapp/inbox-settings";
 import { InboxSettingsPanel } from "@/components/whatsapp-bot/inbox-settings-panel";
 import { MAX_DOCUMENTS } from "@/lib/whatsapp/bot/documents";
 import { ConversationList } from "@/components/whatsapp/conversation-list";
+import { ChatSortSelect } from "@/components/whatsapp/chat-sort-select";
+import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { GlobalBotToggle } from "@/components/whatsapp-bot/global-bot-toggle";
 import { BotTrainingPanel } from "@/components/whatsapp-bot/bot-training-panel";
@@ -134,12 +137,13 @@ export default async function WhatsAppPage({
   const { filter, cat } = await searchParams;
   const active: FilterValue = FILTER_TABS.find((t) => t.value === filter)?.value ?? "all";
   const category = active === "jobs" ? null : parseCategory(cat);
+  const sort = parseChatSort((await cookies()).get(CHAT_SORT_COOKIE)?.value);
 
   // Bot de IA y entrenamiento: visible para cualquier empleado, no solo admin
   // — es entrenamiento en equipo, no una función administrativa.
   const botConfig = await prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
   const [allConversations, botDocuments, botEscalations] = await Promise.all([
-    listConversations(botConfig),
+    listConversations(botConfig, sort),
     prisma.whatsAppBotDocument.findMany({
       orderBy: { createdAt: "desc" },
       select: { id: true, fileName: true, sizeBytes: true, truncated: true, summarized: true, createdAt: true },
@@ -247,6 +251,7 @@ export default async function WhatsAppPage({
           openView={active === "open"}
           conversations={conversations}
           filters={filters}
+          sortControl={<ChatSortSelect sort={sort} />}
           jobAttachments={active === "jobs" ? jobAttachments : undefined}
           globalBotEnabled={botConfig.enabled}
           followUpStaleDays={botConfig.followUpStaleDays}

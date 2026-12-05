@@ -59,6 +59,7 @@ function isUnread(c: Conversation): boolean {
 export function ConversationList({
   conversations,
   filters,
+  sortControl,
   globalBotEnabled,
   followUpStaleDays,
   archivedView = false,
@@ -67,6 +68,8 @@ export function ConversationList({
 }: {
   conversations: Conversation[];
   filters?: React.ReactNode;
+  /** Selector "Ordenar por", a la derecha del buscador. */
+  sortControl?: React.ReactNode;
   globalBotEnabled: boolean;
   followUpStaleDays: number;
   /** Viendo "Archivadas": la acción pasa a ser desarchivar. */
@@ -183,27 +186,30 @@ export function ConversationList({
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
         {filters}
-        <div className="relative min-w-0">
-          <svg
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/40"
-          >
-            <circle cx="8.5" cy="8.5" r="6" />
-            <path d="M17 17l-4-4" strokeLinecap="round" />
-          </svg>
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por nombre, teléfono o mensaje…"
-            className="h-9 w-full rounded-lg border border-foreground/15 bg-transparent pl-9 pr-3 text-sm outline-none focus:border-foreground/40"
-          />
-          {searching ? (
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-foreground/40">Buscando…</span>
-          ) : null}
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/40"
+            >
+              <circle cx="8.5" cy="8.5" r="6" />
+              <path d="M17 17l-4-4" strokeLinecap="round" />
+            </svg>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar por nombre, teléfono o mensaje…"
+              className="h-9 w-full rounded-lg border border-foreground/15 bg-transparent pl-9 pr-3 text-sm outline-none focus:border-foreground/40"
+            />
+            {searching ? (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-foreground/40">Buscando…</span>
+            ) : null}
+          </div>
+          {sortControl ? <div className="shrink-0">{sortControl}</div> : null}
         </div>
       </div>
 
