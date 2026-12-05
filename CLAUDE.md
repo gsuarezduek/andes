@@ -89,6 +89,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Garantías** (`CashMovement.isGuarantee`) vinculadas a una reserva o estadía nunca cuentan como cobrado: toda suma de lo pagado filtra `isGuarantee: false`.
 - **Singletons** `id=1`: `ConditionSettings`, `EmailSettings`, `WhatsAppSettings`, `WhatsAppBotConfig`.
 - **Reportes** está cacheado (`unstable_cache`, tag `reports`): un cambio que lo afecte llama a `revalidateTag("reports")`. El dashboard del Home no se cachea a propósito.
+- **Precios y condiciones en textos para el cliente** (plantillas rápidas, bot): salen de `src/lib/whatsapp/template-values.ts` (variables `{{…}}`); no se escriben montos fijos ni se recalcula la tarifa por otro lado (v154).
 - **De cara al cliente** (acta, emails, bot, pantalla de firma): nunca el apodo interno del auto. Usar `vehicleBrandModel` (`src/lib/vehicle-ui.ts`).
 
 **Next.js / React (Next 16, React 19)**
@@ -135,7 +136,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v153.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v155.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -148,6 +149,7 @@ Así este archivo no vuelve a crecer:
 - Completar las plantillas de WhatsApp `/licencia` y `/butaca`, y revisar las demás (v149).
 - Cargar en Configuración → Medios de pago el 10% de descuento opcional de la cuenta Efectivo (v145).
 - Cargar en Configuración → Medios de pago el ajuste de saldo de Stripe (v44, en `caja-cuentas.md`) y el de los 4 asociados (v70).
+- Correr «Revisar montos fijos» en WhatsApp → Plantillas para pasar los montos escritos a mano a variables (v154).
 - Varias secciones del historial dicen "sin desplegar todavía" y pueden estar desactualizadas: antes de asumir algo de producción, confirmarlo (por ejemplo, `npx prisma migrate status` contra Railway).
 
 <!-- BEGIN:nextjs-agent-rules -->

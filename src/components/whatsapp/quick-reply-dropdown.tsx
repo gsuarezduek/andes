@@ -1,6 +1,7 @@
 "use client";
 
 import type { QuickReplyOption } from "@/lib/whatsapp/quick-replies";
+import { fillTemplate, type TemplateContext } from "@/lib/whatsapp/template-vars";
 
 /**
  * Lista flotante que aparece arriba del compositor al escribir "/" (ver
@@ -11,6 +12,7 @@ import type { QuickReplyOption } from "@/lib/whatsapp/quick-replies";
 export function QuickReplyDropdown({
   replies,
   query,
+  context,
   activeIndex,
   onHover,
   onSelect,
@@ -18,6 +20,7 @@ export function QuickReplyDropdown({
 }: {
   replies: QuickReplyOption[];
   query: string;
+  context: TemplateContext;
   activeIndex: number;
   onHover: (index: number) => void;
   onSelect: (reply: QuickReplyOption) => void;
@@ -36,7 +39,7 @@ export function QuickReplyDropdown({
                 className={`block w-full px-3 py-2 text-left text-sm ${i === activeIndex ? "bg-foreground/10" : "hover:bg-foreground/5"}`}
               >
                 <p className="font-medium">/{r.shortcut}</p>
-                <p className="truncate text-xs text-foreground/60">{r.filled}</p>
+                <p className="truncate text-xs text-foreground/60">{fillTemplate(r.text, context)}</p>
               </button>
             </li>
           ))}

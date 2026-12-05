@@ -18,7 +18,21 @@ export type GeneralConditions = {
    * pasa: ahí ya viene la franquicia del auto puntual (`deductiblesFor`).
    */
   truck?: { deductible: number | null; deductibleReduced: number | null; models: string[] };
+  /**
+   * Solo el bot (los mismos valores que las variables de las plantillas,
+   * `template-values.ts`): pack de km, hora extra, recargo con tarjeta de la
+   * web y entrega en hotel por tramo (catálogo de VikRentCar).
+   */
+  kmPack?: { car: number | null; truck: number | null };
+  extraHourPercent?: number | null;
+  cardSurcharge?: string | null;
+  hotelDelivery?: { car: number | null; truck: number | null };
 };
+
+/** "$20000" o "$20000 en autos; $35000 en camionetas". */
+function carTruckText(car: number, truck: number | null): string {
+  return truck == null || truck === car ? `$${car}` : `$${car} en autos; $${truck} en camionetas`;
+}
 
 /** "$600000" o, si la de camionetas es otra, "$600000 en autos; $900000 en camionetas (Spin, Amarok)". */
 function deductibleText(car: number, truck: number | null | undefined, models: string[] | null): string {
@@ -41,6 +55,18 @@ export function buildConditionLines(conditions: GeneralConditions | null): strin
     const models = conditions.deductible != null ? null : (truck?.models ?? null);
     lines.push(
       `Franquicia reducida con "mejora de seguro": ${deductibleText(conditions.deductibleReduced, truck?.deductibleReduced, models)}.`,
+    );
+  }
+  if (conditions.kmPack?.car != null) {
+    lines.push(`Pack de km adicional (200 km): ${carTruckText(conditions.kmPack.car, conditions.kmPack.truck)} por pack.`);
+  }
+  if (conditions.extraHourPercent != null) {
+    lines.push(`Hora extra: ${conditions.extraHourPercent}% de la tarifa diaria por cada hora.`);
+  }
+  if (conditions.cardSurcharge != null) lines.push(`Recargo al pagar con tarjeta en la web: ${conditions.cardSurcharge}.`);
+  if (conditions.hotelDelivery?.car != null) {
+    lines.push(
+      `Entrega o retiro en un hotel de la Ciudad de Mendoza: ${carTruckText(conditions.hotelDelivery.car, conditions.hotelDelivery.truck)} por tramo.`,
     );
   }
   return lines;

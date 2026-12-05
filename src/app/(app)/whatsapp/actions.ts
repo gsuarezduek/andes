@@ -14,6 +14,7 @@ import { cleanInquiry, type InquiryData } from "@/lib/whatsapp/classification-pa
 import { classifyConversation } from "@/lib/whatsapp/classify";
 import { draftReply, type ReplyDraft } from "@/lib/whatsapp/bot/draft";
 import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
+import { hasUnresolvedMarker } from "@/lib/whatsapp/template-vars";
 import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
 import {
   setConversationRental,
@@ -46,6 +47,7 @@ export async function sendMessage(
   const text = String(formData.get("text") ?? "").trim();
   const file = formData.get("file");
   if (hasBlank(text)) return { error: "Falta completar lo que está entre corchetes." };
+  if (hasUnresolvedMarker(text)) return { error: "Hay datos de la plantilla sin valor ({{…}}): reemplazalos a mano antes de enviar." };
 
   try {
     if (file instanceof File && file.size > 0) {

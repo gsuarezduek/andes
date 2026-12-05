@@ -6,7 +6,9 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { sendMessage, suggestReply, type MessageActionState } from "@/app/(app)/whatsapp/actions";
 import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
 import { matchQuickReplies } from "@/lib/whatsapp/quick-reply-match";
-import type { QuickReplyOption } from "@/lib/whatsapp/quick-replies";
+import type { QuickReplySetup } from "@/lib/whatsapp/quick-replies";
+import { fillTemplate, splitByMarkers, unresolvedMarkers } from "@/lib/whatsapp/template-vars";
+import { MissingValues } from "@/components/whatsapp/template-text";
 import { QuickReplyDropdown } from "@/components/whatsapp/quick-reply-dropdown";
 import { QuickReplyManagerModal } from "@/components/whatsapp/quick-reply-manager";
 import { EmojiPicker } from "@/components/whatsapp/emoji-picker";
@@ -15,17 +17,23 @@ import { AttachmentPreview } from "@/components/whatsapp/attachment-preview";
 const initialState: MessageActionState = {};
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024; // 16 MB — mismo tope que valida el servidor (ver whatsapp/actions.ts)
 
-export function SendForm({ conversationId, quickReplies }: { conversationId: string; quickReplies: QuickReplyOption[] }) {
+export function SendForm({ conversationId, setup }: { conversationId: string; setup: QuickReplySetup }) {
   const action = sendMessage.bind(null, conversationId);
   const [state, formAction] = useActionState(action, initialState);
   const formRef = useRef<HTMLFormElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  // Valores de las `{{variables}}` para este chat (precios del día de la consulta).
+  const context = setup.context;
 
   // Plantillas rápidas ("/") — ver quick-reply-match.ts. `replies` es la
   // lista viva (se actualiza sola al crear/editar/borrar desde el modal, sin
   // recargar la conversación).
-  const [replies, setReplies] = useState(quickReplies);
+  const [replies, setReplies] = useState(setup.replies);
+  // Copia del texto solo para pintar en rojo los `{{datos}}` sin valor; el
+  // textarea sigue sin controlar (lo resetea el envío exitoso).
+  const [composerText, setComposerText] = useState("");
   const [slashQuery, setSlashQuery] = useState<string | null>(null); // null = cerrado
   const [suppressed, setSuppressed] = useState(false); // Escape lo cierra hasta la próxima tecla
   const [activeIndex, setActiveIndex] = useState(0);
@@ -45,6 +53,7 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
   const filtered = useMemo(() => matchQuickReplies(replies, slashQuery ?? ""), [replies, slashQuery]);
   const dropdownOpen = slashQuery !== null && !suppressed;
   const clampedIndex = Math.min(activeIndex, Math.max(filtered.length - 1, 0));
+  const hasMarkers = splitByMarkers(composerText).some((p) => p.marker);
 
   // Ajusta el alto al contenido (hasta el tope de max-h en el className).
   const autoResize = useCallback(() => {
@@ -81,6 +90,7 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
     autoResize();
     setSuppressed(false);
     const value = textRef.current?.value ?? "";
+    setComposerText(value);
     const firstLine = value.split("\n", 1)[0];
     const nextQuery = firstLine.startsWith("/") ? firstLine.slice(1) : null;
     setSlashQuery(nextQuery);
@@ -94,6 +104,7 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
     const start = el.selectionStart ?? el.value.length;
     const end = el.selectionEnd ?? el.value.length;
     el.value = el.value.slice(0, start) + snippet + el.value.slice(end);
+    setComposerText(el.value);
     autoResize();
     el.focus();
     const cursor = start + snippet.length;
@@ -105,6 +116,7 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
     const el = textRef.current;
     if (!el) return;
     el.value = text;
+    setComposerText(text);
     setSlashQuery(null);
     autoResize();
     el.focus();
@@ -141,6 +153,14 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
       const end = el.value.indexOf("]", start);
       el.focus();
       el.setSelectionRange(start, end < 0 ? el.value.length : end + 1);
+      return;
+    }
+    const missing = el ? unresolvedMarkers(el.value, context) : [];
+    if (el && missing.length > 0) {
+      e.preventDefault();
+      setComposerError(`Hay datos sin valor: ${missing.map((m) => m.raw).join(", ")}. Reemplazalos a mano antes de enviar.`);
+      el.focus();
+      el.setSelectionRange(missing[0].start, missing[0].end);
       return;
     }
     setComposerError(undefined);
@@ -194,7 +214,7 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
       setActiveIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (filtered.length > 0) insertReplyText(filtered[clampedIndex].filled);
+      if (filtered.length > 0) insertReplyText(fillTemplate(filtered[clampedIndex].text, context));
       else openManager(slashQuery || undefined);
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -218,6 +238,7 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
           }
           setAttachment(null);
           setAttachmentError(undefined);
+          setComposerText("");
         }}
         className="flex flex-col gap-2 border-t border-foreground/10 pt-3"
       >
@@ -244,14 +265,39 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
             <QuickReplyDropdown
               replies={filtered}
               query={slashQuery ?? ""}
+              context={context}
               activeIndex={clampedIndex}
               onHover={setActiveIndex}
-              onSelect={(r) => insertReplyText(r.filled)}
+              onSelect={(r) => insertReplyText(fillTemplate(r.text, context))}
               onManage={() => openManager(slashQuery || undefined)}
             />
           )}
+          <div className="relative min-w-0 flex-1">
+            {/* Calco del texto detrás del textarea (transparente) para marcar en
+                rojo los datos sin valor: un textarea no puede pintar partes. */}
+            {hasMarkers ? (
+              <div
+                ref={mirrorRef}
+                aria-hidden
+                className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words rounded-lg border border-transparent p-2.5 text-base text-transparent"
+              >
+                {splitByMarkers(composerText).map((part, i) =>
+                  part.marker ? (
+                    <mark key={i} className="rounded-sm bg-red-500/30 text-transparent">
+                      {part.text}
+                    </mark>
+                  ) : (
+                    <span key={i}>{part.text}</span>
+                  ),
+                )}
+                {"\n"}
+              </div>
+            ) : null}
           <textarea
             ref={textRef}
+            onScroll={(e) => {
+              if (mirrorRef.current) mirrorRef.current.scrollTop = e.currentTarget.scrollTop;
+            }}
             onInput={handleInput}
             onKeyDown={handleKeyDown}
             onBlur={() => window.setTimeout(() => setSuppressed(true), 150)}
@@ -260,10 +306,12 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
             rows={2}
             placeholder={attachedFile ? "Agregá un texto (opcional)…" : 'Escribí un mensaje… (probá "/" para una plantilla)'}
             required={!attachedFile}
-            className="max-h-[40vh] min-h-[2.5rem] w-full flex-1 resize-none rounded-lg border border-foreground/15 bg-transparent p-2.5 text-base outline-none focus:border-foreground/40"
+            className="relative block max-h-[40vh] min-h-[2.5rem] w-full resize-none rounded-lg border border-foreground/15 bg-transparent p-2.5 text-base outline-none focus:border-foreground/40"
           />
+          </div>
           <SubmitButton pendingLabel="Enviando…">Enviar</SubmitButton>
         </div>
+        <MissingValues text={composerText} context={context} />
         <div className="flex items-center gap-1">
           <input ref={fileInputRef} type="file" name="file" onChange={handleFileChange} className="hidden" />
           <button
@@ -317,6 +365,8 @@ export function SendForm({ conversationId, quickReplies }: { conversationId: str
         onClose={() => setManagerOpen(false)}
         replies={replies}
         onChange={setReplies}
+        context={context}
+        canReview={setup.canReview}
         onUse={insertReplyText}
         initialShortcut={managerSeed}
       />

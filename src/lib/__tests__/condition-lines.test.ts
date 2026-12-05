@@ -50,4 +50,23 @@ describe("buildConditionLines", () => {
     });
     expect(lines).toEqual(["Franquicia del seguro: $600000."]);
   });
+
+  it("para el bot: pack de km, hora extra, recargo con tarjeta y hotel (los mismos datos que las plantillas)", () => {
+    const lines = buildConditionLines({
+      kmPerDay: null,
+      extraKmRate: null,
+      deductible: null,
+      deductibleReduced: null,
+      kmPack: { car: 20000, truck: 35000 },
+      extraHourPercent: 10,
+      cardSurcharge: "0%",
+      hotelDelivery: { car: 27500, truck: 33000 },
+    });
+    expect(lines).toEqual([
+      "Pack de km adicional (200 km): $20000 en autos; $35000 en camionetas por pack.",
+      "Hora extra: 10% de la tarifa diaria por cada hora.",
+      "Recargo al pagar con tarjeta en la web: 0%.",
+      "Entrega o retiro en un hotel de la Ciudad de Mendoza: $27500 en autos; $33000 en camionetas por tramo.",
+    ]);
+  });
 });

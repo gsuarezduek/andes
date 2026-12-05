@@ -6,7 +6,7 @@ import { SendForm } from "@/components/whatsapp/send-form";
 import { ReopenForm } from "@/components/whatsapp/reopen-form";
 import { ScrollToBottom } from "@/components/whatsapp/scroll-to-bottom";
 import { SearchIcon } from "@/components/ui/icons";
-import type { QuickReplyOption } from "@/lib/whatsapp/quick-replies";
+import type { QuickReplySetup } from "@/lib/whatsapp/quick-replies";
 
 type TemplateOption = { id: string; name: string; language: string; variableCount: number };
 
@@ -35,7 +35,7 @@ export function ConversationThread({
   messages: MessageData[];
   windowOpen: boolean;
   templates: TemplateOption[];
-  quickReplies: QuickReplyOption[];
+  quickReplies: QuickReplySetup;
   /** Aviso fijo arriba del cuadro de texto: se abre el chat por abajo y lo del encabezado no se ve. */
   notice?: ReactNode;
 }) {
@@ -85,7 +85,7 @@ export function ConversationThread({
       {notice ? <div>{notice}</div> : null}
 
       {windowOpen ? (
-        <SendForm conversationId={conversationId} quickReplies={quickReplies} />
+        <SendForm conversationId={conversationId} setup={quickReplies} />
       ) : (
         <ReopenForm conversationId={conversationId} templates={templates} />
       )}

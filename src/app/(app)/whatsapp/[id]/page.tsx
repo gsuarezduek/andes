@@ -10,7 +10,7 @@ import {
   autoLinkRentalIfUnambiguous,
 } from "@/lib/whatsapp/conversations";
 import { getRentalPickerOptions } from "@/lib/cash";
-import { listQuickReplies } from "@/lib/whatsapp/quick-replies";
+import { getQuickReplySetup, NO_QUICK_REPLIES } from "@/lib/whatsapp/quick-replies";
 import { ButtonLink } from "@/components/ui/button";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ConversationThread } from "@/components/whatsapp/conversation-thread";
@@ -32,7 +32,7 @@ const PANEL_TITLE = "text-sm font-semibold";
 export const metadata: Metadata = { title: "WhatsApp — Andes" };
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { id } = await params;
 
   const conversation = await getConversation(id);
@@ -65,7 +65,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           select: { id: true, name: true, language: true, variableCount: true },
         }),
     prisma.whatsAppBotConfig.findUnique({ where: { id: 1 }, select: { enabled: true } }),
-    windowOpen ? listQuickReplies() : Promise.resolve([]),
+    windowOpen ? getQuickReplySetup(conversation.id, user.role) : Promise.resolve(NO_QUICK_REPLIES),
   ]);
 
   const [current, ...otherRentals] = chatRentals;
