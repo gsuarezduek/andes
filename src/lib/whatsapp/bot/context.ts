@@ -42,6 +42,7 @@ export async function buildReplyInput(
       blockedWords: config.blockedWords as string[],
       escalationWords: config.escalationWords as string[],
       examples: config.examples as { question: string; answer: string }[],
+      model: config.model,
     },
     knowledgeBlock,
     conditions,

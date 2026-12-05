@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useAutosave } from "@/components/whatsapp-bot/use-autosave";
 import { testBotPlayground, addPlaygroundExample } from "@/app/(app)/settings/whatsapp/bot/actions";
 import type { TranscriptTurn } from "@/lib/whatsapp/bot/reply";
+import { BOT_MODELS } from "@/lib/whatsapp/bot/models";
 
 type Turn = TranscriptTurn & { escalate?: boolean; outcome?: "none" | "client_accepted" | "awaiting_client" };
 
@@ -91,6 +92,8 @@ export function Playground() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // "" = el modelo guardado en Personalidad. Otro valor prueba ese modelo sin cambiar el del bot en vivo.
+  const [model, setModel] = useState("");
   const [pending, start] = useTransition();
 
   const send = () => {
@@ -101,7 +104,10 @@ export function Playground() {
     setTurns(next);
     setDraft("");
     start(async () => {
-      const result = await testBotPlayground(next.map(({ role, content }) => ({ role, content })));
+      const result = await testBotPlayground(
+        next.map(({ role, content }) => ({ role, content })),
+        model || undefined,
+      );
       if (result.error) {
         setError(result.error);
         return;
@@ -116,6 +122,24 @@ export function Playground() {
         Probá cómo respondería el bot ahora mismo, sin mandar nada real. Marcá cada respuesta como buena o corregila —
         queda guardada como Ejemplo para la próxima.
       </p>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Probar con</span>
+        <select
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+          className="rounded-lg border border-foreground/15 bg-transparent p-2.5 text-base outline-none focus:border-foreground/40"
+        >
+          <option value="">El modelo guardado en Personalidad</option>
+          {BOT_MODELS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-foreground/50">
+          Sirve para comparar modelos antes de cambiarlo: no cambia el que usa el bot con los clientes.
+        </span>
+      </label>
       <div className="flex min-h-[200px] flex-col gap-2 rounded-xl border border-foreground/10 p-3">
         {turns.length === 0 ? (
           <p className="text-sm text-foreground/40">Escribí como si fueras un cliente…</p>

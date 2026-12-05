@@ -11,6 +11,7 @@ import { buildKnowledgeBlock } from "@/lib/whatsapp/bot/knowledge";
 import { generateBotReply, type BotTools, type TranscriptTurn } from "@/lib/whatsapp/bot/reply";
 import { checkAvailability } from "@/lib/whatsapp/bot/availability";
 import { todayContextLine } from "@/lib/whatsapp/bot/rental-context";
+import { isBotModelId } from "@/lib/whatsapp/bot/models";
 
 // Todas las acciones de esta pestaña usan `requireUser` (no `requireAdmin`) a
 // propósito: es "entrenamiento en equipo" — cualquier empleado carga
@@ -44,11 +45,13 @@ type PersonalityPatch = Partial<{
   onlyNewConversations: boolean;
   trainingPhones: string[];
   prompt: string;
+  model: string;
 }>;
 
 /** Autoguardado: se llama en cada cambio (checkbox, chip agregada/sacada, o texto con debounce) — sin botón "Guardar". */
 export async function updatePersonality(patch: PersonalityPatch) {
   await requireUser();
+  if (patch.model !== undefined && !isBotModelId(patch.model)) return;
   await getOrCreateConfig();
   await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: patch });
   revalidateBotPages();
@@ -191,8 +194,9 @@ export type PlaygroundResult = {
  * Playground: corre `generateBotReply` con la config YA GUARDADA (personalidad,
  * seguridad, ejemplos, documentos) contra una transcripción armada en el
  * frontend. No persiste ni manda nada real por WhatsApp.
+ * `modelOverride` prueba otro modelo de la lista sin cambiar el guardado.
  */
-export async function testBotPlayground(transcript: TranscriptTurn[]): Promise<PlaygroundResult> {
+export async function testBotPlayground(transcript: TranscriptTurn[], modelOverride?: string): Promise<PlaygroundResult> {
   await requireUser();
   const [config, knowledgeBlock, conditions] = await Promise.all([
     getOrCreateConfig(),
@@ -216,6 +220,8 @@ export async function testBotPlayground(transcript: TranscriptTurn[]): Promise<P
         blockedWords: config.blockedWords as string[],
         escalationWords: config.escalationWords as string[],
         examples: config.examples as { question: string; answer: string }[],
+        // El Playground puede probar otro modelo de la lista sin tocar el guardado.
+        model: modelOverride && isBotModelId(modelOverride) ? modelOverride : config.model,
       },
       knowledgeBlock,
       conditions,

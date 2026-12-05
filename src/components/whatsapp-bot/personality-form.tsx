@@ -1,29 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { TextareaField } from "@/components/ui/fields";
+import { SelectField, TextareaField } from "@/components/ui/fields";
 import { WordChipsInput } from "@/components/whatsapp-bot/word-chips-input";
 import { AutosaveStatus } from "@/components/whatsapp-bot/autosave-status";
 import { useAutosave } from "@/components/whatsapp-bot/use-autosave";
 import { useDebouncedCallback } from "@/lib/client/use-debounced-callback";
 import { updatePersonality } from "@/app/(app)/settings/whatsapp/bot/actions";
+import { BOT_MODELS, resolveBotModel } from "@/lib/whatsapp/bot/models";
 
 export function PersonalityForm({
   enabled: initialEnabled,
   onlyNewConversations: initialOnlyNewConversations,
   trainingPhones: initialTrainingPhones,
   prompt: initialPrompt,
+  model: initialModel,
 }: {
   enabled: boolean;
   onlyNewConversations: boolean;
   trainingPhones: string[];
   prompt: string;
+  model: string;
 }) {
   const { pending, saved, run } = useAutosave();
   const [enabled, setEnabled] = useState(initialEnabled);
   const [onlyNewConversations, setOnlyNewConversations] = useState(initialOnlyNewConversations);
   const [trainingPhones, setTrainingPhones] = useState(initialTrainingPhones);
   const [prompt, setPrompt] = useState(initialPrompt);
+  const [model, setModel] = useState(resolveBotModel(initialModel).id);
 
   const debouncedSavePrompt = useDebouncedCallback((value: string) => {
     run(() => updatePersonality({ prompt: value.trim() }));
@@ -75,6 +79,23 @@ export function PersonalityForm({
           run(() => updatePersonality({ trainingPhones: next }));
         }}
       />
+
+      <SelectField
+        id="model"
+        label="Modelo de IA"
+        value={model}
+        onChange={(e) => {
+          setModel(e.target.value);
+          run(() => updatePersonality({ model: e.target.value }));
+        }}
+        hint={`${resolveBotModel(model).description} Lo usan el bot, el borrador con IA y el Playground.`}
+      >
+        {BOT_MODELS.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.label}
+          </option>
+        ))}
+      </SelectField>
 
       <TextareaField
         id="prompt"

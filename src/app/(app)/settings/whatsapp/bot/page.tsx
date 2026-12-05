@@ -49,6 +49,7 @@ export default async function WhatsAppBotSettingsPage() {
             onlyNewConversations={config.onlyNewConversations}
             trainingPhones={config.trainingPhones as string[]}
             prompt={config.prompt}
+            model={config.model}
           />
         }
         policies={<PoliciesEditor policies={config.policies as { topic: string; text: string }[]} />}

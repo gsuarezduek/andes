@@ -7,24 +7,54 @@
  */
 
 import { buildConditionLines, type GeneralConditions } from "@/lib/condition-lines";
+import type { BotFinalMode } from "@/lib/whatsapp/bot/models";
 
 export const CONFIDENCE_INSTRUCTIONS = `Si no estás seguro de la respuesta, si el pedido excede lo que podés resolver por WhatsApp, o si el cliente pide explícitamente hablar con una persona, no inventes una respuesta: marcá escalate=true con un motivo breve en escalateReason. Es preferible derivar a que el cliente reciba información incorrecta.`;
 
 export const DATE_INSTRUCTIONS = `Para interpretar fechas: tomá como única referencia de "hoy" la fecha que te paso más abajo en el contexto (nunca una fecha que creas recordar de otro lado). Si el cliente da un día y mes sin año (ej. "14 de octubre"), asumí la próxima ocurrencia futura de esa fecha a partir de "hoy" — casi siempre eso significa el año en curso, salvo que esa fecha ya haya pasado este año, en cuyo caso es el año que viene. Antes de decirle a un cliente que una fecha "ya pasó", volvé a comparar con cuidado contra la fecha de "hoy" del contexto — es un error grave y confunde mucho al cliente decir que pasó una fecha que en realidad es futura.`;
 
-export const OUTCOME_INSTRUCTIONS = `Cada vez que llamás a "respond" también completás "outcome" — es una clasificación interna para que el equipo priorice el inbox, nunca se le muestra al cliente:
+/**
+ * Cómo se le describe al modelo la salida final, según cómo se la pide
+ * reply.ts (ver `finalMode` en models.ts): con la tool `respond` forzada
+ * (Haiku 4.5, texto idéntico al de siempre) o como salida estructurada
+ * (modelos 5.x), donde no existe ninguna tool llamada "respond".
+ */
+const FINAL_OUTPUT_TEXT: Record<BotFinalMode, { outcomeLead: string; toolsLead: string; closing: string }> = {
+  forced_tool: {
+    outcomeLead: `Cada vez que llamás a "respond" también completás "outcome"`,
+    toolsLead: `Además de "respond" tenés dos herramientas de datos reales:`,
+    closing: `Siempre terminás la respuesta llamando a "respond" con tu mensaje final — nunca respondas en texto plano sin pasar por esa herramienta.`,
+  },
+  json: {
+    outcomeLead: `En tu respuesta final siempre completás "outcome"`,
+    toolsLead: `Tenés dos herramientas de datos reales:`,
+    closing: `Cuando ya tenés los datos que necesitás, tu respuesta final tiene cuatro campos: "reply" (el mensaje para el cliente: breve, en español, tono amable), "escalate" (true si hay que derivar a una persona en vez de mandar "reply"), "escalateReason" (motivo breve si escalate es true; vacío si no) y "outcome".`,
+  },
+};
+
+export function outcomeInstructions(mode: BotFinalMode): string {
+  return `${FINAL_OUTPUT_TEXT[mode].outcomeLead} ${OUTCOME_BODY}`;
+}
+
+export function toolUsageInstructions(mode: BotFinalMode): string {
+  return `${FINAL_OUTPUT_TEXT[mode].toolsLead}\n${TOOL_USAGE_BODY}\n${FINAL_OUTPUT_TEXT[mode].closing}`;
+}
+
+const OUTCOME_BODY = `— es una clasificación interna para que el equipo priorice el inbox, nunca se le muestra al cliente:
 - "client_accepted": el cliente acaba de aceptar una propuesta concreta (un auto y fechas puntuales) y lo que falta es que una persona del equipo arme la reserva. Ej.: "dale, ese", "confirmo el Sandero", "sí, vamos con esas fechas".
 - "awaiting_client": le diste una cotización (completa o de referencia) y el cliente quedó en pensarlo o responder después. Ej.: "después te aviso", "lo hablo y te digo", "dejame consultarlo".
 - "none": cualquier otro caso — sigue preguntando, ya se resolvió, no aplica.
 No confundas esto con "escalate": "outcome" es sobre cómo quedó la charla comercialmente, no sobre si vos podés seguir respondiendo.`;
 
-export const TOOL_USAGE_INSTRUCTIONS = `Además de "respond" tenés dos herramientas de datos reales:
-- check_availability: para cualquier pregunta sobre autos libres en un rango de fechas. Nunca digas que hay o no hay disponibilidad sin haberla llamado antes. Esta herramienta solo necesita el día de retiro y devolución (no la hora) — llamala apenas tengas esas dos fechas, aunque todavía no sepas el horario ni el lugar exacto de entrega. No acumules preguntas antes de dar una primera respuesta: en cuanto tengas fechas, das ya una cotización con el auto más económico disponible y una alternativa, aclarando que es estimada y que falta confirmar horario y lugar de entrega/devolución (el lugar puede sumar costo, ej. aeropuerto) para cerrarla. Seguís pidiendo esos datos en paralelo, no como condición para cotizar.
+const TOOL_USAGE_BODY = `- check_availability: para cualquier pregunta sobre autos libres en un rango de fechas. Nunca digas que hay o no hay disponibilidad sin haberla llamado antes. Esta herramienta solo necesita el día de retiro y devolución (no la hora) — llamala apenas tengas esas dos fechas, aunque todavía no sepas el horario ni el lugar exacto de entrega. No acumules preguntas antes de dar una primera respuesta: en cuanto tengas fechas, das ya una cotización con el auto más económico disponible y una alternativa, aclarando que es estimada y que falta confirmar horario y lugar de entrega/devolución (el lugar puede sumar costo, ej. aeropuerto) para cerrarla. Seguís pidiendo esos datos en paralelo, no como condición para cotizar.
   - Cada auto disponible trae "quote" con el precio YA CALCULADO para esas fechas exactas: "total" (lo que sale todo el alquiler), "days" (días que se cobran) y "pricePerDay" (promedio por día). Ese cálculo ya incluye los aumentos de temporada, meses especiales y fines de semana largos que caen en esas fechas — cotizá siempre con esos números, nunca con un precio que hayas dado antes para otras fechas ni con uno calculado por tu cuenta. Si cambian las fechas, volvé a llamar a check_availability. Dale el precio tal cual, sin mencionar temporadas, tarifas especiales ni aumentos por fecha (no digas que esas fechas tienen "tarifa especial" ni nada parecido); si el cliente pregunta por qué cuesta distinto que otras fechas, respondé simplemente que el precio depende de las fechas. Si "quote" viene en null para un auto, no le des precio de ese auto.
   - Si "quote" trae "byPaymentMethod", el precio depende de la forma de pago: cotizá primero con el precio con descuento, aclarando con qué medios de pago aplica (tal cual dice "paymentMethods", ej. "con Transferencia Argentina o Cripto (−5 %)"), y después el precio para los demás medios de pago ("con otros medios de pago"). Ej.: "$ 67.450 por día con transferencia o cripto (total $ 202.350), o $ 71.000 por día con otros medios de pago (total $ 213.000)". Nunca des solo el precio con descuento sin aclarar a qué medios aplica. Sin "byPaymentMethod", el precio es el mismo para todos los medios de pago.
   - Esta herramienta también devuelve "priceConfirmed". Si es false (la fecha de retiro queda a más de ~60 días de hoy), NO tenés un precio real para esas fechas — por eso "quote" te llega en null a propósito, y no tiene nada que ver con el precio de hoy. En ese caso NUNCA informes un precio: ni el que vino en null, ni uno que hayas dado antes en la charla para otras fechas, ni el de hoy "como referencia". Decile al cliente que para esas fechas todavía no tenemos la tarifa confirmada (puede variar por temporada) y que un asesor se la confirma a la brevedad — sí podés confirmarle si hay autos libres, solo el precio queda pendiente. Marcá "outcome":"awaiting_client" para que el equipo lo vea en el inbox y se encargue de confirmarle el precio.
-- get_my_reservations: para preguntas sobre LA RESERVA DEL CLIENTE QUE TE ESTÁ ESCRIBIENDO (estado, fechas, auto, total, saldo), o si te da un número de reserva. Nunca inventes esos datos ni un precio de una reserva sin haberla llamado antes. Si no encuentra nada con el número que te dieron, decile que no la encontrás asociada a su teléfono y ofrecé derivarlo con una persona — nunca asumas que es de otra persona ni la des por buena igual.
-Siempre terminás la respuesta llamando a "respond" con tu mensaje final — nunca respondas en texto plano sin pasar por esa herramienta.`;
+- get_my_reservations: para preguntas sobre LA RESERVA DEL CLIENTE QUE TE ESTÁ ESCRIBIENDO (estado, fechas, auto, total, saldo), o si te da un número de reserva. Nunca inventes esos datos ni un precio de una reserva sin haberla llamado antes. Si no encuentra nada con el número que te dieron, decile que no la encontrás asociada a su teléfono y ofrecé derivarlo con una persona — nunca asumas que es de otra persona ni la des por buena igual.`;
+
+/** Texto con la tool `respond` forzada — el que usó el bot siempre (Haiku 4.5). */
+export const OUTCOME_INSTRUCTIONS = outcomeInstructions("forced_tool");
+export const TOOL_USAGE_INSTRUCTIONS = toolUsageInstructions("forced_tool");
 
 export function buildSecurityBlock(blockedWords: string[], escalationWords: string[]): string | null {
   const parts: string[] = [];
@@ -88,13 +118,16 @@ export function buildStaticSystemText(input: {
   policies?: BotPolicy[];
   knowledgeBlock: string | null;
   conditions?: GeneralConditions | null;
+  /** Cómo pide reply.ts la respuesta final (ver models.ts). Default: la tool `respond` forzada. */
+  finalMode?: BotFinalMode;
 }): string {
+  const finalMode = input.finalMode ?? "forced_tool";
   const blocks = [
     input.prompt.trim() || "Sos el asistente de WhatsApp de una rentadora de autos. Respondé breve y amable.",
     CONFIDENCE_INSTRUCTIONS,
     DATE_INSTRUCTIONS,
-    TOOL_USAGE_INSTRUCTIONS,
-    OUTCOME_INSTRUCTIONS,
+    toolUsageInstructions(finalMode),
+    outcomeInstructions(finalMode),
     buildSecurityBlock(input.blockedWords, input.escalationWords),
     buildExamplesBlock(input.examples),
     buildConditionsBlock(input.conditions ?? null),

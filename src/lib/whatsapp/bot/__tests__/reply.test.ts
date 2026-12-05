@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const createMock = vi.fn();
 vi.mock("@/lib/competitor-prices/llm", () => ({
-  MODEL: "test-model",
   client: () => ({ messages: { create: createMock } }),
 }));
 
@@ -119,5 +118,121 @@ describe("generateBotReply", () => {
     });
 
     expect(result.outcome).toBe("client_accepted");
+  });
+
+  it("con Haiku 4.5 (default) no manda effort ni salida estructurada", async () => {
+    createMock
+      .mockResolvedValueOnce(textOnly("nada que consultar"))
+      .mockResolvedValueOnce(toolUse("respond", { reply: "Hola", escalate: false }));
+
+    await generateBotReply({
+      config: baseConfig,
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "Hola" }],
+      tools: makeTools(),
+    });
+
+    for (const [params] of createMock.mock.calls) {
+      expect(params.model).toBe("claude-haiku-4-5-20251001");
+      expect(params.output_config).toBeUndefined();
+      expect(params.max_tokens).toBe(1024);
+    }
+  });
+});
+
+describe("generateBotReply con un modelo 5.x (salida estructurada)", () => {
+  const sonnetConfig = { ...baseConfig, model: "claude-sonnet-5-5" };
+  const jsonReply = (value: object) => ({
+    stop_reason: "end_turn",
+    // Los 5.x pueden devolver un bloque thinking antes del texto.
+    content: [
+      { type: "thinking", thinking: "", signature: "sig" },
+      { type: "text", text: JSON.stringify(value) },
+    ],
+  });
+
+  it("no fuerza ninguna tool: pide la respuesta final como JSON, con las mismas tools de datos", async () => {
+    createMock
+      .mockResolvedValueOnce(textOnly("nada que consultar"))
+      .mockResolvedValueOnce(jsonReply({ reply: "¡Hola!", escalate: false, escalateReason: "", outcome: "none" }));
+
+    const result = await generateBotReply({
+      config: sonnetConfig,
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "Hola" }],
+      tools: makeTools(),
+    });
+
+    expect(result).toEqual({ reply: "¡Hola!", escalate: false, escalateReason: null, escalateTrigger: null, outcome: "none" });
+    const [gather, final] = createMock.mock.calls.map((c) => c[0]);
+    expect(gather.model).toBe("claude-sonnet-5-5");
+    expect(gather.output_config).toEqual({ effort: "medium" });
+    expect(final.tool_choice).toEqual({ type: "none" });
+    expect(final.tools.map((t: { name: string }) => t.name)).toEqual(gather.tools.map((t: { name: string }) => t.name));
+    expect(final.output_config.effort).toBe("medium");
+    expect(final.output_config.format.type).toBe("json_schema");
+    expect(final.system[0].text).not.toContain('llamando a "respond"');
+  });
+
+  it("devuelve el turno con tool_use completo (thinking incluido) antes de la respuesta final", async () => {
+    const tools = makeTools();
+    vi.mocked(tools.getMyReservations).mockResolvedValue([]);
+    const toolTurn = {
+      stop_reason: "tool_use",
+      content: [
+        { type: "thinking", thinking: "", signature: "sig" },
+        { type: "tool_use", id: "t1", name: "get_my_reservations", input: {} },
+      ],
+    };
+    createMock
+      .mockResolvedValueOnce(toolTurn)
+      .mockResolvedValueOnce(textOnly("listo"))
+      .mockResolvedValueOnce(jsonReply({ reply: "No encuentro reservas.", escalate: false, escalateReason: "", outcome: "none" }));
+
+    await generateBotReply({
+      config: sonnetConfig,
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "¿Y mi reserva?" }],
+      tools,
+    });
+
+    const finalMessages = createMock.mock.calls[2][0].messages;
+    expect(finalMessages[1]).toEqual({ role: "assistant", content: toolTurn.content });
+    expect(finalMessages[2].content[0]).toMatchObject({ type: "tool_result", tool_use_id: "t1" });
+  });
+
+  it("deriva a una persona si el modelo se niega a responder", async () => {
+    createMock.mockResolvedValueOnce({ stop_reason: "refusal", content: [] });
+
+    const result = await generateBotReply({
+      config: sonnetConfig,
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "Hola" }],
+      tools: makeTools(),
+    });
+
+    expect(result.escalate).toBe(true);
+    expect(result.escalateTrigger).toBe("confidence");
+    expect(createMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("un modelo guardado que ya no está en la lista cae a Haiku 4.5", async () => {
+    createMock
+      .mockResolvedValueOnce(textOnly("nada"))
+      .mockResolvedValueOnce(toolUse("respond", { reply: "Hola", escalate: false }));
+
+    await generateBotReply({
+      config: { ...baseConfig, model: "claude-viejo" },
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "Hola" }],
+      tools: makeTools(),
+    });
+
+    expect(createMock.mock.calls[1][0].tool_choice).toEqual({ type: "tool", name: "respond" });
   });
 });

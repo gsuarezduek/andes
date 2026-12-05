@@ -106,4 +106,13 @@ describe("buildStaticSystemText", () => {
     expect(text).toContain("Horarios");
     expect(text).toContain("Atendemos de 8 a 20hs.");
   });
+
+  it("con salida estructurada (modelos 5.x) no menciona una tool \"respond\" que no existe", () => {
+    const base = { prompt: "", blockedWords: [], escalationWords: [], examples: [], knowledgeBlock: null };
+    expect(buildStaticSystemText(base)).toContain('llamando a "respond"');
+    const json = buildStaticSystemText({ ...base, finalMode: "json" });
+    expect(json).not.toContain('"respond"');
+    expect(json).toContain('"reply"');
+    expect(json).toContain("check_availability");
+  });
 });

@@ -3014,6 +3014,9 @@ model WhatsAppBotConfig {
 
   enabled              Boolean @default(false)
   prompt               String  @default("") @db.Text
+  // Modelo de Claude que responde (lista y forma de llamar a cada uno en
+  // src/lib/whatsapp/bot/models.ts). Default: Haiku 4.5, el de siempre (v155).
+  model                String  @default("claude-haiku-4-5-20251001")
   onlyNewConversations Boolean @default(false) @map("only_new_conversations") // deja de responder apenas un humano contesta esa conversación
 
   // Teléfonos (E.164) que ignoran `onlyNewConversations`: el bot les sigue

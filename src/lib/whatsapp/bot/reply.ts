@@ -1,6 +1,7 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
-import { client, MODEL } from "@/lib/competitor-prices/llm";
+import { client } from "@/lib/competitor-prices/llm";
+import { resolveBotModel, type BotModelOption } from "@/lib/whatsapp/bot/models";
 import { findMatch } from "@/lib/whatsapp/bot/security";
 import { buildStaticSystemText, type GeneralConditions, type BotPolicy } from "@/lib/whatsapp/bot/prompt";
 import type { AvailabilityToolResult } from "@/lib/whatsapp/bot/availability";
@@ -86,21 +87,86 @@ const DATA_TOOLS = [CHECK_AVAILABILITY_TOOL, GET_MY_RESERVATIONS_TOOL];
 /** Cota la cantidad de idas y vueltas de consulta de datos por mensaje (costo/latencia). */
 const MAX_TOOL_ROUNDS = 4;
 
+/** Misma forma que `RESPOND_TOOL`, como salida estructurada (`finalMode: "json"`, modelos 5.x). Todos los campos obligatorios: `escalateReason` vacío = sin motivo. */
+const RESPOND_SCHEMA = {
+  type: "object",
+  properties: {
+    reply: RESPOND_TOOL.input_schema.properties.reply,
+    escalate: RESPOND_TOOL.input_schema.properties.escalate,
+    escalateReason: { type: "string", description: "Motivo breve si escalate=true; vacío si no." },
+    outcome: RESPOND_TOOL.input_schema.properties.outcome,
+  },
+  required: ["reply", "escalate", "escalateReason", "outcome"],
+  additionalProperties: false,
+};
+
 type RespondInput = { reply: string; escalate: boolean; escalateReason?: string; outcome?: BotOutcome };
 
-/** Único llamado forzado a `respond` — garantiza salida estructurada siempre, tenga o no datos consultados antes. */
-async function callModelForceRespond(system: Anthropic.TextBlockParam[], messages: Anthropic.MessageParam[]): Promise<RespondInput> {
+/** El modelo se negó a responder (`stop_reason: "refusal"`, clasificadores de seguridad de los modelos 5.x): se deriva a una persona. */
+class ModelRefusalError extends Error {}
+
+/** Parámetros comunes a todas las llamadas según el modelo elegido: Haiku 4.5 no acepta `effort`; los 5.x piensan y necesitan más `max_tokens`. */
+function baseParams(model: BotModelOption) {
+  return {
+    model: model.id,
+    max_tokens: model.maxTokens,
+    ...(model.effort ? { output_config: { effort: model.effort } } : {}),
+  };
+}
+
+function assertNotRefused(msg: Anthropic.Message) {
+  if (msg.stop_reason === "refusal") throw new ModelRefusalError("El modelo se negó a responder este mensaje.");
+}
+
+/**
+ * Llamado final que garantiza una respuesta estructurada, tenga o no datos
+ * consultados antes. Dos formas según el modelo (ver `finalMode` en
+ * models.ts): forzando la tool `respond` (Haiku 4.5, como siempre) o con
+ * salida estructurada. En la segunda van las mismas `DATA_TOOLS` de la fase de
+ * consulta con `tool_choice: "none"`: la API exige declarar las tools si el
+ * historial trae tool_use, y repetir la lista tal cual mantiene el caché.
+ */
+async function callModelForFinal(
+  model: BotModelOption,
+  system: Anthropic.TextBlockParam[],
+  messages: Anthropic.MessageParam[],
+): Promise<RespondInput> {
+  if (model.finalMode === "forced_tool") {
+    const msg = await client().messages.create({
+      ...baseParams(model),
+      system,
+      tools: [RESPOND_TOOL],
+      tool_choice: { type: "tool", name: "respond" },
+      messages,
+    });
+    assertNotRefused(msg);
+    const toolUse = msg.content.find((c) => c.type === "tool_use");
+    if (!toolUse || toolUse.type !== "tool_use") throw new Error("El modelo no devolvió una respuesta.");
+    return toolUse.input as RespondInput;
+  }
+
   const msg = await client().messages.create({
-    model: MODEL,
-    max_tokens: 1024,
+    model: model.id,
+    max_tokens: model.maxTokens,
+    output_config: {
+      ...(model.effort ? { effort: model.effort } : {}),
+      format: { type: "json_schema", schema: RESPOND_SCHEMA },
+    },
     system,
-    tools: [RESPOND_TOOL],
-    tool_choice: { type: "tool", name: "respond" },
+    tools: DATA_TOOLS,
+    tool_choice: { type: "none" },
     messages,
   });
-  const toolUse = msg.content.find((c) => c.type === "tool_use");
-  if (!toolUse || toolUse.type !== "tool_use") throw new Error("El modelo no devolvió una respuesta.");
-  return toolUse.input as RespondInput;
+  assertNotRefused(msg);
+  if (msg.stop_reason === "max_tokens") throw new Error("La respuesta del modelo quedó cortada.");
+  // Leer por tipo de bloque: los modelos 5.x pueden devolver bloques `thinking` antes del texto.
+  const text = msg.content
+    .filter((c): c is Anthropic.TextBlock => c.type === "text")
+    .map((c) => c.text)
+    .join("");
+  if (!text) throw new Error("El modelo no devolvió una respuesta.");
+  const parsed = JSON.parse(text) as RespondInput;
+  return { ...parsed, escalateReason: parsed.escalateReason?.trim() || undefined };
 }
 
 async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools): Promise<unknown> {
@@ -123,10 +189,11 @@ async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools): Pr
  * `get_my_reservations` con `tool_choice: "auto"` (solo esas dos tools —
  * ver nota en `DATA_TOOLS`). En cuanto una respuesta no pide más datos
  * (`toolUses.length === 0`), corta — la respuesta final se genera aparte,
- * siempre forzada a `respond` (`callModelForceRespond`). Devuelve el
+ * siempre estructurada (`callModelForFinal`). Devuelve el
  * historial con los intercambios de tools ya resueltos.
  */
 async function gatherToolData(
+  model: BotModelOption,
   system: Anthropic.TextBlockParam[],
   transcript: TranscriptTurn[],
   tools: BotTools,
@@ -135,16 +202,17 @@ async function gatherToolData(
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const msg = await client().messages.create({
-      model: MODEL,
-      max_tokens: 1024,
+      ...baseParams(model),
       system,
       tools: DATA_TOOLS,
       tool_choice: { type: "auto" },
       messages,
     });
+    assertNotRefused(msg);
     const toolUses = msg.content.filter((c): c is Anthropic.ToolUseBlock => c.type === "tool_use");
     if (toolUses.length === 0) break; // el modelo ya tiene lo que necesita para responder
 
+    // El turno completo, con los bloques `thinking` tal cual (los modelos 5.x los necesitan intactos).
     messages.push({ role: "assistant", content: msg.content as unknown as Anthropic.ContentBlockParam[] });
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
     for (const use of toolUses) {
@@ -168,6 +236,8 @@ export async function generateBotReply(input: {
     blockedWords: string[];
     escalationWords: string[];
     examples: { question: string; answer: string }[];
+    /** Id del modelo elegido en Configuración (ver models.ts); vacío o desconocido = Haiku 4.5. */
+    model?: string | null;
   };
   knowledgeBlock: string | null;
   conditions?: GeneralConditions | null;
@@ -176,6 +246,22 @@ export async function generateBotReply(input: {
   transcript: TranscriptTurn[];
   tools: BotTools;
 }): Promise<BotReplyResult> {
+  const model = resolveBotModel(input.config.model);
+  try {
+    return await generateWithModel(model, input);
+  } catch (err) {
+    if (!(err instanceof ModelRefusalError)) throw err;
+    return {
+      reply: "",
+      escalate: true,
+      escalateReason: "El modelo de IA se negó a responder este mensaje.",
+      escalateTrigger: "confidence",
+      outcome: "none",
+    };
+  }
+}
+
+async function generateWithModel(model: BotModelOption, input: Parameters<typeof generateBotReply>[0]): Promise<BotReplyResult> {
   const staticText = buildStaticSystemText({
     prompt: input.config.prompt,
     blockedWords: input.config.blockedWords,
@@ -184,14 +270,15 @@ export async function generateBotReply(input: {
     knowledgeBlock: input.knowledgeBlock,
     conditions: input.conditions,
     policies: input.policies,
+    finalMode: model.finalMode,
   });
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: staticText, cache_control: { type: "ephemeral" } },
     { type: "text", text: input.contextLine },
   ];
 
-  const messages = await gatherToolData(system, input.transcript, input.tools);
-  const first = await callModelForceRespond(system, messages);
+  const messages = await gatherToolData(model, system, input.transcript, input.tools);
+  const first = await callModelForFinal(model, system, messages);
   if (first.escalate) {
     return {
       reply: first.reply,
@@ -223,7 +310,7 @@ export async function generateBotReply(input: {
     { role: "user", content: `Esa respuesta menciona algo que no podés decir ("${blocked}"). Reformulala sin eso.` },
   ];
   try {
-    const second = await callModelForceRespond(system, retryMessages);
+    const second = await callModelForFinal(model, system, retryMessages);
     if (!second.escalate && !findMatch(second.reply, input.config.blockedWords)) {
       return {
         reply: second.reply,
@@ -233,7 +320,8 @@ export async function generateBotReply(input: {
         outcome: second.outcome ?? "none",
       };
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof ModelRefusalError) throw err;
     // el reintento falló — cae al handoff de abajo
   }
   return {
