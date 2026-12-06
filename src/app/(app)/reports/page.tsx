@@ -9,15 +9,22 @@ import {
   reportPeriodParam,
   reportPeriodLabel,
   REPORT_PERIOD_OPTIONS,
+  resolveReportPeriod,
   DEFAULT_VEHICLE_SORT,
   VEHICLE_SORT_KEYS,
-  type ConversionMonthPoint,
   type OccupancyMonthPoint,
   type VehicleSortKey,
   type ExpenseCategoryReport,
 } from "@/lib/reports";
 import { formatArs } from "@/lib/contract";
-import { formatDuration } from "@/lib/reports-metrics";
+import { getWhatsAppMetrics } from "@/lib/whatsapp/metrics-queries";
+import type { WhatsAppMonthMetrics } from "@/lib/whatsapp/metrics";
+import {
+  TrackedSinceNote,
+  WhatsAppMetricDefinitions,
+  WhatsAppMetricsTiles,
+} from "@/components/whatsapp/metrics-summary";
+import { monthLabel } from "@/components/whatsapp/metrics-month-table";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { MonthlyReportButton } from "@/components/reports/monthly-report-button";
 import { sendMonthlyReport } from "./actions";
@@ -52,9 +59,16 @@ export default async function ReportsPage({
     : DEFAULT_VEHICLE_SORT;
   const dir = rawDir === "asc" ? "asc" : "desc";
 
-  const { kpis, byMonth, highlightMonth, vehicles: unsortedVehicles, cashByOwnership, expensesByCategory, usdUnconverted, whatsapp, occupancy, thirdParty, revenue, extras, bookings } =
+  const { kpis, byMonth, highlightMonth, vehicles: unsortedVehicles, cashByOwnership, expensesByCategory, usdUnconverted, occupancy, thirdParty, revenue, extras, bookings } =
     await getReports(period, hasFinanceAccess(user.role, user.owner));
   const vehicles = sortVehicleReports(unsortedVehicles, sort, dir);
+  // Mismo servicio que /whatsapp/metricas (sin caché: tiene que dar lo mismo que esa pantalla).
+  const whatsappRange = resolveReportPeriod(period);
+  const whatsapp = await getWhatsAppMetrics({
+    start: whatsappRange.start,
+    end: whatsappRange.end,
+    months: byMonth.map((m) => m.month),
+  });
 
   // "Mes ya cerrado": el único caso de ReportPeriod que es un mes puntual que
   // ya terminó — el mes actual sigue en curso y un rango de N meses no es
@@ -291,39 +305,19 @@ export default async function ReportsPage({
 
       {/* WhatsApp */}
       <section className="flex flex-col gap-3">
-        <SectionHeading description="Conversaciones con al menos un mensaje (entrante o saliente) en el período.">
-          WhatsApp
-        </SectionHeading>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Kpi label="Conversaciones únicas (período)" value={String(whatsapp.conversationsInPeriod)} />
-          <Kpi label="Conversión (alquileres / consultas)" value={formatPercent(whatsapp.conversionPercent)} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SectionHeading description="Resumen del período elegido arriba. Mismos números que Métricas de WhatsApp.">
+            WhatsApp
+          </SectionHeading>
+          <Link className="text-xs font-medium underline" href={`/whatsapp/metricas?period=${periodParam}`}>
+            Ver detalle
+          </Link>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Kpi
-            label="Respuesta (mediana)"
-            value={formatDuration(whatsapp.response.medianMinutes)}
-            hint={`promedio ${formatDuration(whatsapp.response.averageMinutes)} · ${whatsapp.response.waits} consultas`}
-          />
-          <Kpi
-            label="Respuesta humana (mediana)"
-            value={formatDuration(whatsapp.response.humanMedianMinutes)}
-            hint={`${whatsapp.response.humanWaits} respondidas por el equipo`}
-          />
-          <Kpi
-            label="Sin respuesta"
-            value={String(whatsapp.response.unanswered)}
-            hint="sin leer ni responder"
-            tone={whatsapp.response.unanswered > 0 ? "bad" : undefined}
-          />
-        </div>
-        <p className="text-xs text-foreground/40">
-          Tiempo desde que el cliente escribe hasta el siguiente mensaje nuestro (bot, equipo desde Andes o desde la app de
-          WhatsApp), corrido las 24 hs — incluye noches y fines de semana. Varios mensajes seguidos del cliente cuentan como
-          una sola consulta. &quot;Sin respuesta&quot; no cuenta las conversaciones que alguien abrió en Andes después del último
-          mensaje del cliente (ej. cerró con un &quot;gracias&quot; y no hacía falta contestar).
-        </p>
-        <p className="text-xs font-medium text-foreground/60">Conversaciones y conversión por mes</p>
-        <WhatsAppTrendChart data={whatsapp.conversionByMonth} />
+        <WhatsAppMetricsTiles metrics={whatsapp} dayCount={whatsapp.chatsByDay.length} />
+        <TrackedSinceNote metrics={whatsapp} />
+        <p className="text-xs font-medium text-foreground/60">Chats y conversión por mes</p>
+        <WhatsAppTrendChart data={whatsapp.byMonth} />
+        <WhatsAppMetricDefinitions />
       </section>
 
       {/* Por vehículo */}
@@ -616,61 +610,83 @@ function formatPercent(value: number | null): string {
 }
 
 /**
- * Gráfico de líneas (SVG) con dos series sobre el mismo eje de meses:
- * conversaciones de WhatsApp (verde, escala propia) y % de conversión (azul,
- * escala 0–100 o más si algún mes superó el 100%). Reemplaza el gráfico de
- * barras + la tabla que estaban separados.
+ * Gráfico de líneas (SVG) con dos series sobre el mismo eje de meses: chats
+ * de WhatsApp (verde, escala propia) y conversión de las consultas (azul,
+ * 0–100%). Un mes sin dato lo dice debajo en vez de quedar vacío: "sin
+ * mensajes" (no hay chats guardados ese mes) o "sin etiquetas" (anterior a
+ * las consultas de la IA, la conversión no existe; no es 0%).
  */
-function WhatsAppTrendChart({ data }: { data: ConversionMonthPoint[] }) {
+function WhatsAppTrendChart({ data }: { data: WhatsAppMonthMetrics[] }) {
   const w = 720;
-  const h = 180;
+  const h = 196;
   const pad = 24;
+  const bottom = h - 40;
   const bw = (w - 2 * pad) / Math.max(1, data.length - 1);
-  const maxConversations = Math.max(1, ...data.map((d) => d.conversations));
-  const maxPercent = Math.max(100, ...data.map((d) => d.percent ?? 0));
+  const maxChats = Math.max(1, ...data.map((d) => d.chats));
+  const y = (ratio: number) => bottom - ratio * (bottom - pad);
 
-  const convPoints = data.map((d, i) => ({
-    x: pad + i * bw,
-    y: h - pad - (d.conversations / maxConversations) * (h - 2 * pad),
-  }));
-  const percentPoints = data.map((d, i) => ({
-    x: pad + i * bw,
-    y: h - pad - ((d.percent ?? 0) / maxPercent) * (h - 2 * pad),
-  }));
-  const linePath = (pts: { x: number; y: number }[]) => pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+  const chatPoints = data.map((d, i) => ({ x: pad + i * bw, y: y(d.chats / maxChats) }));
+  const percentPoints = data.map((d, i) =>
+    d.wonPercent == null ? null : { x: pad + i * bw, y: y(Math.min(100, d.wonPercent) / 100) },
+  );
+  const linePath = (pts: ({ x: number; y: number } | null)[]) => {
+    let path = "";
+    let pen = false;
+    for (const p of pts) {
+      if (!p) {
+        pen = false;
+        continue;
+      }
+      path += `${pen ? "L" : "M"} ${p.x} ${p.y} `;
+      pen = true;
+    }
+    return path.trim();
+  };
 
   return (
     <div className="overflow-x-auto rounded-xl border border-foreground/10 p-3">
       <div className="mb-2 flex items-center gap-4 text-xs">
-        <span className="flex items-center gap-1.5 text-emerald-600">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden /> Conversaciones
+        <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden /> Chats
         </span>
-        <span className="flex items-center gap-1.5 text-blue-600">
+        <span className="flex items-center gap-1.5 text-blue-700 dark:text-blue-400">
           <span className="h-2 w-2 rounded-full bg-blue-500" aria-hidden /> Conversión %
         </span>
       </div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="h-44 w-full min-w-[420px]" role="img" aria-label="Conversaciones y conversión de WhatsApp por mes">
-        <path d={linePath(convPoints)} fill="none" stroke="#10b981" strokeWidth="2" strokeOpacity="0.85" />
+      <svg viewBox={`0 0 ${w} ${h}`} className="h-48 w-full min-w-[420px]" role="img" aria-label="Chats y conversión de WhatsApp por mes">
+        <path d={linePath(chatPoints)} fill="none" stroke="#10b981" strokeWidth="2" strokeOpacity="0.85" />
         <path d={linePath(percentPoints)} fill="none" stroke="#3b82f6" strokeWidth="2" strokeOpacity="0.85" />
-        {data.map((d, i) => (
-          <g key={d.month}>
-            <circle cx={convPoints[i].x} cy={convPoints[i].y} r="2.5" fill="#10b981" />
-            {d.conversations > 0 && (
-              <text x={convPoints[i].x} y={convPoints[i].y - 6} fontSize="9" textAnchor="middle" fill="#10b981">
-                {d.conversations}
+        {data.map((d, i) => {
+          const x = chatPoints[i].x;
+          const pp = percentPoints[i];
+          const missing = d.chats === 0 ? "sin mensajes" : d.wonPercent == null ? (d.inquiries == null ? "sin etiquetas" : "sin consultas") : null;
+          return (
+            <g key={d.month}>
+              <circle cx={x} cy={chatPoints[i].y} r="2.5" fill="#10b981" />
+              {d.chats > 0 && (
+                <text x={x} y={chatPoints[i].y - 6} fontSize="9" textAnchor="middle" fill="#10b981">
+                  {d.chats}
+                </text>
+              )}
+              {pp && (
+                <>
+                  <circle cx={pp.x} cy={pp.y} r="2.5" fill="#3b82f6" />
+                  <text x={pp.x} y={pp.y + 12} fontSize="9" textAnchor="middle" fill="#3b82f6">
+                    {d.wonPercent!.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%
+                  </text>
+                </>
+              )}
+              <text x={x} y={h - 22} fontSize="8" textAnchor="middle" fill="currentColor" fillOpacity="0.55">
+                {monthLabel(d.month)}
               </text>
-            )}
-            <circle cx={percentPoints[i].x} cy={percentPoints[i].y} r="2.5" fill="#3b82f6" />
-            {d.percent != null && (
-              <text x={percentPoints[i].x} y={percentPoints[i].y + 12} fontSize="9" textAnchor="middle" fill="#3b82f6">
-                {d.percent.toFixed(0)}%
-              </text>
-            )}
-            <text x={convPoints[i].x} y={h - 8} fontSize="8" textAnchor="middle" fill="currentColor" fillOpacity="0.45">
-              {d.month.slice(5)}/{d.month.slice(2, 4)}
-            </text>
-          </g>
-        ))}
+              {missing && (
+                <text x={x} y={h - 10} fontSize="7" textAnchor="middle" fill="currentColor" fillOpacity="0.45">
+                  {missing}
+                </text>
+              )}
+            </g>
+          );
+        })}
       </svg>
     </div>
   );

@@ -1,8 +1,9 @@
 import "server-only";
 import { env } from "@/lib/env";
 import { formatArs } from "@/lib/contract";
-import { formatDuration } from "@/lib/reports-metrics";
-import { getReports, reportPeriodLabel, type Reports, type ReportPeriod } from "@/lib/reports";
+import { getReports, reportPeriodLabel, resolveReportPeriod, type Reports, type ReportPeriod } from "@/lib/reports";
+import { getWhatsAppMetrics } from "@/lib/whatsapp/metrics-queries";
+import { minutesOrDash, type WhatsAppMetrics } from "@/lib/whatsapp/metrics";
 import { getMonthlyReportRecipients, resolveFromAddress } from "@/lib/email/settings";
 import { buildReportFigures, generateMonthlySummary, type MonthlyAiSummary } from "@/lib/reports-ai-summary";
 
@@ -20,11 +21,12 @@ export type MonthlyReportEmailContent = { subject: string; html: string };
  */
 export function buildMonthlyReportEmail(
   reports: Reports,
+  whatsapp: WhatsAppMetrics,
   period: ReportPeriod,
   ai: MonthlyAiSummary,
 ): MonthlyReportEmailContent {
   const monthLabel = reportPeriodLabel(period);
-  const { kpis, occupancy, revenue, extras, bookings, whatsapp } = reports;
+  const { kpis, occupancy, revenue, extras, bookings } = reports;
 
   const rows: [string, string][] = [
     ["Ingresos (Caja)", formatArs(kpis.incomeTotal)],
@@ -36,9 +38,10 @@ export function buildMonthlyReportEmail(
     ["Ticket promedio", revenue.averageTicket == null ? "—" : formatArs(revenue.averageTicket)],
     ["Extras liquidados (km/nafta/daños)", formatArs(extras.total)],
     ["Reservas / canceladas", `${bookings.total} / ${bookings.cancelled} (${formatPercent(bookings.cancellationPercent)})`],
-    ["WhatsApp — conversaciones únicas", String(whatsapp.conversationsInPeriod)],
-    ["WhatsApp — conversión", formatPercent(whatsapp.conversionPercent)],
-    ["WhatsApp — respuesta (mediana)", formatDuration(whatsapp.response.medianMinutes)],
+    ["WhatsApp — chats", String(whatsapp.total.chats)],
+    ["WhatsApp — consultas de alquiler", String(whatsapp.total.inquiries)],
+    ["WhatsApp — conversión", formatPercent(whatsapp.total.wonPercent)],
+    ["WhatsApp — 1.ª respuesta (mediana)", minutesOrDash(whatsapp.total.firstResponse.median)],
   ];
 
   const tableRows = rows
@@ -100,16 +103,19 @@ export async function sendMonthlyReportEmail(period: ReportPeriod): Promise<Mont
 
   // Primero se generan todos (si la IA falla, no sale ninguno a medias).
   const emails: { to: string[]; subject: string; html: string }[] = [];
+  // WhatsApp no depende de las cuentas que ve cada uno: una sola vez para todos.
+  const range = resolveReportPeriod(period);
+  const whatsapp = await getWhatsAppMetrics({ start: range.start, end: range.end });
   for (const g of groups) {
     const reports = await getReports(period, g.fullAccess);
     let ai: MonthlyAiSummary;
     try {
-      ai = await generateMonthlySummary(buildReportFigures(reports, monthLabel), monthLabel);
+      ai = await generateMonthlySummary(buildReportFigures(reports, whatsapp, monthLabel), monthLabel);
     } catch (e) {
       console.error("[monthly-report] Claude no devolvió el informe", e);
       return { sent: false, reason: "error-ia" };
     }
-    emails.push({ to: g.to, ...buildMonthlyReportEmail(reports, period, ai) });
+    emails.push({ to: g.to, ...buildMonthlyReportEmail(reports, whatsapp, period, ai) });
   }
 
   const { Resend } = await import("resend");

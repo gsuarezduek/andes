@@ -28,28 +28,15 @@ import { toArs, usdRateAt } from "@/lib/usd-rate";
 import { getUsdRateHistory } from "@/lib/usd-rate-queries";
 import {
   computeOccupancy,
-  computeResponseWaits,
   leadTimeDays,
   overlapDays,
   settlementExtras,
   summarizeLeadTimes,
-  summarizeResponseTimes,
   type LeadTimeSummary,
   type OccupancySummary,
-  type ResponseTimeSummary,
 } from "@/lib/reports-metrics";
 
 export type MonthPoint = { month: string; rentals: number; km: number; income: number; extrasTotal: number };
-
-export type WhatsAppMonthPoint = { month: string; conversations: number };
-
-/** Consultas vs. alquileres de un mes, con el % de conversión ya resuelto (null si no hubo consultas). */
-export type ConversionMonthPoint = {
-  month: string;
-  conversations: number;
-  rentals: number;
-  percent: number | null;
-};
 
 /** Ocupación % de un mes puntual del gráfico de tendencia (null si no hay flota/período — ver computeOccupancy). */
 export type OccupancyMonthPoint = { month: string; percent: number | null };
@@ -167,17 +154,6 @@ export type Reports = {
     // Reservas futuras sin confirmar hoy — estado actual, no del período.
     pendingConfirmation: number;
     leadTime: LeadTimeSummary;
-  };
-  whatsapp: {
-    // Conversaciones únicas (al menos un mensaje, entrante o saliente) del período elegido arriba.
-    conversationsInPeriod: number;
-    // Mismo criterio, agrupado por mes — mismos meses que `byMonth` (ver chartMonthCount).
-    byMonth: WhatsAppMonthPoint[];
-    // % de conversión = alquileres finalizados / conversaciones únicas. Del período elegido arriba
-    // (null si no hubo conversaciones) y mes a mes, sobre los mismos meses que `byMonth`.
-    conversionPercent: number | null;
-    conversionByMonth: ConversionMonthPoint[];
-    response: ResponseTimeSummary;
   };
 };
 
@@ -467,32 +443,6 @@ export function aggregateExpensesByCategory(movements: CashMovementForCategory[]
 }
 
 /**
- * Agrupa mensajes de WhatsApp por mes y cuenta conversaciones únicas por
- * bucket (una misma conversación puede sumar en varios meses si tuvo
- * actividad en cada uno). Pura y testeable.
- */
-export function bucketWhatsAppConversations(
-  messages: { conversationId: string; createdAt: Date }[],
-  monthList: string[],
-): WhatsAppMonthPoint[] {
-  const sets = new Map<string, Set<string>>(monthList.map((m) => [m, new Set<string>()]));
-  for (const msg of messages) {
-    sets.get(monthOf(msg.createdAt))?.add(msg.conversationId);
-  }
-  return monthList.map((m) => ({ month: m, conversations: sets.get(m)!.size }));
-}
-
-/**
- * % de conversión: alquileres / consultas de WhatsApp. Sin consultas no hay
- * base para el cociente, así que devuelve null (la UI muestra "—") en vez de
- * un 0% o un infinito engañosos. Puede pasar de 100% si hubo alquileres que no
- * vinieron por WhatsApp — es un indicador de seguimiento, no un tope.
- */
-export function conversionPercent(rentals: number, conversations: number): number | null {
-  return conversations > 0 ? (rentals / conversations) * 100 : null;
-}
-
-/**
  * Reordena la tabla "por vehículo" por la columna elegida (click en el
  * encabezado, ver reports/page.tsx). No muta el array de entrada.
  */
@@ -639,7 +589,7 @@ export const getReports = unstable_cache(
     // El ingreso sale de un campo Json (`pricing`, con fallback a
     // `bookingTotal`) que no se puede sumar a nivel base de datos — hace
     // falta traer cada alquiler finalizado para resolverlo en JS.
-    const [finishedInRange, whatsappMessagesInRange, occupancyRentals] = await Promise.all([
+    const [finishedInRange, occupancyRentals] = await Promise.all([
       prisma.rental.findMany({
         where: { status: "finished", endAt: { gte: queryStart, lt: now } },
         select: {
@@ -650,12 +600,6 @@ export const getReports = unstable_cache(
           endAt: true,
           inspections: { select: { type: true, km: true, createdAt: true, settlement: true } },
         },
-      }),
-      // Misma ventana ancha que `finishedInRange` (superset de período+gráfico):
-      // se bucketea por mes para el gráfico y se filtra al período para el KPI.
-      prisma.whatsAppMessage.findMany({
-        where: { createdAt: { gte: queryStart, lt: now } },
-        select: { conversationId: true, createdAt: true, direction: true, sentByBot: true },
       }),
       // Ocupación: alquileres entregados que se superponen con la ventana
       // amplia (`queryStart`..`now`, superset del período elegido y del
@@ -677,15 +621,6 @@ export const getReports = unstable_cache(
         select: { vehicleId: true, inspections: { select: { type: true, createdAt: true } } },
       }),
     ]);
-
-    const whatsappByMonth = bucketWhatsAppConversations(whatsappMessagesInRange, chartMonthList);
-    const whatsappConversationsInPeriod = new Set(
-      whatsappMessagesInRange
-        .filter(
-          (m) => m.createdAt.getTime() >= periodRange.start.getTime() && m.createdAt.getTime() < periodRange.end.getTime(),
-        )
-        .map((m) => m.conversationId),
-    ).size;
 
     const vMap = new Map<string, VehicleReport>(
       vehicles.map((v) => [
@@ -853,17 +788,6 @@ export const getReports = unstable_cache(
         .map((r) => leadTimeDays(r.startAt, r.bookingCreatedAt!)),
     );
 
-    const whatsappReads = await prisma.whatsAppConversation.findMany({
-      where: { id: { in: [...new Set(whatsappMessagesInRange.map((m) => m.conversationId))] } },
-      select: { id: true, lastReadAt: true },
-    });
-    const responseWaits = computeResponseWaits(
-      whatsappMessagesInRange,
-      periodRange.start,
-      periodRange.end,
-      new Map(whatsappReads.map((c) => [c.id, c.lastReadAt])),
-    );
-
     // Todo el reporte de Caja va en pesos: un movimiento en USD se convierte
     // con el valor de referencia vigente cuando se cargó (o el primero
     // disponible si es anterior a cualquier valor — ver `usdRateAt`). Sin
@@ -951,21 +875,6 @@ export const getReports = unstable_cache(
         cancellationPercent: bookingRentals.length > 0 ? (cancelledCount / bookingRentals.length) * 100 : null,
         pendingConfirmation,
         leadTime,
-      },
-      whatsapp: {
-        response: summarizeResponseTimes(responseWaits.waits, responseWaits.unanswered),
-        conversationsInPeriod: whatsappConversationsInPeriod,
-        byMonth: whatsappByMonth,
-        conversionPercent: conversionPercent(finishedCount, whatsappConversationsInPeriod),
-        conversionByMonth: whatsappByMonth.map((w) => {
-          const rentals = monthMap.get(w.month)?.rentals ?? 0;
-          return {
-            month: w.month,
-            conversations: w.conversations,
-            rentals,
-            percent: conversionPercent(rentals, w.conversations),
-          };
-        }),
       },
     };
   },

@@ -12,8 +12,6 @@ import {
   expenseCategoryEntries,
   CURRENT_ACCOUNTS_CATEGORY_ID,
   CURRENT_ACCOUNTS_CATEGORY_NAME,
-  bucketWhatsAppConversations,
-  conversionPercent,
   parseReportPeriod,
   reportPeriodParam,
   reportPeriodLabel,
@@ -302,48 +300,6 @@ describe("aggregateExpensesByCategory", () => {
 
   it("lista vacía da lista vacía, sin dividir por cero", () => {
     expect(aggregateExpensesByCategory([])).toEqual([]);
-  });
-});
-
-describe("bucketWhatsAppConversations", () => {
-  it("cuenta conversaciones únicas por mes, ignorando mensajes duplicados de la misma conversación", () => {
-    const messages = [
-      { conversationId: "a", createdAt: new Date("2026-07-05T10:00:00Z") },
-      { conversationId: "a", createdAt: new Date("2026-07-06T10:00:00Z") }, // misma conversación, mismo mes
-      { conversationId: "b", createdAt: new Date("2026-07-10T10:00:00Z") },
-      { conversationId: "a", createdAt: new Date("2026-08-01T10:00:00Z") }, // misma conversación, otro mes: cuenta en los dos
-    ];
-    expect(bucketWhatsAppConversations(messages, ["2026-06", "2026-07", "2026-08"])).toEqual([
-      { month: "2026-06", conversations: 0 },
-      { month: "2026-07", conversations: 2 },
-      { month: "2026-08", conversations: 1 },
-    ]);
-  });
-
-  it("mensajes fuera de la lista de meses no cuentan en ningún lado", () => {
-    const messages = [{ conversationId: "a", createdAt: new Date("2025-01-01T00:00:00Z") }];
-    expect(bucketWhatsAppConversations(messages, ["2026-07"])).toEqual([{ month: "2026-07", conversations: 0 }]);
-  });
-
-  it("sin mensajes, todos los meses en cero", () => {
-    expect(bucketWhatsAppConversations([], ["2026-07", "2026-08"])).toEqual([
-      { month: "2026-07", conversations: 0 },
-      { month: "2026-08", conversations: 0 },
-    ]);
-  });
-});
-
-describe("conversionPercent", () => {
-  it("alquileres sobre consultas, en porcentaje", () => {
-    expect(conversionPercent(5, 20)).toBe(25);
-  });
-
-  it("sin consultas devuelve null (no hay base para el cociente)", () => {
-    expect(conversionPercent(3, 0)).toBeNull();
-  });
-
-  it("sin alquileres es 0%, no null", () => {
-    expect(conversionPercent(0, 10)).toBe(0);
   });
 });
 

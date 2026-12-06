@@ -2,15 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   average,
   computeOccupancy,
-  computeResponseWaits,
   formatDuration,
   leadTimeDays,
   median,
   overlapDays,
   settlementExtras,
   summarizeLeadTimes,
-  summarizeResponseTimes,
-  type ResponseMessage,
 } from "@/lib/reports-metrics";
 
 const d = (iso: string) => new Date(iso);
@@ -159,101 +156,6 @@ describe("anticipación de reservas", () => {
     const s = summarizeLeadTimes([]);
     expect(s.averageDays).toBeNull();
     expect(s.buckets.every((b) => b.count === 0)).toBe(true);
-  });
-});
-
-describe("tiempo de respuesta de WhatsApp", () => {
-  const pStart = d("2026-09-01T00:00Z");
-  const pEnd = d("2026-10-01T00:00Z");
-  const msg = (c: string, direction: "in" | "out", iso: string, sentByBot = false): ResponseMessage => ({
-    conversationId: c,
-    direction,
-    createdAt: d(iso),
-    sentByBot,
-  });
-
-  it("mide del mensaje del cliente al siguiente saliente; varios entrantes seguidos son una espera", () => {
-    const { waits, unanswered } = computeResponseWaits(
-      [
-        msg("a", "in", "2026-09-05T10:00Z"),
-        msg("a", "in", "2026-09-05T10:05Z"), // misma espera, cuenta desde las 10:00
-        msg("a", "out", "2026-09-05T10:30Z"),
-        msg("a", "in", "2026-09-05T11:00Z"), // nueva espera
-        msg("a", "out", "2026-09-05T11:02Z", true), // la contesta el bot
-      ],
-      pStart,
-      pEnd,
-    );
-    expect(waits).toEqual([
-      { minutes: 30, byBot: false },
-      { minutes: 2, byBot: true },
-    ]);
-    expect(unanswered).toBe(0);
-  });
-
-  it("cuenta las esperas sin respuesta y las que empezaron fuera del período no entran", () => {
-    const { waits, unanswered } = computeResponseWaits(
-      [
-        msg("a", "in", "2026-08-31T23:00Z"), // empezó antes del período
-        msg("a", "out", "2026-09-01T01:00Z"),
-        msg("b", "in", "2026-09-20T10:00Z"), // sin respuesta
-      ],
-      pStart,
-      pEnd,
-    );
-    expect(waits).toEqual([]);
-    expect(unanswered).toBe(1);
-  });
-
-  it("una espera abierta que alguien leyó después del último mensaje del cliente no cuenta", () => {
-    const { unanswered } = computeResponseWaits(
-      [
-        msg("a", "out", "2026-09-10T10:00Z"), // "Muchas gracias Juan"
-        msg("a", "in", "2026-09-10T10:05Z"), // "gracias" → leído, no hace falta contestar
-        msg("b", "in", "2026-09-10T11:00Z"),
-        msg("b", "in", "2026-09-10T11:30Z"), // leído entre los dos mensajes: el segundo sigue sin leer
-        msg("c", "in", "2026-09-10T12:00Z"), // nunca abierta
-      ],
-      pStart,
-      pEnd,
-      new Map([
-        ["a", d("2026-09-10T10:06Z")],
-        ["b", d("2026-09-10T11:10Z")],
-        ["c", null],
-      ]),
-    );
-    expect(unanswered).toBe(2);
-  });
-
-  it("acepta mensajes desordenados y de varias conversaciones", () => {
-    const { waits } = computeResponseWaits(
-      [msg("a", "out", "2026-09-05T10:10Z"), msg("b", "in", "2026-09-05T09:00Z"), msg("a", "in", "2026-09-05T10:00Z"), msg("b", "out", "2026-09-05T11:00Z")],
-      pStart,
-      pEnd,
-    );
-    expect(waits.map((w) => w.minutes).sort((x, y) => x - y)).toEqual([10, 120]);
-  });
-
-  it("resume mediana general y humana por separado", () => {
-    const s = summarizeResponseTimes(
-      [
-        { minutes: 1, byBot: true },
-        { minutes: 2, byBot: true },
-        { minutes: 60, byBot: false },
-        { minutes: 120, byBot: false },
-      ],
-      3,
-    );
-    expect(s.medianMinutes).toBe(31);
-    expect(s.humanMedianMinutes).toBe(90);
-    expect(s.humanWaits).toBe(2);
-    expect(s.unanswered).toBe(3);
-  });
-
-  it("sin esperas → null", () => {
-    const s = summarizeResponseTimes([], 0);
-    expect(s.medianMinutes).toBeNull();
-    expect(s.humanMedianMinutes).toBeNull();
   });
 });
 

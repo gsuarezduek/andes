@@ -1,12 +1,11 @@
 /**
  * Cálculos puros (sin DB ni React) de las métricas de negocio de Reportes:
- * ocupación, extras de la devolución, anticipación de las reservas y tiempo
- * de respuesta de WhatsApp. `getReports` (reports.ts) trae los datos y los
+ * ocupación, extras de la devolución y anticipación de las reservas (las de
+ * WhatsApp están en `whatsapp/metrics.ts`). `getReports` (reports.ts) trae los datos y los
  * pasa por acá; se separan para poder testearlos sin base.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MINUTE_MS = 60 * 1000;
 
 /** Mediana de una lista (no muta la entrada); null si está vacía. */
 export function median(values: number[]): number | null {
@@ -181,101 +180,8 @@ export function summarizeLeadTimes(days: number[]): LeadTimeSummary {
 }
 
 // ---------------------------------------------------------------------------
-// Tiempo de respuesta en WhatsApp
+// Duraciones
 // ---------------------------------------------------------------------------
-
-export type ResponseMessage = {
-  conversationId: string;
-  direction: "in" | "out";
-  createdAt: Date;
-  sentByBot: boolean;
-};
-
-export type ResponseWait = { minutes: number; byBot: boolean };
-
-export type ResponseTimeSummary = {
-  // Esperas medidas: mensaje del cliente (que abre una espera) → siguiente mensaje saliente.
-  waits: number;
-  medianMinutes: number | null;
-  averageMinutes: number | null;
-  // Solo las esperas en que contestó una persona (no el bot).
-  humanWaits: number;
-  humanMedianMinutes: number | null;
-  // Esperas que empezaron en el período, sin ninguna respuesta y que nadie
-  // abrió en Andes después del último mensaje del cliente.
-  unanswered: number;
-};
-
-/**
- * Cada vez que el cliente escribe después de una respuesta nuestra (o al
- * abrir la conversación) empieza una espera, que termina en el siguiente
- * mensaje saliente — del bot, del equipo desde Andes o desde la app de
- * WhatsApp. Varios mensajes seguidos del cliente son una sola espera (cuenta
- * desde el primero). Solo se miden las esperas que EMPIEZAN dentro de
- * [pStart, pEnd); la respuesta puede caer después. Pura y testeable: los
- * mensajes tienen que traer suficiente historial anterior a `pStart` para
- * saber si la primera espera ya venía abierta.
- *
- * Una espera que quedó abierta (la conversación termina con un mensaje del
- * cliente) cuenta como "sin respuesta" solo si nadie abrió la conversación en
- * Andes después de su último mensaje (`lastReadAt`, mismo criterio que el
- * "No leído" del inbox): si alguien la leyó y no contestó, lo decidió a
- * propósito (ej. el cliente cerró con un "gracias").
- */
-export function computeResponseWaits(
-  messages: ResponseMessage[],
-  pStart: Date,
-  pEnd: Date,
-  lastReadAtByConversation: ReadonlyMap<string, Date | null> = new Map(),
-): { waits: ResponseWait[]; unanswered: number } {
-  const byConversation = new Map<string, ResponseMessage[]>();
-  for (const m of messages) {
-    const list = byConversation.get(m.conversationId);
-    if (list) list.push(m);
-    else byConversation.set(m.conversationId, [m]);
-  }
-
-  const inPeriod = (d: Date) => d.getTime() >= pStart.getTime() && d.getTime() < pEnd.getTime();
-  const waits: ResponseWait[] = [];
-  let unanswered = 0;
-
-  for (const [conversationId, list] of byConversation) {
-    list.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-    let waitingSince: Date | null = null;
-    let lastInbound: Date | null = null;
-    for (const m of list) {
-      if (m.direction === "in") {
-        if (!waitingSince) waitingSince = m.createdAt;
-        lastInbound = m.createdAt;
-      } else if (waitingSince) {
-        if (inPeriod(waitingSince)) {
-          waits.push({ minutes: (m.createdAt.getTime() - waitingSince.getTime()) / MINUTE_MS, byBot: m.sentByBot });
-        }
-        waitingSince = null;
-      }
-    }
-    if (waitingSince && lastInbound && inPeriod(waitingSince)) {
-      const readAt = lastReadAtByConversation.get(conversationId);
-      const readAfterLastInbound = readAt != null && readAt.getTime() >= lastInbound.getTime();
-      if (!readAfterLastInbound) unanswered += 1;
-    }
-  }
-
-  return { waits, unanswered };
-}
-
-export function summarizeResponseTimes(waits: ResponseWait[], unanswered: number): ResponseTimeSummary {
-  const all = waits.map((w) => w.minutes);
-  const human = waits.filter((w) => !w.byBot).map((w) => w.minutes);
-  return {
-    waits: waits.length,
-    medianMinutes: median(all),
-    averageMinutes: average(all),
-    humanWaits: human.length,
-    humanMedianMinutes: median(human),
-    unanswered,
-  };
-}
 
 /** "45 min", "2 h 10 min", "1,5 d": duración legible a partir de minutos. */
 export function formatDuration(minutes: number | null): string {

@@ -2,26 +2,40 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { ButtonLink } from "@/components/ui/button";
+import { mendozaWallTimeToUtc } from "@/lib/datetime";
+import { parseReportPeriod, REPORT_PERIOD_OPTIONS, resolveReportPeriod } from "@/lib/reports";
 import { getWhatsAppMetrics } from "@/lib/whatsapp/metrics-queries";
-import { NEW_CONTACT_HOURS, SOURCE_KEYS, type SourceKey } from "@/lib/whatsapp/metrics";
-import { formatMinutes } from "@/lib/whatsapp/triage";
+import { lastDays, minutesOrDash, percentOrDash, SOURCE_KEYS, type SourceKey } from "@/lib/whatsapp/metrics";
+import {
+  TrackedSinceNote,
+  WhatsAppMetricDefinitions,
+  WhatsAppMetricsTiles,
+} from "@/components/whatsapp/metrics-summary";
+import { WhatsAppMonthTable } from "@/components/whatsapp/metrics-month-table";
 import { DailyBars } from "./daily-bars";
 
 export const metadata: Metadata = { title: "Métricas de WhatsApp — Andes" };
 
-const RANGES = [7, 30, 90];
+/** Últimos N días, más los mismos períodos que Reportes (con el mismo `?period=`). */
+const DAY_RANGES = [7, 30, 90];
+const DEFAULT_PERIOD = "30d";
 
-const minutesOrDash = (m: number | null) => (m === null ? "—" : formatMinutes(m));
-const percentOrDash = (p: number | null) => (p === null ? "—" : `${p}%`);
+function periodOptions(selected: string) {
+  return [
+    ...DAY_RANGES.map((d) => ({ param: `${d}d`, label: `${d} días` })),
+    // Reportes ofrece también 24 meses: aparece solo si se llega desde ahí.
+    ...REPORT_PERIOD_OPTIONS.filter((o) => o.param !== "24" || o.param === selected).map((o) => ({
+      param: o.param,
+      label: o.label.replace("Últimos ", ""),
+    })),
+  ];
+}
 
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-xl border border-foreground/10 p-4">
-      <p className="text-sm text-foreground/60">{label}</p>
-      <p className="mt-1 text-2xl font-semibold">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-foreground/60">{hint}</p> : null}
-    </div>
-  );
+function resolvePeriod(param: string, now: Date) {
+  const days = DAY_RANGES.find((d) => `${d}d` === param);
+  if (days) return { start: mendozaWallTimeToUtc(`${lastDays(days, now)[0]}T00:00`), end: now };
+  const { start, end } = resolveReportPeriod(parseReportPeriod(param), now);
+  return { start, end };
 }
 
 const SECTION = "flex flex-col gap-3 rounded-xl border border-foreground/10 p-4";
@@ -29,24 +43,26 @@ const SECTION = "flex flex-col gap-3 rounded-xl border border-foreground/10 p-4"
 export default async function WhatsAppMetricsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ days?: string; source?: string }>;
+  searchParams: Promise<{ period?: string; days?: string; source?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
-  const days = RANGES.find((r) => String(r) === params.days) ?? 30;
+  // `?days=` es el formato de antes (v150): sigue andando.
+  const requested = params.period ?? (params.days ? `${params.days}d` : DEFAULT_PERIOD);
+  const options = periodOptions(requested);
+  const period = options.some((o) => o.param === requested) ? requested : DEFAULT_PERIOD;
   const source = SOURCE_KEYS.find((s) => s.value === params.source)?.value ?? null;
-  const { total, chatsByDay, lostReasons, bySource } = await getWhatsAppMetrics(days, source);
+  const metrics = await getWhatsAppMetrics(resolvePeriod(period, new Date()), source);
+  const { total, chatsByDay, byMonth, lostReasons, bySource } = metrics;
 
-  const href = (nextDays: number, nextSource: SourceKey | null) => {
-    const query = new URLSearchParams({ days: String(nextDays), ...(nextSource ? { source: nextSource } : {}) });
+  const href = (nextPeriod: string, nextSource: SourceKey | null) => {
+    const query = new URLSearchParams({ period: nextPeriod, ...(nextSource ? { source: nextSource } : {}) });
     return `/whatsapp/metricas?${query}`;
   };
   const chip = (on: boolean) =>
     `shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
       on ? "bg-foreground text-background" : "text-foreground/60 hover:bg-foreground/5"
     }`;
-  const perDay = chatsByDay.reduce((sum, d) => sum + d.count, 0) / days;
-  const stillOpen = total.inquiries - total.won - total.lost;
   const maxLost = Math.max(1, ...lostReasons.map((r) => r.count));
 
   return (
@@ -59,44 +75,39 @@ export default async function WhatsAppMetricsPage({
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="flex gap-1">
-          {RANGES.map((r) => (
-            <Link key={r} href={href(r, source)} className={chip(r === days)}>
-              {r} días
+        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          {options.map((o) => (
+            <Link key={o.param} href={href(o.param, source)} className={chip(o.param === period)}>
+              {o.label}
             </Link>
           ))}
         </div>
-        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <Link href={href(days, null)} className={chip(source === null)}>
+        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          <Link href={href(period, null)} className={chip(source === null)}>
             Todos los canales
           </Link>
           {SOURCE_KEYS.map((s) => (
-            <Link key={s.value} href={href(days, s.value)} className={chip(source === s.value)}>
+            <Link key={s.value} href={href(period, s.value)} className={chip(source === s.value)}>
               {s.label}
             </Link>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile
-          label="Chats por día"
-          value={perDay.toLocaleString("es-AR", { maximumFractionDigits: 1 })}
-          hint={`${total.chats} cliente${total.chats === 1 ? "" : "s"} en ${days} días`}
-        />
-        <Tile
-          label="Primera respuesta"
-          value={minutesOrDash(total.firstResponse)}
-          hint={`Promedio. De una persona: ${minutesOrDash(total.firstPersonResponse)}. Sin responder: ${total.unanswered} de ${total.contacts}`}
-        />
-        <Tile label="Consultas de alquiler" value={String(total.inquiries)} hint={`${stillOpen} abiertas, ${total.lost} perdidas`} />
-        <Tile label="Terminan en reserva" value={percentOrDash(total.wonPercent)} hint={`${total.won} de ${total.inquiries} consultas`} />
-      </div>
+      <WhatsAppMetricsTiles metrics={metrics} dayCount={chatsByDay.length} />
+      <TrackedSinceNote metrics={metrics} />
 
       <section className={SECTION}>
         <h2 className="font-semibold">Chats con mensajes del cliente, por día</h2>
         <DailyBars data={chatsByDay} unit="chats" />
       </section>
+
+      {byMonth.length > 1 ? (
+        <section className={SECTION}>
+          <h2 className="font-semibold">Por mes</h2>
+          <WhatsAppMonthTable data={byMonth} />
+        </section>
+      ) : null}
 
       <section className={SECTION}>
         <h2 className="font-semibold">Por qué se pierden</h2>
@@ -125,15 +136,15 @@ export default async function WhatsAppMetricsPage({
         <section className={SECTION}>
           <h2 className="font-semibold">Por canal de origen</h2>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[30rem] text-sm tabular-nums">
+            <table className="w-full min-w-[34rem] text-sm tabular-nums">
               <thead className="text-foreground/60">
                 <tr className="border-b border-foreground/10 text-right">
                   <th className="py-2 text-left font-medium">Canal</th>
                   <th className="py-2 font-medium">Chats</th>
-                  <th className="py-2 font-medium">1.ª respuesta</th>
+                  <th className="py-2 font-medium">1.ª resp. (mediana)</th>
                   <th className="py-2 font-medium">Consultas</th>
                   <th className="py-2 font-medium">Reservas</th>
-                  <th className="py-2 font-medium">%</th>
+                  <th className="py-2 font-medium">Conversión</th>
                 </tr>
               </thead>
               <tbody>
@@ -141,7 +152,7 @@ export default async function WhatsAppMetricsPage({
                   <tr key={s.value} className="border-b border-foreground/5 text-right last:border-0">
                     <td className="py-2 text-left font-medium">{s.label}</td>
                     <td className="py-2">{s.chats}</td>
-                    <td className="py-2">{minutesOrDash(s.firstResponse)}</td>
+                    <td className="py-2">{minutesOrDash(s.firstResponse.median)}</td>
                     <td className="py-2">{s.inquiries}</td>
                     <td className="py-2">{s.won}</td>
                     <td className="py-2">{percentOrDash(s.wonPercent)}</td>
@@ -150,19 +161,18 @@ export default async function WhatsAppMetricsPage({
               </tbody>
             </table>
           </div>
+          <p className="text-xs text-foreground/60">
+            El canal sale de los anuncios de Meta o de lo que cuenta el cliente. Sin ese dato, figura como directo.
+          </p>
         </section>
       ) : null}
 
-      <div className="flex flex-col gap-1 text-xs text-foreground/60">
-        <p>
-          La primera respuesta se mide en horario de atención, desde que el cliente escribe después de {NEW_CONTACT_HOURS} h
-          de silencio. No cuenta postulaciones, proveedores ni mensajes de cortesía.
+      <WhatsAppMetricDefinitions />
+      {total.open > 0 ? (
+        <p className="-mt-3 text-xs text-foreground/60">
+          Las consultas más nuevas todavía pueden terminar en reserva: la conversión del período puede subir.
         </p>
-        <p>
-          El porcentaje de reservas es sobre las consultas abiertas en el período: las más nuevas todavía pueden cerrarse.
-        </p>
-        <p>El canal sale de los anuncios de Meta o de lo que cuenta el cliente. Sin ese dato, figura como directo.</p>
-      </div>
+      ) : null}
     </div>
   );
 }

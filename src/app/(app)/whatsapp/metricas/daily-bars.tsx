@@ -19,6 +19,8 @@ export function DailyBars({ data, unit }: { data: Day[]; unit: string }) {
   const [active, setActive] = useState<number | null>(null);
   const max = niceMax(Math.max(...data.map((d) => d.count)));
   const current = active != null ? data[active] : null;
+  // Con meses de días, el espacio entre barras ya no entra en un celular.
+  const dense = data.length > 60;
   return (
     <div>
       <p className="h-6 text-sm" aria-live="polite">
@@ -53,7 +55,7 @@ export function DailyBars({ data, unit }: { data: Day[]; unit: string }) {
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
                 onClick={() => setActive(i)}
-                className="flex h-full min-w-0 flex-1 cursor-default items-end justify-center px-px"
+                className={`flex h-full min-w-0 flex-1 cursor-default items-end justify-center ${dense ? "" : "px-px"}`}
               >
                 <span
                   className={`w-full max-w-6 rounded-t ${active != null && active !== i ? "opacity-50" : ""}`}

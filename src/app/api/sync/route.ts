@@ -5,7 +5,7 @@ import { runRoomSync, type RoomSyncSummary } from "@/lib/rooms/sync";
 import { isValidCronRequest } from "@/lib/cron-auth";
 import { maybeRunDailyCompetitorAlerts, type AlertRunSummary } from "@/lib/competitor-prices/alerts";
 import { classifyPending } from "@/lib/whatsapp/classify";
-import { closeWonInquiries } from "@/lib/whatsapp/inquiries";
+import { closeWonInquiries, recordMissingWonInquiries } from "@/lib/whatsapp/inquiries";
 
 export const runtime = "nodejs";
 // El sync puede tardar unos segundos; no lo cachees.
@@ -51,6 +51,8 @@ export async function POST(req: NextRequest) {
     await classifyPending().catch((err) => console.error("whatsapp classify pending failed", err));
     // Después de clasificar: las consultas cuyo cliente ya reservó se cierran solas.
     await closeWonInquiries().catch((err) => console.error("whatsapp close won inquiries failed", err));
+    // Y los chats que terminaron en reserva sin haber abierto una consulta quedan registrados como ganados.
+    await recordMissingWonInquiries().catch((err) => console.error("whatsapp missing won inquiries failed", err));
   });
   const status = summary.result === "error" ? 502 : 200;
   return NextResponse.json({ ...summary, rooms, competitorAlerts }, { status });

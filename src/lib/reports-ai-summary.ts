@@ -2,8 +2,8 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { env } from "@/lib/env";
 import { formatArs } from "@/lib/contract";
-import { formatDuration } from "@/lib/reports-metrics";
 import type { Reports } from "@/lib/reports";
+import { minutesOrDash, type DurationSummary, type WhatsAppMetrics } from "@/lib/whatsapp/metrics";
 
 // Sonnet, no Haiku: esto es prosa para el dueño (narrativa de un informe
 // mensual), no clasificación acotada como en competitor-prices/llm.ts — se
@@ -29,8 +29,13 @@ function formatDays(value: number | null): string {
  * distinto). Separado de `generateMonthlySummary` para poder testearlo sin
  * llamar a Claude.
  */
-export function buildReportFigures(reports: Reports, monthLabel: string): string {
-  const { kpis, occupancy, revenue, extras, bookings, whatsapp, vehicles } = reports;
+function formatResponse(d: DurationSummary): string {
+  return d.count === 0 ? "sin datos" : `mediana ${minutesOrDash(d.median)}, promedio ${minutesOrDash(d.average)}`;
+}
+
+export function buildReportFigures(reports: Reports, whatsapp: WhatsAppMetrics, monthLabel: string): string {
+  const { kpis, occupancy, revenue, extras, bookings, vehicles } = reports;
+  const wa = whatsapp.total;
 
   const byNet = [...vehicles].sort((a, b) => b.net - a.net);
   const top = byNet.slice(0, 3);
@@ -64,11 +69,14 @@ export function buildReportFigures(reports: Reports, monthLabel: string): string
     `- Canceladas: ${bookings.cancelled} (${formatPercent(bookings.cancellationPercent)})`,
     `- Anticipación promedio con la que se reserva: ${formatDays(bookings.leadTime.averageDays)} (mediana ${bookings.leadTime.medianDays == null ? "sin datos" : `${bookings.leadTime.medianDays.toFixed(0)} días`})`,
     "",
-    "WHATSAPP:",
-    `- Conversaciones únicas: ${whatsapp.conversationsInPeriod}`,
-    `- Conversión (alquileres finalizados / conversaciones): ${formatPercent(whatsapp.conversionPercent)}`,
-    `- Tiempo de respuesta (mediana): ${formatDuration(whatsapp.response.medianMinutes)} (respuesta humana: ${formatDuration(whatsapp.response.humanMedianMinutes)})`,
-    `- Consultas sin leer ni responder: ${whatsapp.response.unanswered}`,
+    "WHATSAPP (primera respuesta en horario de atención):",
+    `- Chats de clientes: ${wa.chats}`,
+    `- Consultas de alquiler: ${wa.inquiries}${whatsapp.partiallyTracked ? " (solo desde que la IA etiqueta los chats)" : ""}`,
+    `- Conversión (consultas que terminan en reserva / consultas): ${formatPercent(wa.wonPercent)} (${wa.won} de ${wa.inquiries})`,
+    `- Primera respuesta: ${formatResponse(wa.firstResponse)}`,
+    `- Primera respuesta del bot: ${formatResponse(wa.botResponse)}`,
+    `- Primera respuesta de una persona: ${formatResponse(wa.personResponse)}`,
+    `- Contactos sin responder: ${wa.unanswered} de ${wa.contacts}`,
     "",
     "TOP 3 VEHÍCULOS POR NETO (mayor a menor):",
     ...top.map(
