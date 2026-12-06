@@ -2,9 +2,11 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.11.0
+ * Version: 1.11.1
  * Author: MDZ Rent a Car
  *
+ * v1.11.1: la página de ajustes vive dentro del menú VikRentCar; si VikRentCar
+ *          no está activo vuelve a Ajustes; la URL vieja redirige.
  * v1.11.0: /cars agrega `characteristics` (nombres de las características del
  *          modelo, ej. "Transmisión: Manual") y `categories` (ej. "SUV",
  *          "Automático"). Andes los usa para la caja y el SUV de cada auto.
@@ -126,19 +128,31 @@ add_action('admin_init', function () {
     ]);
 });
 
+function andes_sync_in_vrc()
+{
+    return in_array('vikrentcar/vikrentcar.php', (array) get_option('active_plugins', []), true);
+}
+
 add_action('admin_menu', function () {
-    add_options_page(
-        'Andes Sync',
-        'Andes Sync',
-        'manage_options',
-        'andes-sync',
-        'andes_sync_settings_page'
-    );
+    global $admin_page_hooks;
+    if (!empty($admin_page_hooks['vikrentcar'])) {
+        add_submenu_page('vikrentcar', 'Andes Sync', 'Andes Sync', 'manage_options', 'andes-sync', 'andes_sync_settings_page');
+    } else {
+        add_options_page('Andes Sync', 'Andes Sync', 'manage_options', 'andes-sync', 'andes_sync_settings_page');
+    }
+}, 99);
+
+add_action('admin_init', function () {
+    global $pagenow;
+    if ('options-general.php' === $pagenow && isset($_GET['page']) && 'andes-sync' === $_GET['page'] && andes_sync_in_vrc() && 'GET' === $_SERVER['REQUEST_METHOD']) {
+        wp_safe_redirect(admin_url('admin.php?' . http_build_query(wp_unslash($_GET))));
+        exit;
+    }
 });
 
 /** Link "Configuración" en la fila del plugin (Plugins → Andes Sync). */
 add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($links) {
-    $url  = admin_url('options-general.php?page=andes-sync');
+    $url = admin_url((andes_sync_in_vrc() ? 'admin.php' : 'options-general.php') . '?page=andes-sync');
     $link = '<a href="' . esc_url($url) . '">Configuración</a>';
     array_unshift($links, $link);
     return $links;
@@ -165,6 +179,7 @@ function andes_sync_settings_page()
     $token_set  = defined('ANDES_SYNC_TOKEN') && ANDES_SYNC_TOKEN !== '';
     ?>
     <div class="wrap">
+        <?php if ('options-general.php' !== $GLOBALS['pagenow']) { settings_errors(); } ?>
         <h1>Andes Sync</h1>
         <p>Elegí qué datos comparte el plugin con la app Andes. Los campos
            <strong>estructurales</strong> se envían siempre porque el sync no
