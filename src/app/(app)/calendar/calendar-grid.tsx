@@ -16,6 +16,7 @@ import { ColumnShade, Row, RowShade } from "./calendar-row";
 import { RoomRow } from "./room-calendar-row";
 import { Tooltip, type Hover } from "./calendar-tooltip";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
+import type { LongRentalTier } from "@/lib/long-rental-discount";
 import { QuoteFormModal, type InitialQuote } from "./quote-form-modal";
 import { QuoteDetailModal } from "./quote-detail-modal";
 import type { ConversationPickerOption } from "@/lib/rental-quotes";
@@ -34,6 +35,7 @@ export function CalendarGrid({
   conversationOptions,
   extraHourPercent,
   priceAdjustments,
+  longRentalTiers,
   locationCatalog,
   userId,
   isAdmin,
@@ -47,6 +49,7 @@ export function CalendarGrid({
   conversationOptions: ConversationPickerOption[];
   extraHourPercent: number | null;
   priceAdjustments: PaymentPriceAdjustment[];
+  longRentalTiers: LongRentalTier[];
   locationCatalog: LocationCatalog;
   userId: string;
   isAdmin: boolean;
@@ -476,6 +479,7 @@ export function CalendarGrid({
           conversationOptions={conversationOptions}
           extraHourPercent={extraHourPercent}
           priceAdjustments={priceAdjustments}
+          longRentalTiers={longRentalTiers}
           locationCatalog={locationCatalog}
           initial={prefill}
           onClose={() => {
@@ -494,6 +498,7 @@ export function CalendarGrid({
           canEdit={canEditQuoteDetail}
           conversationOptions={conversationOptions}
           priceAdjustments={priceAdjustments}
+          longRentalTiers={longRentalTiers}
           locationCatalog={locationCatalog}
           wpCarId={[...rows, ...thirdPartyRows].find((r) => r.id === quoteDetail.vehicleId)?.wpCarId ?? null}
           onClose={() => setQuoteDetail(null)}

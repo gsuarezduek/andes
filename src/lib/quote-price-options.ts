@@ -13,6 +13,7 @@
 import { formatArs } from "@/lib/contract";
 import { quotePricePerDay } from "@/lib/quote-estimate";
 import { deliveryFeeToQuote } from "@/lib/location-fees";
+import { longRentalLabel, longRentalTierFor, type LongRentalTier } from "@/lib/long-rental-discount";
 
 /** Descuento/recargo de un método de pago activo. `value` con signo: negativo = descuento. */
 export type PaymentPriceAdjustment = { name: string; value: number; unit: "percent" | "fixed" };
@@ -26,6 +27,14 @@ export type QuotePriceOption = {
   adjustmentLabel: string | null;
   total: number;
   perDay: number | null;
+  /** Descuento por alquiler largo ya aplicado en `total`/`perDay` (igual en todas las opciones), o null. */
+  longRental: LongRentalTier | null;
+  /**
+   * % de descuento del medio de pago, explícito (5 = −5 %), para que el bot y
+   * las plantillas den el mismo número. null en el de lista, en los recargos
+   * y en los ajustes de monto fijo.
+   */
+  paymentDiscountPercent: number | null;
 };
 
 function applyAdjustment(total: number, a: { value: number; unit: "percent" | "fixed" }): number {
@@ -54,7 +63,12 @@ export function quotePriceOptions(
   days: number,
   adjustments: PaymentPriceAdjustment[],
   deliveryFee = 0,
+  longRentalTiers: LongRentalTier[] = [],
 ): QuotePriceOption[] {
+  // Alquiler largo: solo sobre el alquiler (no el traslado) y, con un ajuste
+  // porcentual del medio de pago, los % se suman (decisión del dueño, v156).
+  const longRental = longRentalTierFor(days, longRentalTiers);
+  const longPct = longRental?.percent ?? 0;
   const groups = new Map<string, { value: number; unit: "percent" | "fixed"; methods: string[] }>();
   for (const a of adjustments) {
     if (!Number.isFinite(a.value) || a.value === 0) continue;
@@ -65,18 +79,32 @@ export function quotePriceOptions(
   }
 
   const fee = Number.isFinite(deliveryFee) && deliveryFee > 0 ? deliveryFee : 0;
+  const rentalAfterLong = longPct > 0 ? total * (1 - longPct / 100) : total;
   const options: QuotePriceOption[] = [...groups.values()].map((g) => {
     // El ajuste va una sola vez sobre el total con traslado (un monto fijo no
     // se cobra dos veces); el precio por día, sobre el alquiler solo.
+    const rental =
+      g.unit === "percent" ? Math.max(0, total * (1 + (g.value - longPct) / 100)) : applyAdjustment(rentalAfterLong, g);
+    const feeAdjusted = g.unit === "percent" ? fee * (1 + g.value / 100) : fee;
     return {
       kind: g.value < 0 ? "discount" : "charge",
       methods: g.methods,
       adjustmentLabel: adjustmentLabel(g),
-      total: applyAdjustment(total + fee, g),
-      perDay: quotePricePerDay(applyAdjustment(total, g), days),
+      total: Math.max(0, Math.round(rental + feeAdjusted)),
+      perDay: quotePricePerDay(Math.round(rental), days),
+      longRental,
+      paymentDiscountPercent: g.unit === "percent" && g.value < 0 ? -g.value : null,
     };
   });
-  options.push({ kind: "list", methods: [], adjustmentLabel: null, total: total + fee, perDay: quotePricePerDay(total, days) });
+  options.push({
+    kind: "list",
+    methods: [],
+    adjustmentLabel: null,
+    total: Math.round(rentalAfterLong + fee),
+    perDay: quotePricePerDay(Math.round(rentalAfterLong), days),
+    longRental,
+    paymentDiscountPercent: null,
+  });
 
   const rank = { discount: 0, list: 1, charge: 2 } as const;
   return options.sort((a, b) => rank[a.kind] - rank[b.kind] || a.total - b.total);
@@ -110,21 +138,23 @@ export function formatPriceOptionsInline(options: QuotePriceOption[], field: "to
 
 /** Bloque de precios del mensaje de WhatsApp (placeholder `{precios}`). */
 export function formatPriceOptionsBlock(options: QuotePriceOption[]): string {
+  const longRental = options[0]?.longRental;
+  const longLine = longRental ? `🏷️ ${longRentalLabel(longRental)} (ya aplicado)` : null;
   if (options.length <= 1) {
     const o = options[0];
     if (!o) return "";
-    return [o.perDay != null ? `💰 Precio por día: ${formatArs(o.perDay)}` : null, `💵 Total: ${formatArs(o.total)}`]
+    return [longLine, o.perDay != null ? `💰 Precio por día: ${formatArs(o.perDay)}` : null, `💵 Total: ${formatArs(o.total)}`]
       .filter(Boolean)
       .join("\n");
   }
-  return options
+  const lines = options
     .map((o) => {
       const who = priceOptionLabel(o);
       const head = `${o.kind === "discount" ? "💰" : "💳"} ${who.charAt(0).toUpperCase()}${who.slice(1)}`;
       const perDay = o.perDay != null ? `${formatArs(o.perDay)} por día · ` : "";
       return `${head}: ${perDay}Total ${formatArs(o.total)}`;
-    })
-    .join("\n");
+    });
+  return [longLine, ...lines].filter(Boolean).join("\n");
 }
 
 /**

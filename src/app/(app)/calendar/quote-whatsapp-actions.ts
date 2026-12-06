@@ -9,6 +9,7 @@ import { quoteBillableDays, quotePricePerDay } from "@/lib/quote-estimate";
 import { buildConditionLines } from "@/lib/condition-lines";
 import { deductibleConditions, deductiblesFor } from "@/lib/contract";
 import { renderQuoteMessage } from "@/lib/whatsapp/quote-message";
+import { DEFAULT_LONG_RENTAL_TIERS, parseLongRentalTiers } from "@/lib/long-rental-discount";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
 import {
   formatDeliveryLines,
@@ -72,7 +73,9 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
   // qué medios, y el de lista para el resto.
   // El traslado entra en el total de cada forma de pago, con su descuento.
   const deliveryFee = quote.deliveryFee != null ? Number(quote.deliveryFee) : 0;
-  const priceOptions = total != null ? quotePriceOptions(total, days, priceAdjustments, deliveryFee) : [];
+  // Descuento por alquiler largo (Configuración → Condiciones): ya entra en cada opción.
+  const longRentalTiers = conditions ? parseLongRentalTiers(conditions.longRentalTiers) : DEFAULT_LONG_RENTAL_TIERS;
+  const priceOptions = total != null ? quotePriceOptions(total, days, priceAdjustments, deliveryFee, longRentalTiers) : [];
   const deliveryLines = formatDeliveryLines(quote.pickupPlaceName, quote.returnPlaceName, deliveryFee);
   const conditionLines = buildConditionLines(
     conditions

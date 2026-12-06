@@ -120,13 +120,25 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
 
   it("sin temporadas cobra la tarifa por cada noche", () => {
     const q = estimateBotQuote({ ...base, seasonRows: [], startDate: "2026-11-10", endDate: "2026-11-13" });
-    expect(q).toEqual({ total: 240000, days: 3, pricePerDay: 80000 });
+    expect(q).toEqual({
+      listTotal: 240000,
+      days: 3,
+      listPricePerDay: 80000,
+      longRentalDiscount: null,
+      prices: [{ paymentMethods: "con cualquier medio de pago", total: 240000, pricePerDay: 80000, paymentDiscountPercent: null }],
+    });
   });
 
   it("aplica el aumento solo a los días que caen en la temporada", () => {
     // Se cobran 13, 14 y 15: 80.000 + 96.000 + 96.000.
     const q = estimateBotQuote({ ...base, seasonRows: [LONG_WEEKEND], startDate: "2026-11-13", endDate: "2026-11-16" });
-    expect(q).toEqual({ total: 272000, days: 3, pricePerDay: 90667 });
+    expect(q).toEqual({
+      listTotal: 272000,
+      days: 3,
+      listPricePerDay: 90667,
+      longRentalDiscount: null,
+      prices: [{ paymentMethods: "con cualquier medio de pago", total: 272000, pricePerDay: 90667, paymentDiscountPercent: null }],
+    });
   });
 
   it("con descuento por medio de pago, da el precio con descuento y el de lista para el resto", () => {
@@ -141,31 +153,59 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
       ],
     });
     expect(q).toEqual({
-      total: 240000,
+      listTotal: 240000,
       days: 3,
-      pricePerDay: 80000,
-      byPaymentMethod: [
-        { paymentMethods: "con Transferencia Argentina o Cripto (−5 %)", total: 228000, pricePerDay: 76000 },
-        { paymentMethods: "con otros medios de pago", total: 240000, pricePerDay: 80000 },
+      listPricePerDay: 80000,
+      longRentalDiscount: null,
+      prices: [
+        { paymentMethods: "con Transferencia Argentina o Cripto (−5 %)", total: 228000, pricePerDay: 76000, paymentDiscountPercent: 5 },
+        { paymentMethods: "con otros medios de pago", total: 240000, pricePerDay: 80000, paymentDiscountPercent: null },
       ],
     });
   });
 
+  it("con alquiler largo, descuenta el tramo y lo suma al % del medio de pago (v156)", () => {
+    const q = estimateBotQuote({
+      ...base,
+      seasonRows: [],
+      startDate: "2026-11-10",
+      endDate: "2026-11-18",
+      priceAdjustments: [{ name: "Transferencia Argentina", value: -5, unit: "percent" }],
+      longRentalTiers: [
+        { overDays: 7, percent: 10 },
+        { overDays: 15, percent: 15 },
+      ],
+    });
+    // 8 días × 80.000 = 640.000 de lista; −15 % con transferencia, −10 % con el resto.
+    expect(q?.listTotal).toBe(640000);
+    expect(q?.longRentalDiscount).toEqual({ overDays: 7, percent: 10 });
+    expect(q?.prices.map((p) => [p.total, p.pricePerDay, p.paymentDiscountPercent])).toEqual([
+      [544000, 68000, 5],
+      [576000, 72000, null],
+    ]);
+  });
+
   it("no aplica una temporada de otro modelo", () => {
     const q = estimateBotQuote({ ...base, wpCarId: 8, seasonRows: [LONG_WEEKEND], startDate: "2026-11-13", endDate: "2026-11-16" });
-    expect(q?.total).toBe(240000);
+    expect(q?.listTotal).toBe(240000);
   });
 
   it("des-aplica la temporada de hoy para reconstruir la tarifa base", () => {
     // Hoy (7/9) hay +10%: dailyRate 88.000 → base 80.000 para fechas sin temporada.
     const today = { fromSeconds: sec("2026-09-01"), toSeconds: sec("2026-09-10"), year: 2026, diffPercent: 10, carIds: [5] };
     const q = estimateBotQuote({ ...base, dailyRate: 88000, seasonRows: [today], startDate: "2026-11-10", endDate: "2026-11-12" });
-    expect(q?.total).toBe(160000);
+    expect(q?.listTotal).toBe(160000);
   });
 
   it("retiro y devolución el mismo día cobran 1 día", () => {
     const q = estimateBotQuote({ ...base, seasonRows: [LONG_WEEKEND], startDate: "2026-11-14", endDate: "2026-11-14" });
-    expect(q).toEqual({ total: 96000, days: 1, pricePerDay: 96000 });
+    expect(q).toEqual({
+      listTotal: 96000,
+      days: 1,
+      listPricePerDay: 96000,
+      longRentalDiscount: null,
+      prices: [{ paymentMethods: "con cualquier medio de pago", total: 96000, pricePerDay: 96000, paymentDiscountPercent: null }],
+    });
   });
 
   it("sin tarifa no cotiza", () => {

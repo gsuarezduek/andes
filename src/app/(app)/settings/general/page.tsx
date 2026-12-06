@@ -8,6 +8,8 @@ import { TextField } from "@/components/ui/fields";
 import { SavedBanner } from "@/components/ui/saved-banner";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { SubsectionTitle } from "@/components/ui/subsection-title";
+import { LongRentalTiersField } from "@/components/settings/long-rental-tiers-field";
+import { DEFAULT_LONG_RENTAL_TIERS, parseLongRentalTiers } from "@/lib/long-rental-discount";
 import { formatDateTime } from "@/lib/datetime";
 import type { FieldChange } from "@/lib/movement-audit";
 import { DEFAULT_SERVICE_OVERDUE_RED_PERCENT } from "@/lib/service-alerts";
@@ -148,6 +150,15 @@ export default async function GeneralSettingsPage({
                 defaultValue={conditions?.kmPackPriceTruck?.toString()}
               />
             </div>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
+            <SubsectionTitle description="Se aplica solo sobre el alquiler del auto (no el traslado) en el presupuestador del Calendario, el mensaje del presupuesto por WhatsApp y el bot. Con descuento por forma de pago, los % se suman (10 % + 5 % = 15 %).">
+              Descuento por alquiler largo
+            </SubsectionTitle>
+            <LongRentalTiersField
+              initial={conditions ? parseLongRentalTiers(conditions.longRentalTiers) : DEFAULT_LONG_RENTAL_TIERS}
+            />
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">

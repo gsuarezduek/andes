@@ -2033,6 +2033,11 @@ model ConditionSettings {
   // intervalo de service del auto; por encima, pasa a rojo. Null → default
   // 15 (ver DEFAULT_SERVICE_OVERDUE_RED_PERCENT en src/lib/service-alerts.ts).
   serviceOverdueRedPercent Int?     @map("service_overdue_red_percent")
+  // Descuento por alquiler largo (v156): [{ overDays, percent }], "más de N
+  // días → %". Se aplica en todo lo que cotiza (presupuestador, mensaje del
+  // presupuesto, bot) vía quotePriceOptions; ver src/lib/long-rental-discount.ts.
+  // Default: los tramos que el dueño tenía escritos en las políticas del bot.
+  longRentalTiers          Json     @default("[{\"overDays\":7,\"percent\":10},{\"overDays\":15,\"percent\":15}]") @map("long_rental_tiers")
   updatedAt                DateTime @updatedAt @map("updated_at")
 
   @@map("condition_settings")

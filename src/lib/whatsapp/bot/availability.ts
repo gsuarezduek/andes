@@ -13,6 +13,10 @@ import { seasonsForDayAndCar, type SeasonRateRow } from "@/lib/calendar";
 import { buildQuoteRange, estimateQuoteTotal, quoteDaysBreakdown, quotePricePerDay } from "@/lib/quote-estimate";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
 import { priceOptionLabel, quotePriceOptions, type PaymentPriceAdjustment } from "@/lib/quote-price-options";
+import { formatLongRentalTiers, type LongRentalTier } from "@/lib/long-rental-discount";
+import { getLongRentalTiers } from "@/lib/long-rental-settings";
+import { botPaymentDiscounts, webPaymentDiscounts, type BotPaymentDiscount } from "@/lib/payment-discounts";
+import { getCashDiscount } from "@/lib/payment-discounts-server";
 
 /** Como máximo, cuántos días de rango puede pedir una consulta. */
 export const MAX_AVAILABILITY_RANGE_DAYS = 60;
@@ -90,19 +94,37 @@ export type AvailabilityVehicle = {
  *  hora → se cobran las noches entre las dos fechas (mínimo 1 día). */
 const BOT_QUOTE_TIME = "09:00";
 
-export type BotQuote = {
-  /** Total del rango (precio de lista), con la temporada de cada día aplicada. */
+/**
+ * Supuestos de toda cotización del bot, explícitos en la respuesta de la
+ * herramienta para que cotice solo con las fechas, sin pedir antes hora ni
+ * lugar (v156).
+ */
+export const BOT_QUOTE_ASSUMPTIONS = `Precio de referencia con retiro y devolución a las ${BOT_QUOTE_TIME} en la oficina, sin traslado. Con otro horario puede sumarse una hora extra; entregar o devolver en el aeropuerto o un hotel suma el traslado. Cotizá igual con estos supuestos y aclaralo.`;
+
+export type BotQuotePrice = {
+  /** A quién aplica: "con Transferencia Argentina o Cripto (−5 %)", "con otros medios de pago", "con cualquier medio de pago". */
+  paymentMethods: string;
   total: number;
+  pricePerDay: number | null;
+  /** % de descuento del medio de pago, explícito (5 = −5 %); null sin descuento del medio. */
+  paymentDiscountPercent: number | null;
+};
+
+export type BotQuote = {
+  /** Total del rango a precio de lista (sin ningún descuento), con la temporada de cada día aplicada. */
+  listTotal: number;
   /** Días que se cobran. */
   days: number;
-  /** Promedio por día (total ÷ días). */
-  pricePerDay: number | null;
+  /** Promedio por día de lista (listTotal ÷ días). */
+  listPricePerDay: number | null;
+  /** Descuento por alquiler largo ya aplicado en `prices`, o null si no corresponde. */
+  longRentalDiscount: LongRentalTier | null;
   /**
-   * Solo si hay descuentos/recargos por medio de pago en VikRentCar: el
-   * precio con cada uno (primero los descuentos) y el de lista para el resto
-   * ("con otros medios de pago"). Ver `quotePriceOptions`.
+   * Lo que se cotiza, siempre al menos un precio: con los descuentos/recargos
+   * por medio de pago de VikRentCar (primero los descuentos) y el resto de los
+   * medios; con alquiler largo ya descontado. Ver `quotePriceOptions`.
    */
-  byPaymentMethod?: { paymentMethods: string; total: number; pricePerDay: number | null }[];
+  prices: BotQuotePrice[];
 };
 
 /**
@@ -121,6 +143,7 @@ export function estimateBotQuote(input: {
   endDate: string;
   now: Date;
   priceAdjustments?: PaymentPriceAdjustment[];
+  longRentalTiers?: LongRentalTier[];
 }): BotQuote | null {
   const { startAt, endAt } = buildQuoteRange(input.startDate, input.endDate, BOT_QUOTE_TIME, BOT_QUOTE_TIME);
   const breakdown = quoteDaysBreakdown(startAt, endAt);
@@ -132,20 +155,19 @@ export function estimateBotQuote(input: {
   const todaySeasons = seasonsForDayAndCar(input.seasonRows, input.now, input.wpCarId ?? null);
   const estimate = estimateQuoteTotal(input.dailyRate, todaySeasons, daySeasons, breakdown, null);
   if (!estimate) return null;
-  const quote: BotQuote = {
-    total: estimate.total,
+  const options = quotePriceOptions(estimate.total, breakdown.days, input.priceAdjustments ?? [], 0, input.longRentalTiers ?? []);
+  return {
+    listTotal: estimate.total,
     days: breakdown.days,
-    pricePerDay: quotePricePerDay(estimate.total, breakdown.days),
-  };
-  const options = quotePriceOptions(estimate.total, breakdown.days, input.priceAdjustments ?? []);
-  if (options.length > 1) {
-    quote.byPaymentMethod = options.map((o) => ({
-      paymentMethods: priceOptionLabel(o),
+    listPricePerDay: quotePricePerDay(estimate.total, breakdown.days),
+    longRentalDiscount: options[0]?.longRental ?? null,
+    prices: options.map((o) => ({
+      paymentMethods: options.length > 1 ? priceOptionLabel(o) : "con cualquier medio de pago",
       total: o.total,
       pricePerDay: o.perDay,
-    }));
-  }
-  return quote;
+      paymentDiscountPercent: o.paymentDiscountPercent,
+    })),
+  };
 }
 
 export type BlockingRental = { vehicleId: string | null; startAt: Date; endAt: Date };
@@ -179,6 +201,12 @@ export type AvailabilityToolResult =
       /** `quote` null = sin precio (auto sin tarifa, o `priceConfirmed` false). */
       available: { label: string; quote: BotQuote | null }[];
       truncated: boolean;
+      /** Supuestos de horario y lugar de los precios (`BOT_QUOTE_ASSUMPTIONS`). */
+      quoteAssumptions: string;
+      /** Descuentos por forma de pago, explícitos (transferencia/cripto de la web, efectivo de Medios de pago). */
+      paymentDiscounts: BotPaymentDiscount[];
+      /** Tramos de descuento por alquiler largo ("10 % más de 7 días, …"), o null si no hay. */
+      longRentalDiscounts: string | null;
       /**
        * `false` si la fecha de retiro queda más allá de `MAX_PRICE_HORIZON_DAYS`
        * — en ese caso `quote` viaja en `null` a propósito (puede haber una
@@ -207,6 +235,7 @@ export async function checkAvailability(input: {
   const priceConfirmed = isPriceConfirmedForDate(parsed.range.startUtc, now);
 
   const query = input.vehicleQuery?.trim();
+  const [adjustments, cash, tiers] = await Promise.all([getPaymentPriceAdjustments(), getCashDiscount(), getLongRentalTiers()]);
   const available = await findAvailableVehicles(
     { ...input, range: parsed.range, priceConfirmed, now },
     query
@@ -227,6 +256,9 @@ export async function checkAvailability(input: {
       quote,
     })),
     truncated: available.length > MAX_AVAILABILITY_RESULTS,
+    quoteAssumptions: BOT_QUOTE_ASSUMPTIONS,
+    paymentDiscounts: botPaymentDiscounts(webPaymentDiscounts(adjustments), cash),
+    longRentalDiscounts: formatLongRentalTiers(tiers),
     priceConfirmed,
   };
 }
@@ -245,7 +277,7 @@ export async function findAvailableVehicles(
   });
   if (vehicles.length === 0) return [];
 
-  const [rentals, seasonRates, priceAdjustments] = await Promise.all([
+  const [rentals, seasonRates, priceAdjustments, longRentalTiers] = await Promise.all([
     prisma.rental.findMany({
       where: { vehicleId: { in: vehicles.map((v) => v.id) }, status: { in: [...BLOCKING_STATUSES] } },
       select: { vehicleId: true, startAt: true, endAt: true },
@@ -254,6 +286,7 @@ export async function findAvailableVehicles(
       select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true },
     }),
     getPaymentPriceAdjustments(),
+    getLongRentalTiers(),
   ]);
   const seasonRows: SeasonRateRow[] = seasonRates.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) }));
 
@@ -273,11 +306,12 @@ export async function findAvailableVehicles(
             endDate: input.endDate,
             now: input.now,
             priceAdjustments,
+            longRentalTiers,
           })
         : null,
     }))
     .sort(
       (a, b) =>
-        (a.quote?.total ?? a.vehicle.dailyRate ?? Infinity) - (b.quote?.total ?? b.vehicle.dailyRate ?? Infinity),
+        (a.quote?.listTotal ?? a.vehicle.dailyRate ?? Infinity) - (b.quote?.listTotal ?? b.vehicle.dailyRate ?? Infinity),
     );
 }

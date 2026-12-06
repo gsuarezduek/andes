@@ -60,7 +60,7 @@ export async function getInquiryFleet(inquiry: InquiryData, now = new Date()): P
         vehicleId: vehicle.id,
         label,
         units: 1,
-        total: quote?.total ?? null,
+        total: quote?.listTotal ?? null,
         days: quote?.days ?? null,
         requested: words(label).some((w) => asked.includes(w)),
       });

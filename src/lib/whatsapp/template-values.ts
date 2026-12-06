@@ -11,6 +11,10 @@ import { defaultPlaceId, findLocationFee, locationFeeAmount, type LocationCatalo
 import { estimateBotQuote, isPriceConfirmedForDate, MAX_PRICE_HORIZON_DAYS } from "@/lib/whatsapp/bot/availability";
 import { OPEN_INQUIRY } from "@/lib/whatsapp/inquiries";
 import { modelSlug, type TemplateContext, type TemplateVariable } from "@/lib/whatsapp/template-vars";
+import { joinMethods } from "@/lib/quote-price-options";
+import { transferDiscount, webPaymentDiscounts } from "@/lib/payment-discounts";
+import { getCashDiscount } from "@/lib/payment-discounts-server";
+import { formatLongRentalTiers, parseLongRentalTiers, DEFAULT_LONG_RENTAL_TIERS, type LongRentalTier } from "@/lib/long-rental-discount";
 
 /**
  * Valores de las variables de las plantillas rápidas. Fuente única:
@@ -21,6 +25,8 @@ import { modelSlug, type TemplateContext, type TemplateVariable } from "@/lib/wh
  *   (decisión del dueño: no usar la tarifa de hoy para una fecha lejana).
  * - Franquicias, km, pack de km y hora extra: Configuración → Condiciones.
  * - Recargo con tarjeta y entrega en hotel: lo que cobra la web (VikRentCar).
+ * - Descuentos (v156): transferencia/cripto de la web, efectivo de Medios de
+ *   pago y alquiler largo de Condiciones — los mismos números que usa el bot.
  */
 
 const pct = (n: number) => `${n.toLocaleString("es-AR")}%`;
@@ -71,6 +77,10 @@ export type TemplateValueInputs = {
   seasonRows: SeasonRateRow[];
   catalog: LocationCatalog;
   wpMethods: WpMethod[];
+  /** Descuento opcional por pagar el saldo en efectivo (Medios de pago, v145). */
+  cashDiscount?: { name: string; percent: number } | null;
+  /** Tramos de alquiler largo (Configuración → Condiciones). */
+  longRentalTiers?: LongRentalTier[];
   /** "YYYY-MM-DD" del día a cotizar. */
   priceDate: string;
   now: Date;
@@ -128,7 +138,7 @@ export function buildTemplateVariables(input: TemplateValueInputs): TemplateVari
     const reason = !confirmed
       ? `sin precio confirmado para esa fecha (más de ${MAX_PRICE_HORIZON_DAYS} días)`
       : "el modelo no tiene tarifa cargada";
-    money(`precio:${slug}`, "Precio de lista por día", m.label, quote?.total ?? null, slug.split("_"), reason);
+    money(`precio:${slug}`, "Precio de lista por día", m.label, quote?.listTotal ?? null, slug.split("_"), reason);
   }
 
   const d = c?.deductibles;
@@ -177,6 +187,46 @@ export function buildTemplateVariables(input: TemplateValueInputs): TemplateVari
     hints: ["tarjeta", "recargo"],
     ...(card ? {} : { missingReason: "la web no tiene un medio de pago con tarjeta" }),
   });
+  const transfer = transferDiscount(
+    webPaymentDiscounts(
+      input.wpMethods
+        .filter((m) => m.active !== false && m.priceAdjustmentValue != null && m.priceAdjustmentUnit)
+        .map((m) => ({ name: m.name, value: m.priceAdjustmentValue!, unit: m.priceAdjustmentUnit! })),
+    ),
+  );
+  vars.push({
+    key: "descuento_transferencia",
+    group: "Pagos y extras",
+    label: transfer ? `Descuento con ${joinMethods(transfer.methods)} (web)` : "Descuento por transferencia (web)",
+    value: transfer ? pct(transfer.percent) : null,
+    amount: transfer?.percent ?? null,
+    kind: "percent",
+    hints: ["transferencia", "cripto", "descuento"],
+    ...(transfer ? {} : { missingReason: "la web no tiene descuento por transferencia" }),
+  });
+  const cash = input.cashDiscount ?? null;
+  vars.push({
+    key: "descuento_efectivo",
+    group: "Pagos y extras",
+    label: "Descuento pagando el saldo en efectivo",
+    value: cash ? pct(cash.percent) : null,
+    amount: cash?.percent ?? null,
+    kind: "percent",
+    hints: ["efectivo", "descuento"],
+    ...(cash ? {} : { missingReason: "sin cargar en Configuración → Medios de pago" }),
+  });
+  const longTiers = formatLongRentalTiers(input.longRentalTiers ?? []);
+  vars.push({
+    key: "descuento_alquiler_largo",
+    group: "Pagos y extras",
+    label: "Descuento por alquiler largo (tramos)",
+    value: longTiers,
+    // Sin número: es una lista de tramos, no un monto para «Revisar montos fijos».
+    amount: null,
+    kind: "percent",
+    hints: ["largo", "semana", "descuento"],
+    ...(longTiers ? {} : { missingReason: missing }),
+  });
   const hotel = hotelDeliveryFees(input.catalog);
   carTruck("entrega_hotel", "Pagos y extras", "Entrega en hotel, por tramo", hotel.car, hotel.truck, ["hotel"], "la web no tiene el costo del hotel");
 
@@ -185,7 +235,7 @@ export function buildTemplateVariables(input: TemplateValueInputs): TemplateVari
 
 /** Datos crudos que comparten las plantillas y el bot. */
 export async function loadTemplateInputs() {
-  const [settings, vehicles, seasons, catalog, wpMethods] = await Promise.all([
+  const [settings, vehicles, seasons, catalog, wpMethods, cashDiscount] = await Promise.all([
     prisma.conditionSettings.findUnique({ where: { id: 1 } }),
     prisma.vehicle.findMany({
       where: { archivedAt: null },
@@ -197,6 +247,7 @@ export async function loadTemplateInputs() {
       select: { name: true, active: true, priceAdjustmentValue: true, priceAdjustmentUnit: true },
       orderBy: [{ wpGatewayId: "asc" }, { name: "asc" }],
     }),
+    getCashDiscount(),
   ]);
   const n = (v: { toString(): string } | null) => (v != null ? Number(v) : null);
   return {
@@ -214,6 +265,8 @@ export async function loadTemplateInputs() {
     seasonRows: seasons.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) })),
     catalog,
     wpMethods: wpMethods.map((m) => ({ ...m, priceAdjustmentValue: n(m.priceAdjustmentValue) })),
+    cashDiscount,
+    longRentalTiers: settings ? parseLongRentalTiers(settings.longRentalTiers) : DEFAULT_LONG_RENTAL_TIERS,
   };
 }
 

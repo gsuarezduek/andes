@@ -61,8 +61,22 @@ describe("generateBotReply", () => {
     const tools = makeTools();
     vi.mocked(tools.checkAvailability).mockResolvedValue({
       ok: true,
-      available: [{ label: "Fiat Cronos", quote: { total: 160000, days: 2, pricePerDay: 80000 } }],
+      available: [
+        {
+          label: "Fiat Cronos",
+          quote: {
+            listTotal: 160000,
+            days: 2,
+            listPricePerDay: 80000,
+            longRentalDiscount: null,
+            prices: [{ paymentMethods: "con cualquier medio de pago", total: 160000, pricePerDay: 80000, paymentDiscountPercent: null }],
+          },
+        },
+      ],
       truncated: false,
+      quoteAssumptions: "supuestos",
+      paymentDiscounts: [],
+      longRentalDiscounts: null,
       priceConfirmed: true,
     });
 

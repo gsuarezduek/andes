@@ -1,5 +1,6 @@
 import { formatArs } from "@/lib/contract";
 import { priceOptionLabel, quotePriceOptions, type PaymentPriceAdjustment } from "@/lib/quote-price-options";
+import { longRentalLabel, type LongRentalTier } from "@/lib/long-rental-discount";
 
 /** Precio por día de un presupuesto (total ÷ días completos), destacado
  *  para poder decírselo al cliente de un vistazo. Compartido por el alta y
@@ -52,6 +53,7 @@ export function QuotePriceBox({
   adjustments,
   extra,
   deliveryFee = 0,
+  longRentalTiers = [],
 }: {
   total: number;
   days: number;
@@ -60,22 +62,32 @@ export function QuotePriceBox({
   /** Traslado (lugar de retiro/devolución): entra en el total de cada forma
    *  de pago, con su descuento; el precio por día es solo el del auto. */
   deliveryFee?: number;
+  /** Tramos de descuento por alquiler largo: ya aplicados en cada opción. */
+  longRentalTiers?: LongRentalTier[];
 }) {
-  const options = quotePriceOptions(total, days, adjustments, deliveryFee);
+  const options = quotePriceOptions(total, days, adjustments, deliveryFee, longRentalTiers);
+  const longRental = options[0]?.longRental ?? null;
+  const longNote = longRental ? (
+    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🏷️ {longRentalLabel(longRental)} (ya aplicado)</p>
+  ) : null;
   if (options.length <= 1) {
     const option = options[0];
     return option?.perDay != null ? (
-      <PerDayBox
-        perDay={option.perDay}
-        days={days}
-        extra={extra}
-        delivery={deliveryFee > 0 ? { fee: deliveryFee, total: option.total } : null}
-      />
+      <div className="flex flex-col gap-1.5">
+        <PerDayBox
+          perDay={option.perDay}
+          days={days}
+          extra={extra}
+          delivery={deliveryFee > 0 ? { fee: deliveryFee, total: option.total } : null}
+        />
+        {longNote}
+      </div>
     ) : null;
   }
   return (
     <div className="flex flex-col gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
       <p className="text-xs text-foreground/60">Precio por día según forma de pago</p>
+      {longNote}
       {options.map((o) => {
         const label = priceOptionLabel(o);
         const highlight = o.kind === "discount";

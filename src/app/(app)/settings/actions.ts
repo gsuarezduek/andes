@@ -9,6 +9,7 @@ import { parseDecimal } from "@/lib/number-input";
 import { formatArs } from "@/lib/contract";
 import { diffFields } from "@/lib/movement-audit";
 import { parseMonthlyReportRoles } from "@/lib/email/monthly-report-recipients";
+import { formatLongRentalTiers, parseLongRentalTiers } from "@/lib/long-rental-discount";
 
 const CONDITION_LABELS = {
   kmPerDay: "Km por día",
@@ -23,6 +24,7 @@ const CONDITION_LABELS = {
   sendHandoverActa: "Enviar Acta de Entrega",
   sendReturnActa: "Enviar Acta de Devolución",
   serviceOverdueRedPercent: "Service vencido: % de gracia antes de pasar a rojo",
+  longRentalTiers: "Descuento por alquiler largo",
 } as const;
 
 const CONDITION_MONEY_FIELDS = new Set([
@@ -40,6 +42,15 @@ function formatConditionValue(key: string | number | symbol, v: unknown): string
   if (typeof v === "boolean") return v ? "Sí" : "No";
   if (CONDITION_MONEY_FIELDS.has(String(key))) return formatArs(Number(v));
   return String(v);
+}
+
+/** JSON de un input oculto, o null si no viene o no parsea. */
+function parseJsonOrNull(v: FormDataEntryValue | null): unknown {
+  try {
+    return JSON.parse(String(v ?? ""));
+  } catch {
+    return null;
+  }
 }
 
 /** Entero no negativo, o null si el campo viene vacío. */
@@ -74,6 +85,7 @@ export async function saveConditions(formData: FormData) {
     kmPackPrice: moneyOrNull(formData.get("kmPackPrice")),
     kmPackPriceTruck: moneyOrNull(formData.get("kmPackPriceTruck")),
     serviceOverdueRedPercent: intOrNull(formData.get("serviceOverdueRedPercent")),
+    longRentalTiers: parseLongRentalTiers(parseJsonOrNull(formData.get("longRentalTiers"))),
   };
 
   const existing = await prisma.conditionSettings.findUnique({ where: { id: 1 } });
@@ -93,8 +105,10 @@ export async function saveConditions(formData: FormData) {
           kmPackPrice: existing.kmPackPrice != null ? Number(existing.kmPackPrice) : null,
           kmPackPriceTruck: existing.kmPackPriceTruck != null ? Number(existing.kmPackPriceTruck) : null,
           serviceOverdueRedPercent: existing.serviceOverdueRedPercent,
+          // Los tramos se comparan como texto ("10 % más de 7 días, …"): así queda legible en el historial.
+          longRentalTiers: formatLongRentalTiers(parseLongRentalTiers(existing.longRentalTiers)),
         },
-        data,
+        { ...data, longRentalTiers: formatLongRentalTiers(data.longRentalTiers) },
         CONDITION_LABELS,
         formatConditionValue,
       )

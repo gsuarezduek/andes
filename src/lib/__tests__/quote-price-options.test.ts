@@ -14,14 +14,14 @@ const crypto = { name: "Cripto", value: -5, unit: "percent" as const };
 
 describe("quotePriceOptions", () => {
   it("sin ajustes, solo el precio de lista", () => {
-    expect(quotePriceOptions(213_000, 3, [])).toEqual([
+    expect(quotePriceOptions(213_000, 3, [])).toMatchObject([
       { kind: "list", methods: [], adjustmentLabel: null, total: 213_000, perDay: 71_000 },
     ]);
   });
 
   it("agrupa los medios con el mismo descuento y deja el de lista para el resto", () => {
     const options = quotePriceOptions(213_000, 3, [transfer, crypto]);
-    expect(options).toEqual([
+    expect(options).toMatchObject([
       {
         kind: "discount",
         methods: ["Transferencia Argentina", "Cripto"],
@@ -82,7 +82,7 @@ describe("textos", () => {
 
 describe("quotePriceOptions con traslado", () => {
   it("el descuento alcanza al traslado; el precio por día es solo el del auto", () => {
-    expect(quotePriceOptions(210_000, 3, [transfer], 25_000)).toEqual([
+    expect(quotePriceOptions(210_000, 3, [transfer], 25_000)).toMatchObject([
       {
         kind: "discount",
         methods: ["Transferencia Argentina"],
@@ -114,5 +114,40 @@ describe("formatDeliveryLines", () => {
       "📍 Retiro: Otro (cotizar por WhatsApp o mail) · Devolución: Oficina Mendoza Ciudad",
       "🚗 Traslado: a cotizar (no incluido en el total)",
     ]);
+  });
+});
+
+describe("quotePriceOptions con alquiler largo (v156)", () => {
+  const tiers = [
+    { overDays: 7, percent: 10 },
+    { overDays: 15, percent: 15 },
+  ];
+  const transferPct = { name: "Transferencia Argentina", value: -5, unit: "percent" as const };
+
+  it("no aplica con 7 días o menos", () => {
+    const [list] = quotePriceOptions(700_000, 7, [], 0, tiers);
+    expect(list).toMatchObject({ total: 700_000, perDay: 100_000, longRental: null });
+  });
+
+  it("aplica el tramo más alto que se supera y suma los % con el medio de pago", () => {
+    const options = quotePriceOptions(800_000, 8, [transferPct], 0, tiers);
+    // 10 % + 5 % = 15 % sobre la lista; el resto de los medios, solo el 10 %.
+    expect(options).toMatchObject([
+      { kind: "discount", total: 680_000, perDay: 85_000, paymentDiscountPercent: 5, longRental: { overDays: 7, percent: 10 } },
+      { kind: "list", total: 720_000, perDay: 90_000, paymentDiscountPercent: null },
+    ]);
+    expect(quotePriceOptions(1_600_000, 16, [], 0, tiers)[0]).toMatchObject({ total: 1_360_000, longRental: { percent: 15 } });
+  });
+
+  it("no descuenta el alquiler largo del traslado (el del medio de pago sí)", () => {
+    const options = quotePriceOptions(800_000, 8, [transferPct], 20_000, tiers);
+    expect(options[0].total).toBe(680_000 + 19_000);
+    expect(options[1].total).toBe(720_000 + 20_000);
+  });
+
+  it("el bloque del mensaje avisa el descuento ya aplicado", () => {
+    const block = formatPriceOptionsBlock(quotePriceOptions(800_000, 8, [], 0, tiers));
+    expect(block.split("\n")[0]).toBe("🏷️ Descuento por alquiler largo (más de 7 días): −10 % (ya aplicado)");
+    expect(block).toContain(`💵 Total: ${formatArs(720_000)}`);
   });
 });

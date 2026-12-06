@@ -13,6 +13,7 @@ import { formatArs } from "@/lib/contract";
 import { createQuote } from "./actions";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
+import type { LongRentalTier } from "@/lib/long-rental-discount";
 import { QuotePriceBox } from "./quote-per-day-box";
 import { matchPlaceId, placesForCar, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
@@ -61,6 +62,7 @@ export function QuoteFormModal({
   conversationOptions,
   extraHourPercent,
   priceAdjustments,
+  longRentalTiers,
   locationCatalog,
   initial,
   onClose,
@@ -74,6 +76,8 @@ export function QuoteFormModal({
   extraHourPercent: number | null;
   /** Descuentos/recargos por medio de pago de VikRentCar (ver `quotePriceOptions`). */
   priceAdjustments: PaymentPriceAdjustment[];
+  /** Descuento por alquiler largo (Configuración → Condiciones, ver `quotePriceOptions`). */
+  longRentalTiers: LongRentalTier[];
   /** Lugares y costos de traslado de VikRentCar (ver `quoteDeliveryFee`). */
   locationCatalog: LocationCatalog;
   initial?: InitialQuote | null;
@@ -136,7 +140,7 @@ export function QuoteFormModal({
   const total = totalOverride ?? (suggested != null ? String(suggested.total) : "");
   const totalNumber = Number(total.replace(",", "."));
   const perDay = quotePricePerDay(totalNumber, breakdown.days);
-  const hasPriceAdjustments = priceAdjustments.length > 0;
+  const hasPriceAdjustments = priceAdjustments.length > 0 || longRentalTiers.length > 0;
   const [conversation, setConversation] = useState<ConversationPickerOption | null>(initial?.conversation ?? null);
   const [pending, start] = useTransition();
   const [retrying, startRetry] = useTransition();
@@ -279,6 +283,7 @@ export function QuoteFormModal({
             total={totalNumber}
             days={breakdown.days}
             adjustments={priceAdjustments}
+            longRentalTiers={longRentalTiers}
             extra={suggested && suggested.extraAmount > 0 ? { hours: breakdown.extraHours, amount: suggested.extraAmount } : null}
             deliveryFee={places.fee}
           />

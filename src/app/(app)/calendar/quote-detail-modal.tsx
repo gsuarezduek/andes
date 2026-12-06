@@ -14,6 +14,7 @@ import { buildQuoteRange, quoteBillableDays, quotePricePerDay, splitQuoteRange }
 import { updateQuote, deleteQuote } from "./actions";
 import { sendQuoteWhatsApp } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
+import type { LongRentalTier } from "@/lib/long-rental-discount";
 import { QuotePriceBox } from "./quote-per-day-box";
 import { deliveryFeeToQuote, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
@@ -64,6 +65,7 @@ export function QuoteDetailModal({
   canEdit,
   conversationOptions,
   priceAdjustments,
+  longRentalTiers,
   locationCatalog,
   wpCarId,
   onClose,
@@ -73,6 +75,8 @@ export function QuoteDetailModal({
   conversationOptions: ConversationPickerOption[];
   /** Descuentos/recargos por medio de pago de VikRentCar (ver `quotePriceOptions`). */
   priceAdjustments: PaymentPriceAdjustment[];
+  /** Descuento por alquiler largo (Configuración → Condiciones, ver `quotePriceOptions`). */
+  longRentalTiers: LongRentalTier[];
   /** Lugares y costos de traslado de VikRentCar (ver `quoteDeliveryFee`). */
   locationCatalog: LocationCatalog;
   /** Modelo de VikRentCar del auto: define qué lugares ofrece. */
@@ -153,7 +157,7 @@ export function QuoteDetailModal({
           <p className="font-semibold">{quote.clientName ?? "Sin nombre de cliente"}</p>
           {quote.estimatedTotal != null ? (
             <p>
-              Total estimado{priceAdjustments.length > 0 ? " (precio de lista)" : ""}: {formatArs(quote.estimatedTotal)}
+              Total estimado{priceAdjustments.length > 0 || longRentalTiers.length > 0 ? " (precio de lista)" : ""}: {formatArs(quote.estimatedTotal)}
             </p>
           ) : null}
           {quote.pickupPlaceName || quote.returnPlaceName ? (
@@ -171,6 +175,7 @@ export function QuoteDetailModal({
               total={quote.estimatedTotal}
               days={savedDays}
               adjustments={priceAdjustments}
+              longRentalTiers={longRentalTiers}
               deliveryFee={savedFee}
             />
           ) : null}
@@ -260,7 +265,7 @@ export function QuoteDetailModal({
           {showPlaces ? <QuotePlaceFields places={places} /> : null}
           <TextField
             id="estimatedTotal"
-            label={`${liveFee > 0 ? "Alquiler del auto" : "Total estimado"}${priceAdjustments.length > 0 ? " (precio de lista)" : ""}`}
+            label={`${liveFee > 0 ? "Alquiler del auto" : "Total estimado"}${priceAdjustments.length > 0 || longRentalTiers.length > 0 ? " (precio de lista)" : ""}`}
             type="text"
             inputMode="decimal"
             prefix="$"
@@ -272,6 +277,7 @@ export function QuoteDetailModal({
               total={Number(totalValue.replace(",", "."))}
               days={liveDays}
               adjustments={priceAdjustments}
+              longRentalTiers={longRentalTiers}
               deliveryFee={liveFee}
             />
           ) : null}
