@@ -89,6 +89,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Garantías** (`CashMovement.isGuarantee`) vinculadas a una reserva o estadía nunca cuentan como cobrado: toda suma de lo pagado filtra `isGuarantee: false`.
 - **Singletons** `id=1`: `ConditionSettings`, `EmailSettings`, `WhatsAppSettings`, `WhatsAppBotConfig`.
 - **Reportes** está cacheado (`unstable_cache`, tag `reports`): un cambio que lo afecte llama a `revalidateTag("reports")`. El dashboard del Home no se cachea a propósito.
+- **Métricas de WhatsApp:** solo salen de `getWhatsAppMetrics` (`src/lib/whatsapp/metrics-queries.ts`), con las definiciones de `METRIC_DEFINITIONS`. Una pantalla nueva no las vuelve a calcular por su cuenta (v153).
 - **Precios y condiciones en textos para el cliente** (plantillas rápidas, bot): salen de `src/lib/whatsapp/template-values.ts` (variables `{{…}}`); no se escriben montos fijos ni se recalcula la tarifa por otro lado (v154).
 - **De cara al cliente** (acta, emails, bot, pantalla de firma): nunca el apodo interno del auto. Usar `vehicleBrandModel` (`src/lib/vehicle-ui.ts`).
 

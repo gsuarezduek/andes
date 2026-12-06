@@ -189,6 +189,7 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v150 — WhatsApp: panel de la consulta, cotizar/reservar precargado, consultas sin cerrar y métricas | [whatsapp](whatsapp.md) |
 | v151 — Facturación: rango de fechas personalizado (Desde / Hasta) | [caja](caja.md) |
 | v152 — WhatsApp: lista de chats por último mensaje y selector "Ordenar por" | [whatsapp](whatsapp.md) |
+| v153 — WhatsApp: métricas unificadas entre Métricas y Reportes, vínculo automático consulta↔reserva | [whatsapp](whatsapp.md) |
 | v154 — WhatsApp: plantillas rápidas con precios y condiciones automáticos (variables, revisión de montos fijos) | [whatsapp](whatsapp.md) |
 | v155 — Bot de WhatsApp: modelo de IA elegible (Haiku 4.5 / Haiku 5.5 / Sonnet 5.5 / Opus 5.5) y «Probar con» en el Playground | [whatsapp](whatsapp.md) |
 | v156 — Bot de WhatsApp: alquiler largo configurable, descuentos explícitos, lista de precios con caja/SUV desde la flota, formato WhatsApp y ejemplos editables | [whatsapp](whatsapp.md) |
