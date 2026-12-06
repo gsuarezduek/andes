@@ -9,6 +9,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
+import { transmissionLabel, vehicleTransmission, vehicleTypeLabel } from "@/lib/vehicle-specs";
 import { seasonsForDayAndCar, type SeasonRateRow } from "@/lib/calendar";
 import { buildQuoteRange, estimateQuoteTotal, quoteDaysBreakdown, quotePricePerDay } from "@/lib/quote-estimate";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
@@ -177,11 +178,11 @@ export type BlockingRental = { vehicleId: string | null; startAt: Date; endAt: D
  * testeada. Un auto queda ocupado si alguna reserva se solapa con el rango
  * ([startAt, endAt) contra [start, end)).
  */
-export function filterAvailableVehicles(
-  vehicles: AvailabilityVehicle[],
+export function filterAvailableVehicles<V extends AvailabilityVehicle>(
+  vehicles: V[],
   blockingRentals: BlockingRental[],
   range: AvailabilityRange,
-): AvailabilityVehicle[] {
+): V[] {
   const blockedIds = new Set(
     blockingRentals
       .filter((r) => r.vehicleId && r.startAt < range.endUtc && r.endAt > range.startUtc)
@@ -199,7 +200,8 @@ export type AvailabilityToolResult =
   | {
       ok: true;
       /** `quote` null = sin precio (auto sin tarifa, o `priceConfirmed` false). */
-      available: { label: string; quote: BotQuote | null }[];
+      /** `gearbox`/`type` de la flota (v156): null = sin dato / auto común. */
+      available: { label: string; gearbox: string | null; type: string | null; quote: BotQuote | null }[];
       truncated: boolean;
       /** Supuestos de horario y lugar de los precios (`BOT_QUOTE_ASSUMPTIONS`). */
       quoteAssumptions: string;
@@ -253,6 +255,8 @@ export async function checkAvailability(input: {
     ok: true,
     available: available.slice(0, MAX_AVAILABILITY_RESULTS).map(({ vehicle, quote }) => ({
       label: vehicleBrandModel(vehicle),
+      gearbox: transmissionLabel(vehicleTransmission(vehicle)),
+      type: vehicleTypeLabel(vehicle),
       quote,
     })),
     truncated: available.length > MAX_AVAILABILITY_RESULTS,
@@ -273,7 +277,17 @@ export async function findAvailableVehicles(
 ) {
   const vehicles = await prisma.vehicle.findMany({
     where: { archivedAt: null, status: { not: "out_of_service" }, ...where },
-    select: { id: true, brand: true, model: true, name: true, dailyRate: true, wpCarId: true },
+    select: {
+      id: true,
+      brand: true,
+      model: true,
+      name: true,
+      dailyRate: true,
+      wpCarId: true,
+      transmission: true,
+      isSuv: true,
+      isTruck: true,
+    },
   });
   if (vehicles.length === 0) return [];
 

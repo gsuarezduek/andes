@@ -99,6 +99,11 @@ export type RawCar = {
   // Toggle de disponibilidad del modelo en VikRentCar (`avail`). `null` si el
   // plugin instalado es viejo y no lo manda (no se sabe → no se toca el archivo).
   avail: boolean | null;
+  // Nombres de las características (`idcarat` → caratteristiche, ej.
+  // "Transmisión: Manual") y categorías (`idcat` → categories, ej. "SUV") del
+  // modelo. Plugin v1.11.0; `null` = plugin viejo (no se toca lo guardado).
+  characteristics: string[] | null;
+  categories: string[] | null;
 };
 
 /**

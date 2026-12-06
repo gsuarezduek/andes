@@ -72,6 +72,9 @@ export class RestBookingSource implements BookingSource {
       ...c,
       baseDailyRate: c.baseDailyRate ?? null,
       avail: c.avail ?? null,
+      // Compat con plugins < v1.11.0.
+      characteristics: Array.isArray(c.characteristics) ? c.characteristics : null,
+      categories: Array.isArray(c.categories) ? c.categories : null,
     }));
   }
 

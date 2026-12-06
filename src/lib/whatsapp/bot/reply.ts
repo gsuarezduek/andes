@@ -242,6 +242,8 @@ export async function generateBotReply(input: {
   };
   knowledgeBlock: string | null;
   conditions?: GeneralConditions | null;
+  /** Lista de precios de referencia por modelo (`getBotPriceList`). */
+  priceList?: string | null;
   policies?: BotPolicy[];
   contextLine: string;
   transcript: TranscriptTurn[];
@@ -272,6 +274,7 @@ async function generateWithModel(model: BotModelOption, input: Parameters<typeof
     examples: input.config.examples,
     knowledgeBlock: input.knowledgeBlock,
     conditions: input.conditions,
+    priceList: input.priceList,
     policies: input.policies,
     finalMode: model.finalMode,
   });

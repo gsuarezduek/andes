@@ -62,6 +62,8 @@ type CarRow = {
   units: number | null;
   base1: string | number | null;
   avail: number | null;
+  idcat: string | null;
+  idcarat: string | null;
 };
 type SeasonRow = {
   from: number | null;
@@ -170,16 +172,32 @@ export class MysqlBookingSource implements BookingSource {
   }
 
   async fetchCars(): Promise<RawCar[]> {
-    const sql = `SELECT c.id, c.name, c.units, c.avail,
+    const sql = `SELECT c.id, c.name, c.units, c.avail, c.idcat, c.idcarat,
         (SELECT MIN(d.cost) FROM \`${PREFIX}dispcost\` d WHERE d.idcar = c.id AND d.days = 1) AS base1
       FROM \`${PREFIX}cars\` c ORDER BY c.id`;
-    const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(sql);
+    const pool = this.getPool();
+    const [[rows], [carats], [cats]] = await Promise.all([
+      pool.query<mysql.RowDataPacket[]>(sql),
+      pool.query<mysql.RowDataPacket[]>(`SELECT id, name FROM \`${PREFIX}caratteristiche\``),
+      pool.query<mysql.RowDataPacket[]>(`SELECT id, name FROM \`${PREFIX}categories\``),
+    ]);
+    const names = (list: mysql.RowDataPacket[]) => new Map(list.map((r) => [Number(r.id), clean(r.name as string | null)]));
+    const caratNames = names(carats);
+    const catNames = names(cats);
+    // "4;7;" → nombres (mismo formato que usa VikRentCar en idcat/idcarat).
+    const resolve = (ids: string | null, map: Map<number, string | null>) =>
+      (ids ?? "")
+        .split(";")
+        .map((x) => map.get(Number(x)))
+        .filter((n): n is string => Boolean(n));
     return (rows as CarRow[]).map((r) => ({
       id: r.id,
       name: clean(r.name) ?? `Modelo ${r.id}`,
       units: Math.max(1, r.units ?? 1),
       baseDailyRate: num(r.base1),
       avail: r.avail == null ? null : r.avail === 1,
+      characteristics: resolve(r.idcarat, caratNames),
+      categories: resolve(r.idcat, catNames),
     }));
   }
 

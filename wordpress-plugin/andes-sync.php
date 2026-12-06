@@ -2,9 +2,12 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.10.0
+ * Version: 1.11.0
  * Author: MDZ Rent a Car
  *
+ * v1.11.0: /cars agrega `characteristics` (nombres de las características del
+ *          modelo, ej. "Transmisión: Manual") y `categories` (ej. "SUV",
+ *          "Automático"). Andes los usa para la caja y el SUV de cada auto.
  * v1.10.0: nuevo endpoint /places: lugares de retiro/devolución, costos por
  *          lugar ("Location Fees", locfees) y los lugares habilitados de cada
  *          modelo (cars.idplace/idretplace). Andes calcula el traslado en el
@@ -331,7 +334,7 @@ function andes_sync_cars(WP_REST_Request $request)
     $p = $wpdb->prefix . 'vikrentcar_';
 
     $rows = $wpdb->get_results(
-        "SELECT c.id, c.name, c.units, c.avail,
+        "SELECT c.id, c.name, c.units, c.avail, c.idcat, c.idcarat,
                 (SELECT MIN(d.cost) FROM {$p}dispcost d WHERE d.idcar = c.id AND d.days = 1) AS base1
          FROM {$p}cars c ORDER BY c.id",
         ARRAY_A
@@ -340,14 +343,46 @@ function andes_sync_cars(WP_REST_Request $request)
         return new WP_Error('andes_db', 'Error de base de datos', ['status' => 500]);
     }
 
+    // v1.11.0: nombres de características y categorías ("4;7;" → nombres).
+    // Si alguna tabla no existiera, se manda null y Andes no toca lo guardado.
+    $carats = $wpdb->get_results("SELECT id, name FROM {$p}caratteristiche", ARRAY_A);
+    $cats   = $wpdb->get_results("SELECT id, name FROM {$p}categories", ARRAY_A);
+    $toMap = function ($list) {
+        if (!is_array($list)) {
+            return null;
+        }
+        $m = [];
+        foreach ($list as $r) {
+            $m[(int) $r['id']] = andes_sync_clean($r['name']);
+        }
+        return $m;
+    };
+    $caratMap = $toMap($carats);
+    $catMap   = $toMap($cats);
+    $resolve = function ($ids, $map) {
+        if ($map === null) {
+            return null;
+        }
+        $names = [];
+        foreach (explode(';', (string) $ids) as $id) {
+            $id = (int) $id;
+            if ($id > 0 && !empty($map[$id])) {
+                $names[] = $map[$id];
+            }
+        }
+        return $names;
+    };
+
     $shareRates = andes_sync_share('share_rates');
-    $cars = array_map(function ($r) use ($shareRates) {
+    $cars = array_map(function ($r) use ($shareRates, $resolve, $caratMap, $catMap) {
         return [
-            'id'            => (int) $r['id'],
-            'name'          => andes_sync_clean($r['name']) ?: ('Modelo ' . (int) $r['id']),
-            'units'         => max(1, (int) $r['units']),
-            'baseDailyRate' => $shareRates ? andes_sync_float_or_null($r['base1']) : null,
-            'avail'         => (int) $r['avail'] === 1,
+            'id'              => (int) $r['id'],
+            'name'            => andes_sync_clean($r['name']) ?: ('Modelo ' . (int) $r['id']),
+            'units'           => max(1, (int) $r['units']),
+            'baseDailyRate'   => $shareRates ? andes_sync_float_or_null($r['base1']) : null,
+            'avail'           => (int) $r['avail'] === 1,
+            'characteristics' => $resolve($r['idcarat'], $caratMap),
+            'categories'      => $resolve($r['idcat'], $catMap),
         ];
     }, $rows);
 

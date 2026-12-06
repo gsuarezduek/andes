@@ -1,6 +1,7 @@
 "use server";
 
 import { getBotGeneralConditions } from "@/lib/whatsapp/bot/general-conditions";
+import { getBotPriceList } from "@/lib/whatsapp/bot/price-list";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
@@ -198,10 +199,11 @@ export type PlaygroundResult = {
  */
 export async function testBotPlayground(transcript: TranscriptTurn[], modelOverride?: string): Promise<PlaygroundResult> {
   await requireUser();
-  const [config, knowledgeBlock, conditions] = await Promise.all([
+  const [config, knowledgeBlock, conditions, priceList] = await Promise.all([
     getOrCreateConfig(),
     buildKnowledgeBlock(),
     getBotGeneralConditions(),
+    getBotPriceList(),
   ]);
 
   // `check_availability` es dato de negocio real, no sensible — se ejercita
@@ -225,6 +227,7 @@ export async function testBotPlayground(transcript: TranscriptTurn[], modelOverr
       },
       knowledgeBlock,
       conditions,
+      priceList,
       policies: config.policies as { topic: string; text: string }[],
       contextLine: `Este es un mensaje de prueba desde el panel de Configuración — no es un cliente real. ${todayContextLine()}`,
       transcript,

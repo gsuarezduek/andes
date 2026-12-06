@@ -5,6 +5,7 @@ import { formatDate } from "@/lib/datetime";
 import { isServiceAlertSnoozed } from "@/lib/service-alerts";
 import { ClearServiceSnoozeButton } from "@/components/vehicle/clear-service-snooze-button";
 import type { VehicleDetail } from "@/lib/vehicle-detail-queries";
+import { transmissionLabel, vehicleTransmission, vehicleTypeLabel } from "@/lib/vehicle-specs";
 
 export function VehicleInfo({ vehicle }: { vehicle: VehicleDetail }) {
   return (
@@ -45,6 +46,20 @@ export function VehicleInfo({ vehicle }: { vehicle: VehicleDetail }) {
                 )
               }
             />
+            <Row
+              label="Caja"
+              value={
+                transmissionLabel(vehicleTransmission(vehicle)) ? (
+                  <span>
+                    {transmissionLabel(vehicleTransmission(vehicle))}
+                    {vehicle.transmission == null ? (
+                      <span className="font-normal text-foreground/50"> · por el nombre</span>
+                    ) : null}
+                  </span>
+                ) : undefined
+              }
+            />
+            <Row label="Tipo" value={vehicleTypeLabel(vehicle) ?? "Auto"} />
             <Row label="Categoría de competencia" value={vehicle.competitorCategory?.label} />
             <Row
               label="GPS instalado"

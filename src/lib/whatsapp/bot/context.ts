@@ -6,6 +6,7 @@ import { buildKnowledgeBlock } from "@/lib/whatsapp/bot/knowledge";
 import { findRentalContext, formatRentalContextLine, todayContextLine } from "@/lib/whatsapp/bot/rental-context";
 import { checkAvailability } from "@/lib/whatsapp/bot/availability";
 import { findMyReservations } from "@/lib/whatsapp/bot/my-reservations";
+import { getBotPriceList } from "@/lib/whatsapp/bot/price-list";
 import type { generateBotReply, TranscriptTurn } from "@/lib/whatsapp/bot/reply";
 
 export const TRANSCRIPT_LIMIT = 20;
@@ -30,11 +31,12 @@ export async function buildReplyInput(
   conversation: Pick<WhatsAppConversation, "phoneE164" | "customerId">,
   transcript: TranscriptTurn[],
 ): Promise<Parameters<typeof generateBotReply>[0]> {
-  const [knowledgeBlock, rental, customer, conditions] = await Promise.all([
+  const [knowledgeBlock, rental, customer, conditions, priceList] = await Promise.all([
     buildKnowledgeBlock(),
     findRentalContext(conversation.phoneE164),
     conversation.customerId ? prisma.customer.findUnique({ where: { id: conversation.customerId } }) : null,
     getBotGeneralConditions(),
+    getBotPriceList(),
   ]);
   return {
     config: {
@@ -46,6 +48,7 @@ export async function buildReplyInput(
     },
     knowledgeBlock,
     conditions,
+    priceList,
     policies: config.policies as { topic: string; text: string }[],
     contextLine: [
       customer?.name ? `El cliente se llama ${customer.name}.` : "Todavía no se sabe el nombre del cliente.",

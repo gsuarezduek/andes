@@ -402,6 +402,11 @@ model PasswordResetToken {
 // Flota
 // ---------------------------------------------------------------------------
 
+enum Transmission {
+  manual
+  automatic
+}
+
 model Vehicle {
   id                    String        @id @default(cuid())
   plate                 String        @unique // patente
@@ -437,6 +442,12 @@ model Vehicle {
   // para camionetas). Alimenta qué precio de referencia (`ConditionSettings
   // .kmPackPrice` vs `.kmPackPriceTruck`) se precarga en la entrega.
   isTruck               Boolean       @default(false) @map("is_truck")
+  // Caja y SUV del modelo, desde VikRentCar (v156): la característica
+  // "Transmisión: Manual/Automática" y la categoría "SUV" de la web (plugin
+  // andes-sync v1.11.0). Null/false hasta que el sync lo informe. Un SUV
+  // cuesta como un auto, no como una camioneta: no confundir con `isTruck`.
+  transmission          Transmission? @map("transmission")
+  isSuv                 Boolean       @default(false) @map("is_suv")
 
   // Propio vs. de un tercero (el dueño real no es MDZ Rent a Car, pero se
   // alquila y se entrega/devuelve exactamente igual — mismo flujo de

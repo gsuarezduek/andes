@@ -64,6 +64,8 @@ describe("generateBotReply", () => {
       available: [
         {
           label: "Fiat Cronos",
+          gearbox: "Manual",
+          type: null,
           quote: {
             listTotal: 160000,
             days: 2,

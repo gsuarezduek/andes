@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { BookingSource, RawCar, RawSeason } from "./types";
 import { createBookingSource } from "./source";
 import { computeDailyRate } from "./rates";
+import { carAttributes } from "./car-attributes";
 
 /**
  * Refresca la tarifa por día (referencia, 1 día) de cada modelo desde VikRentCar:
@@ -32,6 +33,11 @@ export async function syncCarRates(
   const now = new Date();
   let updated = 0;
   for (const car of cars) {
+    // Caja y SUV (v156): solo si el plugin los informa (v1.11.0+).
+    const attrs = carAttributes(car);
+    if (attrs.transmission !== undefined || attrs.isSuv !== undefined) {
+      await prisma.vehicle.updateMany({ where: { wpCarId: car.id }, data: attrs });
+    }
     const rate = computeDailyRate(car.baseDailyRate, seasons, car.id, now);
     if (rate == null) continue;
     const res = await prisma.vehicle.updateMany({
