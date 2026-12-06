@@ -235,4 +235,21 @@ describe("generateBotReply con un modelo 5.x (salida estructurada)", () => {
 
     expect(createMock.mock.calls[1][0].tool_choice).toEqual({ type: "tool", name: "respond" });
   });
+
+  it("convierte el Markdown de la respuesta al formato de WhatsApp", async () => {
+    createMock
+      .mockResolvedValueOnce(textOnly("nada"))
+      .mockResolvedValueOnce(jsonReply({ reply: "## Precio\nEl **Cronos** sale $ 80.000.", escalate: false, escalateReason: "", outcome: "none" }));
+
+    const result = await generateBotReply({
+      config: sonnetConfig,
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "Precio del Cronos" }],
+      tools: makeTools(),
+    });
+
+    expect(result.reply).toBe("Precio\nEl *Cronos* sale $ 80.000.");
+  });
 });
+

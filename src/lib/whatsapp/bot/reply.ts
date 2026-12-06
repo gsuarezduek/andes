@@ -2,6 +2,7 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { client } from "@/lib/competitor-prices/llm";
 import { resolveBotModel, type BotModelOption } from "@/lib/whatsapp/bot/models";
+import { toWhatsAppFormat } from "@/lib/whatsapp/bot/whatsapp-format";
 import { findMatch } from "@/lib/whatsapp/bot/security";
 import { buildStaticSystemText, type GeneralConditions, type BotPolicy } from "@/lib/whatsapp/bot/prompt";
 import type { AvailabilityToolResult } from "@/lib/whatsapp/bot/availability";
@@ -248,7 +249,9 @@ export async function generateBotReply(input: {
 }): Promise<BotReplyResult> {
   const model = resolveBotModel(input.config.model);
   try {
-    return await generateWithModel(model, input);
+    const result = await generateWithModel(model, input);
+    // Lo que sale del bot (WhatsApp, borrador, Playground) ya va con el formato de WhatsApp.
+    return { ...result, reply: toWhatsAppFormat(result.reply) };
   } catch (err) {
     if (!(err instanceof ModelRefusalError)) throw err;
     return {
