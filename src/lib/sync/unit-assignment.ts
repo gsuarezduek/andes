@@ -4,11 +4,13 @@ import {
   BLOCKING_RENTAL_STATUSES,
   pickFreeUnit,
   planUnitAssignment,
+  planWebUnit,
   type AssignmentChange,
   type AssignmentState,
   type BusySlot,
   type DateRange,
   type UnitCandidate,
+  type UnitTarget,
 } from "./unit-assignment-plan";
 
 /**
@@ -41,7 +43,15 @@ async function busySlots(vehicleIds: string[], range: DateRange): Promise<BusySl
       startAt: { lt: range.endAt },
       OR: [{ endAt: { gt: range.startAt } }, { status: "active" }],
     },
-    select: { id: true, vehicleId: true, status: true, startAt: true, endAt: true },
+    select: {
+      id: true,
+      vehicleId: true,
+      status: true,
+      startAt: true,
+      endAt: true,
+      vehicleAutoAssigned: true,
+      clientEditedAt: true,
+    },
   });
   return rows.map((r) => ({
     rentalId: r.id,
@@ -49,6 +59,7 @@ async function busySlots(vehicleIds: string[], range: DateRange): Promise<BusySl
     status: r.status,
     startAt: r.startAt,
     endAt: r.endAt,
+    movable: r.status === "reserved" && r.vehicleAutoAssigned && r.clientEditedAt == null,
   }));
 }
 
@@ -67,6 +78,25 @@ export async function planAutoAssignment(
     range,
   );
   return planUnitAssignment(state, units, busy, range, new Date());
+}
+
+/**
+ * Qué unidad le queda a una reserva para la que la web mandó una unidad
+ * concreta (`webUnitId`): esa, salvo que en Andes ya esté ocupada por algo que
+ * no se puede mover (ver `planWebUnit`).
+ */
+export async function resolveWebUnit(
+  webUnitId: string,
+  wpCarId: number | null,
+  state: AssignmentState,
+  range: DateRange,
+): Promise<UnitTarget> {
+  const units = wpCarId == null ? [] : await modelUnits(wpCarId);
+  // La unidad de la web entra aunque esté fuera de servicio o archivada: lo
+  // que hay que saber es si está ocupada.
+  const vehicleIds = [...new Set([webUnitId, ...units.map((u) => u.id)])];
+  const busy = await busySlots(vehicleIds, range);
+  return planWebUnit(webUnitId, state, units, busy, range, new Date());
 }
 
 /**

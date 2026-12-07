@@ -20,13 +20,15 @@ const { autoUnverifyRentalMock } = vi.hoisted(() => ({ autoUnverifyRentalMock: v
 vi.mock("@/lib/rental-verification-server", () => ({ autoUnverifyRental: autoUnverifyRentalMock }));
 
 // La elección de unidad se prueba aparte (unit-assignment-plan.test.ts).
-const { planAutoAssignmentMock, relocateMock } = vi.hoisted(() => ({
+const { planAutoAssignmentMock, relocateMock, resolveWebUnitMock } = vi.hoisted(() => ({
   planAutoAssignmentMock: vi.fn(),
   relocateMock: vi.fn(),
+  resolveWebUnitMock: vi.fn(),
 }));
 vi.mock("@/lib/sync/unit-assignment", () => ({
   planAutoAssignment: planAutoAssignmentMock,
   relocateClashingAutoAssignments: relocateMock,
+  resolveWebUnit: resolveWebUnitMock,
 }));
 
 import { upsertBooking } from "@/lib/sync/booking-upsert";
@@ -99,6 +101,8 @@ beforeEach(() => {
   prismaMock.wpPaymentMethod.upsert.mockResolvedValue({});
   prismaMock.vehicle.findFirst.mockResolvedValue(null);
   planAutoAssignmentMock.mockResolvedValue(null);
+  // Por default la unidad de la web está libre: gana la web.
+  resolveWebUnitMock.mockImplementation(async (webUnitId: string) => ({ vehicleId: webUnitId, autoAssigned: false }));
   prismaMock.rental.update.mockResolvedValue({});
   prismaMock.rentalTotalChange.findFirst.mockResolvedValue(null);
 });
@@ -456,6 +460,36 @@ describe("upsertBooking — asignación automática de unidad (v133)", () => {
 
     expect(prismaMock.rental.update.mock.calls[0][0].data).toMatchObject({ vehicleId: "u1", vehicleAutoAssigned: false });
     expect(relocateMock).toHaveBeenCalledWith("u1", expect.any(Object), "r1");
+  });
+
+  it("reserva nueva con unidad de la web ocupada en Andes: guarda la que eligió el sync y no reubica (v158)", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(null);
+    prismaMock.rental.create.mockResolvedValue({ id: "new1" });
+    prismaMock.vehicle.findFirst.mockResolvedValue({ id: "u1" });
+    resolveWebUnitMock.mockResolvedValue({ vehicleId: "u2", autoAssigned: true });
+
+    await upsertBooking(baseBooking({ idcar: 21, carindex: 1 }));
+
+    expect(resolveWebUnitMock).toHaveBeenCalledWith("u1", 21, { vehicleId: null, autoAssigned: false }, expect.any(Object));
+    expect(prismaMock.rental.create.mock.calls[0][0].data).toMatchObject({ vehicleId: "u2", vehicleAutoAssigned: true });
+    expect(relocateMock).not.toHaveBeenCalled();
+  });
+
+  it("reserva existente con unidad de la web ocupada en Andes: pasa a otra y no reubica (v158)", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(reservedRental({ vehicleId: "u1", vehicleAutoAssigned: false }));
+    prismaMock.vehicle.findFirst.mockResolvedValue({ id: "u1" });
+    resolveWebUnitMock.mockResolvedValue({ vehicleId: null, autoAssigned: false });
+
+    await upsertBooking(baseBooking({ idcar: 21, carindex: 1 }));
+
+    expect(resolveWebUnitMock).toHaveBeenCalledWith(
+      "u1",
+      21,
+      { rentalId: "r1", vehicleId: "u1", autoAssigned: false },
+      expect.any(Object),
+    );
+    expect(prismaMock.rental.update.mock.calls[0][0].data).toMatchObject({ vehicleId: null, vehicleAutoAssigned: false });
+    expect(relocateMock).not.toHaveBeenCalled();
   });
 
   it("con la hora corregida a mano, revisa la unidad con las fechas de Andes", async () => {

@@ -13,6 +13,12 @@ export type BusySlot = {
   status: string;
   startAt: Date;
   endAt: Date;
+  /**
+   * El sync puede sacarla de la unidad: una reserva que eligió él y que nadie
+   * tocó todavía (`reserved` + `vehicleAutoAssigned` + sin `clientEditedAt`).
+   * Mismo criterio que `relocateClashingAutoAssignments`.
+   */
+  movable?: boolean;
 };
 
 export type DateRange = { startAt: Date; endAt: Date };
@@ -92,4 +98,54 @@ export function planUnitAssignment(
   if (picked === state.vehicleId) return null;
   if (picked == null && state.vehicleId == null) return null;
   return { vehicleId: picked, autoAssigned: picked != null };
+}
+
+/**
+ * ¿La unidad está ocupada en el rango por algo que el sync no puede mover? Un
+ * alquiler en curso, un service, una reserva que vino de la web con esa unidad
+ * o que eligió un empleado.
+ */
+export function isUnitHeldByOthers(
+  vehicleId: string,
+  busy: BusySlot[],
+  range: DateRange,
+  now: Date,
+  excludeRentalId?: string,
+): boolean {
+  return busy.some(
+    (s) => s.vehicleId === vehicleId && s.rentalId !== excludeRentalId && !s.movable && overlaps(s, range, now),
+  );
+}
+
+export type UnitTarget = { vehicleId: string | null; autoAssigned: boolean };
+
+/**
+ * La web mandó una unidad concreta (`carindex`). VikRentCar no ve las unidades
+ * que eligió Andes (ni las automáticas ni las de un empleado), así que puede
+ * dar una unidad que en Andes ya está ocupada:
+ * - libre, u ocupada solo por reservas automáticas → gana la web (las
+ *   automáticas se reubican aparte);
+ * - ocupada por algo que no se puede mover → no se toma: se elige otra libre
+ *   del modelo como si la web no hubiera mandado unidad, o queda sin vehículo
+ *   (alerta "Reserva sin disponibilidad" del Home).
+ * `state` es lo que la reserva tiene hoy: si ya tenía una unidad automática
+ * libre, se la deja.
+ */
+export function planWebUnit(
+  webUnitId: string,
+  state: AssignmentState,
+  units: UnitCandidate[],
+  busy: BusySlot[],
+  range: DateRange,
+  now: Date,
+): UnitTarget {
+  if (!isUnitHeldByOthers(webUnitId, busy, range, now, state.rentalId)) {
+    return { vehicleId: webUnitId, autoAssigned: false };
+  }
+  // Una unidad que no eligió el sync era la de la web: no cuenta como propia.
+  const current: AssignmentState = state.autoAssigned
+    ? state
+    : { rentalId: state.rentalId, vehicleId: null, autoAssigned: false };
+  const change = planUnitAssignment(current, units, busy, range, now);
+  return change ?? { vehicleId: current.vehicleId, autoAssigned: current.vehicleId != null };
 }
