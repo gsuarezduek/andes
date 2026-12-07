@@ -196,3 +196,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v157 — Arqueo / conciliación en cada cuenta (admin+): ajuste del saldo a lo real, pérdidas y sobrantes destacados y en el Neto de Reportes | [caja-cuentas](caja-cuentas.md) |
 | v158 — Sync: la unidad de la web no gana si en Andes ya está ocupada por un alquiler activo, service o reserva fija (elige otra libre o avisa) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v159 — Fondos de inversión: «Cargar saldo real» calcula el rendimiento (o la pérdida), que suma al fondo, al saldo de la cuenta y al Neto de Reportes | [caja-cuentas](caja-cuentas.md) |
+| v160 — Wizard de entrega: el borrador del celular ya no restaura una unidad vieja (la pantalla mostraba un auto y se validaba otro); el aviso de solapamiento nombra el auto | [entrega-devolucion](entrega-devolucion.md) |

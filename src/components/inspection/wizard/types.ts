@@ -22,6 +22,10 @@ export const DOC_KINDS: DocumentKindInput[] = ["license", "dni"];
 export type Draft = {
   draftId: string;
   vehicleId: string;
+  // Unidad de la reserva al crear el draft (`props.vehicle.id`, "" si no
+  // tenía). Al rehidratar distingue un cambio de unidad dentro del wizard de
+  // uno hecho por fuera (detalle, sync) — ver `reconcileSavedVehicle`.
+  vehicleBaseline: string;
   language: Lang;
   clientName: string;
   clientEmail: string;

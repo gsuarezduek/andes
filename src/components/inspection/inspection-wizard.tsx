@@ -26,6 +26,7 @@ import type { DocumentKindInput } from "@/lib/inspection-input";
 import { cancelRemoteSignature, updateRemoteSignatureProgress } from "@/app/(app)/rentals/[id]/remote-sign-actions";
 import { fetchHandoverVehicle } from "@/app/(app)/rentals/[id]/handover/actions";
 import { newId } from "./wizard/new-id";
+import { reconcileSavedVehicle, vehicleBoundReset } from "./wizard/draft-vehicle";
 import { buildSettlement, summaryConditions, validateStep, buildInspectionPayload } from "./wizard/logic";
 import type { StepContext } from "./wizard/context";
 import type { Draft, PhotoItem, DocItem, InspectionWizardProps } from "./wizard/types";
@@ -91,6 +92,7 @@ export function InspectionWizard(props: InspectionWizardProps) {
   const [draft, setDraft] = useState<Draft>(() => ({
     draftId: newId(),
     vehicleId: props.vehicle?.id ?? "",
+    vehicleBaseline: props.vehicle?.id ?? "",
     language: props.language,
     clientName: props.client.name,
     clientEmail: props.client.email ?? "",
@@ -155,9 +157,15 @@ export function InspectionWizard(props: InspectionWizardProps) {
       if (raw) {
         const saved = JSON.parse(raw);
         if (saved.draftId) draftId = saved.draftId;
+        // El vehículo del borrador no puede pisar a ciegas el de la reserva
+        // (v160): si la unidad cambió por fuera del wizard, la pantalla
+        // mostraba el auto nuevo y el guardado mandaba el viejo.
+        let vehicleOutcome = reconcileSavedVehicle(draft.vehicleId, saved);
+        if (vehicleOutcome.kind === "swapped" && !isHandover) vehicleOutcome = { kind: "reassigned" };
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setDraft((d) => {
           const merged = { ...d, ...saved };
+          if (vehicleOutcome.kind === "reassigned") Object.assign(merged, vehicleBoundReset(d));
           // No pisar la precarga fresca (dailyRate/days/total/seña, etc.) con
           // un borrador viejo si la reserva cambió en VikRentCar (ej. de 1 a 2
           // días) después de haber abierto el wizard por primera vez. Solo se
@@ -193,6 +201,13 @@ export function InspectionWizard(props: InspectionWizardProps) {
           merged.pricingBaseline = freshBaseline;
           return merged;
         });
+        if (vehicleOutcome.kind === "reassigned") {
+          setError(
+            "La unidad de esta reserva cambió desde que empezaste: se reiniciaron km, nafta, checklist y daños para el auto actual.",
+          );
+        } else if (vehicleOutcome.kind === "swapped") {
+          void restoreSwappedVehicle(vehicleOutcome.vehicleId);
+        }
       }
     } catch {
       /* ignorar */
@@ -559,6 +574,31 @@ export function InspectionWizard(props: InspectionWizardProps) {
       });
     } catch {
       setError("No se pudo cambiar la unidad. Reintentá.");
+    } finally {
+      setVehicleSwapBusy(false);
+    }
+  }
+
+  /**
+   * Al reabrir un borrador en el que el empleado había cambiado de unidad
+   * dentro del wizard: `vehicleOverride` no se persiste, así que se vuelve a
+   * pedir el auto al servidor (revalida que siga libre). Sin esto la pantalla
+   * mostraba el auto de la reserva y el guardado mandaba el del borrador. Si
+   * ya no está libre, se vuelve a la unidad de la reserva (v160).
+   */
+  async function restoreSwappedVehicle(vehicleId: string) {
+    const revert = (message: string) => {
+      const km = props.vehicle ? String(props.vehicle.currentKm) : "";
+      setDraft((d) => ({ ...d, ...vehicleBoundReset({ ...d, vehicleId: d.vehicleBaseline, km }) }));
+      setError(message);
+    };
+    setVehicleSwapBusy(true);
+    try {
+      const res = await fetchHandoverVehicle(props.rentalId, vehicleId);
+      if (res.ok) setVehicleOverride({ vehicle: res.vehicle, existingDamages: res.existingDamages });
+      else revert(`Se volvió a la unidad de la reserva: ${res.error}`);
+    } catch {
+      revert("No se pudo recuperar el cambio de unidad: se volvió a la unidad de la reserva.");
     } finally {
       setVehicleSwapBusy(false);
     }
