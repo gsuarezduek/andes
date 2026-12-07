@@ -14,13 +14,17 @@ token** y el puerto MySQL (3306) puede volver a estar **cerrado**.
 ## Instalación
 
 Se puede instalar de dos formas. Como **plugin normal** aparece en
-**Ajustes → Andes Sync** (recomendado si querés usar los toggles de datos
+**VikRentCar → Andes Sync** (recomendado si querés usar los toggles de datos
 compartidos, v1.2.0). Como **mu-plugin** no se puede desactivar por accidente.
+
+Desde v1.11.1 la pantalla de ajustes vive dentro del menú **VikRentCar**. Si
+VikRentCar no está activo, vuelve a **Ajustes → Andes Sync**. La URL vieja
+(`options-general.php?page=andes-sync`) redirige sola a la nueva.
 
 1. Elegí una:
    - **Plugin normal:** subí `andes-sync.php` (o el `.zip`) a
      `wp-content/plugins/` y activalo desde **Plugins**. Vas a ver el menú
-     **Ajustes → Andes Sync**.
+     **VikRentCar → Andes Sync**.
    - **mu-plugin:** subí `andes-sync.php` a `wp-content/mu-plugins/andes-sync.php`.
      Si la carpeta `mu-plugins/` no existe, creala. Los *must-use plugins* se
      activan solos y no se pueden desactivar desde el panel (la pantalla de
@@ -77,7 +81,7 @@ plugin espeja el del adaptador MySQL (`src/lib/sync/mysql-source.ts`).
 
 ## Qué datos se comparten (toggles, v1.2.0)
 
-En **Ajustes → Andes Sync** podés elegir qué grupos de datos comparte el plugin.
+En **VikRentCar → Andes Sync** podés elegir qué grupos de datos comparte el plugin.
 Los **estructurales** van siempre (sin ellos el sync no funciona):
 `wpBookingId, status, idcar, carindex, startUnix, endUnix`.
 
