@@ -26,6 +26,8 @@ import type { ContractPricing } from "@/lib/contract";
 import { vehicleDisplayName } from "@/lib/vehicle-ui";
 import { toArs, usdRateAt } from "@/lib/usd-rate";
 import { getUsdRateHistory } from "@/lib/usd-rate-queries";
+import { ACTIVE_ADJUSTMENT } from "@/lib/cash-count-adjustments";
+import { adjustmentTotalsArs } from "@/lib/cash-count";
 import {
   computeOccupancy,
   leadTimeDays,
@@ -103,6 +105,11 @@ export type Reports = {
     costTotal: number;
     netTotal: number;
   };
+  // Ajustes de arqueo/conciliación del período (v157), en pesos y en
+  // positivo: lo que faltó (`losses`) y lo que sobró (`gains`) al controlar
+  // el saldo de una cuenta. Ya están dentro de `kpis.netTotal` (restan y
+  // suman), pero no en Ingresos/Egresos: no son movimientos de Caja.
+  reconciliation: { losses: number; gains: number };
   byMonth: MonthPoint[];
   // Mes a resaltar en el gráfico "por mes" ("YYYY-MM"): el mes puntual
   // elegido arriba (anterior/actual), o null si el período es un rango de N
@@ -793,7 +800,20 @@ export const getReports = unstable_cache(
     // disponible si es anterior a cualquier valor — ver `usdRateAt`). Sin
     // ningún valor cargado, un USD no se puede convertir y queda afuera (se
     // cuenta en `usdUnconverted` para avisarlo en la UI).
-    const usdHistory = await getUsdRateHistory();
+    const [usdHistory, adjustmentRows] = await Promise.all([
+      getUsdRateHistory(),
+      prisma.cashCount.findMany({
+        where: {
+          ...ACTIVE_ADJUSTMENT,
+          createdAt: { gte: periodRange.start, lt: periodRange.end },
+          // `OR null`: un `notIn` solo descartaría también los de una cuenta ya borrada.
+          ...(hiddenAccountIds.length
+            ? { OR: [{ paymentMethodId: null }, { paymentMethodId: { notIn: hiddenAccountIds } }] }
+            : {}),
+        },
+        select: { createdAt: true, adjustmentArs: true, adjustmentUsd: true },
+      }),
+    ]);
     let usdUnconverted = 0;
     const cashInArs = cashMovementsRaw
       .filter((m): m is typeof m & { type: "income" | "expense" } => m.type !== "debt")
@@ -819,6 +839,15 @@ export const getReports = unstable_cache(
     // contrato — mismo criterio que `cashByOwnership`, así que van a
     // coincidir con el desglose por cuenta que se muestra al lado.
     const cashIncomeTotal = cashByOwnership.incomeOwn + cashByOwnership.incomeThirdParty + cashByOwnership.incomeUnclassified;
+    // Pérdidas/sobrantes de arqueo: entran en el Neto (pedido del dueño, v157).
+    const reconciliation = adjustmentTotalsArs(
+      adjustmentRows.map((r) => ({
+        at: r.createdAt,
+        adjustment: { ars: Number(r.adjustmentArs), usd: Number(r.adjustmentUsd) },
+      })),
+      (amount, currency, at) => toArs(amount, currency, usdRateAt(usdHistory, at)),
+    );
+    usdUnconverted += reconciliation.unconverted;
 
     const expensesByCategory = aggregateExpensesByCategory(
       expenseCategoryEntries(
@@ -843,8 +872,9 @@ export const getReports = unstable_cache(
         incomeTotal: cashIncomeTotal,
         expenseTotal: cashByOwnership.expenseTotal,
         costTotal,
-        netTotal: cashIncomeTotal - cashByOwnership.expenseTotal,
+        netTotal: cashIncomeTotal - cashByOwnership.expenseTotal - reconciliation.losses + reconciliation.gains,
       },
+      reconciliation: { losses: reconciliation.losses, gains: reconciliation.gains },
       byMonth: chartMonthList.map((m) => monthMap.get(m)!),
       highlightMonth,
       vehicles: vehicleReports,

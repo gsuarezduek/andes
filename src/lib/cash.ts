@@ -14,6 +14,7 @@ import { emptyCurrencyTotals, sumByCurrency, type Currency, type CurrencyTotals 
 import { vehicleDisplayName } from "@/lib/vehicle-ui";
 import { computeRentalPayments } from "@/lib/rental-payments";
 import { fundBalance } from "@/lib/investment-funds";
+import { getAdjustmentEvents } from "@/lib/cash-count-adjustments";
 import { bookingGuestLabel } from "@/lib/rooms/queries";
 import {
   buildBalanceHistory,
@@ -783,7 +784,12 @@ export async function getWalletBalance(canSeeFinanceOnly = true): Promise<Curren
   const isWalletCash = (account: { id: string; isCash: boolean } | null) =>
     !!account?.isCash && !hidden.includes(account.id);
   const cashMethod = { isCash: true, ...(hidden.length ? { id: { notIn: hidden } } : {}) };
-  const [income, expense, legacySafeBalance, transfers] = await Promise.all([
+  // Ajustes de arqueo (v157): se guardan en la cuenta principal; cuentan si
+  // la principal o alguna subcuenta es de efectivo.
+  const cashPrincipalIds = await prisma.paymentMethod
+    .findMany({ where: cashMethod, select: { id: true, parentId: true } })
+    .then((rows) => [...new Set(rows.map((r) => r.parentId ?? r.id))].filter((id) => !hidden.includes(id)));
+  const [income, expense, legacySafeBalance, transfers, adjustments] = await Promise.all([
     prisma.cashMovement.groupBy({
       by: ["currency"],
       where: { type: "income", deletedAt: null, paymentMethod: cashMethod },
@@ -799,8 +805,13 @@ export async function getWalletBalance(canSeeFinanceOnly = true): Promise<Curren
       where: { deletedAt: null },
       include: { fromAccount: { select: { id: true, isCash: true } }, toAccount: { select: { id: true, isCash: true } } },
     }),
+    getAdjustmentEvents(cashPrincipalIds),
   ]);
   const totals = emptyCurrencyTotals();
+  for (const a of adjustments) {
+    totals.ars += a.ars;
+    totals.usd += a.usd;
+  }
   for (const row of income) totals[row.currency] += Number(row._sum.amount ?? 0);
   for (const row of expense) totals[row.currency] -= Number(row._sum.amount ?? 0);
   // Un traspaso que saca plata de una cuenta `isCash` (o la mete) también
@@ -864,7 +875,8 @@ export type OwnAccountBalance = {
  * (`getWalletBalance`): esto es el saldo de UNA cuenta puntual, no el
  * agregado de todas las marcadas `isCash` menos lo depositado en la caja
  * fuerte. Suma también `PaymentMethod.balanceAdjustment{Ars,Usd}` — corrección
- * manual que no pasa por ningún movimiento (ver comentario en el schema).
+ * manual que no pasa por ningún movimiento (ver comentario en el schema), y
+ * los ajustes vigentes de arqueo/conciliación (`CashCount.adjustment*`, v157).
  * Info sensible (posición de plata real) — solo para admin, mismo criterio
  * que la Caja fuerte y la Billetera.
  */
@@ -878,7 +890,7 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
 
   const fundAccountIds = principals.filter((p) => p.hasInvestmentFunds).map((p) => p.id);
   const monthRange = monthRangeUtc(currentMonth());
-  const [income, expense, transfers, monthIncomeRows, monthExpenseRows, fundRows, guaranteeRows] = await Promise.all([
+  const [income, expense, transfers, monthIncomeRows, monthExpenseRows, fundRows, guaranteeRows, adjustments] = await Promise.all([
     prisma.cashMovement.groupBy({
       by: ["paymentMethodId", "currency"],
       where: { type: "income", deletedAt: null, paymentMethodId: { in: memberIds } },
@@ -927,6 +939,7 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
       },
       _sum: { amount: true },
     }),
+    getAdjustmentEvents(memberIds),
   ]);
 
   const balances = new Map(principals.map((p) => [p.id, emptyCurrencyTotals()]));
@@ -958,6 +971,14 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
     const totals = balances.get(p.id)!;
     totals.ars += p.balanceAdjustment.ars;
     totals.usd += p.balanceAdjustment.usd;
+  }
+  // Ajustes de arqueo/conciliación (v157): lo contado pasa a ser el saldo.
+  for (const a of adjustments) {
+    const principalId = resolve.get(a.paymentMethodId);
+    const totals = principalId && balances.get(principalId);
+    if (!totals) continue;
+    totals.ars += a.ars;
+    totals.usd += a.usd;
   }
 
   const monthIncome = new Map(principals.map((p) => [p.id, emptyCurrencyTotals()]));
@@ -1102,7 +1123,7 @@ export async function getOwnAccountBalanceHistory(
     ? { ars: 0, usd: 0, btc: Number(principal.balanceAdjustmentBtc) }
     : { ars: Number(principal.balanceAdjustmentArs), usd: Number(principal.balanceAdjustmentUsd) };
 
-  const [movements, transfersOut, transfersIn] = await Promise.all([
+  const [movements, transfersOut, transfersIn, adjustments] = await Promise.all([
     prisma.cashMovement.findMany({
       where: { paymentMethodId: { in: memberIds }, deletedAt: null, type: { in: ["income", "expense"] }, createdAt: { lte: now } },
       select: { type: true, amount: true, currency: true, createdAt: true },
@@ -1115,6 +1136,7 @@ export async function getOwnAccountBalanceHistory(
       where: { toAccountId: { in: memberIds }, deletedAt: null, createdAt: { lte: now } },
       select: { toAmount: true, toCurrency: true, createdAt: true },
     }),
+    principal.isBitcoin ? Promise.resolve([]) : getAdjustmentEvents(memberIds, now),
   ]);
 
   const events: BalanceEvent[] = [
@@ -1134,6 +1156,7 @@ export async function getOwnAccountBalanceHistory(
       usd: t.toCurrency === "usd" ? Number(t.toAmount) : 0,
       btc: t.toCurrency === "btc" ? Number(t.toAmount) : 0,
     })),
+    ...adjustments.map((a) => ({ date: a.date, ars: a.ars, usd: a.usd })),
   ];
 
   const from = balanceHistoryFrom(now, balanceHistoryPeriodDays(period));
@@ -1178,7 +1201,8 @@ export async function getTotalOwnBalanceHistory(
     { ars: 0, usd: 0, btc: 0 },
   );
 
-  const [movements, transfers, safeMovements] = await Promise.all([
+  const nonBitcoinMemberIds = memberIds.filter((id) => !bitcoinPrincipals.has(resolve.get(id) ?? ""));
+  const [movements, transfers, safeMovements, adjustments] = await Promise.all([
     prisma.cashMovement.findMany({
       where: {
         paymentMethodId: { in: memberIds },
@@ -1204,6 +1228,7 @@ export async function getTotalOwnBalanceHistory(
       where: { deletedAt: null, createdAt: { lte: now } },
       select: { type: true, amount: true, currency: true, createdAt: true },
     }),
+    getAdjustmentEvents(nonBitcoinMemberIds, now),
   ]);
 
   const events: BalanceEvent[] = [
@@ -1229,6 +1254,7 @@ export async function getTotalOwnBalanceHistory(
       const signed = (m.type === "deposit" ? 1 : -1) * Number(m.amount);
       return { date: m.createdAt, ars: m.currency === "ars" ? signed : 0, usd: m.currency === "usd" ? signed : 0 };
     }),
+    ...adjustments.map((a) => ({ date: a.date, ars: a.ars, usd: a.usd })),
   ];
 
   const from = balanceHistoryFrom(now, balanceHistoryPeriodDays(period));

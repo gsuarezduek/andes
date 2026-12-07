@@ -50,3 +50,86 @@ export function shortCountWhen(date: Date, now: Date): string {
   const [, month, day] = key.split("-");
   return `${day}/${month} ${time}`;
 }
+
+/**
+ * Cómo se llama el control según la cuenta: "arqueo" se cuentan billetes
+ * (efectivo); en un banco o billetera virtual es una "conciliación" contra el
+ * saldo del home banking. Mismo mecanismo (ver `CashCount`, v157).
+ */
+export function reconciliationNoun(isCash: boolean): "arqueo" | "conciliación" {
+  return isCash ? "arqueo" : "conciliación";
+}
+
+/** "Pérdida por arqueo" / "Sobrante por conciliación", según el signo del ajuste. */
+export function adjustmentLabel(amount: number, isCash: boolean): string {
+  return `${amount < 0 ? "Pérdida" : "Sobrante"} por ${reconciliationNoun(isCash)}`;
+}
+
+/** Un ajuste está vigente si se aplicó y nadie lo anuló. */
+export function isAdjustmentActive(c: { adjustedAt: Date | null; adjustmentVoidedAt: Date | null }): boolean {
+  return c.adjustedAt != null && c.adjustmentVoidedAt == null;
+}
+
+/**
+ * Pérdidas y sobrantes de un conjunto de ajustes vigentes, por moneda y en
+ * positivo (una fila puede tener pesos de menos y dólares de más: cada
+ * moneda va a su lado). Pura y testeable.
+ */
+export function summarizeAdjustments(adjustments: CurrencyTotals[]): { losses: CurrencyTotals; gains: CurrencyTotals } {
+  const losses: CurrencyTotals = { ars: 0, usd: 0 };
+  const gains: CurrencyTotals = { ars: 0, usd: 0 };
+  for (const a of adjustments) {
+    for (const c of CURRENCIES) {
+      if (a[c] < 0) losses[c] = roundCents(losses[c] - a[c]);
+      else if (a[c] > 0) gains[c] = roundCents(gains[c] + a[c]);
+    }
+  }
+  return { losses, gains };
+}
+
+/**
+ * Pérdidas y sobrantes en pesos para Reportes: cada moneda de cada ajuste se
+ * pasa a pesos con `toArsAt` (el valor del USD vigente en la fecha del
+ * arqueo). Lo que no se puede convertir (sin valor del USD) se cuenta en
+ * `unconverted`. Pura y testeable.
+ */
+export function adjustmentTotalsArs(
+  rows: { at: Date; adjustment: CurrencyTotals }[],
+  toArsAt: (amount: number, currency: Currency, at: Date) => number | null,
+): { losses: number; gains: number; unconverted: number } {
+  let losses = 0;
+  let gains = 0;
+  let unconverted = 0;
+  for (const r of rows) {
+    for (const c of CURRENCIES) {
+      const amount = r.adjustment[c];
+      if (amount === 0) continue;
+      const ars = toArsAt(Math.abs(amount), c, r.at);
+      if (ars == null) {
+        unconverted += 1;
+        continue;
+      }
+      if (amount < 0) losses += ars;
+      else gains += ars;
+    }
+  }
+  return { losses: roundCents(losses), gains: roundCents(gains), unconverted };
+}
+
+export type CashCountStatus = "ok" | "adjusted" | "pending" | "reviewed";
+
+/**
+ * Estado de un arqueo para mostrar: ok = coincidía; adjusted = no coincidía
+ * y el ajuste está vigente; pending = diferencia sin revisar; reviewed =
+ * revisada sin ajustar (o con el ajuste anulado).
+ */
+export function cashCountStatus(c: {
+  matches: boolean;
+  reviewedAt: Date | null;
+  adjustedAt: Date | null;
+  adjustmentVoidedAt: Date | null;
+}): CashCountStatus {
+  if (c.matches) return "ok";
+  if (isAdjustmentActive(c)) return "adjusted";
+  return c.reviewedAt ? "reviewed" : "pending";
+}

@@ -1,4 +1,6 @@
-import { emptyCurrencyTotals, fiatCurrency, type CurrencyTotals } from "@/lib/currency";
+import { CURRENCIES, emptyCurrencyTotals, fiatCurrency, type Currency, type CurrencyTotals } from "@/lib/currency";
+import { isAdjustmentActive } from "@/lib/cash-count";
+import type { CashCountItem } from "@/lib/cash-count-queries";
 import type { CashMovementRow } from "@/lib/cash";
 import type { AccountTransferRow } from "@/lib/account-transfers-queries";
 
@@ -9,18 +11,29 @@ import type { AccountTransferRow } from "@/lib/account-transfers-queries";
  */
 export type AccountLedgerEntry =
   | { kind: "movement"; createdAt: Date; movement: CashMovementRow }
-  | { kind: "transfer"; createdAt: Date; direction: "in" | "out"; transfer: AccountTransferRow };
+  | { kind: "transfer"; createdAt: Date; direction: "in" | "out"; transfer: AccountTransferRow }
+  /** Ajuste de arqueo/conciliación vigente (v157), una línea por moneda: negativo = pérdida (va con los egresos). */
+  | { kind: "adjustment"; createdAt: Date; currency: Currency; amount: number; count: CashCountItem };
+
+/** Si la línea suma plata a la cuenta (columna Ingresos) o la resta (Egresos). */
+export function isLedgerEntryIn(e: AccountLedgerEntry): boolean {
+  if (e.kind === "movement") return e.movement.type === "income";
+  if (e.kind === "transfer") return e.direction === "in";
+  return e.amount > 0;
+}
 
 /**
  * Junta los movimientos de la cuenta con sus traspasos, más reciente primero
  * (lo que espera `groupProviderLedgerByMonth`). `accountIds` = la cuenta y
  * sus subcuentas: un traspaso entre dos de ellas aparece de los dos lados
- * (sale y entra), así el mes no cambia. Pura y testeable.
+ * (sale y entra), así el mes no cambia. Los arqueos con un ajuste vigente
+ * suman una línea por moneda ajustada, en la fecha del arqueo. Pura y testeable.
  */
 export function buildAccountLedgerEntries(
   movements: CashMovementRow[],
   transfers: AccountTransferRow[],
   accountIds: string[],
+  counts: CashCountItem[] = [],
 ): AccountLedgerEntry[] {
   const ids = new Set(accountIds);
   const entries: AccountLedgerEntry[] = movements.map((m) => ({ kind: "movement", createdAt: m.createdAt, movement: m }));
@@ -30,6 +43,14 @@ export function buildAccountLedgerEntries(
     }
     if (t.toAccountId !== null && ids.has(t.toAccountId)) {
       entries.push({ kind: "transfer", createdAt: t.createdAt, direction: "in", transfer: t });
+    }
+  }
+  for (const c of counts) {
+    if (!isAdjustmentActive(c)) continue;
+    for (const currency of CURRENCIES) {
+      if (c.adjustment[currency] !== 0) {
+        entries.push({ kind: "adjustment", createdAt: c.createdAt, currency, amount: c.adjustment[currency], count: c });
+      }
     }
   }
   return entries.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -48,6 +69,11 @@ export function accountLedgerTotals(entries: AccountLedgerEntry[]): { income: Cu
     if (e.kind === "movement") {
       if (e.movement.type === "income") income[e.movement.currency] += e.movement.amount;
       else if (e.movement.type === "expense") expense[e.movement.currency] += e.movement.amount;
+      continue;
+    }
+    if (e.kind === "adjustment") {
+      if (e.amount > 0) income[e.currency] += e.amount;
+      else expense[e.currency] -= e.amount;
       continue;
     }
     const t = e.transfer;

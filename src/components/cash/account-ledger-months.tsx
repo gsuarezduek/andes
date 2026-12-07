@@ -8,7 +8,8 @@ import { TransferItem } from "./transfer-list";
 import { CurrencyTotalsDisplay } from "./currency-totals-display";
 import type { CurrencyTotals } from "@/lib/currency";
 import { fundBalanceAtMonthEnd } from "@/lib/investment-funds";
-import { accountLedgerTotals, type AccountLedgerEntry } from "@/lib/account-ledger";
+import { accountLedgerTotals, isLedgerEntryIn, type AccountLedgerEntry } from "@/lib/account-ledger";
+import { AdjustmentLedgerItem } from "./adjustment-ledger-item";
 import type { ProviderLedgerMonthGroup } from "@/lib/provider-ledger-grouping";
 import type { FundMovementRow } from "@/lib/investment-funds-queries";
 
@@ -50,6 +51,7 @@ export function AccountLedgerMonths({
   paymentMethods,
   expenseCategories,
   fundMovements = null,
+  isCash = false,
 }: {
   groups: ProviderLedgerMonthGroup<AccountLedgerEntry>[];
   /** La cuenta y sus subcuentas: desde dónde se leen los traspasos ("Traspaso a X"). */
@@ -61,6 +63,8 @@ export function AccountLedgerMonths({
    *  mes" por Ingresos/Egresos/En Fondos (saldo acumulado del fondo a fin de
    *  ese mes) — ver `FundsSection`. */
   fundMovements?: FundMovementRow[] | null;
+  /** Cuenta de efectivo: sus ajustes se llaman "arqueo"; el resto, "conciliación". */
+  isCash?: boolean;
 }) {
   const [visibleMonths, setVisibleMonths] = useState(PAGE_SIZE_MONTHS);
 
@@ -77,10 +81,8 @@ export function AccountLedgerMonths({
   return (
     <div className="flex flex-col gap-6">
       {visible.map((g) => {
-        const isIn = (e: AccountLedgerEntry) =>
-          e.kind === "movement" ? e.movement.type === "income" : e.direction === "in";
-        const incomes = g.rows.filter(isIn);
-        const expenses = g.rows.filter((e) => !isIn(e));
+        const incomes = g.rows.filter(isLedgerEntryIn);
+        const expenses = g.rows.filter((e) => !isLedgerEntryIn(e));
         const { income: incomeTotals, expense: expenseTotals } = accountLedgerTotals(g.rows);
         const net = { ars: incomeTotals.ars - expenseTotals.ars, usd: incomeTotals.usd - expenseTotals.usd };
         const fundEnd = fundMovements ? fundBalanceAtMonthEnd(fundMovements, g.key) : null;
@@ -115,7 +117,15 @@ export function AccountLedgerMonths({
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {incomes.map((e) =>
-                      e.kind === "transfer" ? (
+                      e.kind === "adjustment" ? (
+                        <AdjustmentLedgerItem
+                          key={`adjustment:${e.count.id}:${e.currency}`}
+                          count={e.count}
+                          currency={e.currency}
+                          amount={e.amount}
+                          isCash={isCash}
+                        />
+                      ) : e.kind === "transfer" ? (
                         <TransferItem
                           key={`transfer:${e.transfer.id}:in`}
                           transfer={e.transfer}
@@ -143,7 +153,15 @@ export function AccountLedgerMonths({
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {expenses.map((e) =>
-                      e.kind === "transfer" ? (
+                      e.kind === "adjustment" ? (
+                        <AdjustmentLedgerItem
+                          key={`adjustment:${e.count.id}:${e.currency}`}
+                          count={e.count}
+                          currency={e.currency}
+                          amount={e.amount}
+                          isCash={isCash}
+                        />
+                      ) : e.kind === "transfer" ? (
                         <TransferItem
                           key={`transfer:${e.transfer.id}:out`}
                           transfer={e.transfer}

@@ -4,6 +4,7 @@ import { CurrencyTotalsDisplay } from "./currency-totals-display";
 import { FinanceOnlyBadge } from "./finance-only-badge";
 import { formatMoney } from "@/lib/contract";
 import { CURRENCIES, subtractCurrencyTotals, type CurrencyTotals } from "@/lib/currency";
+import type { CashCountStatus } from "@/lib/cash-count";
 
 /** "Ingresos: $X" / "Egresos: $X", una línea por moneda con movimiento — chico, al pie de la tarjeta. */
 function MonthLine({ label, totals }: { label: string; totals: CurrencyTotals }) {
@@ -28,6 +29,16 @@ function GuaranteeLine({ totals }: { totals: CurrencyTotals }) {
     </p>
   );
 }
+
+/** Último arqueo/conciliación de la cuenta (v157), para la línea al pie de la tarjeta. */
+export type AccountCheckLine = { when: string; status: CashCountStatus };
+
+const CHECK_TEXT: Record<CashCountStatus, { text: string; className: string }> = {
+  ok: { text: "✓ Controlada", className: "text-emerald-700 dark:text-emerald-400" },
+  adjusted: { text: "Ajustada", className: "text-amber-700 dark:text-amber-400" },
+  reviewed: { text: "Revisada", className: "text-foreground/50" },
+  pending: { text: "✗ Diferencia sin revisar", className: "font-medium text-red-700 dark:text-red-400" },
+};
 
 /**
  * Tarjeta de una cuenta propia (Efectivo, banco, Mercado Pago, Caja fuerte,
@@ -60,6 +71,7 @@ export function AccountCard({
   monthIncome,
   monthExpense,
   financeOnly,
+  lastCheck,
 }: {
   href: string;
   name: string;
@@ -74,6 +86,8 @@ export function AccountCard({
   monthExpense: CurrencyTotals;
   /** Visible solo para Finanzas/Socio/propietario — ver `OwnAccountBalance.financeOnly`. Resalta la tarjeta con un borde distinto para no confundirla con una cuenta cualquiera. */
   financeOnly?: boolean;
+  /** Último arqueo/conciliación; sin ninguno, la línea dice "Sin controlar". */
+  lastCheck?: AccountCheckLine | null;
 }) {
   return (
     <Link
@@ -107,6 +121,11 @@ export function AccountCard({
       <div className="mt-auto flex flex-col gap-0.5 border-t border-foreground/10 pt-2">
         <MonthLine label="Ingresos" totals={monthIncome} />
         <MonthLine label="Egresos" totals={monthExpense} />
+        {lastCheck !== undefined && (
+          <p className={`truncate text-xs ${lastCheck ? CHECK_TEXT[lastCheck.status].className : "text-foreground/40"}`}>
+            {lastCheck ? `${CHECK_TEXT[lastCheck.status].text} ${lastCheck.when}` : "Sin controlar"}
+          </p>
+        )}
       </div>
     </Link>
   );

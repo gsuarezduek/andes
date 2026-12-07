@@ -193,3 +193,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v154 — WhatsApp: plantillas rápidas con precios y condiciones automáticos (variables, revisión de montos fijos) | [whatsapp](whatsapp.md) |
 | v155 — Bot de WhatsApp: modelo de IA elegible (Haiku 4.5 / Haiku 5.5 / Sonnet 5.5 / Opus 5.5) y «Probar con» en el Playground | [whatsapp](whatsapp.md) |
 | v156 — Bot de WhatsApp: alquiler largo configurable, descuentos explícitos, lista de precios con caja/SUV desde la flota, formato WhatsApp y ejemplos editables | [whatsapp](whatsapp.md) |
+| v157 — Arqueo / conciliación en cada cuenta (admin+): ajuste del saldo a lo real, pérdidas y sobrantes destacados y en el Neto de Reportes | [caja-cuentas](caja-cuentas.md) |

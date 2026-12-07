@@ -59,7 +59,7 @@ export default async function ReportsPage({
     : DEFAULT_VEHICLE_SORT;
   const dir = rawDir === "asc" ? "asc" : "desc";
 
-  const { kpis, byMonth, highlightMonth, vehicles: unsortedVehicles, cashByOwnership, expensesByCategory, usdUnconverted, occupancy, thirdParty, revenue, extras, bookings } =
+  const { kpis, reconciliation, byMonth, highlightMonth, vehicles: unsortedVehicles, cashByOwnership, expensesByCategory, usdUnconverted, occupancy, thirdParty, revenue, extras, bookings } =
     await getReports(period, hasFinanceAccess(user.role, user.owner));
   const vehicles = sortVehicleReports(unsortedVehicles, sort, dir);
   // Mismo servicio que /whatsapp/metricas (sin caché: tiene que dar lo mismo que esa pantalla).
@@ -127,12 +127,31 @@ export default async function ReportsPage({
           )}
           <Kpi label="Egresos vía cuentas corrientes" value={formatArs(cashByOwnership.expenseViaCurrentAccounts)} />
         </div>
+        {(reconciliation.losses > 0 || reconciliation.gains > 0) && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {reconciliation.losses > 0 && (
+              <div className="rounded-xl border-2 border-red-500/50 bg-red-500/5 p-3">
+                <p className="text-xs font-medium text-red-700 dark:text-red-400">⚠ Pérdidas por arqueo</p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-red-600">−{formatArs(reconciliation.losses)}</p>
+                <p className="mt-0.5 text-xs text-foreground/50">plata que faltó al controlar las cuentas</p>
+              </div>
+            )}
+            {reconciliation.gains > 0 && (
+              <div className="rounded-xl border-2 border-emerald-500/50 bg-emerald-500/5 p-3">
+                <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Sobrantes por arqueo</p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600">+{formatArs(reconciliation.gains)}</p>
+                <p className="mt-0.5 text-xs text-foreground/50">plata de más al controlar las cuentas</p>
+              </div>
+            )}
+          </div>
+        )}
         <p className="text-xs text-foreground/40">
           Ingresos/Egresos/Neto son los movimientos reales de Caja del período — no el contrato de cada reserva
           (por eso no van a coincidir con la tabla &quot;Por vehículo&quot; de abajo). Lo que un cliente le paga directo a
           un proveedor o asociado (&quot;cuenta ajena&quot;) cuenta como ingreso y también como egreso (&quot;Egresos vía
           cuentas corrientes&quot;, ya incluido en Egresos): salda lo que le debemos. Las garantías no se cuentan (lo
-          cobrado de una garantía, sí).
+          cobrado de una garantía, sí). Las pérdidas y sobrantes por arqueo (diferencias al controlar el saldo de
+          una cuenta) no son ingresos ni egresos, pero restan y suman en el Neto.
           {cashByOwnership.incomeUnclassified > 0 &&
             " \"Sin clasificar\" son ingresos cuyo medio de pago ya se borró."}{" "}
           Todo va en pesos: los movimientos en USD se convierten con el valor de referencia vigente cuando se cargaron.

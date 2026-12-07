@@ -1,4 +1,4 @@
-import { AccountCard } from "./account-card";
+import { AccountCard, type AccountCheckLine } from "./account-card";
 import { BitcoinAccountCard } from "./bitcoin-account-card";
 import { TransferList } from "./transfer-list";
 import { BalanceHistoryChart } from "./balance-history-chart";
@@ -48,8 +48,11 @@ export function AccountsSection({
   safeBalance,
   safeMonthIncome,
   safeMonthExpense,
+  lastChecks = {},
 }: {
   accounts: OwnAccountBalance[];
+  /** Último arqueo/conciliación de cada cuenta (v157), ya formateado: "hoy 14:03". */
+  lastChecks?: Record<string, AccountCheckLine>;
   /** Cuentas en bitcoins (ver `PaymentMethod.isBitcoin`) — se muestran aparte. */
   bitcoinAccounts?: BitcoinAccountBalance[];
   /** Precio de 1 BTC en dólares; null si no hay cuentas Bitcoin o no se pudo obtener. */
@@ -177,6 +180,7 @@ export function AccountsSection({
               monthIncome={a.monthIncome}
               monthExpense={a.monthExpense}
               financeOnly={a.financeOnly}
+              lastCheck={lastChecks[a.id] ?? null}
             />
           ))}
           <AccountCard

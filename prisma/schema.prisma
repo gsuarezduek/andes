@@ -356,6 +356,8 @@ model User {
   competitorAlertsResolved       CompetitorAlert[]           @relation("CompetitorAlertResolver")
   cashCounts                     CashCount[]                 @relation("CashCountCounter")
   reviewedCashCounts             CashCount[]                 @relation("CashCountReviewer")
+  adjustedCashCounts             CashCount[]                 @relation("CashCountAdjuster")
+  voidedCashCountAdjustments     CashCount[]                 @relation("CashCountVoider")
 
   @@map("users")
 }
@@ -1447,48 +1449,48 @@ model TaskRecurrence {
 // descuento) y una referencia interna (alias/CVU) que se muestra al empleado
 // al agregar el pago en la entrega — nunca se imprime en el acta.
 model PaymentMethod {
-  id                String                 @id @default(cuid())
-  name              String
-  adjustmentPercent Decimal?               @map("adjustment_percent") @db.Decimal(6, 2)
+  id                      String                 @id @default(cuid())
+  name                    String
+  adjustmentPercent       Decimal?               @map("adjustment_percent") @db.Decimal(6, 2)
   // Descuento que el empleado puede ELEGIR aplicar al cargar un pago de un
   // alquiler con esta cuenta (casilla "Aplicar X% de descuento"), a
   // diferencia de `adjustmentPercent`, que se aplica siempre. Caso: 10% por
   // pagar el saldo en efectivo (no la seña). Positivo (10 = 10% menos);
   // null = la cuenta no ofrece descuento. Solo cuentas propias.
-  optionalDiscountPercent Decimal?         @map("optional_discount_percent") @db.Decimal(6, 2)
-  reference         String?                @map("reference") @db.Text
+  optionalDiscountPercent Decimal?               @map("optional_discount_percent") @db.Decimal(6, 2)
+  reference               String?                @map("reference") @db.Text
   // Si está activo, al elegir este medio (entrega o Caja) se pide un texto
   // libre obligatorio ("¿A dónde fue?") — pensado para un medio catch-all
   // como "Otro", para pagos que no encajan en ningún medio ya configurado.
-  requiresNote      Boolean                @default(false) @map("requires_note")
+  requiresNote            Boolean                @default(false) @map("requires_note")
   // Cuenta propia (de la empresa), ajena (proveedor/asociado) o "Varios"
   // (gastos que no son de ningún proveedor/asociado puntual, sin cuenta
   // corriente). Obligatorio: todo medio de pago tiene que estar catalogado.
-  ownership         PaymentMethodOwnership @default(own) @map("ownership")
+  ownership               PaymentMethodOwnership @default(own) @map("ownership")
   // Representa efectivo físico en mano (no en la caja fuerte todavía) — de
   // los movimientos de Caja con este medio sale el saldo de "Billetera"
   // (ver `getWalletBalance` en cash.ts). Normalmente uno solo ("Efectivo").
-  isCash            Boolean                @default(false) @map("is_cash")
+  isCash                  Boolean                @default(false) @map("is_cash")
   // Cuenta en bitcoins (ej. una billetera fría): su saldo se lleva en BTC,
   // no en pesos ni dólares, y se muestra aparte en Saldos (no suma al saldo
   // disponible). Solo se mueve con traspasos ("Mover entre cuentas"), que la
   // tratan como un cambio de moneda (ver `TransferCurrency`); no admite
   // ingresos ni egresos de Caja. Solo cuentas propias; excluye `isCash`,
   // fondos de inversión, facturación automática y comisión.
-  isBitcoin         Boolean                @default(false) @map("is_bitcoin")
+  isBitcoin               Boolean                @default(false) @map("is_bitcoin")
   // Oculta la cuenta para cualquiera que no tenga acceso de Finanzas
   // (rol finanzas/observador o propietario) — en Configuración, en Saldos y
   // en cualquier selector de medio de pago de la app (ver `hasFinanceAccess`
   // en src/lib/user-permissions.ts). Solo tiene sentido en cuentas propias
   // (`ownership: own`); se valida en `updatePaymentMethods`.
-  financeOnly       Boolean                @default(false) @map("finance_only")
+  financeOnly             Boolean                @default(false) @map("finance_only")
   // Todo ingreso que entra a esta cuenta va solo a Caja → Facturación
   // (ej. Mercado Pago, tarjetas, BBVA) — ver `syncAutoInvoice` en
   // src/lib/auto-invoice.ts. Solo cuentas propias. No es retroactivo: rige
   // para los ingresos que se cargan (o cambian de cuenta) después de marcarlo.
-  autoInvoice       Boolean                @default(false) @map("auto_invoice")
-  ordering          Int                    @default(0)
-  active            Boolean                @default(true)
+  autoInvoice             Boolean                @default(false) @map("auto_invoice")
+  ordering                Int                    @default(0)
+  active                  Boolean                @default(true)
 
   // Teléfono de WhatsApp de este proveedor/asociado (contacto frecuente) —
   // para mostrar un link directo a esa conversación desde su tarjeta en
@@ -1579,6 +1581,7 @@ model PaymentMethod {
 
   cashMovements            CashMovement[]    @relation("CashMovementMethod")
   cashMovementsAsRecipient CashMovement[]    @relation("CashMovementRecipient")
+  cashCounts               CashCount[]
   // Nombres de medio de pago de VikRentCar que corresponden a este medio de
   // Andes (ver WpPaymentMethod). Puede haber más de un medio de Andes por
   // nombre de VikRentCar: el sync solo auto-resuelve cuando hay exactamente uno.
@@ -3645,13 +3648,19 @@ model AccessCredentialReveal {
   @@map("access_credential_reveals")
 }
 
-/// Arqueo de efectivo (tarjeta del Home): alguien del equipo contó la
-/// Billetera (`getWalletBalance`, efectivo en mano) y marcó si coincide con
-/// lo que calcula Andes. Cualquier rol arquea; el resultado (y el historial,
-/// en Caja → Saldos → cuenta de efectivo) solo lo ven los admins. Guarda el
-/// saldo que mostraba Andes en ese momento (`expected*`): el de hoy ya no
-/// sirve para comparar. Si coincide, `counted* = expected*`. Una diferencia
-/// queda como alerta en el Home de los admins hasta que uno la marca revisada.
+/// Arqueo / conciliación del saldo de una cuenta propia. Dos orígenes
+/// (`source`): el Home (cualquier rol cuenta el efectivo en pesos; una
+/// diferencia queda como alerta para los admins hasta que uno la revisa) y la
+/// página de la cuenta en Caja → Saldos (solo admins, cualquier cuenta, en
+/// pesos y dólares; una diferencia se ajusta en el acto). Guarda el saldo que
+/// mostraba Andes en ese momento (`expected*`): el de hoy ya no sirve para
+/// comparar. Si coincide, `counted* = expected*`.
+/// Ajuste (v157): si un admin decide que lo real es lo contado,
+/// `adjustment* = counted* − expected*` (negativo = pérdida, positivo =
+/// sobrante) pasa a sumar al saldo de la cuenta desde `createdAt`, figura en
+/// su historial mensual y resta/suma en el resultado de Reportes. No es un
+/// `CashMovement` a propósito (no dispara comisiones, facturación ni
+/// categorías). Vigente = `adjustedAt` con `adjustmentVoidedAt` en null.
 model CashCount {
   id String @id @default(cuid())
 
@@ -3674,9 +3683,36 @@ model CashCount {
   reviewedByName String?   @map("reviewed_by_name")
   reviewNote     String?   @map("review_note") @db.Text
 
+  source CashCountSource @default(home)
+
+  // Cuenta principal arqueada; los anteriores a v157 (Home) quedan en null y
+  // son de la cuenta de efectivo. Nombre congelado por si se borra la cuenta.
+  paymentMethodId String?        @map("payment_method_id")
+  paymentMethod   PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  accountName     String?        @map("account_name")
+
+  adjustmentArs  Decimal   @default(0) @map("adjustment_ars") @db.Decimal(14, 2)
+  adjustmentUsd  Decimal   @default(0) @map("adjustment_usd") @db.Decimal(14, 2)
+  adjustedAt     DateTime? @map("adjusted_at")
+  adjustedById   String?   @map("adjusted_by_id")
+  adjustedBy     User?     @relation("CashCountAdjuster", fields: [adjustedById], references: [id], onDelete: SetNull)
+  adjustedByName String?   @map("adjusted_by_name")
+
+  adjustmentVoidedAt     DateTime? @map("adjustment_voided_at")
+  adjustmentVoidedById   String?   @map("adjustment_voided_by_id")
+  adjustmentVoidedBy     User?     @relation("CashCountVoider", fields: [adjustmentVoidedById], references: [id], onDelete: SetNull)
+  adjustmentVoidedByName String?   @map("adjustment_voided_by_name")
+
   @@index([createdAt])
   @@index([matches, reviewedAt])
+  @@index([paymentMethodId, createdAt])
   @@map("cash_counts")
+}
+
+/// De dónde vino un arqueo (ver `CashCount`).
+enum CashCountSource {
+  home
+  account
 }
 
 /// Condiciones que el huésped firma en la ficha de ingreso de una habitación

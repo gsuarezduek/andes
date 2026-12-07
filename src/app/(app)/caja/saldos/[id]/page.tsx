@@ -37,7 +37,9 @@ import { getFundMovements } from "@/lib/investment-funds-queries";
 import { fundBalance } from "@/lib/investment-funds";
 import { BalanceHistoryChart } from "@/components/cash/balance-history-chart";
 import { CashCountHistory } from "@/components/cash/cash-count-history";
-import { getCashCounts } from "@/lib/cash-count-queries";
+import { getAccountCashCounts } from "@/lib/cash-count-queries";
+import { AccountReconcileCard } from "@/components/cash/account-reconcile-card";
+import { cashCountStatus, shortCountWhen } from "@/lib/cash-count";
 import {
   BALANCE_HISTORY_PERIOD_OPTIONS,
   type BalanceHistoryGranularity,
@@ -134,20 +136,23 @@ export default async function AccountLedgerPage({
     : null;
   const hasGuaranteeBalance = account.guaranteeBalance.ars !== 0 || account.guaranteeBalance.usd !== 0;
 
+  const perspectiveAccountIds = [account.id, ...account.subaccounts.map((s) => s.id)];
+  // Cuenta de efectivo (ella o una subcuenta): se habla de "arqueo" y suma los
+  // arqueos del Home anteriores a v157 (no guardaban la cuenta).
+  const isCashAccount =
+    (await prisma.paymentMethod.count({ where: { isCash: true, id: { in: perspectiveAccountIds } } })) > 0;
+  const cashCounts = await getAccountCashCounts(perspectiveAccountIds, { includeLegacyHome: isCashAccount });
   // `getOwnAccountLedger` ya viene ordenado por `createdAt` desc (ver
   // `findMovements`) — el agrupador solo junta consecutivos del mismo mes.
-  const perspectiveAccountIds = [account.id, ...account.subaccounts.map((s) => s.id)];
-  // Ingresos/egresos y traspasos juntos, por fecha (ver `AccountLedgerMonths`).
+  // Ingresos/egresos, traspasos y ajustes de arqueo juntos, por fecha (ver `AccountLedgerMonths`).
   const groups = groupProviderLedgerByMonth(
-    buildAccountLedgerEntries(ledger, transfers, perspectiveAccountIds),
+    buildAccountLedgerEntries(ledger, transfers, perspectiveAccountIds, cashCounts),
     new Date(),
   );
   const transferOptions = buildTransferOptions(accounts, safeBalance, bitcoinAccounts);
   const btcPrice = bitcoinAccounts.length > 0 ? await getBtcPrice() : null;
-  // Cuenta de efectivo (ella o una subcuenta): suma el historial de arqueos del Home.
-  const isCashAccount =
-    (await prisma.paymentMethod.count({ where: { isCash: true, id: { in: perspectiveAccountIds } } })) > 0;
-  const cashCounts = isCashAccount ? await getCashCounts() : null;
+  const lastCount = cashCounts[0] ?? null;
+  const now = new Date();
 
   return (
     <div className="flex flex-col gap-6">
@@ -199,7 +204,22 @@ export default async function AccountLedgerPage({
         btcUsdPrice={btcPrice?.usd ?? null}
       />
 
-      {cashCounts && <CashCountHistory items={cashCounts} />}
+      <AccountReconcileCard
+        accountId={account.id}
+        isCash={isCashAccount}
+        balance={account.balance}
+        last={
+          lastCount
+            ? {
+                byName: lastCount.countedByName.split(" ")[0],
+                when: shortCountWhen(lastCount.createdAt, now),
+                status: cashCountStatus(lastCount),
+              }
+            : null
+        }
+      />
+
+      <CashCountHistory items={cashCounts} isCash={isCashAccount} />
 
       <BalanceHistorySection points={balanceHistory} period={period} granularity={granularity} />
 
@@ -214,6 +234,7 @@ export default async function AccountLedgerPage({
         paymentMethods={paymentMethods}
         expenseCategories={expenseCategories}
         fundMovements={fundMovements}
+        isCash={isCashAccount}
       />
 
       <ButtonLink href="/caja" variant="secondary">

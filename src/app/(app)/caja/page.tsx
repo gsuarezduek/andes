@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
+import { getLastChecksByAccount } from "@/lib/cash-count-queries";
+import { shortCountWhen } from "@/lib/cash-count";
+import type { AccountCheckLine } from "@/components/cash/account-card";
 import { prisma } from "@/lib/prisma";
 import {
   currentMonth,
@@ -206,6 +209,7 @@ export default async function CajaPage({
       totalBalanceHistory={totalBalanceHistory}
       balPeriod={balPeriod}
       balGranularity={balGranularity}
+      lastChecks={await getLastCheckLines()}
     />
   ) : undefined;
 
@@ -257,5 +261,14 @@ export default async function CajaPage({
         saldos={saldos}
       />
     </div>
+  );
+}
+
+/** Último arqueo/conciliación de cada cuenta, formateado para su tarjeta en Saldos (v157). */
+async function getLastCheckLines(): Promise<Record<string, AccountCheckLine>> {
+  const checks = await getLastChecksByAccount();
+  const now = new Date();
+  return Object.fromEntries(
+    Object.entries(checks).map(([id, c]) => [id, { when: shortCountWhen(c.createdAt, now), status: c.status }]),
   );
 }
