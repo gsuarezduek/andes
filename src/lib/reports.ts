@@ -110,6 +110,11 @@ export type Reports = {
   // el saldo de una cuenta. Ya están dentro de `kpis.netTotal` (restan y
   // suman), pero no en Ingresos/Egresos: no son movimientos de Caja.
   reconciliation: { losses: number; gains: number };
+  // Rendimientos de fondos de inversión del período (v159, `FundMovement`
+  // `yield`), en pesos y en positivo: lo que ganaron (`gains`) y perdieron
+  // (`losses`) los fondos. Mismo criterio: dentro del Neto, fuera de
+  // Ingresos/Egresos.
+  fundYields: { losses: number; gains: number };
   byMonth: MonthPoint[];
   // Mes a resaltar en el gráfico "por mes" ("YYYY-MM"): el mes puntual
   // elegido arriba (anterior/actual), o null si el período es un rango de N
@@ -800,7 +805,7 @@ export const getReports = unstable_cache(
     // disponible si es anterior a cualquier valor — ver `usdRateAt`). Sin
     // ningún valor cargado, un USD no se puede convertir y queda afuera (se
     // cuenta en `usdUnconverted` para avisarlo en la UI).
-    const [usdHistory, adjustmentRows] = await Promise.all([
+    const [usdHistory, adjustmentRows, fundYieldRows] = await Promise.all([
       getUsdRateHistory(),
       prisma.cashCount.findMany({
         where: {
@@ -812,6 +817,15 @@ export const getReports = unstable_cache(
             : {}),
         },
         select: { createdAt: true, adjustmentArs: true, adjustmentUsd: true },
+      }),
+      prisma.fundMovement.findMany({
+        where: {
+          type: "yield",
+          deletedAt: null,
+          createdAt: { gte: periodRange.start, lt: periodRange.end },
+          ...(hiddenAccountIds.length ? { paymentMethodId: { notIn: hiddenAccountIds } } : {}),
+        },
+        select: { createdAt: true, amount: true, currency: true },
       }),
     ]);
     let usdUnconverted = 0;
@@ -848,6 +862,15 @@ export const getReports = unstable_cache(
       (amount, currency, at) => toArs(amount, currency, usdRateAt(usdHistory, at)),
     );
     usdUnconverted += reconciliation.unconverted;
+    // Rendimientos de fondos (v159): mismo cálculo, también dentro del Neto.
+    const fundYieldTotals = adjustmentTotalsArs(
+      fundYieldRows.map((r) => ({
+        at: r.createdAt,
+        adjustment: { ars: r.currency === "ars" ? Number(r.amount) : 0, usd: r.currency === "usd" ? Number(r.amount) : 0 },
+      })),
+      (amount, currency, at) => toArs(amount, currency, usdRateAt(usdHistory, at)),
+    );
+    usdUnconverted += fundYieldTotals.unconverted;
 
     const expensesByCategory = aggregateExpensesByCategory(
       expenseCategoryEntries(
@@ -872,9 +895,16 @@ export const getReports = unstable_cache(
         incomeTotal: cashIncomeTotal,
         expenseTotal: cashByOwnership.expenseTotal,
         costTotal,
-        netTotal: cashIncomeTotal - cashByOwnership.expenseTotal - reconciliation.losses + reconciliation.gains,
+        netTotal:
+          cashIncomeTotal -
+          cashByOwnership.expenseTotal -
+          reconciliation.losses +
+          reconciliation.gains -
+          fundYieldTotals.losses +
+          fundYieldTotals.gains,
       },
       reconciliation: { losses: reconciliation.losses, gains: reconciliation.gains },
+      fundYields: { losses: fundYieldTotals.losses, gains: fundYieldTotals.gains },
       byMonth: chartMonthList.map((m) => monthMap.get(m)!),
       highlightMonth,
       vehicles: vehicleReports,

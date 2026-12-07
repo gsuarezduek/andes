@@ -3,6 +3,7 @@ import { isAdjustmentActive } from "@/lib/cash-count";
 import type { CashCountItem } from "@/lib/cash-count-queries";
 import type { CashMovementRow } from "@/lib/cash";
 import type { AccountTransferRow } from "@/lib/account-transfers-queries";
+import type { FundMovementRow } from "@/lib/investment-funds-queries";
 
 /**
  * Una línea del historial mensual de una cuenta propia (`/caja/saldos/[id]`):
@@ -13,12 +14,15 @@ export type AccountLedgerEntry =
   | { kind: "movement"; createdAt: Date; movement: CashMovementRow }
   | { kind: "transfer"; createdAt: Date; direction: "in" | "out"; transfer: AccountTransferRow }
   /** Ajuste de arqueo/conciliación vigente (v157), una línea por moneda: negativo = pérdida (va con los egresos). */
-  | { kind: "adjustment"; createdAt: Date; currency: Currency; amount: number; count: CashCountItem };
+  | { kind: "adjustment"; createdAt: Date; currency: Currency; amount: number; count: CashCountItem }
+  /** Rendimiento de un fondo de inversión (v159): negativo = pérdida del fondo (va con los egresos). */
+  | { kind: "fundYield"; createdAt: Date; fundMovement: FundMovementRow };
 
 /** Si la línea suma plata a la cuenta (columna Ingresos) o la resta (Egresos). */
 export function isLedgerEntryIn(e: AccountLedgerEntry): boolean {
   if (e.kind === "movement") return e.movement.type === "income";
   if (e.kind === "transfer") return e.direction === "in";
+  if (e.kind === "fundYield") return e.fundMovement.amount > 0;
   return e.amount > 0;
 }
 
@@ -27,13 +31,16 @@ export function isLedgerEntryIn(e: AccountLedgerEntry): boolean {
  * (lo que espera `groupProviderLedgerByMonth`). `accountIds` = la cuenta y
  * sus subcuentas: un traspaso entre dos de ellas aparece de los dos lados
  * (sale y entra), así el mes no cambia. Los arqueos con un ajuste vigente
- * suman una línea por moneda ajustada, en la fecha del arqueo. Pura y testeable.
+ * suman una línea por moneda ajustada, en la fecha del arqueo; los
+ * rendimientos de fondos (`fundMovements`, solo se toman los `yield`), una
+ * línea cada uno. Pura y testeable.
  */
 export function buildAccountLedgerEntries(
   movements: CashMovementRow[],
   transfers: AccountTransferRow[],
   accountIds: string[],
   counts: CashCountItem[] = [],
+  fundMovements: FundMovementRow[] = [],
 ): AccountLedgerEntry[] {
   const ids = new Set(accountIds);
   const entries: AccountLedgerEntry[] = movements.map((m) => ({ kind: "movement", createdAt: m.createdAt, movement: m }));
@@ -52,6 +59,9 @@ export function buildAccountLedgerEntries(
         entries.push({ kind: "adjustment", createdAt: c.createdAt, currency, amount: c.adjustment[currency], count: c });
       }
     }
+  }
+  for (const f of fundMovements) {
+    if (f.type === "yield" && f.amount !== 0) entries.push({ kind: "fundYield", createdAt: f.createdAt, fundMovement: f });
   }
   return entries.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
@@ -74,6 +84,12 @@ export function accountLedgerTotals(entries: AccountLedgerEntry[]): { income: Cu
     if (e.kind === "adjustment") {
       if (e.amount > 0) income[e.currency] += e.amount;
       else expense[e.currency] -= e.amount;
+      continue;
+    }
+    if (e.kind === "fundYield") {
+      const { amount, currency } = e.fundMovement;
+      if (amount > 0) income[currency] += amount;
+      else expense[currency] -= amount;
       continue;
     }
     const t = e.transfer;

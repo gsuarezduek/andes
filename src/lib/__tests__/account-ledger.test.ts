@@ -114,3 +114,33 @@ describe("ajustes de arqueo en el historial de la cuenta", () => {
     });
   });
 });
+
+describe("rendimientos de fondos en el historial (v159)", () => {
+  const fm = (id: string, type: "deposit" | "withdrawal" | "yield", amount: number, createdAt: Date) => ({
+    id,
+    type,
+    amount,
+    reportedBalance: null,
+    currency: "ars" as const,
+    note: null,
+    createdByName: "QA",
+    createdAt,
+  });
+
+  it("solo los rendimientos son líneas: la ganancia va a Ingresos y la pérdida a Egresos, y entran en el mes", () => {
+    const entries = buildAccountLedgerEntries(
+      [movement("m1", "income", 1000, at("2026-11-01T12:00:00Z"))],
+      [],
+      ["a"],
+      [],
+      [
+        fm("d", "deposit", 500, at("2026-11-02T12:00:00Z")),
+        fm("y1", "yield", 40, at("2026-11-03T12:00:00Z")),
+        fm("y2", "yield", -15, at("2026-11-04T12:00:00Z")),
+      ],
+    );
+    expect(entries.map((e) => (e.kind === "fundYield" ? e.fundMovement.id : e.kind))).toEqual(["y2", "y1", "movement"]);
+    expect(entries.filter(isLedgerEntryIn).map((e) => e.kind)).toEqual(["fundYield", "movement"]);
+    expect(accountLedgerTotals(entries)).toEqual({ income: { ars: 1040, usd: 0 }, expense: { ars: 15, usd: 0 } });
+  });
+});

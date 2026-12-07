@@ -10,6 +10,7 @@ import type { CurrencyTotals } from "@/lib/currency";
 import { fundBalanceAtMonthEnd } from "@/lib/investment-funds";
 import { accountLedgerTotals, isLedgerEntryIn, type AccountLedgerEntry } from "@/lib/account-ledger";
 import { AdjustmentLedgerItem } from "./adjustment-ledger-item";
+import { FundYieldLedgerItem } from "./fund-yield-ledger-item";
 import type { ProviderLedgerMonthGroup } from "@/lib/provider-ledger-grouping";
 import type { FundMovementRow } from "@/lib/investment-funds-queries";
 
@@ -117,7 +118,9 @@ export function AccountLedgerMonths({
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {incomes.map((e) =>
-                      e.kind === "adjustment" ? (
+                      e.kind === "fundYield" ? (
+                        <FundYieldLedgerItem key={`fund:${e.fundMovement.id}`} movement={e.fundMovement} />
+                      ) : e.kind === "adjustment" ? (
                         <AdjustmentLedgerItem
                           key={`adjustment:${e.count.id}:${e.currency}`}
                           count={e.count}
@@ -153,7 +156,9 @@ export function AccountLedgerMonths({
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {expenses.map((e) =>
-                      e.kind === "adjustment" ? (
+                      e.kind === "fundYield" ? (
+                        <FundYieldLedgerItem key={`fund:${e.fundMovement.id}`} movement={e.fundMovement} />
+                      ) : e.kind === "adjustment" ? (
                         <AdjustmentLedgerItem
                           key={`adjustment:${e.count.id}:${e.currency}`}
                           count={e.count}

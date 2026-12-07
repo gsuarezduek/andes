@@ -38,6 +38,12 @@ export function buildMonthlyReportEmail(
     ...(reports.reconciliation.gains > 0
       ? ([["Sobrantes por arqueo (en el neto)", `+${formatArs(reports.reconciliation.gains)}`]] as [string, string][])
       : []),
+    ...(reports.fundYields.gains > 0
+      ? ([["Rendimientos de fondos (en el neto)", `+${formatArs(reports.fundYields.gains)}`]] as [string, string][])
+      : []),
+    ...(reports.fundYields.losses > 0
+      ? ([["Pérdidas de fondos (en el neto)", `−${formatArs(reports.fundYields.losses)}`]] as [string, string][])
+      : []),
     ["Alquileres finalizados", String(kpis.finished)],
     ["Ocupación de la flota", formatPercent(occupancy.percent)],
     ["Flota activa", `${occupancy.activeFleetUnits} de ${occupancy.fleetUnits} autos`],

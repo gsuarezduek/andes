@@ -59,7 +59,7 @@ export default async function ReportsPage({
     : DEFAULT_VEHICLE_SORT;
   const dir = rawDir === "asc" ? "asc" : "desc";
 
-  const { kpis, reconciliation, byMonth, highlightMonth, vehicles: unsortedVehicles, cashByOwnership, expensesByCategory, usdUnconverted, occupancy, thirdParty, revenue, extras, bookings } =
+  const { kpis, reconciliation, fundYields, byMonth, highlightMonth, vehicles: unsortedVehicles, cashByOwnership, expensesByCategory, usdUnconverted, occupancy, thirdParty, revenue, extras, bookings } =
     await getReports(period, hasFinanceAccess(user.role, user.owner));
   const vehicles = sortVehicleReports(unsortedVehicles, sort, dir);
   // Mismo servicio que /whatsapp/metricas (sin caché: tiene que dar lo mismo que esa pantalla).
@@ -127,8 +127,22 @@ export default async function ReportsPage({
           )}
           <Kpi label="Egresos vía cuentas corrientes" value={formatArs(cashByOwnership.expenseViaCurrentAccounts)} />
         </div>
-        {(reconciliation.losses > 0 || reconciliation.gains > 0) && (
+        {(reconciliation.losses > 0 || reconciliation.gains > 0 || fundYields.gains > 0 || fundYields.losses > 0) && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {fundYields.gains > 0 && (
+              <div className="rounded-xl border-2 border-violet-500/50 bg-violet-500/5 p-3">
+                <p className="text-xs font-medium text-violet-700 dark:text-violet-400">Rendimientos de fondos</p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600">+{formatArs(fundYields.gains)}</p>
+                <p className="mt-0.5 text-xs text-foreground/50">lo que ganó la plata invertida</p>
+              </div>
+            )}
+            {fundYields.losses > 0 && (
+              <div className="rounded-xl border-2 border-red-500/50 bg-red-500/5 p-3">
+                <p className="text-xs font-medium text-red-700 dark:text-red-400">⚠ Pérdidas de fondos</p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-red-600">−{formatArs(fundYields.losses)}</p>
+                <p className="mt-0.5 text-xs text-foreground/50">lo que perdió la plata invertida</p>
+              </div>
+            )}
             {reconciliation.losses > 0 && (
               <div className="rounded-xl border-2 border-red-500/50 bg-red-500/5 p-3">
                 <p className="text-xs font-medium text-red-700 dark:text-red-400">⚠ Pérdidas por arqueo</p>
@@ -151,7 +165,8 @@ export default async function ReportsPage({
           un proveedor o asociado (&quot;cuenta ajena&quot;) cuenta como ingreso y también como egreso (&quot;Egresos vía
           cuentas corrientes&quot;, ya incluido en Egresos): salda lo que le debemos. Las garantías no se cuentan (lo
           cobrado de una garantía, sí). Las pérdidas y sobrantes por arqueo (diferencias al controlar el saldo de
-          una cuenta) no son ingresos ni egresos, pero restan y suman en el Neto.
+          una cuenta) y los rendimientos de fondos de inversión no son ingresos ni egresos, pero restan y suman en
+          el Neto.
           {cashByOwnership.incomeUnclassified > 0 &&
             " \"Sin clasificar\" son ingresos cuyo medio de pago ya se borró."}{" "}
           Todo va en pesos: los movimientos en USD se convierten con el valor de referencia vigente cuando se cargaron.

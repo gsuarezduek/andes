@@ -130,7 +130,10 @@ export default async function AccountLedgerPage({
   const account = accounts.find((a) => a.id === id);
   if (!account) notFound();
 
-  const fundMovements = pm?.hasInvestmentFunds ? await getFundMovements(id) : null;
+  // Los rendimientos van al historial mensual aunque después se apague el
+  // flag de fondos: siguen sumando al saldo (ver `getAdjustmentEvents`).
+  const allFundMovements = await getFundMovements(id);
+  const fundMovements = pm?.hasInvestmentFunds ? allFundMovements : null;
   const liquidBalance = account.investedBalance
     ? subtractCurrencyTotals(account.balance, account.investedBalance)
     : null;
@@ -144,9 +147,9 @@ export default async function AccountLedgerPage({
   const cashCounts = await getAccountCashCounts(perspectiveAccountIds, { includeLegacyHome: isCashAccount });
   // `getOwnAccountLedger` ya viene ordenado por `createdAt` desc (ver
   // `findMovements`) — el agrupador solo junta consecutivos del mismo mes.
-  // Ingresos/egresos, traspasos y ajustes de arqueo juntos, por fecha (ver `AccountLedgerMonths`).
+  // Ingresos/egresos, traspasos, ajustes de arqueo y rendimientos de fondos juntos, por fecha (ver `AccountLedgerMonths`).
   const groups = groupProviderLedgerByMonth(
-    buildAccountLedgerEntries(ledger, transfers, perspectiveAccountIds, cashCounts),
+    buildAccountLedgerEntries(ledger, transfers, perspectiveAccountIds, cashCounts, allFundMovements),
     new Date(),
   );
   const transferOptions = buildTransferOptions(accounts, safeBalance, bitcoinAccounts);
