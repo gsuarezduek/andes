@@ -45,3 +45,4 @@ Pedido del dueño: que el agente (Grok) además de consultar pueda cargar movimi
   - errores: cuenta «Solo Finanzas», inactiva, sin nota, fecha futura, reserva inexistente, dos vínculos, destino propio, monto negativo.
   - Con Playwright a 375px: token con la casilla, «+ Ingreso» desde Caja (regresión del cambio) y el detalle «vía agente».
   - tsc, lint, 1467 tests (protocolo con lectura y escritura) y build en verde.
+- **Desplegado en Railway el 08/12/2026** (commit `f668692`, migración aplicada). Falta que el dueño cree un token con «Carga Caja» y pruebe una carga real desde Grok.
