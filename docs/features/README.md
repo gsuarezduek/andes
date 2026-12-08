@@ -10,6 +10,7 @@ Detalle de cada versión de Andes, separado por área. `CLAUDE.md` tiene solo la
 | [entrega-devolucion.md](entrega-devolucion.md) | Wizard de inspección, evidencia offline, km, liquidación, devolución tardía, firma remota en vivo, contrato/condiciones generales, acta. |
 | [caja.md](caja.md) | Ingresos/egresos, garantías, pagos en USD, condonar saldo, facturación, exportar CSV, aprobación de cambios de empleados. |
 | [caja-cuentas.md](caja-cuentas.md) | Proveedores/asociados, subcuentas, Saldos, traspasos, Caja fuerte, Billetera, USD de referencia, comisiones, fondos, Bitcoin, cuentas de Finanzas, compensaciones. |
+| [api-mcp.md](api-mcp.md) | Acceso para agentes y rutinas: tokens de API, servidor MCP de solo lectura (`/api/mcp`) y REST (`/api/v1`). |
 | [whatsapp.md](whatsapp.md) | Inbox, webhook, ventana de 24 h, ecos de Coexistence, estados de triage, bot con tools, adjuntos, aviso de sonido. |
 | [calendario.md](calendario.md) | Grilla de flota, ventana de 90 días, barras/horarios/lugares, presupuestos, precios por forma de pago, resaltados. |
 | [vehiculos.md](vehiculos.md) | Ficha, apodo, camionetas, GPS, service y alertas, competencia, autos de terceros y contrato de cesión, permisos. |
@@ -201,3 +202,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v162 — El bot y las plantillas toman el traslado al aeropuerto de la web (antes, un monto viejo escrito en Políticas); variable `{{entrega_aeropuerto}}` | [whatsapp](whatsapp.md) |
 | v163 — Caja: campo Fecha al cargar un ingreso o egreso (otro día, sin tocar la base); `recordedAt` guarda cuándo se cargó; la comisión toma la misma fecha | [caja](caja.md) |
 | v164 — Garantías: filtro por fecha (Total / Por mes / Personalizado, por toma o resolución) con Tomado/Cobrado/Devuelto del período, y exportar CSV | [caja](caja.md) |
+| v165 — Acceso para agentes: tokens de solo lectura, servidor MCP (`/api/mcp`) y REST (`/api/v1`) con reservas, Caja, saldos y garantías | [api-mcp](api-mcp.md) |

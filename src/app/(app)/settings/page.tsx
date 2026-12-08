@@ -56,6 +56,11 @@ const options: { href: string; title: string; description: string }[] = [
     description: "Espacio usado por la base de datos y los archivos (Cloudflare R2).",
   },
   {
+    href: "/settings/api-tokens",
+    title: "Acceso para agentes",
+    description: "Tokens de solo lectura para que rutinas y agentes consulten reservas y Caja (MCP / API).",
+  },
+  {
     href: "/users",
     title: "Usuarios",
     description: "Alta, edición y desactivación de empleados y administradores.",

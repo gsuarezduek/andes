@@ -1,0 +1,97 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/ui/fields";
+import { createApiToken } from "./actions";
+
+/**
+ * Crea un token y lo muestra **una sola vez**, con cómo conectarlo: por MCP
+ * (Claude Code, Claude Desktop/claude.ai con un conector que acepte header) o
+ * por REST con curl.
+ */
+export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
+  const [name, setName] = useState("");
+  const [token, setToken] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+
+  function create() {
+    setError(undefined);
+    startTransition(async () => {
+      const result = await createApiToken(name);
+      if (result.error) setError(result.error);
+      else if (result.token) {
+        setToken(result.token);
+        setName("");
+      }
+    });
+  }
+
+  if (token) {
+    const mcpUrl = `${baseUrl}/api/mcp`;
+    const claudeCode = `claude mcp add --transport http andes ${mcpUrl} --header "Authorization: Bearer ${token}"`;
+    const curl = `curl -H "Authorization: Bearer ${token}" "${baseUrl}/api/v1/list_rentals?from=2026-12-01&to=2026-12-31"`;
+    return (
+      <div className="flex flex-col gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm">
+        <p className="font-medium text-emerald-700 dark:text-emerald-400">
+          Token creado. Copialo ahora: no se vuelve a mostrar.
+        </p>
+        <CopyBlock label="Token" value={token} />
+        <CopyBlock label="Servidor MCP (URL)" value={mcpUrl} />
+        <CopyBlock label="Claude Code" value={claudeCode} />
+        <CopyBlock label="REST (ejemplo con curl)" value={curl} />
+        <p className="text-xs text-foreground/60">
+          El índice de la API REST, con todos los parámetros, está en <span className="font-mono">{baseUrl}/api/v1</span>{" "}
+          (con el mismo header).
+        </p>
+        <Button type="button" variant="secondary" onClick={() => setToken(null)}>
+          Listo, ya lo guardé
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <TextField
+        id="apiTokenName"
+        label="Nombre"
+        hint="Para reconocerlo en la lista, ej. «Rutina diaria de Caja»"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={80}
+      />
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <Button type="button" onClick={create} disabled={pending || !name.trim()}>
+        {pending ? "Creando…" : "Crear token de solo lectura"}
+      </Button>
+    </div>
+  );
+}
+
+function CopyBlock({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Sin permiso de portapapeles: el texto ya está visible para copiarlo a mano.
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-foreground/60">{label}</span>
+        <button type="button" onClick={copy} className="text-xs font-medium text-foreground/60 hover:text-foreground">
+          {copied ? "Copiado ✓" : "Copiar"}
+        </button>
+      </div>
+      <code className="block break-all rounded-lg bg-foreground/5 px-3 py-2 font-mono text-xs">{value}</code>
+    </div>
+  );
+}

@@ -63,6 +63,7 @@ const COMMANDS: Command[] = [
   { id: "settings-whatsapp-bot", label: "Bot de WhatsApp", href: "/settings/whatsapp/bot", group: "Configuración", keywords: ["ia", "entrenar", "prompt", "documentos"], adminOnly: true },
   { id: "settings-cloud", label: "Nube (uso de espacio)", href: "/settings/cloud", group: "Configuración", keywords: ["r2", "base de datos", "archivos"], adminOnly: true },
   { id: "settings-cloud-cleanup", label: "Limpiar archivos de la nube", href: "/settings/cloud/cleanup", group: "Configuración", keywords: ["comprimir", "eliminar", "descargar", "fotos"], adminOnly: true },
+  { id: "settings-api-tokens", label: "Acceso para agentes (API / MCP)", href: "/settings/api-tokens", group: "Configuración", keywords: ["token", "mcp", "api", "rutinas", "claude", "integracion"], adminOnly: true },
   { id: "users", label: "Usuarios", href: "/users", group: "Configuración", keywords: ["empleados", "logins", "historial"], adminOnly: true },
 ];
 

@@ -1,0 +1,17 @@
+# API y MCP para agentes
+
+> Acceso de agentes y rutinas a Andes sin el login del navegador: tokens, servidor MCP (`/api/mcp`) y REST (`/api/v1`).
+>
+> Orden cronológico: si algo más nuevo contradice lo anterior, manda lo nuevo.
+
+## v165 — Acceso de solo lectura para agentes (MCP + REST) a reservas y Caja
+
+Pedido del dueño ("lo que más ayudaría"): que las rutinas no dependan del login en el navegador. Primer paso de la integración MCP.
+- **Tokens** (`ApiToken`, migración `add_api_tokens`): Configuración → **Acceso para agentes** (`/settings/api-tokens`). Un usuario con acceso admin crea un token para sí mismo (`andes_` + 32 bytes aleatorios); se muestra **una sola vez** con la URL del MCP, el comando de Claude Code y un ejemplo de curl. En la base queda solo el SHA-256 y un prefijo visible. Cualquier admin puede revocar cualquiera (queda en la lista como revocado). `lastUsedAt` se actualiza como mucho una vez por minuto.
+- **Permisos**: el token actúa con el usuario que lo creó, **leído en cada pedido** (`authenticateApiRequest`, `src/lib/api/auth.ts`): si lo desactivan, le bajan el rol a empleado o lo borran, deja de andar solo. Las cuentas "Solo Finanzas" aparecen solo si ese usuario las ve. Alcance único `read`; nada escribe.
+- **Herramientas** (una sola definición, `READ_TOOLS` en `src/lib/api/read-tools.ts`, reusan las consultas de las pantallas): `list_rentals` (rango de fechas por retiro/devolución/solapamiento, estados, búsqueda; con pagos de `computeRentalPayments`), `get_rental` (por id o N° de la web: líneas de pago del contrato, movimientos de Caja vinculados, notas de equipo sin resolver), `list_cash_movements` (como Movimientos, con los filtros de `cash-movement-filter.ts` y totales por moneda), `get_account_balances` (como Saldos, `getOwnAccountBalances`), `list_accounts`, `list_guarantees` (con el filtro de v164). Rangos de hasta 366 días; fechas de entrada en hora de Mendoza, de salida en ISO + local.
+- **MCP** (`/api/mcp`): JSON-RPC 2.0 "Streamable HTTP" **sin estado** (cada POST se contesta con JSON; sin SSE ni sesiones: GET/DELETE dan 405). Protocolo propio mínimo y testeado (`src/lib/api/mcp-protocol.ts`: initialize con negociación de versión 2024-11-05…2025-11-25, ping, tools/list con `readOnlyHint`, tools/call con `structuredContent`; un error de uso vuelve como `isError`). Sin dependencia nueva.
+- **REST** (`/api/v1/<herramienta>`): GET con query string (tipado por el JSON Schema de la herramienta, `query-args.ts`; listas repitiendo el parámetro o con comas) o POST con JSON. `/api/v1` lista las herramientas con sus schemas. Mismo token: `Authorization: Bearer andes_…`.
+- `/api/mcp` y `/api/v1` quedan **fuera del proxy de sesión** (`src/proxy.ts`); el token se valida en cada handler.
+- **Conectar**: Claude Code → `claude mcp add --transport http andes https://<app>/api/mcp --header "Authorization: Bearer andes_…"`. Los conectores de claude.ai piden OAuth, que todavía no está (si hace falta, es el próximo paso).
+- tsc/lint/1467 tests (+12 en `src/lib/api/__tests__`) y build en verde. Verificado contra la base local: token creado desde la pantalla a 375px, las 6 herramientas por curl (MCP y REST), errores de uso, **cliente oficial `@modelcontextprotocol/sdk` 1.32** (connect, listTools, callTool), revocar desde la pantalla (401 en el acto), token de un empleado y de un admin desactivado (403), empleado redirigido fuera de la pantalla. Datos de prueba borrados.

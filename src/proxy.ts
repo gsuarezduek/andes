@@ -19,6 +19,9 @@ export const config = {
     // `api/webhooks/whatsapp` también se excluye: lo llama Chakra sin sesión,
     // se autentica por firma HMAC dentro del propio handler (ver
     // src/lib/whatsapp/chakra.ts).
-    "/((?!api/auth|api/sync|api/daily-summary|api/competitor-prices|api/webhooks/whatsapp|sign|api/sign|forgot-password|reset-password|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)",
+    // `api/mcp` y `api/v1` también se excluyen: los llaman agentes sin
+    // sesión, con un token de API validado en cada handler (v165,
+    // src/lib/api/auth.ts).
+    "/((?!api/auth|api/sync|api/daily-summary|api/competitor-prices|api/webhooks/whatsapp|api/mcp|api/v1|sign|api/sign|forgot-password|reset-password|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)",
   ],
 };

@@ -329,6 +329,7 @@ model User {
   invoicedCashMovements          CashMovement[]              @relation("CashMovementInvoicer")
   createdInvoices                Invoice[]                   @relation("InvoiceCreator")
   createdSafeMovements           SafeMovement[]              @relation("SafeMovementCreator")
+  apiTokens                      ApiToken[]                  @relation("ApiTokenOwner")
   deletedSafeMovements           SafeMovement[]              @relation("SafeMovementDeleter")
   safeMovementEdits              SafeMovementEdit[]          @relation("SafeMovementEditor")
   conditionSettingsEdits         ConditionSettingsEdit[]
@@ -2802,11 +2803,11 @@ model WhatsAppConversation {
   // "Marcar como no leído" a mano desde el listado. Vale mientras sea más
   // nuevo que la última lectura y la última salida (no hace falta limpiarlo al
   // abrir el hilo): ver isMarkedUnread en src/lib/whatsapp/triage.ts.
-  markedUnreadAt DateTime? @map("marked_unread_at")
+  markedUnreadAt DateTime?            @map("marked_unread_at")
   // "Marcar como leído" a mano (uno o en lote): además de leído, quiere decir
   // "no hace falta contestar". Abrir el hilo NO lo prende: un chat leído sin
   // contestar sigue contando tiempo sin respuesta.
-  handledAt      DateTime? @map("handled_at")
+  handledAt      DateTime?            @map("handled_at")
   // Cerrada ("Cerradas" en pantalla): fuera del inbox. Vuelve sola apenas el
   // cliente escribe de nuevo, y ahí también se borra el motivo.
   archivedAt     DateTime?            @map("archived_at")
@@ -3836,4 +3837,29 @@ model RoomCheckIn {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("room_check_ins")
+}
+
+// Token de acceso de solo lectura para agentes y rutinas (v165): MCP en
+// `/api/mcp` y REST en `/api/v1/*`, con `Authorization: Bearer <token>`. Lo
+// crea un usuario con acceso admin para sí mismo y actúa con sus permisos de
+// ese momento (si lo desactivan, le bajan el rol o lo borran, deja de andar).
+// Solo se guarda el SHA-256: el token en claro se muestra una vez al crearlo.
+model ApiToken {
+  id            String    @id @default(cuid())
+  name          String
+  tokenHash     String    @unique @map("token_hash")
+  // Primeros caracteres del token, para reconocerlo en la lista.
+  tokenPrefix   String    @map("token_prefix")
+  userId        String?   @map("user_id")
+  user          User?     @relation("ApiTokenOwner", fields: [userId], references: [id], onDelete: SetNull)
+  userName      String    @map("user_name")
+  // Alcances concedidos. Hoy solo "read" (caja y reservas, solo lectura).
+  scopes        String[]  @default(["read"])
+  lastUsedAt    DateTime? @map("last_used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  revokedAt     DateTime? @map("revoked_at")
+  revokedByName String?   @map("revoked_by_name")
+
+  @@index([userId])
+  @@map("api_tokens")
 }
