@@ -72,9 +72,9 @@ export function ConversationList({
   sortControl?: React.ReactNode;
   globalBotEnabled: boolean;
   followUpStaleDays: number;
-  /** Viendo "Archivadas": la acción pasa a ser desarchivar. */
+  /** Viendo "Cerradas": la acción pasa a ser reabrir. */
   archivedView?: boolean;
-  /** Viendo "Sin cerrar": muestra hace cuánto consultó y permite marcar perdidas. */
+  /** Viendo "Por responder": muestra hace cuánto consultó y permite marcar perdidas. */
   openView?: boolean;
   /** Solo en la bandeja de Postulaciones: los archivos que mandó cada uno. */
   jobAttachments?: JobAttachment[];
@@ -237,7 +237,7 @@ export function ConversationList({
               disabled={pending || chosen.length === 0}
               onClick={() => runBulk(chosen, archivedView ? "unarchive" : "archive")}
             >
-              {archivedView ? "Desarchivar" : "Archivar"}
+              {archivedView ? "Reabrir" : "Cerrar"}
             </button>
             {openView ? (
               <button type="button" className={bulkButton} disabled={pending || chosen.length === 0} onClick={() => setLosing(true)}>
@@ -365,6 +365,7 @@ export function ConversationList({
                       </span>
                     ) : null}
                     {c.state === "confirmed" ? <Badge tone="violet">Confirmado</Badge> : null}
+                    {archivedView && c.archivedReason === "inactive" ? <Badge tone="neutral">Inactiva</Badge> : null}
                     {c.state === "followup" ? (
                       <Badge tone={stale ? "orange" : "blue"}>{stale ? "Hacer seguimiento · vencido" : "Hacer seguimiento"}</Badge>
                     ) : null}

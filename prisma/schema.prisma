@@ -257,6 +257,12 @@ enum WhatsAppSource {
 }
 
 /// Por qué una consulta de alquiler no terminó en reserva.
+// Por qué se cerró (archivó) una conversación. Se borra al reabrirse.
+enum WhatsAppCloseReason {
+  manual // "Cerrar" desde el listado, de a una o en lote
+  inactive // sin mensajes de nadie en 30 días (closeInactiveConversations)
+}
+
 enum WhatsAppLostReason {
   price
   no_availability
@@ -2797,8 +2803,10 @@ model WhatsAppConversation {
   // "no hace falta contestar". Abrir el hilo NO lo prende: un chat leído sin
   // contestar sigue contando tiempo sin respuesta.
   handledAt      DateTime? @map("handled_at")
-  // Fuera del inbox. Vuelve solo apenas el cliente escribe de nuevo.
-  archivedAt     DateTime? @map("archived_at")
+  // Cerrada ("Cerradas" en pantalla): fuera del inbox. Vuelve sola apenas el
+  // cliente escribe de nuevo, y ahí también se borra el motivo.
+  archivedAt     DateTime?            @map("archived_at")
+  archivedReason WhatsAppCloseReason? @map("archived_reason")
 
   // Etiqueta del chat. `categoryManual`: la eligió una persona y la IA no la
   // toca hasta que vuelva a "Automática".
@@ -3078,7 +3086,10 @@ model WhatsAppBotConfig {
   slaMinutes           Int     @default(120) @map("sla_minutes") // minutos hábiles sin respuesta para marcar en rojo
   businessOpenHour     Int     @default(9) @map("business_open_hour") // hora de Mendoza, todos los días
   businessCloseHour    Int     @default(20) @map("business_close_hour")
-  inquiryFollowUpHours Int     @default(24) @map("inquiry_follow_up_hours") // consulta sin reserva → "Sin cerrar"
+  inquiryFollowUpHours Int     @default(24) @map("inquiry_follow_up_hours") // sin uso desde v161 ("Por responder" mira quién escribió último)
+  // Cerrar solas las conversaciones sin mensajes en 30 días (ver
+  // closeInactiveConversations). Apagado hasta que el dueño lo prenda.
+  autoCloseInactive    Boolean @default(false) @map("auto_close_inactive")
 
   updatedAt DateTime @updatedAt @map("updated_at")
 

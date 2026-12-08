@@ -248,3 +248,14 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - **Formato de WhatsApp:** `toWhatsAppFormat` pasa `**texto**` a `*texto*` y saca los títulos `#` antes de mandar.
 - **Ejemplos editables** en Configuración → Bot (antes solo se borraban).
 - tsc, lint, build y 1405 tests en verde. Probado en local a 375px: tramos con auditoría, presupuesto de 8 días con −10 %, ejemplos, ficha con Caja/Tipo y lista contra la base local. **Pendiente del dueño:** instalar andes-sync v1.11.0 y borrar de Políticas la lista de precios y lo de alquileres largos.
+
+## v161 — "Por responder", "Esperando al cliente" y cierre por inactividad
+
+- Pedido del dueño: el aviso del Inicio («Consultas de WhatsApp sin cerrar», 440) contaba casi solo chats que no necesitaban nada. Antes contaba las consultas abiertas (`WhatsAppInquiry`) con más de 24 h sin mensajes, sin mirar quién escribió último.
+- **«Por responder»** (sigue siendo `?filter=open`; reemplaza a «Sin cerrar») y número del Inicio: no cerrada, lo último lo escribió el cliente y fue hace menos de 30 días (`owesReply`, `src/lib/whatsapp/triage.ts`; misma regla en el `count` de `getWhatsAppReminders`). Se sale también la que alguien marcó leída a mano después del último mensaje («Marcar leída» = no hace falta contestar, v147). Esto lo agregué yo, falta que el dueño lo confirme. Las postulaciones siguen afuera.
+- **«Esperando al cliente»** (`?filter=waiting`): lo último lo escribimos nosotros (equipo, bot o eco del teléfono). No suma en el Inicio.
+- **Cerrar = archivar** (se pasó a llamar «Cerrar» / «Cerradas» / «Reabrir»; la selección múltiple ya existía desde v147). Columna nueva `archivedReason` (`manual` | `inactive`) y badge «Inactiva» en Cerradas. Si el cliente escribe, se reabre y se borra el motivo (`inbound.ts`).
+- **Cierre automático** (`closeInactiveConversations`): cierra las que no tienen mensajes de nadie en 30 días, con motivo `inactive`. Queda afuera lo fijado, las postulaciones y los teléfonos de entrenamiento. Lo corre el cron de `/api/sync` **solo si `WhatsAppBotConfig.autoCloseInactive` está prendido** (default apagado, solo un admin lo cambia, en Bot → Bandeja, donde además dice cuántas cerraría hoy). No borra conversaciones ni mensajes, y no toca consultas ni métricas.
+- Se sacó de Bandeja el campo «Horas para hacer seguimiento» (`inquiryFollowUpHours` queda en la base sin uso) y se borró `isInquiryDue`.
+- Migración `whatsapp_close_reason`, aplicada en local. tsc, lint y 1441 tests en verde. Probado en local a 375px con chats de prueba: conteos de las pestañas, aviso del Inicio, badge «Inactiva», botón «Cerrar» en lote y vista previa de Bandeja.
+- **Pendiente:** el dueño da el OK con el número de la vista previa y recién ahí se prende el cierre automático.

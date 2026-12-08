@@ -1,9 +1,19 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
-import { phoneDigitForms } from "@/lib/whatsapp/phone";
+import { normalizePhone, phoneDigitForms } from "@/lib/whatsapp/phone";
 import { SESSION_WINDOW_MS } from "@/lib/whatsapp/send";
-import { isInquiryDue, isMarkedUnread, priorityRank, rentalToday, slaStatus, type SlaConfig, type TodayEvent } from "@/lib/whatsapp/triage";
+import {
+  INACTIVE_DAYS,
+  awaitsClient,
+  isMarkedUnread,
+  owesReply,
+  priorityRank,
+  rentalToday,
+  slaStatus,
+  type SlaConfig,
+  type TodayEvent,
+} from "@/lib/whatsapp/triage";
 import { OPEN_INQUIRY, closeWonInquiries } from "@/lib/whatsapp/inquiries";
 import { sortConversations, type ChatSort } from "@/lib/whatsapp/list-sort";
 import type { WhatsAppCategory } from "@prisma/client";
@@ -183,25 +193,27 @@ async function todayEventFinder(now: Date) {
   };
 }
 
+/** Postulaciones: bandeja aparte, no suman a la comercial. `OR null`: un `not` solo descartaría los sin etiqueta. */
+const NOT_JOB = { OR: [{ category: null }, { category: { not: "job" as const } }] };
+
 /**
- * Avisos para el Inicio: consultas sin cerrar, y clientes que retiran o
- * devuelven hoy, escribieron y todavía no tienen respuesta.
+ * Avisos para el Inicio: conversaciones que nos deben una respuesta (mismo
+ * criterio que `owesReply`), y clientes que retiran o devuelven hoy,
+ * escribieron y todavía no tienen respuesta.
  */
 export async function getWhatsAppReminders() {
   const now = new Date();
-  const config = await prisma.whatsAppBotConfig.findUnique({ where: { id: 1 }, select: { inquiryFollowUpHours: true } });
-  const cutoff = new Date(now.getTime() - (config?.inquiryFollowUpHours ?? DEFAULT_CONFIG.inquiryFollowUpHours) * 3_600_000);
+  const lastInboundAt = prisma.whatsAppConversation.fields.lastInboundAt;
   const [dueInquiries, waiting, todayEventOf] = await Promise.all([
-    // Mismo criterio que `isInquiryDue`.
-    prisma.whatsAppInquiry.count({
+    prisma.whatsAppConversation.count({
       where: {
-        ...OPEN_INQUIRY,
-        openedAt: { lte: cutoff },
-        conversation: {
-          archivedAt: null,
-          confirmedAt: null,
-          OR: [{ lastMessageAt: null }, { lastMessageAt: { lte: cutoff } }],
-        },
+        archivedAt: null,
+        lastInboundAt: { gt: new Date(now.getTime() - INACTIVE_DAYS * 86_400_000) },
+        AND: [
+          NOT_JOB,
+          { OR: [{ lastOutboundAt: null }, { lastOutboundAt: { lt: lastInboundAt } }] },
+          { OR: [{ handledAt: null }, { handledAt: { lt: lastInboundAt } }] },
+        ],
       },
     }),
     prisma.whatsAppConversation.findMany({
@@ -209,8 +221,8 @@ export async function getWhatsAppReminders() {
         archivedAt: null,
         lastInboundAt: { gte: mendozaWallTimeToUtc(`${formatDateInput(now)}T00:00`) },
         AND: [
-          { OR: [{ lastOutboundAt: null }, { lastOutboundAt: { lt: prisma.whatsAppConversation.fields.lastInboundAt } }] },
-          { OR: [{ handledAt: null }, { handledAt: { lt: prisma.whatsAppConversation.fields.lastInboundAt } }] },
+          { OR: [{ lastOutboundAt: null }, { lastOutboundAt: { lt: lastInboundAt } }] },
+          { OR: [{ handledAt: null }, { handledAt: { lt: lastInboundAt } }] },
         ],
       },
       orderBy: { lastInboundAt: "asc" },
@@ -227,11 +239,65 @@ export async function getWhatsAppReminders() {
   };
 }
 
+/**
+ * Conversaciones que el cierre automático cerraría ahora: abiertas y sin
+ * mensajes de nadie en `INACTIVE_DAYS`. Quedan afuera las postulaciones
+ * (bandeja aparte), las fijadas (alguien las quiere a mano) y los teléfonos
+ * de entrenamiento del bot.
+ */
+async function inactiveConversationIds(now: Date): Promise<string[]> {
+  const cutoff = new Date(now.getTime() - INACTIVE_DAYS * 86_400_000);
+  const [rows, config] = await Promise.all([
+    prisma.whatsAppConversation.findMany({
+      where: {
+        archivedAt: null,
+        pinnedAt: null,
+        AND: [NOT_JOB, { OR: [{ lastMessageAt: { lt: cutoff } }, { lastMessageAt: null, createdAt: { lt: cutoff } }] }],
+      },
+      select: { id: true, phoneE164: true },
+    }),
+    prisma.whatsAppBotConfig.findUnique({ where: { id: 1 }, select: { trainingPhones: true } }),
+  ]);
+  const training = new Set(((config?.trainingPhones as string[] | undefined) ?? []).map(normalizePhone));
+  return rows.filter((c) => !training.has(normalizePhone(c.phoneE164))).map((c) => c.id);
+}
+
+/** Cuántas cerraría el cierre automático ahora (vista previa en la pestaña "Bandeja"). */
+export async function countInactiveConversations(now = new Date()): Promise<number> {
+  return (await inactiveConversationIds(now)).length;
+}
+
+/**
+ * Cierra (archiva) las conversaciones inactivas con motivo "inactive". No
+ * borra nada: si el cliente vuelve a escribir, se reabren solas (inbound.ts).
+ */
+export async function closeInactiveConversations(now = new Date()): Promise<number> {
+  const ids = await inactiveConversationIds(now);
+  if (ids.length === 0) return 0;
+  const cutoff = new Date(now.getTime() - INACTIVE_DAYS * 86_400_000);
+  // Repite la condición: un mensaje que llegó entre la lectura y el update no se cierra.
+  const { count } = await prisma.whatsAppConversation.updateMany({
+    where: {
+      id: { in: ids },
+      archivedAt: null,
+      OR: [{ lastMessageAt: { lt: cutoff } }, { lastMessageAt: null }],
+    },
+    data: { archivedAt: now, archivedReason: "inactive" },
+  });
+  return count;
+}
+
+/** Lo corre el cron de `/api/sync`: solo cierra si se prendió en la pestaña "Bandeja". */
+export async function autoCloseInactiveConversations(now = new Date()): Promise<number> {
+  const config = await prisma.whatsAppBotConfig.findUnique({ where: { id: 1 }, select: { autoCloseInactive: true } });
+  return config?.autoCloseInactive ? closeInactiveConversations(now) : 0;
+}
+
 /** Valores por defecto del schema, para llamadores sin la config a mano. */
-const DEFAULT_CONFIG = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20, inquiryFollowUpHours: 24 };
+const DEFAULT_CONFIG = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20 };
 
 export async function listConversations(
-  config: SlaConfig & { inquiryFollowUpHours: number } = DEFAULT_CONFIG,
+  config: SlaConfig = DEFAULT_CONFIG,
   sort: ChatSort = "recent",
 ) {
   const now = new Date();
@@ -271,7 +337,8 @@ export async function listConversations(
       needsReply: needsReply(c),
       state,
       sla: slaStatus({ ...c, awaitingSince }, config, now),
-      inquiryDue: isInquiryDue({ ...c, openedAt: openInquiry?.openedAt ?? null }, config.inquiryFollowUpHours, now),
+      owesReply: owesReply(c, now),
+      awaitsClient: awaitsClient(c),
       rank: priorityRank({ ...c, awaitingSince, state, inquiryStart: openInquiry?.startDate ?? null, today: todayEvent }, now),
     };
   });
@@ -341,8 +408,8 @@ export async function bulkUpdateConversations(ids: string[], op: BulkOp, seenUnt
     op === "unread"
       ? { markedUnreadAt: now, handledAt: null }
       : op === "archive"
-        ? { archivedAt: now, pinnedAt: null }
-        : { archivedAt: null };
+        ? { archivedAt: now, archivedReason: "manual" as const, pinnedAt: null }
+        : { archivedAt: null, archivedReason: null };
   const { count } = await prisma.whatsAppConversation.updateMany({ where, data });
   return count;
 }
@@ -356,7 +423,7 @@ export async function setCategories(ids: string[], category: WhatsAppCategory | 
     where: { id: { in: ids } },
     data: category ? { category, categoryManual: true } : { categoryManual: false, classifiedAt: null },
   });
-  // No era una consulta de alquiler: que no quede en "Sin cerrar" ni en las métricas.
+  // No era una consulta de alquiler: que no quede como consulta abierta ni en las métricas.
   if (category === "job" || category === "vendor") {
     await prisma.whatsAppInquiry.deleteMany({ where: { conversationId: { in: ids }, ...OPEN_INQUIRY } });
   }

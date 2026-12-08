@@ -100,19 +100,31 @@ export function formatMinutes(minutes: number): string {
   return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
+/** Días sin mensajes tras los que una conversación deja de pedir respuesta y se cierra sola (si está prendido). */
+export const INACTIVE_DAYS = 30;
+
+type LastMessages = { lastInboundAt: Date | null; lastOutboundAt: Date | null; handledAt: Date | null; archivedAt: Date | null };
+
+/** Lo último de la conversación lo escribió el cliente (las salidas cuentan equipo, bot y ecos del teléfono). */
+function clientWroteLast(c: LastMessages): boolean {
+  return c.lastInboundAt != null && (c.lastOutboundAt == null || c.lastOutboundAt.getTime() < c.lastInboundAt.getTime());
+}
+
 /**
- * Consulta "sin cerrar": pasaron las horas configuradas desde que se abrió y
- * desde el último mensaje de cualquiera de los dos. Un seguimiento (o una
- * respuesta del cliente) reinicia la cuenta, así el aviso vuelve solo.
+ * "Por responder" (y el número del Inicio): no está cerrada, lo último lo
+ * escribió el cliente hace menos de `INACTIVE_DAYS` y nadie la marcó como
+ * leída a mano después ("Marcar leída" = no hace falta contestar, v147).
+ * Mismo criterio que la consulta de `getWhatsAppReminders`.
  */
-export function isInquiryDue(
-  c: { openedAt: Date | null; lastMessageAt: Date | null; confirmedAt: Date | null; archivedAt: Date | null },
-  hours: number,
-  now: Date,
-): boolean {
-  if (!c.openedAt || c.confirmedAt || c.archivedAt) return false;
-  const last = Math.max(c.openedAt.getTime(), c.lastMessageAt?.getTime() ?? 0);
-  return now.getTime() - last >= hours * 3_600_000;
+export function owesReply(c: LastMessages, now: Date): boolean {
+  if (c.archivedAt || !clientWroteLast(c)) return false;
+  if (c.handledAt && c.handledAt.getTime() >= c.lastInboundAt!.getTime()) return false;
+  return now.getTime() - c.lastInboundAt!.getTime() < INACTIVE_DAYS * DAY_MS;
+}
+
+/** "Esperando al cliente": no está cerrada y lo último lo escribimos nosotros (equipo o bot). */
+export function awaitsClient(c: LastMessages): boolean {
+  return !c.archivedAt && c.lastOutboundAt != null && !clientWroteLast(c);
 }
 
 // --- Prioridad del listado ------------------------------------------------

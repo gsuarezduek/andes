@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     whatsAppConversation: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    whatsAppBotConfig: { findUnique: vi.fn() },
     whatsAppInquiry: { findMany: vi.fn().mockResolvedValue([]) },
     $queryRaw: vi.fn().mockResolvedValue([]),
     rental: { findMany: vi.fn().mockResolvedValue([]) },
@@ -19,7 +20,10 @@ import {
   setConfirmed,
   setTransferred,
   bulkUpdateConversations,
+  closeInactiveConversations,
+  autoCloseInactiveConversations,
 } from "@/lib/whatsapp/conversations";
+import { awaitsClient, owesReply } from "@/lib/whatsapp/triage";
 import { isFollowUpStale } from "@/lib/whatsapp/follow-up";
 
 const d = (s: string) => new Date(s);
@@ -422,8 +426,92 @@ describe("bulkUpdateConversations", () => {
     });
   });
 
-  it("archivar también quita el fijado", async () => {
+  it("cerrar también quita el fijado y guarda el motivo", async () => {
     await bulkUpdateConversations(["a"], "archive", new Date());
-    expect(prismaMock.whatsAppConversation.updateMany.mock.calls[0][0].data).toMatchObject({ pinnedAt: null });
+    expect(prismaMock.whatsAppConversation.updateMany.mock.calls[0][0].data).toMatchObject({
+      pinnedAt: null,
+      archivedReason: "manual",
+    });
+  });
+
+  it("reabrir borra el motivo", async () => {
+    await bulkUpdateConversations(["a"], "unarchive", new Date());
+    expect(prismaMock.whatsAppConversation.updateMany.mock.calls[0][0].data).toEqual({ archivedAt: null, archivedReason: null });
+  });
+});
+
+describe("owesReply / awaitsClient", () => {
+  const now = d("2026-12-08T12:00:00Z");
+  const base = {
+    lastInboundAt: d("2026-12-07T10:00:00Z"),
+    lastOutboundAt: d("2026-12-06T10:00:00Z"),
+    handledAt: null,
+    archivedAt: null,
+  };
+
+  it("lo último lo escribió el cliente hace menos de 30 días: le debemos respuesta", () => {
+    expect(owesReply(base, now)).toBe(true);
+    expect(owesReply({ ...base, lastOutboundAt: null }, now)).toBe(true);
+    expect(awaitsClient(base)).toBe(false);
+  });
+
+  it("lo último es nuestro (equipo o bot): esperando al cliente, no cuenta", () => {
+    const ours = { ...base, lastOutboundAt: d("2026-12-07T11:00:00Z") };
+    expect(owesReply(ours, now)).toBe(false);
+    expect(awaitsClient(ours)).toBe(true);
+    expect(awaitsClient({ ...base, lastInboundAt: null })).toBe(true);
+  });
+
+  it("30 días o más, cerrada o marcada leída a mano: no cuenta", () => {
+    const old = { ...base, lastOutboundAt: null };
+    expect(owesReply({ ...old, lastInboundAt: d("2026-11-08T12:00:00Z") }, now)).toBe(false);
+    expect(owesReply({ ...old, lastInboundAt: d("2026-11-08T12:00:01Z") }, now)).toBe(true);
+    expect(owesReply({ ...base, archivedAt: now }, now)).toBe(false);
+    expect(awaitsClient({ ...base, lastOutboundAt: now, archivedAt: now })).toBe(false);
+    expect(owesReply({ ...base, handledAt: d("2026-12-07T10:30:00Z") }, now)).toBe(false);
+    // Un mensaje nuevo después del "leído a mano" vuelve a contar.
+    expect(owesReply({ ...base, handledAt: d("2026-12-07T09:00:00Z") }, now)).toBe(true);
+  });
+
+  it("sin mensajes de nadie no está en ninguno de los dos", () => {
+    const empty = { lastInboundAt: null, lastOutboundAt: null, handledAt: null, archivedAt: null };
+    expect(owesReply(empty, now)).toBe(false);
+    expect(awaitsClient(empty)).toBe(false);
+  });
+});
+
+describe("closeInactiveConversations", () => {
+  const now = d("2026-12-08T12:00:00Z");
+  beforeEach(() => {
+    prismaMock.whatsAppConversation.findMany.mockReset().mockResolvedValue([
+      { id: "a", phoneE164: "+5492610000001" },
+      { id: "train", phoneE164: "+5492619999999" },
+    ]);
+    prismaMock.whatsAppConversation.updateMany.mockReset().mockResolvedValue({ count: 1 });
+    prismaMock.whatsAppBotConfig.findUnique.mockReset().mockResolvedValue({
+      trainingPhones: ["+54 9 261 999-9999"],
+      autoCloseInactive: true,
+    });
+  });
+
+  it("busca abiertas, no fijadas, no postulaciones y sin mensajes en 30 días", async () => {
+    await closeInactiveConversations(now);
+    const where = prismaMock.whatsAppConversation.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({ archivedAt: null, pinnedAt: null });
+    expect(JSON.stringify(where)).toContain('"job"');
+    expect(JSON.stringify(where)).toContain(d("2026-11-08T12:00:00Z").toISOString());
+  });
+
+  it("cierra con motivo inactiva, sin tocar los teléfonos de entrenamiento", async () => {
+    await closeInactiveConversations(now);
+    const call = prismaMock.whatsAppConversation.updateMany.mock.calls[0][0];
+    expect(call.where.id).toEqual({ in: ["a"] });
+    expect(call.data).toEqual({ archivedAt: now, archivedReason: "inactive" });
+  });
+
+  it("el cron no cierra nada si el cierre automático está apagado", async () => {
+    prismaMock.whatsAppBotConfig.findUnique.mockResolvedValue({ autoCloseInactive: false });
+    expect(await autoCloseInactiveConversations(now)).toBe(0);
+    expect(prismaMock.whatsAppConversation.updateMany).not.toHaveBeenCalled();
   });
 });

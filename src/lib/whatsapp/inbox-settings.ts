@@ -6,7 +6,7 @@ export type InboxSettings = {
   slaMinutes: number;
   businessOpenHour: number;
   businessCloseHour: number;
-  inquiryFollowUpHours: number;
+  autoCloseInactive: boolean;
 };
 
 export function inboxSettings(config: Omit<InboxSettings, "alertWords"> & { alertWords: unknown }): InboxSettings {
@@ -17,7 +17,7 @@ export function inboxSettings(config: Omit<InboxSettings, "alertWords"> & { aler
     slaMinutes: config.slaMinutes,
     businessOpenHour: config.businessOpenHour,
     businessCloseHour: config.businessCloseHour,
-    inquiryFollowUpHours: config.inquiryFollowUpHours,
+    autoCloseInactive: config.autoCloseInactive,
   };
 }
 
@@ -34,6 +34,6 @@ export function cleanInboxPatch(current: InboxSettings, patch: Partial<InboxSett
     slaMinutes: int(next.slaMinutes, 5, 1440),
     businessOpenHour,
     businessCloseHour: int(next.businessCloseHour, businessOpenHour + 1, 24),
-    inquiryFollowUpHours: int(next.inquiryFollowUpHours, 1, 720),
+    autoCloseInactive: Boolean(next.autoCloseInactive),
   };
 }

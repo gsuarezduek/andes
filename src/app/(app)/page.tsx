@@ -175,7 +175,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             ))}
             {whatsapp.dueInquiries > 0 ? (
               <Link href="/whatsapp?filter=open" className="flex items-center justify-between gap-3 rounded-lg border border-foreground/15 px-4 py-3 text-sm">
-                <span className="font-medium">Consultas de WhatsApp sin cerrar</span>
+                <span className="font-medium">Consultas de WhatsApp por responder</span>
                 <span className="text-right text-foreground/70">{whatsapp.dueInquiries} para hacer seguimiento</span>
               </Link>
             ) : null}

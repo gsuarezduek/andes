@@ -4,6 +4,7 @@ import { getBotGeneralConditions } from "@/lib/whatsapp/bot/general-conditions";
 import { getBotPriceList } from "@/lib/whatsapp/bot/price-list";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth-helpers";
+import { hasAdminAccess } from "@/lib/user-permissions";
 import { displayName } from "@/lib/user-display";
 import { prisma } from "@/lib/prisma";
 import { cleanInboxPatch, inboxSettings, type InboxSettings } from "@/lib/whatsapp/inbox-settings";
@@ -90,9 +91,11 @@ export async function updateFollowUpStaleDays(days: number) {
 
 /** Pestaña "Bandeja": etiquetas con IA, palabras sensibles y tiempos de respuesta. */
 export async function updateInboxSettings(patch: Partial<InboxSettings>) {
-  await requireUser();
+  const user = await requireUser();
   const config = await getOrCreateConfig();
-  await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: cleanInboxPatch(inboxSettings(config), patch) });
+  // El cierre automático cierra conversaciones de todo el equipo: solo lo prende o apaga un admin.
+  const allowed = hasAdminAccess(user.role) ? patch : { ...patch, autoCloseInactive: config.autoCloseInactive };
+  await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: cleanInboxPatch(inboxSettings(config), allowed) });
   revalidateBotPages();
 }
 

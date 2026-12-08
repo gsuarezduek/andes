@@ -115,7 +115,7 @@ describe("cleanInboxPatch", () => {
     slaMinutes: 120,
     businessOpenHour: 9,
     businessCloseHour: 20,
-    inquiryFollowUpHours: 24,
+    autoCloseInactive: false,
   });
 
   it("cambia solo lo pedido y mantiene el cierre después de la apertura", () => {

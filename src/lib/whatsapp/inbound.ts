@@ -115,8 +115,14 @@ async function handleInboundMessage(account: ChakraAccount, event: InboundMessag
       lastInboundAt: event.timestamp,
       source: detectSource(event.text, event.referral),
     },
-    // Un chat archivado vuelve al inbox apenas el cliente escribe.
-    update: { lastMessageAt: event.timestamp, lastInboundAt: event.timestamp, customerId: customer.id, archivedAt: null },
+    // Un chat cerrado (a mano o por inactividad) vuelve al inbox apenas el cliente escribe.
+    update: {
+      lastMessageAt: event.timestamp,
+      lastInboundAt: event.timestamp,
+      customerId: customer.id,
+      archivedAt: null,
+      archivedReason: null,
+    },
   });
 
   const mediaId = event.media ? await downloadAndStoreMedia(account, event.media) : undefined;

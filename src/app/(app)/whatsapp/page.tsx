@@ -5,7 +5,8 @@ import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 import type { WhatsAppCategory } from "@prisma/client";
-import { listConversations, listJobAttachments } from "@/lib/whatsapp/conversations";
+import { countInactiveConversations, listConversations, listJobAttachments } from "@/lib/whatsapp/conversations";
+import { INACTIVE_DAYS } from "@/lib/whatsapp/triage";
 import { CATEGORIES, parseCategory } from "@/lib/whatsapp/categories";
 import { inboxSettings } from "@/lib/whatsapp/inbox-settings";
 import { InboxSettingsPanel } from "@/components/whatsapp-bot/inbox-settings-panel";
@@ -37,6 +38,7 @@ type FilterValue =
   | "confirmed"
   | "followup"
   | "open"
+  | "waiting"
   | "jobs"
   | "archived";
 
@@ -48,9 +50,11 @@ const FILTER_TABS: { value: FilterValue; label: string; activeClass: string }[] 
   { value: "unread", label: "No leídas", activeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
   { value: "confirmed", label: "Confirmado", activeClass: "bg-violet-500/15 text-violet-700 dark:text-violet-400" },
   { value: "followup", label: "Hacer seguimiento", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
-  { value: "open", label: "Sin cerrar", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
+  // "open" sigue en la URL (el aviso del Inicio linkea a /whatsapp?filter=open).
+  { value: "open", label: "Por responder", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
+  { value: "waiting", label: "Esperando al cliente", activeClass: "bg-foreground/10 text-foreground" },
   { value: "jobs", label: "Postulaciones", activeClass: "bg-orange-500/15 text-orange-700 dark:text-orange-400" },
-  { value: "archived", label: "Archivadas", activeClass: "bg-foreground/10 text-foreground" },
+  { value: "archived", label: "Cerradas", activeClass: "bg-foreground/10 text-foreground" },
 ];
 
 function listHref(filter: FilterValue, category: WhatsAppCategory | null): string {
@@ -118,14 +122,15 @@ function FilterTabs({
 const EMPTY_STATE_LABEL: Record<FilterValue, string> = {
   all: "",
   alert: "No hay mensajes con palabras sensibles sin atender.",
-  open: "No hay consultas de alquiler sin cerrar.",
+  open: "No hay conversaciones esperando una respuesta nuestra.",
+  waiting: "No hay conversaciones esperando al cliente.",
   jobs: "No hay postulaciones laborales.",
   confirm: "No hay conversaciones en \"A confirmar\".",
   transfer: "No hay conversaciones transferidas.",
   unread: "No hay conversaciones no leídas.",
   confirmed: "No hay conversaciones marcadas \"Confirmado\".",
   followup: "No hay conversaciones en \"Hacer seguimiento\".",
-  archived: "No hay conversaciones archivadas.",
+  archived: "No hay conversaciones cerradas.",
 };
 
 export default async function WhatsAppPage({
@@ -142,7 +147,7 @@ export default async function WhatsAppPage({
   // Bot de IA y entrenamiento: visible para cualquier empleado, no solo admin
   // — es entrenamiento en equipo, no una función administrativa.
   const botConfig = await prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
-  const [allConversations, botDocuments, botEscalations] = await Promise.all([
+  const [allConversations, botDocuments, botEscalations, inactiveCount] = await Promise.all([
     listConversations(botConfig, sort),
     prisma.whatsAppBotDocument.findMany({
       orderBy: { createdAt: "desc" },
@@ -155,6 +160,7 @@ export default async function WhatsAppPage({
         conversation: { select: { id: true, phoneE164: true, customer: { select: { name: true } } } },
       },
     }),
+    countInactiveConversations(),
   ]);
   const archived = allConversations.filter((c) => c.archivedAt != null);
   // Los CV van en su propia bandeja, fuera de la comercial.
@@ -165,7 +171,8 @@ export default async function WhatsAppPage({
     if (value === "jobs") return jobs;
     if (value === "all") return inbox;
     if (value === "alert") return inbox.filter((c) => c.alertAt != null);
-    if (value === "open") return inbox.filter((c) => c.inquiryDue);
+    if (value === "open") return inbox.filter((c) => c.owesReply);
+    if (value === "waiting") return inbox.filter((c) => c.awaitsClient);
     return inbox.filter((c) => c.state === value);
   };
   const counts = Object.fromEntries(FILTER_TABS.map((t) => [t.value, inFilter(t.value).length])) as Record<
@@ -221,7 +228,13 @@ export default async function WhatsAppPage({
           }
           states={<StatesPanel followUpStaleDays={botConfig.followUpStaleDays} />}
           examples={<ExamplesEditor examples={botConfig.examples as { question: string; answer: string }[]} />}
-          inbox={<InboxSettingsPanel config={inboxSettings(botConfig)} />}
+          inbox={
+            <InboxSettingsPanel
+              config={inboxSettings(botConfig)}
+              inactiveCount={inactiveCount}
+              canAutoClose={hasAdminAccess(user.role)}
+            />
+          }
           documents={<DocumentsPanel documents={botDocuments} maxDocuments={MAX_DOCUMENTS} />}
           quality={<QualityPanel escalations={botEscalations} />}
           playground={<Playground />}
@@ -230,8 +243,13 @@ export default async function WhatsAppPage({
 
       {active === "open" ? (
         <p className="text-sm text-foreground/60">
-          Consultas de alquiler sin reserva y sin mensajes en las últimas {botConfig.inquiryFollowUpHours} h. Escribiles
-          para retomar, o marcalas como perdidas. Si el cliente reserva, se cierran solas.
+          El último mensaje es del cliente, de los últimos {INACTIVE_DAYS} días: le debemos una respuesta. Contestá, marcala
+          como leída si no hace falta responder, o cerrala.
+        </p>
+      ) : active === "waiting" ? (
+        <p className="text-sm text-foreground/60">
+          El último mensaje es nuestro (del equipo o del bot). No suman en el Inicio: si el cliente contesta, pasan a Por
+          responder.
         </p>
       ) : null}
       {conversations.length === 0 ? (

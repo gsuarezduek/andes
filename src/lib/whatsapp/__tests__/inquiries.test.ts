@@ -10,7 +10,6 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
 import { closeWonInquiries, saveInquiry } from "@/lib/whatsapp/inquiries";
 import { cleanInquiry } from "@/lib/whatsapp/classification-parse";
-import { isInquiryDue } from "@/lib/whatsapp/triage";
 
 const d = (s: string) => new Date(s);
 
@@ -59,22 +58,5 @@ it("lo corregido a mano no lo pisa la IA: solo completa lo vacío", async () => 
     passengers: 4,
     pickupPlace: "Hotel",
     pickupTime: "10:00",
-  });
-});
-
-describe("isInquiryDue", () => {
-  const now = d("2026-12-04T12:00:00Z");
-  const base = { openedAt: d("2026-12-01T12:00:00Z"), lastMessageAt: d("2026-12-02T12:00:00Z"), confirmedAt: null, archivedAt: null };
-
-  it("pasadas las horas sin reserva ni mensajes", () => {
-    expect(isInquiryDue(base, 24, now)).toBe(true);
-    expect(isInquiryDue(base, 72, now)).toBe(false);
-  });
-
-  it("un seguimiento reinicia la cuenta; confirmada, archivada o sin consulta no avisa", () => {
-    expect(isInquiryDue({ ...base, lastMessageAt: d("2026-12-04T09:00:00Z") }, 24, now)).toBe(false);
-    expect(isInquiryDue({ ...base, confirmedAt: now }, 24, now)).toBe(false);
-    expect(isInquiryDue({ ...base, archivedAt: now }, 24, now)).toBe(false);
-    expect(isInquiryDue({ ...base, openedAt: null }, 24, now)).toBe(false);
   });
 });

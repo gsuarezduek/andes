@@ -8,22 +8,33 @@ import { WordChipsInput } from "@/components/whatsapp-bot/word-chips-input";
 import { useDebouncedCallback } from "@/lib/client/use-debounced-callback";
 import { updateInboxSettings } from "@/app/(app)/settings/whatsapp/bot/actions";
 import type { InboxSettings } from "@/lib/whatsapp/inbox-settings";
+import { INACTIVE_DAYS } from "@/lib/whatsapp/triage";
 
-type NumberKey = "slaMinutes" | "businessOpenHour" | "businessCloseHour" | "inquiryFollowUpHours";
+type NumberKey = "slaMinutes" | "businessOpenHour" | "businessCloseHour";
 
 /** Cómo se ordena y etiqueta la bandeja. Nada de esto le escribe al cliente ni depende de que el bot esté prendido. */
-export function InboxSettingsPanel({ config }: { config: InboxSettings }) {
+export function InboxSettingsPanel({
+  config,
+  inactiveCount,
+  canAutoClose,
+}: {
+  config: InboxSettings;
+  /** Cuántas cerraría hoy el cierre automático (vista previa). */
+  inactiveCount: number;
+  /** Solo un admin prende o apaga el cierre automático. */
+  canAutoClose: boolean;
+}) {
   const { pending, saved, run } = useAutosave();
   const [toggles, setToggles] = useState({
     classifyEnabled: config.classifyEnabled,
     autoReadCourtesy: config.autoReadCourtesy,
+    autoCloseInactive: config.autoCloseInactive,
   });
   const [words, setWords] = useState(config.alertWords);
   const [numbers, setNumbers] = useState<Record<NumberKey, string>>({
     slaMinutes: String(config.slaMinutes),
     businessOpenHour: String(config.businessOpenHour),
     businessCloseHour: String(config.businessCloseHour),
-    inquiryFollowUpHours: String(config.inquiryFollowUpHours),
   });
 
   const saveNumbers = useDebouncedCallback((values: Record<NumberKey, string>) => {
@@ -33,7 +44,6 @@ export function InboxSettingsPanel({ config }: { config: InboxSettings }) {
         slaMinutes: Number(values.slaMinutes),
         businessOpenHour: Number(values.businessOpenHour),
         businessCloseHour: Number(values.businessCloseHour),
-        inquiryFollowUpHours: Number(values.inquiryFollowUpHours),
       }),
     );
   }, 800);
@@ -56,11 +66,12 @@ export function InboxSettingsPanel({ config }: { config: InboxSettings }) {
     />
   );
 
-  const toggle = (key: keyof typeof toggles, label: string, hint: string) => (
-    <label className="flex items-start gap-3">
+  const toggle = (key: keyof typeof toggles, label: string, hint: string, disabled = false) => (
+    <label className={`flex items-start gap-3 ${disabled ? "opacity-60" : ""}`}>
       <input
         type="checkbox"
         className="mt-0.5 size-5 shrink-0 accent-current"
+        disabled={disabled}
         checked={toggles[key]}
         onChange={(e) => {
           const next = { ...toggles, [key]: e.target.checked };
@@ -109,12 +120,11 @@ export function InboxSettingsPanel({ config }: { config: InboxSettings }) {
         {numberField("businessCloseHour", "Atención hasta (hora)", 1, 24)}
       </div>
       <p className="-mt-3 text-xs text-foreground/50">El tiempo sin respuesta solo corre en el horario de atención, todos los días.</p>
-      {numberField(
-        "inquiryFollowUpHours",
-        "Horas para hacer seguimiento de una consulta",
-        1,
-        720,
-        "Pasadas estas horas sin reserva, la consulta aparece en Sin cerrar.",
+      {toggle(
+        "autoCloseInactive",
+        `Cerrar solas las conversaciones sin mensajes en ${INACTIVE_DAYS} días`,
+        `Pasan a Cerradas con el motivo "inactiva", sin borrar nada. Si el cliente vuelve a escribir, se reabren solas. No toca las fijadas, las postulaciones ni los teléfonos de entrenamiento. Hoy se cerrarían ${inactiveCount}.${canAutoClose ? "" : " Solo un admin puede cambiarlo."}`,
+        !canAutoClose,
       )}
     </div>
   );

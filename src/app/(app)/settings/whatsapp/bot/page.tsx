@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth-helpers";
+import { countInactiveConversations } from "@/lib/whatsapp/conversations";
 import { prisma } from "@/lib/prisma";
 import { MAX_DOCUMENTS } from "@/lib/whatsapp/bot/documents";
 import { ButtonLink } from "@/components/ui/button";
@@ -20,7 +21,7 @@ export const metadata: Metadata = { title: "Bot de WhatsApp — Andes" };
 export default async function WhatsAppBotSettingsPage() {
   await requireAdmin();
 
-  const [config, documents, escalations] = await Promise.all([
+  const [config, documents, escalations, inactiveCount] = await Promise.all([
     prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} }),
     prisma.whatsAppBotDocument.findMany({
       orderBy: { createdAt: "desc" },
@@ -33,6 +34,7 @@ export default async function WhatsAppBotSettingsPage() {
         conversation: { select: { id: true, phoneE164: true, customer: { select: { name: true } } } },
       },
     }),
+    countInactiveConversations(),
   ]);
 
   return (
@@ -62,7 +64,7 @@ export default async function WhatsAppBotSettingsPage() {
         }
         states={<StatesPanel followUpStaleDays={config.followUpStaleDays} />}
         examples={<ExamplesEditor examples={config.examples as { question: string; answer: string }[]} />}
-        inbox={<InboxSettingsPanel config={inboxSettings(config)} />}
+        inbox={<InboxSettingsPanel config={inboxSettings(config)} inactiveCount={inactiveCount} canAutoClose />}
         documents={<DocumentsPanel documents={documents} maxDocuments={MAX_DOCUMENTS} />}
         quality={<QualityPanel escalations={escalations} />}
         playground={<Playground />}
