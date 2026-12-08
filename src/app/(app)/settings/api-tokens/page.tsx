@@ -6,7 +6,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/datetime";
-import { READ_TOOLS } from "@/lib/api/read-tools";
+import { READ_TOOLS, WRITE_TOOLS } from "@/lib/api/read-tools";
+import { API_SCOPES } from "@/lib/api/token-format";
 import { ApiTokenCreator } from "./api-token-creator";
 import { RevokeApiTokenButton } from "./revoke-api-token-button";
 
@@ -40,9 +41,9 @@ export default async function ApiTokensSettingsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Acceso para agentes</h1>
           <p className="text-sm text-foreground/60">
-            Tokens de <strong>solo lectura</strong> para que una rutina o un agente (Claude, Grok, scripts) consulte
-            reservas, Caja, flota, Habitaciones, tareas y Reportes sin iniciar sesión. Cada token actúa con los permisos
-            de quien lo creó y deja de andar si lo revocás o si ese usuario pierde el acceso de administrador.
+            Tokens para que una rutina o un agente (Claude, Grok, scripts) consulte reservas, Caja, flota, Habitaciones,
+            tareas y Reportes sin iniciar sesión, y si lo permitís, cargue ingresos y egresos. Cada token actúa con los
+            permisos de quien lo creó y deja de andar si lo revocás o si ese usuario pierde el acceso de administrador.
           </p>
         </div>
         <ButtonLink href="/settings" variant="secondary">
@@ -67,7 +68,10 @@ export default async function ApiTokensSettingsPage() {
               <li key={t.id} className={`flex flex-col gap-1 px-4 py-3 text-sm ${t.revokedAt ? "opacity-60" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{t.name}</span>
-                  {t.revokedAt ? <Badge tone="red">Revocado</Badge> : <Badge tone="emerald">Activo</Badge>}
+                  <span className="flex shrink-0 gap-1">
+                    {t.scopes.includes(API_SCOPES.cashWrite) ? <Badge tone="amber">Carga Caja</Badge> : <Badge>Solo lectura</Badge>}
+                    {t.revokedAt ? <Badge tone="red">Revocado</Badge> : <Badge tone="emerald">Activo</Badge>}
+                  </span>
                 </div>
                 <p className="text-xs text-foreground/50">
                   <span className="font-mono">{t.tokenPrefix}…</span> · de {t.userName} · creado {formatDateTime(t.createdAt)}
@@ -101,6 +105,20 @@ export default async function ApiTokensSettingsPage() {
         <p className="text-xs text-foreground/50">
           Nada de esto escribe ni modifica datos. Las cuentas «Solo Finanzas» solo aparecen si quien creó el token las ve.
         </p>
+      </section>
+
+      <section className="flex flex-col gap-2 text-sm">
+        <SectionHeading>Qué puede cargar (con «Carga Caja»)</SectionHeading>
+        <ul className="flex flex-col gap-2">
+          {WRITE_TOOLS.map((t) => (
+            <li key={t.name} className="rounded-lg border border-amber-500/30 px-3 py-2">
+              <p className="font-medium">
+                {t.title} <span className="font-mono text-xs text-foreground/50">{t.name}</span>
+              </p>
+              <p className="text-xs text-foreground/60">{t.description}</p>
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );

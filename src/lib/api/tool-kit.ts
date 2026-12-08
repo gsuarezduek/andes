@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { CurrencyTotals } from "@/lib/currency";
 import { formatDateTime, mendozaWallTimeToUtc } from "@/lib/datetime";
 import type { ApiActor } from "@/lib/api/auth";
+import { API_SCOPES, type ApiScope } from "@/lib/api/token-format";
 
 /**
  * Piezas comunes de las herramientas de la API para agentes (v165, v166):
@@ -13,6 +14,8 @@ export type ApiTool = {
   name: string;
   title: string;
   description: string;
+  /** Alcance que necesita el token (v167). Las de lectura, `read`. */
+  scope: ApiScope;
   input: z.ZodObject;
   run: (args: never, actor: ApiActor) => Promise<unknown>;
 };
@@ -21,10 +24,15 @@ export function defineTool<S extends z.ZodObject>(tool: {
   name: string;
   title: string;
   description: string;
+  scope?: ApiScope;
   input: S;
   run: (args: z.output<S>, actor: ApiActor) => Promise<unknown>;
 }): ApiTool {
-  return tool as unknown as ApiTool;
+  return { ...tool, scope: tool.scope ?? API_SCOPES.read } as unknown as ApiTool;
+}
+
+export function isReadOnlyTool(tool: Pick<ApiTool, "scope">): boolean {
+  return tool.scope === API_SCOPES.read;
 }
 
 /** Error de uso que se le devuelve tal cual al agente (no es una falla del servidor). */

@@ -26,4 +26,22 @@ Pedido del dueño (ya conectó Grok con un token de v165; no hace falta OAuth pa
 - `list_tasks`: pendientes como en Tareas (`getPendingTasks`, con vencidas y "vence hoy") o terminadas en un rango; filtro por asignado y prioridad.
 - `get_report_summary`: los números de Reportes (`getReports`, respeta "Solo Finanzas") para este mes, el anterior o los últimos 3/6/12/24 meses.
 - Las herramientas pasan a un archivo por área (`src/lib/api/tools/`), con las piezas comunes en `tool-kit.ts`; `READ_TOOLS` (`read-tools.ts`) sigue siendo la única lista.
-- Verificado contra la base local: las 12 herramientas por REST y MCP, errores de uso (fecha pasada, una sola hora, terminadas sin rango), espejo y bloqueo de Habitaciones ocultos con datos de prueba (borrados). tsc/lint/1467 tests y build en verde.
+- Verificado contra la base local: las 12 herramientas por REST y MCP, errores de uso (fecha pasada, una sola hora, terminadas sin rango), espejo y bloqueo de Habitaciones ocultos con datos de prueba (borrados). tsc/lint/1467 tests y build en verde. **Desplegado en Railway el 08/12/2026** (commit `1c57ad6`).
+
+## v167 — Agentes que cargan ingresos y egresos en Caja (alcance `cash:write`)
+
+Pedido del dueño: que el agente (Grok) además de consultar pueda cargar movimientos.
+- **Permiso aparte**: al crear el token, la casilla «Puede cargar ingresos y egresos en Caja» le suma el alcance `cash:write` (`API_SCOPES` en `token-format.ts`). Sin tildar sigue de solo lectura; los tokens viejos no cambian. La lista muestra «Carga Caja» o «Solo lectura». Para cambiar el permiso se crea otro token.
+- **`create_cash_movement`**: ingreso o egreso con cuenta, nota, destino y categoría (egreso), fecha (v163), reserva (id o N° de la web) o estadía, garantía y factura. Pasa por **la misma función que «+ Ingreso / + Egreso»**: el alta salió del Server Action a `createMovement` (`src/lib/cash-movement-create.ts`), con comisión, facturación automática y desverificación de la reserva. Para el agente, además, rechaza las cuentas inactivas y las «Solo Finanzas» que su usuario no ve, valida que la reserva exista y no acepta categoría o destino en un ingreso.
+- **Trazabilidad** (migración `add_cash_movement_api_token`): el movimiento queda a nombre del dueño del token, con `apiTokenId` y `apiTokenName` (nombre congelado). En Caja, «Cargado por» dice «vía agente «nombre»», y la API lo devuelve como `created_via_agent`.
+- **Sin duplicados**: `request_key` opcional, única por token. Reintentar con la misma clave devuelve el movimiento ya cargado (`created: false`), también si llegan dos pedidos a la vez (índice único).
+- El agente no edita ni borra: un error se corrige en Caja. `list_expense_categories` es nueva (de lectura) y `list_accounts` ahora informa `requires_note`.
+- MCP: `tools/list` muestra cada herramienta solo al token que tiene su alcance. Las que escriben llevan `readOnlyHint: false`, y las instrucciones del servidor le piden al agente que confirme los datos con el usuario antes de cargar. REST: las que escriben aceptan solo POST (un GET da 405); sin el alcance, 403.
+- Verificado contra la base local con datos de prueba (borrados):
+  - un token de solo lectura no ve la herramienta y recibe 403 por REST;
+  - un ingreso con fecha anterior y comisión del 5 %, que hereda la fecha, vinculado por N° de la web;
+  - un reintento con la misma clave no duplica;
+  - un egreso en USD con destino proveedor y categoría, y un ingreso con factura;
+  - errores: cuenta «Solo Finanzas», inactiva, sin nota, fecha futura, reserva inexistente, dos vínculos, destino propio, monto negativo.
+  - Con Playwright a 375px: token con la casilla, «+ Ingreso» desde Caja (regresión del cambio) y el detalle «vía agente».
+  - tsc, lint, 1467 tests (protocolo con lectura y escritura) y build en verde.

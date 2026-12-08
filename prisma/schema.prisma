@@ -1790,9 +1790,19 @@ model CashMovement {
   createdAt  DateTime  @default(now()) @map("created_at")
   recordedAt DateTime? @map("recorded_at")
 
+  // Cargado por un agente con un token de API (v167). `createdBy*` sigue
+  // siendo el dueño del token; `apiTokenName` es el nombre congelado del
+  // token. `apiRequestKey`: clave opcional del agente para que reintentar el
+  // mismo pedido no lo cargue dos veces (única por token).
+  apiTokenId    String?   @map("api_token_id")
+  apiToken      ApiToken? @relation(fields: [apiTokenId], references: [id], onDelete: SetNull)
+  apiTokenName  String?   @map("api_token_name")
+  apiRequestKey String?   @map("api_request_key")
+
   edits          CashMovementEdit[]
   changeRequests CashMovementChangeRequest[]
 
+  @@unique([apiTokenId, apiRequestKey])
   @@index([createdAt])
   @@index([rentalId])
   @@index([createdById])
@@ -3853,12 +3863,15 @@ model ApiToken {
   userId        String?   @map("user_id")
   user          User?     @relation("ApiTokenOwner", fields: [userId], references: [id], onDelete: SetNull)
   userName      String    @map("user_name")
-  // Alcances concedidos. Hoy solo "read" (caja y reservas, solo lectura).
+  // Alcances concedidos (`API_SCOPES` en src/lib/api/token-format.ts): todo
+  // token tiene "read"; "cash:write" además carga ingresos y egresos (v167).
   scopes        String[]  @default(["read"])
   lastUsedAt    DateTime? @map("last_used_at")
   createdAt     DateTime  @default(now()) @map("created_at")
   revokedAt     DateTime? @map("revoked_at")
   revokedByName String?   @map("revoked_by_name")
+
+  cashMovements CashMovement[]
 
   @@index([userId])
   @@map("api_tokens")

@@ -17,12 +17,11 @@ import {
 } from "@/lib/cash-movement-edit";
 import { isEmptyProposal, proposedMovementEdit, type ProposedMovementEdit } from "@/lib/cash-change-request";
 import { computeBalance, paidTotal, roundMoney, type ContractPricing } from "@/lib/contract";
-import { syncCommission, syncExpenseCommission } from "@/lib/commissions-sync";
+import { syncCommission } from "@/lib/commissions-sync";
 import { syncAutoInvoice } from "@/lib/auto-invoice";
 import { BITCOIN_ACCOUNT_ERROR } from "@/lib/account-transfers";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
-import { autoUnverifyRoomBooking } from "@/lib/room-booking-verification-server";
-import { resolveMovementDate } from "@/lib/cash-movement-date";
+import { MovementCreateError, createMovement } from "@/lib/cash-movement-create";
 
 const createMovementSchema = z.object({
   description: z.string().trim().min(1).max(500),
@@ -76,108 +75,37 @@ export async function createCashMovement(type: "income" | "expense", formData: F
     invoicingName: formData.get("invoicingName") || undefined,
     invoicingCuit: formData.get("invoicingCuit") || undefined,
   });
-  // El picker (`RentalPicker`) nunca manda los dos a la vez — solo uno de los
-  // dos inputs ocultos lleva valor — pero se valida igual por si se llega a
-  // mandar el form a mano.
-  if (rentalId && roomBookingId) {
-    throw new Error("Un movimiento no puede estar vinculado a un alquiler y a una habitación a la vez.");
-  }
-  // Garantía/depósito (se devuelve, no es un cobro/pago real) — ver
-  // comentario de `isGuarantee` en el schema. Nunca editable después: si se
-  // cargó mal, se borra y se carga de nuevo (mismo criterio que `type`).
-  const isGuarantee = formData.get("isGuarantee") === "on";
-  // Hay que facturar este ingreso (ver `needsInvoice` en el schema) — solo
-  // tiene sentido en un Ingreso. Nombre/CUIT se tipean en el momento, nunca
-  // editables después (mismo criterio que `isGuarantee`): si están mal, se
-  // borra el movimiento y se carga de nuevo.
-  const needsInvoice = type === "income" && formData.get("needsInvoice") === "on";
-  if (needsInvoice && (!invoicingName || !invoicingCuit)) {
-    throw new Error("Para facturar hace falta el Nombre/Razón Social y el CUIT.");
-  }
-
-  // Fecha del movimiento (v163): vacío u hoy = ahora; un día anterior se
-  // guarda en `createdAt` y `recordedAt` deja constancia de cuándo se cargó.
-  const date = resolveMovementDate(formData.get("date")?.toString());
-  if (!date.ok) throw new Error(date.error);
-
-  const method = await prisma.paymentMethod.findUnique({ where: { id: paymentMethodId } });
-  if (!method) throw new Error("Medio de pago inválido");
-  if (method.isBitcoin) throw new Error(BITCOIN_ACCOUNT_ERROR);
-  if (method.requiresNote && !paymentMethodNote) {
-    throw new Error("Este medio de pago requiere indicar a dónde fue.");
-  }
-
-  let recipient: { id: string; name: string; requiresNote: boolean } | null = null;
-  if (type === "expense" && recipientPaymentMethodId) {
-    const found = await prisma.paymentMethod.findUnique({ where: { id: recipientPaymentMethodId } });
-    if (!found) throw new Error("Destino inválido");
-    if (found.ownership === "own") throw new Error("El destino de un egreso tiene que ser una cuenta ajena.");
-    if (found.requiresNote && !recipientPaymentMethodNote) {
-      throw new Error("Este destino requiere indicar a dónde fue.");
-    }
-    recipient = found;
-  }
-
-  // La categoría solo aplica a un Egreso — se ignora si llega en un Ingreso.
-  let category: { id: string; name: string } | null = null;
-  if (type === "expense" && categoryId) {
-    category = await prisma.cashMovementCategory.findUnique({ where: { id: categoryId }, select: { id: true, name: true } });
-    if (!category) throw new Error("Categoría inválida");
-  }
-
-  let roomBooking: { id: string; roomId: string } | null = null;
-  if (roomBookingId) {
-    roomBooking = await prisma.roomBooking.findUnique({ where: { id: roomBookingId }, select: { id: true, roomId: true } });
-    if (!roomBooking) throw new Error("La reserva de habitación no existe.");
-  }
-
-  const createdId = await prisma.$transaction(async (tx) => {
-    const created = await tx.cashMovement.create({
-      data: {
+  // Validaciones, alta, comisión, facturación automática y desverificación de
+  // la reserva: compartido con la herramienta de los agentes (v167).
+  let createdId: string;
+  try {
+    ({ id: createdId } = await createMovement(
+      {
         type,
         description,
         amount,
         currency,
-        paymentMethodId: method.id,
-        paymentMethodName: method.name,
-        paymentMethodNote: method.requiresNote ? paymentMethodNote : null,
-        recipientPaymentMethodId: recipient?.id ?? null,
-        recipientPaymentMethodName: recipient?.name ?? null,
-        recipientPaymentMethodNote: recipient?.requiresNote ? recipientPaymentMethodNote : null,
-        categoryId: category?.id ?? null,
-        categoryName: category?.name ?? null,
-        rentalId: rentalId || null,
-        roomBookingId: roomBooking?.id ?? null,
-        isGuarantee,
-        needsInvoice,
-        invoicingName: needsInvoice ? invoicingName! : null,
-        invoicingCuit: needsInvoice ? invoicingCuit! : null,
-        createdById: user.id,
-        createdByName: displayName(user),
-        createdAt: date.createdAt,
-        recordedAt: date.backdated ? new Date() : null,
+        paymentMethodId,
+        paymentMethodNote,
+        recipientPaymentMethodId,
+        recipientPaymentMethodNote,
+        categoryId,
+        rentalId,
+        roomBookingId,
+        // Garantía/depósito y "hay que facturar" (ver `isGuarantee` y
+        // `needsInvoice` en el schema): nunca editables después.
+        isGuarantee: formData.get("isGuarantee") === "on",
+        needsInvoice: formData.get("needsInvoice") === "on",
+        invoicingName,
+        invoicingCuit,
+        // Fecha del movimiento (v163): vacío u hoy = ahora.
+        dateKey: formData.get("date")?.toString(),
       },
-    });
-    // Comisión automática del medio de pago (no aplica a garantías; cada
-    // función resuelve sola si el medio tiene algo configurado). Atómica con
-    // el movimiento. Cubre Movimientos +Ingreso/+Egreso, "+ Pago" a un
-    // Proveedor y un egreso cargado a un Asociado — las tres pasan por acá.
-    if (!isGuarantee) {
-      if (type === "income") await syncCommission(tx, created.id, { id: user.id, name: displayName(user) });
-      else await syncExpenseCommission(tx, created.id, { id: user.id, name: displayName(user) });
-    }
-    // Cuenta que factura sola (Mercado Pago, tarjetas, …) → va a Facturación.
-    await syncAutoInvoice(tx, created.id);
-    if (rentalId) await autoUnverifyRental(tx, rentalId, `Se cargó un movimiento de Caja (${description}).`);
-    if (roomBooking) await autoUnverifyRoomBooking(tx, roomBooking.id, `Se cargó un movimiento de Caja (${description}).`);
-    return created.id;
-  });
-
-  revalidatePath("/caja");
-  revalidatePath("/caja/saldos/[id]", "page");
-  if (roomBooking) {
-    revalidatePath(`/rooms/${roomBooking.roomId}/bookings/${roomBooking.id}`);
-    revalidatePath("/calendar");
+      { id: user.id, name: displayName(user) },
+    ));
+  } catch (e) {
+    if (e instanceof MovementCreateError) throw new Error(e.message);
+    throw e;
   }
 
   // Se devuelve el movimiento recién creado (no el de la comisión, si generó

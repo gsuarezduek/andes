@@ -7,6 +7,18 @@ import { createHash, randomBytes } from "node:crypto";
 
 export const API_TOKEN_PREFIX = "andes_";
 
+/**
+ * Alcances de un token (`ApiToken.scopes`). Todo token tiene `read`; uno que
+ * escriba lleva además el alcance de su área (v167). Una herramienta nueva que
+ * escriba suma su propio alcance, nunca se cuelga de `read`.
+ */
+export const API_SCOPES = {
+  read: "read",
+  cashWrite: "cash:write",
+} as const;
+
+export type ApiScope = (typeof API_SCOPES)[keyof typeof API_SCOPES];
+
 /** Cuántos caracteres del token se guardan en claro para reconocerlo en la lista. */
 const VISIBLE_PREFIX_LENGTH = API_TOKEN_PREFIX.length + 6;
 

@@ -31,7 +31,7 @@ export const ROLE_ACCESS: RoleAccessInfo[] = [
     label: "Administrador",
     access: [
       "Todo lo de Empleado, más:",
-      "Configuración completa (Checklist, Condiciones, Medios de pago, Calendario, Correos, WhatsApp, Nube, Acceso para agentes: tokens de API/MCP de solo lectura con sus propios permisos), Usuarios (gestiona empleados), Reportes, Métricas de WhatsApp, Saldos/Caja fuerte, Asociados, exportar CSV, credenciales \"solo admin\".",
+      "Configuración completa (Checklist, Condiciones, Medios de pago, Calendario, Correos, WhatsApp, Nube, Acceso para agentes: tokens de API/MCP, de solo lectura o con carga de Caja, con sus propios permisos), Usuarios (gestiona empleados), Reportes, Métricas de WhatsApp, Saldos/Caja fuerte, Asociados, exportar CSV, credenciales \"solo admin\".",
       "No puede crear ni modificar a otro admin/Finanzas/Socio (eso es solo del propietario).",
       'No ve las cuentas de Medios de pago marcadas "Solo Finanzas".',
     ],

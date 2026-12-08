@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { handleMcpPayload, negotiateProtocolVersion, type McpToolHost } from "@/lib/api/mcp-protocol";
 
 const host: McpToolHost = {
-  list: () => [{ name: "echo", title: "Echo", description: "Devuelve lo que recibe", inputSchema: { type: "object" } }],
+  list: () => [
+    { name: "echo", title: "Echo", description: "Devuelve lo que recibe", inputSchema: { type: "object" }, readOnly: true },
+    { name: "save", title: "Save", description: "Guarda algo", inputSchema: { type: "object" }, readOnly: false },
+  ],
   async call(name, args) {
     if (name !== "echo") return null;
     const a = args as { fail?: boolean };
@@ -31,11 +34,14 @@ describe("handleMcpPayload", () => {
     expect(await handleMcpPayload({ jsonrpc: "2.0", method: "notifications/initialized" }, host)).toBeNull();
   });
 
-  it("tools/list marca las herramientas como de solo lectura", async () => {
+  it("tools/list marca cuáles son de solo lectura y cuáles escriben", async () => {
     const r = (await handleMcpPayload({ jsonrpc: "2.0", id: "a", method: "tools/list" }, host)) as {
-      result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] };
+      result: { tools: Record<string, unknown>[] };
     };
-    expect(r.result.tools[0]).toMatchObject({ name: "echo", annotations: { readOnlyHint: true, destructiveHint: false } });
+    expect(r.result.tools[0]).toMatchObject({ name: "echo", annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } });
+    expect(r.result.tools[1]).toMatchObject({ name: "save", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false } });
+    // `readOnly` es interno: no viaja en la respuesta.
+    expect(r.result.tools[1]).not.toHaveProperty("readOnly");
   });
 
   it("tools/call devuelve texto + structuredContent, o isError", async () => {

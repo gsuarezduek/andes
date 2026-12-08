@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth-helpers";
 import { getActorPerm } from "@/lib/user-access";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { displayName } from "@/lib/user-display";
-import { generateApiToken } from "@/lib/api/token-format";
+import { API_SCOPES, generateApiToken } from "@/lib/api/token-format";
 
 /** Quién puede crear o revocar tokens: acceso admin real (no un "Ver como…" de menor rango). */
 async function requireTokenAdmin() {
@@ -17,18 +17,23 @@ async function requireTokenAdmin() {
 }
 
 /**
- * Crea un token de solo lectura para el usuario actual (v165). Devuelve el
- * token en claro una sola vez: en la base queda solo el hash.
+ * Crea un token para el usuario actual (v165). Siempre lee; con `cashWrite`
+ * además carga ingresos y egresos de Caja (v167). Devuelve el token en claro
+ * una sola vez: en la base queda solo el hash.
  */
-export async function createApiToken(name: string): Promise<{ token?: string; error?: string }> {
+export async function createApiToken(
+  name: string,
+  options: { cashWrite?: boolean } = {},
+): Promise<{ token?: string; error?: string }> {
   const user = await requireTokenAdmin();
   if (!user) return { error: "Solo un administrador puede crear tokens." };
   const label = name.trim().slice(0, 80);
   if (!label) return { error: "Poné un nombre para reconocerlo (ej. «Rutina de Caja»)." };
 
   const { token, hash, prefix } = generateApiToken();
+  const scopes: string[] = [API_SCOPES.read, ...(options.cashWrite ? [API_SCOPES.cashWrite] : [])];
   await prisma.apiToken.create({
-    data: { name: label, tokenHash: hash, tokenPrefix: prefix, userId: user.id, userName: displayName(user), scopes: ["read"] },
+    data: { name: label, tokenHash: hash, tokenPrefix: prefix, userId: user.id, userName: displayName(user), scopes },
   });
   revalidatePath("/settings/api-tokens");
   return { token };

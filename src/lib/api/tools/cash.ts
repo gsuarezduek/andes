@@ -31,6 +31,8 @@ export function movementView(m: CashMovementRow) {
     created_by: m.createdByName,
     // Cuándo se cargó de verdad, si se cargó con una fecha anterior (v163).
     recorded_at: when(m.recordedAt),
+    // Nombre del token si lo cargó un agente por la API (v167).
+    created_via_agent: m.apiTokenName,
   };
 }
 
@@ -38,7 +40,7 @@ const listAccounts = defineTool({
   name: "list_accounts",
   title: "Cuentas y medios de pago",
   description:
-    "Lista las cuentas de Caja (medios de pago): propias (own), de asociados (associate), de proveedores (provider) y gastos varios (misc), con su cuenta principal si es una subcuenta. Sirve para filtrar list_cash_movements por cuenta.",
+    "Lista las cuentas de Caja (medios de pago): propias (own), de asociados (associate), de proveedores (provider) y gastos varios (misc), con su cuenta principal si es una subcuenta. Sirve para filtrar list_cash_movements por cuenta y para elegir la cuenta al cargar un movimiento (las Bitcoin no reciben ingresos ni egresos).",
   input: z.object({
     include_inactive: z.boolean().default(false).describe("Incluir las cuentas desactivadas"),
   }),
@@ -47,7 +49,7 @@ const listAccounts = defineTool({
     const methods = await prisma.paymentMethod.findMany({
       where: { ...(args.include_inactive ? {} : { active: true }), ...(hidden.length ? { id: { notIn: hidden } } : {}) },
       orderBy: [{ ownership: "asc" }, { ordering: "asc" }],
-      select: { id: true, name: true, ownership: true, parentId: true, active: true, isBitcoin: true },
+      select: { id: true, name: true, ownership: true, parentId: true, active: true, isBitcoin: true, requiresNote: true },
     });
     return {
       accounts: methods.map((m) => ({
@@ -57,6 +59,8 @@ const listAccounts = defineTool({
         parent_id: m.parentId,
         active: m.active,
         is_bitcoin: m.isBitcoin,
+        // Al cargar un movimiento con esta cuenta hay que aclarar a dónde fue (`account_note`).
+        requires_note: m.requiresNote,
       })),
     };
   },
@@ -191,4 +195,19 @@ const listGuarantees = defineTool({
   },
 });
 
-export const CASH_TOOLS = [listCashMovements, getAccountBalances, listAccounts, listGuarantees];
+const listExpenseCategories = defineTool({
+  name: "list_expense_categories",
+  title: "Categorías de egreso",
+  description: "Categorías activas de los egresos de Caja (para filtrar list_cash_movements o elegir la categoría al cargar un egreso).",
+  input: z.object({}),
+  async run() {
+    const categories = await prisma.cashMovementCategory.findMany({
+      where: { active: true },
+      orderBy: { ordering: "asc" },
+      select: { id: true, name: true },
+    });
+    return { categories };
+  },
+});
+
+export const CASH_TOOLS = [listCashMovements, getAccountBalances, listAccounts, listExpenseCategories, listGuarantees];

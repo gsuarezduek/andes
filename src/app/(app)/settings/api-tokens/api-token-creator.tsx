@@ -7,11 +7,13 @@ import { createApiToken } from "./actions";
 
 /**
  * Crea un token y lo muestra **una sola vez**, con cómo conectarlo: por MCP
- * (Claude Code, Claude Desktop/claude.ai con un conector que acepte header) o
- * por REST con curl.
+ * (Claude Code, Grok u otro cliente que acepte un header) o por REST con curl.
+ * Por defecto es de solo lectura; con la casilla, además carga ingresos y
+ * egresos de Caja (alcance `cash:write`, v167).
  */
 export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
   const [name, setName] = useState("");
+  const [cashWrite, setCashWrite] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -19,11 +21,12 @@ export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
   function create() {
     setError(undefined);
     startTransition(async () => {
-      const result = await createApiToken(name);
+      const result = await createApiToken(name, { cashWrite });
       if (result.error) setError(result.error);
       else if (result.token) {
         setToken(result.token);
         setName("");
+        setCashWrite(false);
       }
     });
   }
@@ -62,9 +65,24 @@ export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
         onChange={(e) => setName(e.target.value)}
         maxLength={80}
       />
+      <label className="flex items-start gap-2 text-sm text-foreground/70">
+        <input
+          type="checkbox"
+          checked={cashWrite}
+          onChange={(e) => setCashWrite(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-foreground/30"
+        />
+        <span>
+          Puede cargar ingresos y egresos en Caja
+          <span className="block text-xs text-foreground/50">
+            Quedan a tu nombre y marcados «vía agente» con el nombre del token. No puede editar ni borrar: un error se
+            corrige desde Caja. Sin tildar, el token solo consulta.
+          </span>
+        </span>
+      </label>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <Button type="button" onClick={create} disabled={pending || !name.trim()}>
-        {pending ? "Creando…" : "Crear token de solo lectura"}
+        {pending ? "Creando…" : cashWrite ? "Crear token con carga de Caja" : "Crear token de solo lectura"}
       </Button>
     </div>
   );

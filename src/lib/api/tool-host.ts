@@ -1,26 +1,28 @@
 import "server-only";
 import type { ApiActor } from "@/lib/api/auth";
 import type { McpToolHost } from "@/lib/api/mcp-protocol";
-import { READ_TOOLS, findReadTool, runReadTool, toolInputJsonSchema } from "@/lib/api/read-tools";
+import { isReadOnlyTool } from "@/lib/api/tool-kit";
+import { findTool, runTool, toolInputJsonSchema, toolsForActor } from "@/lib/api/read-tools";
 
-/** Las herramientas de solo lectura, atadas al usuario del token (v165). */
+/** Las herramientas que puede usar el token, atadas a su usuario (v165, v167). */
 export function createToolHost(actor: ApiActor): McpToolHost {
   return {
     list: () =>
-      READ_TOOLS.map((t) => ({
+      toolsForActor(actor).map((t) => ({
         name: t.name,
         title: t.title,
         description: t.description,
         inputSchema: toolInputJsonSchema(t),
+        readOnly: isReadOnlyTool(t),
       })),
     async call(name, args) {
-      const tool = findReadTool(name);
+      const tool = findTool(name);
       if (!tool) return null;
       try {
-        return await runReadTool(tool, args, actor);
+        return await runTool(tool, args, actor);
       } catch (e) {
         console.error(`[api] tool ${name} failed`, e);
-        return { ok: false, error: "Error interno al consultar Andes. Probá de nuevo en un rato." };
+        return { ok: false, error: "Error interno de Andes. Probá de nuevo en un rato." };
       }
     },
   };

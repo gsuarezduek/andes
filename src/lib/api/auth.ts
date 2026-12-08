@@ -1,11 +1,15 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { hasAdminAccess, hasFinanceAccess, type Role } from "@/lib/user-permissions";
-import { hashApiToken, parseBearerToken } from "@/lib/api/token-format";
+import { API_SCOPES, hashApiToken, parseBearerToken } from "@/lib/api/token-format";
 
 /** Quién llama a la API: el usuario dueño del token, con sus permisos de hoy. */
 export type ApiActor = {
   tokenId: string;
+  /** Nombre del token, congelado en lo que carga (v167). */
+  tokenName: string;
+  /** Alcances del token (`API_SCOPES`): qué herramientas ve y puede usar. */
+  scopes: string[];
   userId: string;
   userName: string;
   role: Role;
@@ -24,7 +28,7 @@ const LAST_USED_RESOLUTION_MS = 60_000;
  * alcance pedido, y su usuario seguir activo y con acceso admin: si lo
  * desactivan, le bajan el rol o lo borran, el token deja de andar solo.
  */
-export async function authenticateApiRequest(req: Request, scope = "read"): Promise<ApiAuthResult> {
+export async function authenticateApiRequest(req: Request, scope: string = API_SCOPES.read): Promise<ApiAuthResult> {
   const raw = parseBearerToken(req.headers.get("authorization"));
   if (!raw) return { ok: false, status: 401, error: "Falta el token: mandá Authorization: Bearer andes_…" };
 
@@ -48,6 +52,8 @@ export async function authenticateApiRequest(req: Request, scope = "read"): Prom
     ok: true,
     actor: {
       tokenId: token.id,
+      tokenName: token.name,
+      scopes: token.scopes,
       userId: user.id,
       userName: user.name,
       role: user.role,

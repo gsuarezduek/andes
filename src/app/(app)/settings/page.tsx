@@ -58,7 +58,7 @@ const options: { href: string; title: string; description: string }[] = [
   {
     href: "/settings/api-tokens",
     title: "Acceso para agentes",
-    description: "Tokens de solo lectura para que rutinas y agentes consulten reservas y Caja (MCP / API).",
+    description: "Tokens para que rutinas y agentes consulten Andes y, si lo permitís, carguen movimientos de Caja (MCP / API).",
   },
   {
     href: "/users",

@@ -114,6 +114,8 @@ export function MovementDetailModal({
   const [notice, setNotice] = useState<string | null>(null);
   const request = movement.changeRequest;
   const showRequest = request != null && (request.status === "pending" || request.status === "rejected");
+  // Cargado por un agente con un token de API (v167).
+  const viaAgent = movement.apiTokenName ? ` · vía agente «${movement.apiTokenName}»` : "";
   const [currency, setCurrency] = useState<Currency>(movement.currency);
   const [paymentMethodId, setPaymentMethodId] = useState(movement.paymentMethodId ?? "");
   const [recipientPaymentMethodId, setRecipientPaymentMethodId] = useState(
@@ -226,11 +228,14 @@ export function MovementDetailModal({
                   <DetailRow label="Fecha" value={formatDate(movement.createdAt)} />
                   <DetailRow
                     label="Cargado por"
-                    value={`${movement.createdByName} · ${formatDateTime(movement.recordedAt)}`}
+                    value={`${movement.createdByName}${viaAgent} · ${formatDateTime(movement.recordedAt)}`}
                   />
                 </>
               ) : (
-                <DetailRow label="Cargado por" value={`${movement.createdByName} · ${formatDateTime(movement.createdAt)}`} />
+                <DetailRow
+                  label="Cargado por"
+                  value={`${movement.createdByName}${viaAgent} · ${formatDateTime(movement.createdAt)}`}
+                />
               )}
               {movement.lastEditedAt && (
                 <DetailRow

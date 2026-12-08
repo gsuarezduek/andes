@@ -98,6 +98,8 @@ export type CashMovementRow = {
   createdAt: Date;
   // Cuándo se cargó de verdad, si se cargó con una fecha anterior (v163).
   recordedAt: Date | null;
+  // Nombre del token del agente que lo cargó por la API (v167), o null.
+  apiTokenName: string | null;
   // Última edición real (no borrado) de este movimiento, si tiene — se
   // muestra en el lugar mismo donde se ve el movimiento (no en una sección
   // aparte), dentro del modal de `MovementRow`.
@@ -222,6 +224,7 @@ function toCashMovementRow(r: RawMovement): CashMovementRow {
     createdByName: r.createdByName ?? AUTO_IMPORT_CREATOR_LABEL,
     createdAt: r.createdAt,
     recordedAt: r.recordedAt,
+    apiTokenName: r.apiTokenName,
     lastEditedByName: r.edits[0]?.editedByName ?? null,
     lastEditedAt: r.edits[0]?.createdAt ?? null,
     lastEditApprovedByName: r.edits[0]?.approvedByName ?? null,

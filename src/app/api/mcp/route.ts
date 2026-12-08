@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Servidor MCP de solo lectura (v165): reservas, Caja y garantías. Transporte
+ * Servidor MCP (v165): consultas de Andes y, con permiso, carga de Caja (v167). Transporte
  * "Streamable HTTP" sin estado (cada POST se contesta con JSON, sin sesión ni
  * SSE). Autenticación: `Authorization: Bearer andes_…`, un token creado en
  * Configuración → Acceso para agentes. Excluido del proxy de sesión

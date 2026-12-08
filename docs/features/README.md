@@ -204,3 +204,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v164 — Garantías: filtro por fecha (Total / Por mes / Personalizado, por toma o resolución) con Tomado/Cobrado/Devuelto del período, y exportar CSV | [caja](caja.md) |
 | v165 — Acceso para agentes: tokens de solo lectura, servidor MCP (`/api/mcp`) y REST (`/api/v1`) con reservas, Caja, saldos y garantías | [api-mcp](api-mcp.md) |
 | v166 — API para agentes: flota, disponibilidad por fechas, alertas del día, estadías de Habitaciones, tareas y Reportes | [api-mcp](api-mcp.md) |
+| v167 — API para agentes: carga de ingresos y egresos de Caja con permiso aparte (`cash:write`), marcada «vía agente» y sin duplicados al reintentar | [api-mcp](api-mcp.md) |

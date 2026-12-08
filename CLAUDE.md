@@ -92,7 +92,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Reportes** está cacheado (`unstable_cache`, tag `reports`): un cambio que lo afecte llama a `revalidateTag("reports")`. El dashboard del Home no se cachea a propósito.
 - **Métricas de WhatsApp:** solo salen de `getWhatsAppMetrics` (`src/lib/whatsapp/metrics-queries.ts`), con las definiciones de `METRIC_DEFINITIONS`. Una pantalla nueva no las vuelve a calcular por su cuenta (v153).
 - **Precios y condiciones en textos para el cliente** (plantillas rápidas, bot): salen de `src/lib/whatsapp/template-values.ts` (variables `{{…}}`); no se escriben montos fijos ni se recalcula la tarifa por otro lado (v154).
-- **API para agentes** (v165): un dato nuevo que se exponga a agentes va como herramienta en `src/lib/api/tools/<área>.ts` y se suma a `READ_TOOLS` (`src/lib/api/read-tools.ts`), que sirve a la vez al MCP y al REST; reusa la consulta de la pantalla y filtra las cuentas "Solo Finanzas" según `actor.canSeeFinanceOnly`. Una herramienta que escriba necesita un alcance nuevo en `ApiToken.scopes`, no se suma a `read`.
+- **API para agentes** (v165): un dato nuevo que se exponga a agentes va como herramienta en `src/lib/api/tools/<área>.ts` y se suma a `READ_TOOLS` (`src/lib/api/read-tools.ts`), que sirve a la vez al MCP y al REST; reusa la consulta de la pantalla y filtra las cuentas "Solo Finanzas" según `actor.canSeeFinanceOnly`. Una herramienta que escriba necesita un alcance nuevo en `API_SCOPES` (`src/lib/api/token-format.ts`), no se suma a `read`, va en `WRITE_TOOLS` y reusa el alta de la pantalla (v167: `createMovement`, `src/lib/cash-movement-create.ts`).
 - **De cara al cliente** (acta, emails, bot, pantalla de firma): nunca el apodo interno del auto. Usar `vehicleBrandModel` (`src/lib/vehicle-ui.ts`).
 
 **Next.js / React (Next 16, React 19)**
@@ -140,7 +140,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v167.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v168.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

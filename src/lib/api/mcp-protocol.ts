@@ -1,7 +1,7 @@
 /**
  * Servidor MCP mínimo (v165): JSON-RPC 2.0 sobre "Streamable HTTP" sin estado
  * — cada POST trae uno o varios mensajes y se contesta con JSON, sin sesión ni
- * stream SSE. Alcanza para herramientas de solo lectura. Puro (las
+ * stream SSE. Alcanza para herramientas que contestan en el acto. Puro (las
  * herramientas llegan por `McpToolHost`), así se testea sin servidor.
  */
 
@@ -11,16 +11,19 @@ export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", 
 export const MCP_SERVER_INFO = { name: "andes", title: "Andes — MDZ Rent a Car", version: "1.0.0" };
 
 const INSTRUCTIONS =
-  "Datos de solo lectura de Andes (MDZ Rent a Car, Mendoza): reservas de autos, Caja (movimientos, saldos, cuentas, garantías), " +
+  "Datos de Andes (MDZ Rent a Car, Mendoza): reservas de autos, Caja (movimientos, saldos, cuentas, garantías), " +
   "flota y disponibilidad por fechas, alertas del día, estadías de Habitaciones, tareas del equipo y Reportes. " +
   "Fechas de entrada YYYY-MM-DD en hora de Mendoza (America/Argentina/Mendoza); las de salida vienen en ISO (UTC) y en hora local. " +
-  "Montos en la moneda indicada: pesos (ars) y dólares (usd) nunca se suman entre sí.";
+  "Montos en la moneda indicada: pesos (ars) y dólares (usd) nunca se suman entre sí. " +
+  "Si el token tiene permiso de escritura, create_cash_movement carga ingresos y egresos de Caja: confirmá los datos con el usuario antes de cargar.";
 
 export type McpToolListing = {
   name: string;
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** false = escribe en Andes (v167): el cliente puede pedir confirmación antes de usarla. */
+  readOnly: boolean;
 };
 
 export type McpToolHost = {
@@ -82,9 +85,10 @@ async function handleMessage(msg: unknown, host: McpToolHost): Promise<JsonRpcRe
         jsonrpc: "2.0",
         id,
         result: {
-          tools: host.list().map((t) => ({
+          tools: host.list().map(({ readOnly, ...t }) => ({
             ...t,
-            annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+            // Las que escriben solo agregan (no borran ni pisan nada): no son destructivas.
+            annotations: { title: t.title, readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly, openWorldHint: false },
           })),
         },
       };
