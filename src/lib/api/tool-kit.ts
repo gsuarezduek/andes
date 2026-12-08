@@ -16,6 +16,8 @@ export type ApiTool = {
   description: string;
   /** Alcance que necesita el token (v167). Las de lectura, `read`. */
   scope: ApiScope;
+  /** Borra algo (v168): el cliente MCP puede pedir confirmación antes. */
+  destructive?: boolean;
   input: z.ZodObject;
   run: (args: never, actor: ApiActor) => Promise<unknown>;
 };
@@ -25,6 +27,7 @@ export function defineTool<S extends z.ZodObject>(tool: {
   title: string;
   description: string;
   scope?: ApiScope;
+  destructive?: boolean;
   input: S;
   run: (args: z.output<S>, actor: ApiActor) => Promise<unknown>;
 }): ApiTool {

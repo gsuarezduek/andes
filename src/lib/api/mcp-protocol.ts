@@ -15,7 +15,7 @@ const INSTRUCTIONS =
   "flota y disponibilidad por fechas, alertas del día, estadías de Habitaciones, tareas del equipo y Reportes. " +
   "Fechas de entrada YYYY-MM-DD en hora de Mendoza (America/Argentina/Mendoza); las de salida vienen en ISO (UTC) y en hora local. " +
   "Montos en la moneda indicada: pesos (ars) y dólares (usd) nunca se suman entre sí. " +
-  "Si el token tiene permiso de escritura, create_cash_movement carga ingresos y egresos de Caja: confirmá los datos con el usuario antes de cargar.";
+  "Si el token tiene permiso de escritura, create_cash_movement carga ingresos y egresos de Caja y delete_cash_movement borra lo que cargó ese mismo token: confirmá con el usuario antes de cargar o borrar.";
 
 export type McpToolListing = {
   name: string;
@@ -24,6 +24,8 @@ export type McpToolListing = {
   inputSchema: Record<string, unknown>;
   /** false = escribe en Andes (v167): el cliente puede pedir confirmación antes de usarla. */
   readOnly: boolean;
+  /** true = borra algo (v168). */
+  destructive?: boolean;
 };
 
 export type McpToolHost = {
@@ -85,10 +87,15 @@ async function handleMessage(msg: unknown, host: McpToolHost): Promise<JsonRpcRe
         jsonrpc: "2.0",
         id,
         result: {
-          tools: host.list().map(({ readOnly, ...t }) => ({
+          tools: host.list().map(({ readOnly, destructive, ...t }) => ({
             ...t,
-            // Las que escriben solo agregan (no borran ni pisan nada): no son destructivas.
-            annotations: { title: t.title, readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly, openWorldHint: false },
+            annotations: {
+              title: t.title,
+              readOnlyHint: readOnly,
+              destructiveHint: !readOnly && !!destructive,
+              idempotentHint: readOnly,
+              openWorldHint: false,
+            },
           })),
         },
       };

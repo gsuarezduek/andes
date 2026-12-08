@@ -46,3 +46,21 @@ Pedido del dueño: que el agente (Grok) además de consultar pueda cargar movimi
   - Con Playwright a 375px: token con la casilla, «+ Ingreso» desde Caja (regresión del cambio) y el detalle «vía agente».
   - tsc, lint, 1467 tests (protocolo con lectura y escritura) y build en verde.
 - **Desplegado en Railway el 08/12/2026** (commit `f668692`, migración aplicada). Falta que el dueño cree un token con «Carga Caja» y pruebe una carga real desde Grok.
+
+## v168 — El agente puede borrar lo que cargó
+
+Pedido del dueño: que Grok pueda deshacer sus propias cargas.
+- **`delete_cash_movement`** (mismo alcance `cash:write`, sin token nuevo): borra con el mismo borrado que «Eliminar» de Caja (`applyMovementDelete`). Se lleva la comisión automática, saca la línea de pago de la reserva si la tenía, desverifica la reserva o estadía y deja el motivo (obligatorio) en el historial.
+- **Límites** (`agentDeleteBlocker`, `src/lib/api/agent-delete.ts`, con tests):
+  - solo lo que cargó **ese mismo token**: nada cargado por personas, por otro token, ni una comisión suelta;
+  - dentro de las **24 h desde la carga real** (`recordedAt` si tenía fecha anterior);
+  - nadie del equipo lo editó;
+  - además, igual que en Caja, no si está facturado o es una garantía resuelta.
+- Queda como «Eliminado por: <dueño> · vía agente «token»» en «Movimientos eliminados» y en el historial, sin migración (nombre congelado).
+- `list_cash_movements` suma `only_this_agent` para que el agente encuentre lo que cargó. En MCP, `delete_cash_movement` va con `destructiveHint: true` (`ApiTool.destructive`). Por REST, solo POST.
+- Verificado contra la base local:
+  - por REST y MCP: borra el movimiento y su comisión, con el historial correcto;
+  - rechaza lo de otro token, la comisión suelta, el pedido sin motivo, uno ya borrado, uno de más de 24 h, uno editado por una persona y uno facturado;
+  - deja borrar uno cargado hoy con fecha anterior;
+  - Caja a 375px muestra los borrados «vía agente».
+  - Datos de prueba borrados. tsc, lint, 1472 tests (+5) y build en verde.

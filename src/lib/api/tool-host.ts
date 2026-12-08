@@ -14,6 +14,7 @@ export function createToolHost(actor: ApiActor): McpToolHost {
         description: t.description,
         inputSchema: toolInputJsonSchema(t),
         readOnly: isReadOnlyTool(t),
+        destructive: t.destructive,
       })),
     async call(name, args) {
       const tool = findTool(name);

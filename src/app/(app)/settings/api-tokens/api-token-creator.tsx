@@ -75,8 +75,8 @@ export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
         <span>
           Puede cargar ingresos y egresos en Caja
           <span className="block text-xs text-foreground/50">
-            Quedan a tu nombre y marcados «vía agente» con el nombre del token. No puede editar ni borrar: un error se
-            corrige desde Caja. Sin tildar, el token solo consulta.
+            Quedan a tu nombre y marcados «vía agente» con el nombre del token. Puede borrar lo que cargó él mismo en
+            las últimas 24 h; no edita. Sin tildar, el token solo consulta.
           </span>
         </span>
       </label>

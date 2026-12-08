@@ -5,6 +5,7 @@ const host: McpToolHost = {
   list: () => [
     { name: "echo", title: "Echo", description: "Devuelve lo que recibe", inputSchema: { type: "object" }, readOnly: true },
     { name: "save", title: "Save", description: "Guarda algo", inputSchema: { type: "object" }, readOnly: false },
+    { name: "drop", title: "Drop", description: "Borra algo", inputSchema: { type: "object" }, readOnly: false, destructive: true },
   ],
   async call(name, args) {
     if (name !== "echo") return null;
@@ -40,8 +41,10 @@ describe("handleMcpPayload", () => {
     };
     expect(r.result.tools[0]).toMatchObject({ name: "echo", annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } });
     expect(r.result.tools[1]).toMatchObject({ name: "save", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false } });
-    // `readOnly` es interno: no viaja en la respuesta.
+    expect(r.result.tools[2]).toMatchObject({ name: "drop", annotations: { readOnlyHint: false, destructiveHint: true } });
+    // `readOnly` y `destructive` son internos: no viajan en la respuesta.
     expect(r.result.tools[1]).not.toHaveProperty("readOnly");
+    expect(r.result.tools[2]).not.toHaveProperty("destructive");
   });
 
   it("tools/call devuelve texto + structuredContent, o isError", async () => {

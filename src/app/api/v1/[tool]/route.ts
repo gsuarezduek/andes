@@ -20,7 +20,7 @@ async function handle(req: NextRequest, toolName: string, readArgs: () => Promis
   const tool = findTool(toolName);
   if (!tool) return NextResponse.json({ error: `Herramienta desconocida: ${toolName}. Ver /api/v1.` }, { status: 404 });
   if (req.method === "GET" && !isReadOnlyTool(tool)) {
-    return NextResponse.json({ error: `${toolName} carga datos: usá POST con un JSON.` }, { status: 405, headers: { Allow: "POST" } });
+    return NextResponse.json({ error: `${toolName} cambia datos: usá POST con un JSON.` }, { status: 405, headers: { Allow: "POST" } });
   }
   if (!auth.actor.scopes.includes(tool.scope)) {
     return NextResponse.json(

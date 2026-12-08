@@ -108,7 +108,7 @@ export default async function ApiTokensSettingsPage() {
       </section>
 
       <section className="flex flex-col gap-2 text-sm">
-        <SectionHeading>Qué puede cargar (con «Carga Caja»)</SectionHeading>
+        <SectionHeading>Qué puede cargar y borrar (con «Carga Caja»)</SectionHeading>
         <ul className="flex flex-col gap-2">
           {WRITE_TOOLS.map((t) => (
             <li key={t.name} className="rounded-lg border border-amber-500/30 px-3 py-2">

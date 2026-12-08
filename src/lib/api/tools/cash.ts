@@ -105,6 +105,10 @@ const listCashMovements = defineTool({
       .describe("Filtrar por cuentas (ids de list_accounts). Una principal incluye sus subcuentas; un egreso entra por origen o destino."),
     category_id: z.string().optional().describe("Categoría de egreso (\"__none__\" = sin categoría)"),
     limit: z.number().int().min(1).max(2000).default(500).describe("Máximo de movimientos en la lista (los totales cuentan todos)"),
+    only_this_agent: z
+      .boolean()
+      .default(false)
+      .describe("Solo los que cargó este mismo token (para revisar o borrar lo que cargaste)"),
   }),
   async run(args, actor) {
     assertRange(args.from, args.to);
@@ -114,11 +118,14 @@ const listCashMovements = defineTool({
         ? prisma.paymentMethod.findMany({ select: { id: true, parentId: true } })
         : Promise.resolve([]),
     ]);
-    const { incomes, expenses } = filterCashMovements(detail, {
+    const filtered = filterCashMovements(detail, {
       accountIds: expandAccountIds(args.account_ids ?? [], methods),
       categoryId: args.category_id,
       type: args.type,
     });
+    const mine = (m: CashMovementRow) => !args.only_this_agent || m.apiTokenId === actor.tokenId;
+    const incomes = filtered.incomes.filter(mine);
+    const expenses = filtered.expenses.filter(mine);
     const all = [...incomes, ...expenses].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const income = sumByCurrency(incomes);
     const expense = sumByCurrency(expenses);
