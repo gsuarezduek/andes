@@ -22,6 +22,7 @@ import { syncAutoInvoice } from "@/lib/auto-invoice";
 import { BITCOIN_ACCOUNT_ERROR } from "@/lib/account-transfers";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { autoUnverifyRoomBooking } from "@/lib/room-booking-verification-server";
+import { resolveMovementDate } from "@/lib/cash-movement-date";
 
 const createMovementSchema = z.object({
   description: z.string().trim().min(1).max(500),
@@ -94,6 +95,11 @@ export async function createCashMovement(type: "income" | "expense", formData: F
     throw new Error("Para facturar hace falta el Nombre/Razón Social y el CUIT.");
   }
 
+  // Fecha del movimiento (v163): vacío u hoy = ahora; un día anterior se
+  // guarda en `createdAt` y `recordedAt` deja constancia de cuándo se cargó.
+  const date = resolveMovementDate(formData.get("date")?.toString());
+  if (!date.ok) throw new Error(date.error);
+
   const method = await prisma.paymentMethod.findUnique({ where: { id: paymentMethodId } });
   if (!method) throw new Error("Medio de pago inválido");
   if (method.isBitcoin) throw new Error(BITCOIN_ACCOUNT_ERROR);
@@ -148,6 +154,8 @@ export async function createCashMovement(type: "income" | "expense", formData: F
         invoicingCuit: needsInvoice ? invoicingCuit! : null,
         createdById: user.id,
         createdByName: displayName(user),
+        createdAt: date.createdAt,
+        recordedAt: date.backdated ? new Date() : null,
       },
     });
     // Comisión automática del medio de pago (no aplica a garantías; cada

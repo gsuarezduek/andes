@@ -12,7 +12,7 @@ import { ChevronRightIcon } from "@/components/ui/icons";
 import { CurrencyToggle } from "@/components/cash/currency-toggle";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import { formatMoney } from "@/lib/contract";
-import { formatDateTime } from "@/lib/datetime";
+import { formatDate, formatDateTime } from "@/lib/datetime";
 import { updateCashMovement, deleteCashMovement, requestCashMovementDeletion } from "@/app/(app)/caja/actions";
 import { useCashViewer } from "@/components/cash/cash-viewer-context";
 import { ChangeRequestBox } from "@/components/cash/change-request-box";
@@ -221,7 +221,17 @@ export function MovementDetailModal({
                   }
                 />
               )}
-              <DetailRow label="Cargado por" value={`${movement.createdByName} · ${formatDateTime(movement.createdAt)}`} />
+              {movement.recordedAt ? (
+                <>
+                  <DetailRow label="Fecha" value={formatDate(movement.createdAt)} />
+                  <DetailRow
+                    label="Cargado por"
+                    value={`${movement.createdByName} · ${formatDateTime(movement.recordedAt)}`}
+                  />
+                </>
+              ) : (
+                <DetailRow label="Cargado por" value={`${movement.createdByName} · ${formatDateTime(movement.createdAt)}`} />
+              )}
               {movement.lastEditedAt && (
                 <DetailRow
                   label="Editado por"

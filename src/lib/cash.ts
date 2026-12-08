@@ -96,6 +96,8 @@ export type CashMovementRow = {
   roomBookingLabel: string | null;
   createdByName: string;
   createdAt: Date;
+  // Cuándo se cargó de verdad, si se cargó con una fecha anterior (v163).
+  recordedAt: Date | null;
   // Última edición real (no borrado) de este movimiento, si tiene — se
   // muestra en el lugar mismo donde se ve el movimiento (no en una sección
   // aparte), dentro del modal de `MovementRow`.
@@ -219,6 +221,7 @@ function toCashMovementRow(r: RawMovement): CashMovementRow {
       : null,
     createdByName: r.createdByName ?? AUTO_IMPORT_CREATOR_LABEL,
     createdAt: r.createdAt,
+    recordedAt: r.recordedAt,
     lastEditedByName: r.edits[0]?.editedByName ?? null,
     lastEditedAt: r.edits[0]?.createdAt ?? null,
     lastEditApprovedByName: r.edits[0]?.approvedByName ?? null,

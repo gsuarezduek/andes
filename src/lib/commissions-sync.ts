@@ -11,7 +11,10 @@ export type CommissionActor = { id: string | null; name: string | null };
 
 const DESCRIPTION_MAX = 500;
 
-type CommissionSource = { description: string; amount: number; currency: Currency };
+// `createdAt`: la comisión toma la fecha del movimiento que la origina (que
+// puede estar cargado con otra fecha que la de hoy, v163), así cae en el mismo
+// día/mes en Caja y Reportes.
+type CommissionSource = { description: string; amount: number; currency: Currency; createdAt: Date };
 
 /**
  * Deja el egreso derivado de una comisión en el estado que corresponde hoy:
@@ -58,6 +61,7 @@ async function applyCommission(
         categoryId: category?.id ?? null,
         categoryName: category?.name ?? null,
         commissionSourceId: sourceId,
+        createdAt: source.createdAt,
         createdById: actor.id,
         createdByName: actor.name,
       },
@@ -138,7 +142,7 @@ export async function syncCommission(tx: Tx, incomeId: string, actor: Commission
     tx,
     incomeId,
     eligible,
-    { description: income.description, amount: Number(income.amount), currency: income.currency },
+    { description: income.description, amount: Number(income.amount), currency: income.currency, createdAt: income.createdAt },
     config,
     method,
     actor,
@@ -193,7 +197,7 @@ export async function syncExpenseCommission(tx: Tx, expenseId: string, actor: Co
     tx,
     expenseId,
     eligible,
-    { description: expense.description, amount: Number(expense.amount), currency: expense.currency },
+    { description: expense.description, amount: Number(expense.amount), currency: expense.currency, createdAt: expense.createdAt },
     config,
     method,
     actor,

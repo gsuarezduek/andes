@@ -191,3 +191,12 @@ Pedido del dueño: además de "Total" y "Por mes" (v102), un tercer botón **"Pe
 - Arranca con el mes que se estaba mirando completo o, viniendo de "Total", del 1° del mes actual a hoy. Un extremo vacío no limita de ese lado; con las fechas invertidas se lee al derecho.
 - `InvoicingMonth` pasó a `InvoicingPeriod` (`all`/`month`/`range`) en `src/lib/invoicing-period.ts`, con `isInInvoicingPeriod` e `initialInvoicingRange` (testeadas). Todo client-side, sin migración.
 - tsc, lint, 1350 tests y build en verde; verificado con Playwright a 375px contra la base local, incluido un ingreso de las 23:30 (datos de prueba borrados). **Sin desplegar todavía.**
+
+## v163 — Caja: fecha al cargar un ingreso o egreso
+
+Pedido del dueño: cuando algo se carga otro día, no depender de Claude Code para corregir la fecha en la base. Movimientos → +Ingreso/+Egreso (y el mismo formulario en la página de una cuenta) tiene un campo **Fecha** (`DateField`), que arranca en hoy.
+- La fecha va a `CashMovement.createdAt`, que es la fecha del movimiento en todo Caja, Saldos y Reportes. Un día anterior se guarda a la misma hora de Mendoza en que se carga. Regla pura `resolveMovementDate` (`src/lib/cash-movement-date.ts`, testeada): no se aceptan fechas futuras ni de hace más de un año. El formulario valida lo mismo antes de mandar (en producción Next oculta el mensaje de un error tirado por la acción).
+- **Auditoría**: columna nueva `CashMovement.recordedAt` (cuándo se cargó de verdad; null si se cargó en el mismo día de su fecha). El detalle del movimiento muestra "Fecha" + "Cargado por … · {cuándo se cargó}".
+- La comisión automática del medio de pago toma la fecha del movimiento que la origina (`applyCommission`, antes quedaba con la de hoy).
+- Cualquier rol (igual que cargar). No cambia editar: la fecha de un movimiento ya cargado sigue sin editarse desde la app.
+- Migración `add_cash_movement_recorded_at`. tsc/lint/1455 tests en verde; verificado con Playwright a 375px contra la base local (ingreso con fecha 05/12, garantía con fecha 10/11, fecha futura bloqueada, comisión del 5% con la misma fecha que el ingreso; datos de prueba borrados).

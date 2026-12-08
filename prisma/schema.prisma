@@ -1783,7 +1783,11 @@ model CashMovement {
   deletedBy     User?     @relation("CashMovementDeleter", fields: [deletedById], references: [id])
   deletedByName String?   @map("deleted_by_name")
 
-  createdAt DateTime @default(now()) @map("created_at")
+  // Fecha del movimiento (la que usan Caja y Reportes). Al cargarlo a mano se
+  // puede elegir un día anterior (v163); en ese caso `recordedAt` guarda cuándo
+  // se cargó de verdad. Null = se cargó el mismo día de su fecha.
+  createdAt  DateTime  @default(now()) @map("created_at")
+  recordedAt DateTime? @map("recorded_at")
 
   edits          CashMovementEdit[]
   changeRequests CashMovementChangeRequest[]

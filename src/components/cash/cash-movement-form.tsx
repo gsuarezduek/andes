@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { PaymentMethodOwnership } from "@prisma/client";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Button } from "@/components/ui/button";
-import { TextField, TextareaField, SelectField } from "@/components/ui/fields";
+import { DateField, TextField, TextareaField, SelectField } from "@/components/ui/fields";
 import { RentalPicker } from "@/components/cash/rental-picker";
 import { CurrencyToggle } from "@/components/cash/currency-toggle";
 import { FixedAccountField } from "@/components/cash/fixed-account-field";
@@ -13,6 +13,8 @@ import { MovementDetailModal } from "@/components/cash/movement-row";
 import { createCashMovement } from "@/app/(app)/caja/actions";
 import type { CashMovementRow, RentalPickerOption, RoomBookingPickerOption } from "@/lib/cash";
 import type { Currency } from "@/lib/currency";
+import { formatDateInput } from "@/lib/datetime";
+import { resolveMovementDate } from "@/lib/cash-movement-date";
 
 type PaymentMethodOption = { id: string; name: string; requiresNote: boolean; ownership: PaymentMethodOwnership };
 type ExpenseCategoryOption = { id: string; name: string };
@@ -55,6 +57,13 @@ export function CashMovementForm({
   const [recipientPaymentMethodId, setRecipientPaymentMethodId] = useState("");
   const [currency, setCurrency] = useState<Currency>("ars");
   const [needsInvoice, setNeedsInvoice] = useState(false);
+  // Fecha del movimiento (v163): arranca en hoy; si se carga otro día, se elige
+  // la fecha en que pasó. Controlado para que sobreviva a un error del submit.
+  const [todayKey] = useState(() => formatDateInput(new Date()));
+  const [date, setDate] = useState(todayKey);
+  // Misma regla que el servidor, acá para mostrar el motivo: en producción
+  // Next oculta el mensaje de un error tirado por la Server Action.
+  const dateCheck = resolveMovementDate(date);
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState<CashMovementRow | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -83,6 +92,7 @@ export function CashMovementForm({
     setRecipientPaymentMethodId("");
     setCurrency("ars");
     setNeedsInvoice(false);
+    setDate(todayKey);
     setError(undefined);
   }
 
@@ -134,6 +144,15 @@ export function CashMovementForm({
         <TextField id="amount" label="Monto" type="number" step="0.01" min="0" prefix="$" required />
         <CurrencyToggle value={currency} onChange={setCurrency} />
       </div>
+      <DateField
+        id="movementDate"
+        label="Fecha"
+        hint={date && date !== todayKey ? "Se carga con esta fecha, no la de hoy" : "Si pasó otro día, cambiala"}
+        error={dateCheck.ok ? undefined : dateCheck.error}
+        value={date}
+        onChange={setDate}
+      />
+      <input type="hidden" name="date" value={date} />
       {fixedAccounts ? (
         <FixedAccountField
           id="paymentMethodId"
@@ -229,7 +248,7 @@ export function CashMovementForm({
         </>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <SubmitButton pendingLabel="Guardando…" disabled={!paymentMethodId}>
+      <SubmitButton pendingLabel="Guardando…" disabled={!paymentMethodId || !dateCheck.ok}>
         {mode === "income" ? "Agregar ingreso" : "Agregar egreso"}
       </SubmitButton>
     </form>
