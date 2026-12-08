@@ -219,6 +219,7 @@ export default async function CajaPage({
   const garantias = (
     <GuaranteesSection
       guarantees={await getGuarantees(canSeeFinanceOnly)}
+      canExport={isAdmin}
       paymentMethods={paymentMethods}
       expenseCategories={expenseCategories}
     />

@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Button } from "@/components/ui/button";
-import { DateField } from "@/components/ui/fields";
 import { PendingInvoiceCard } from "./pending-invoice-card";
 import { InvoiceLauncher } from "./invoice-launcher";
+import { DatePeriodPicker } from "./date-period-picker";
 import { CurrencyTotalsDisplay } from "./currency-totals-display";
 import { formatMoney } from "@/lib/contract";
 import { formatDate } from "@/lib/datetime";
@@ -13,14 +13,12 @@ import { sumByCurrency } from "@/lib/currency";
 import { invoiceGroup, type InvoiceGroup } from "@/lib/invoicing-rules";
 import {
   incomeDayKey,
-  initialInvoicingRange,
   invoiceLogDayKey,
   invoicingMonthOptions,
   isInInvoicingPeriod,
   summarizeInvoicing,
   type InvoicingPeriod,
 } from "@/lib/invoicing-period";
-import { formatDateInput } from "@/lib/datetime";
 import { deleteInvoice } from "@/app/(app)/caja/invoicing-actions";
 import type { CashMovementRow, Invoicing } from "@/lib/cash";
 import type { InvoiceRow } from "@/lib/invoices";
@@ -87,7 +85,7 @@ export function InvoicingSection({ invoicing, invoices }: { invoicing: Invoicing
 
   return (
     <div className="flex flex-col gap-5">
-      <PeriodPicker period={period} monthOptions={monthOptions} onChange={setPeriod} />
+      <DatePeriodPicker idPrefix="invoicing" period={period} monthOptions={monthOptions} onChange={setPeriod} />
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-center">
@@ -221,106 +219,6 @@ export function InvoicingSection({ invoicing, invoices }: { invoicing: Invoicing
 
 function countLabel(n: number) {
   return n === 1 ? "1 ingreso" : `${n} ingresos`;
-}
-
-/**
- * "Total" (todo el historial, la vista de siempre), "Por mes", con flechas
- * para ir al mes anterior/siguiente entre los que tienen datos, o
- * "Personalizado", con fecha desde y hasta.
- */
-function PeriodPicker({
-  period,
-  monthOptions: options,
-  onChange,
-}: {
-  period: InvoicingPeriod;
-  monthOptions: { key: string; label: string }[];
-  onChange: (p: InvoicingPeriod) => void;
-}) {
-  const month = period.kind === "month" ? period.month : null;
-  const setMonth = (key: string) => onChange({ kind: "month", month: key });
-  const currentKey = formatDateInput(new Date()).slice(0, 7);
-  const index = options.findIndex((o) => o.key === month);
-  const older = index >= 0 ? options[index + 1] : undefined;
-  const newer = index > 0 ? options[index - 1] : undefined;
-
-  const pill = (active: boolean) =>
-    `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-      active ? "bg-foreground text-background" : "border border-foreground/15 text-foreground/60 hover:border-foreground/30"
-    }`;
-  const arrow =
-    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-foreground/15 text-foreground/60 disabled:opacity-30";
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex gap-1.5">
-        <button type="button" className={pill(period.kind === "all")} aria-pressed={period.kind === "all"} onClick={() => onChange({ kind: "all" })}>
-          Total
-        </button>
-        <button
-          type="button"
-          className={pill(period.kind === "month")}
-          aria-pressed={period.kind === "month"}
-          onClick={() => period.kind !== "month" && setMonth(currentKey)}
-        >
-          Por mes
-        </button>
-        <button
-          type="button"
-          className={pill(period.kind === "range")}
-          aria-pressed={period.kind === "range"}
-          onClick={() => onChange(initialInvoicingRange(period, new Date()))}
-        >
-          Personalizado
-        </button>
-      </div>
-      {month !== null && (
-        <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
-          <button
-            type="button"
-            className={arrow}
-            disabled={!older}
-            onClick={() => older && setMonth(older.key)}
-            aria-label="Mes anterior"
-          >
-            ‹
-          </button>
-          <select
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="h-9 min-w-0 flex-1 rounded-lg border border-foreground/15 bg-background px-2 text-sm sm:w-52 sm:flex-none"
-            aria-label="Mes"
-          >
-            {options.map((o) => (
-              <option key={o.key} value={o.key}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className={arrow}
-            disabled={!newer}
-            onClick={() => newer && setMonth(newer.key)}
-            aria-label="Mes siguiente"
-          >
-            ›
-          </button>
-        </div>
-      )}
-      {period.kind === "range" && (
-        <div className="grid w-full grid-cols-2 gap-2 sm:max-w-sm">
-          <DateField
-            id="invoicing_from"
-            label="Desde"
-            value={period.from}
-            onChange={(from) => onChange({ ...period, from })}
-          />
-          <DateField id="invoicing_to" label="Hasta" value={period.to} onChange={(to) => onChange({ ...period, to })} />
-        </div>
-      )}
-    </div>
-  );
 }
 
 function byNewest(a: CashMovementRow, b: CashMovementRow) {

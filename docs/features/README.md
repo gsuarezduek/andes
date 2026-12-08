@@ -200,3 +200,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v161 — WhatsApp: «Por responder» (el cliente escribió último, menos de 30 días) reemplaza a «Sin cerrar» en el Inicio; filtro «Esperando al cliente»; «Cerrar» con motivo y cierre automático por inactividad (apagado hasta el OK del dueño) | [whatsapp](whatsapp.md) |
 | v162 — El bot y las plantillas toman el traslado al aeropuerto de la web (antes, un monto viejo escrito en Políticas); variable `{{entrega_aeropuerto}}` | [whatsapp](whatsapp.md) |
 | v163 — Caja: campo Fecha al cargar un ingreso o egreso (otro día, sin tocar la base); `recordedAt` guarda cuándo se cargó; la comisión toma la misma fecha | [caja](caja.md) |
+| v164 — Garantías: filtro por fecha (Total / Por mes / Personalizado, por toma o resolución) con Tomado/Cobrado/Devuelto del período, y exportar CSV | [caja](caja.md) |
