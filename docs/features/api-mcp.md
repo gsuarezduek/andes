@@ -15,3 +15,15 @@ Pedido del dueño ("lo que más ayudaría"): que las rutinas no dependan del log
 - `/api/mcp` y `/api/v1` quedan **fuera del proxy de sesión** (`src/proxy.ts`); el token se valida en cada handler.
 - **Conectar**: Claude Code → `claude mcp add --transport http andes https://<app>/api/mcp --header "Authorization: Bearer andes_…"`. Los conectores de claude.ai piden OAuth, que todavía no está (si hace falta, es el próximo paso).
 - tsc/lint/1467 tests (+12 en `src/lib/api/__tests__`) y build en verde. Verificado contra la base local: token creado desde la pantalla a 375px, las 6 herramientas por curl (MCP y REST), errores de uso, **cliente oficial `@modelcontextprotocol/sdk` 1.32** (connect, listTools, callTool), revocar desde la pantalla (401 en el acto), token de un empleado y de un admin desactivado (403), empleado redirigido fuera de la pantalla. Datos de prueba borrados. **Desplegado en Railway el 08/12/2026** (commit `0c16567`, migración aplicada): en producción `/api/mcp` y `/api/v1` contestan 401 sin token. Falta crear el primer token real y probar una rutina contra producción.
+
+## v166 — Más consultas para agentes: flota, disponibilidad, alertas, Habitaciones, tareas y Reportes
+
+Pedido del dueño (ya conectó Grok con un token de v165; no hace falta OAuth para eso). Seis herramientas nuevas de solo lectura, todas reusando la consulta de la pantalla:
+- `list_vehicles`: flota con estado, km, próximo service, tarifa del día, alquiler en curso y próxima reserva (propia y de terceros).
+- `check_availability`: autos libres entre dos fechas (opcional con horas y filtro de modelo), con la cotización de la web. Usa `findAvailableVehicles` del bot (mismos límites: retiro desde hoy, hasta 180 días adelante, rango de 60 días); a diferencia del bot, devuelve todos los autos con patente.
+- `get_alerts`: las alertas del Home (`getDashboardData`): devoluciones vencidas, services, reservas sin auto, terminados con saldo.
+- `list_room_bookings`: estadías que se pisan con un rango, con cobrado y saldo en la moneda del total (`roomPaidTotal`). Sin espejos ni bloqueos automáticos, salvo que se pidan; se traen 30 días de margen para que la detección de espejos (`findMirroredIds`, en cadena) no cambie en los bordes.
+- `list_tasks`: pendientes como en Tareas (`getPendingTasks`, con vencidas y "vence hoy") o terminadas en un rango; filtro por asignado y prioridad.
+- `get_report_summary`: los números de Reportes (`getReports`, respeta "Solo Finanzas") para este mes, el anterior o los últimos 3/6/12/24 meses.
+- Las herramientas pasan a un archivo por área (`src/lib/api/tools/`), con las piezas comunes en `tool-kit.ts`; `READ_TOOLS` (`read-tools.ts`) sigue siendo la única lista.
+- Verificado contra la base local: las 12 herramientas por REST y MCP, errores de uso (fecha pasada, una sola hora, terminadas sin rango), espejo y bloqueo de Habitaciones ocultos con datos de prueba (borrados). tsc/lint/1467 tests y build en verde.

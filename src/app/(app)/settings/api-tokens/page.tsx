@@ -23,8 +23,9 @@ async function appBaseUrl(): Promise<string> {
 
 /**
  * Configuración → Acceso para agentes (v165): tokens de solo lectura para que
- * rutinas y agentes consulten reservas, Caja y garantías por MCP (`/api/mcp`)
- * o REST (`/api/v1`) sin depender del login en el navegador.
+ * rutinas y agentes consulten Andes por MCP (`/api/mcp`) o REST (`/api/v1`)
+ * sin depender del login en el navegador. La lista de qué pueden consultar
+ * sale de `READ_TOOLS` (v166 sumó flota, Habitaciones, tareas y Reportes).
  */
 export default async function ApiTokensSettingsPage() {
   await requireAdmin();
@@ -39,9 +40,9 @@ export default async function ApiTokensSettingsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Acceso para agentes</h1>
           <p className="text-sm text-foreground/60">
-            Tokens de <strong>solo lectura</strong> para que una rutina o un agente (Claude, scripts) consulte reservas,
-            Caja y garantías sin iniciar sesión. Cada token actúa con los permisos de quien lo creó y deja de andar si
-            lo revocás o si ese usuario pierde el acceso de administrador.
+            Tokens de <strong>solo lectura</strong> para que una rutina o un agente (Claude, Grok, scripts) consulte
+            reservas, Caja, flota, Habitaciones, tareas y Reportes sin iniciar sesión. Cada token actúa con los permisos
+            de quien lo creó y deja de andar si lo revocás o si ese usuario pierde el acceso de administrador.
           </p>
         </div>
         <ButtonLink href="/settings" variant="secondary">

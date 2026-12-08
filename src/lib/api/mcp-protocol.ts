@@ -11,7 +11,8 @@ export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", 
 export const MCP_SERVER_INFO = { name: "andes", title: "Andes — MDZ Rent a Car", version: "1.0.0" };
 
 const INSTRUCTIONS =
-  "Datos de solo lectura de Andes (MDZ Rent a Car, Mendoza): reservas de autos, Caja (movimientos, saldos, cuentas) y garantías. " +
+  "Datos de solo lectura de Andes (MDZ Rent a Car, Mendoza): reservas de autos, Caja (movimientos, saldos, cuentas, garantías), " +
+  "flota y disponibilidad por fechas, alertas del día, estadías de Habitaciones, tareas del equipo y Reportes. " +
   "Fechas de entrada YYYY-MM-DD en hora de Mendoza (America/Argentina/Mendoza); las de salida vienen en ISO (UTC) y en hora local. " +
   "Montos en la moneda indicada: pesos (ars) y dólares (usd) nunca se suman entre sí.";
 

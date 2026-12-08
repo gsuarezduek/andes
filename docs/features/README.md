@@ -203,3 +203,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v163 — Caja: campo Fecha al cargar un ingreso o egreso (otro día, sin tocar la base); `recordedAt` guarda cuándo se cargó; la comisión toma la misma fecha | [caja](caja.md) |
 | v164 — Garantías: filtro por fecha (Total / Por mes / Personalizado, por toma o resolución) con Tomado/Cobrado/Devuelto del período, y exportar CSV | [caja](caja.md) |
 | v165 — Acceso para agentes: tokens de solo lectura, servidor MCP (`/api/mcp`) y REST (`/api/v1`) con reservas, Caja, saldos y garantías | [api-mcp](api-mcp.md) |
+| v166 — API para agentes: flota, disponibilidad por fechas, alertas del día, estadías de Habitaciones, tareas y Reportes | [api-mcp](api-mcp.md) |
