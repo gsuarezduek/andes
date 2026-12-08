@@ -258,4 +258,5 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - **Cierre automático** (`closeInactiveConversations`): cierra las que no tienen mensajes de nadie en 30 días, con motivo `inactive`. Queda afuera lo fijado, las postulaciones y los teléfonos de entrenamiento. Lo corre el cron de `/api/sync` **solo si `WhatsAppBotConfig.autoCloseInactive` está prendido** (default apagado, solo un admin lo cambia, en Bot → Bandeja, donde además dice cuántas cerraría hoy). No borra conversaciones ni mensajes, y no toca consultas ni métricas.
 - Se sacó de Bandeja el campo «Horas para hacer seguimiento» (`inquiryFollowUpHours` queda en la base sin uso) y se borró `isInquiryDue`.
 - Migración `whatsapp_close_reason`, aplicada en local. tsc, lint y 1441 tests en verde. Probado en local a 375px con chats de prueba: conteos de las pestañas, aviso del Inicio, badge «Inactiva», botón «Cerrar» en lote y vista previa de Bandeja.
+- **Desplegado** (la migración ya corrió en Railway). El cierre automático sigue apagado.
 - **Pendiente:** el dueño da el OK con el número de la vista previa y recién ahí se prende el cierre automático.
