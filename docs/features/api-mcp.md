@@ -64,3 +64,4 @@ Pedido del dueño: que Grok pueda deshacer sus propias cargas.
   - deja borrar uno cargado hoy con fecha anterior;
   - Caja a 375px muestra los borrados «vía agente».
   - Datos de prueba borrados. tsc, lint, 1472 tests (+5) y build en verde.
+- **Desplegado en Railway el 08/12/2026** (commit `a5785b9`).
