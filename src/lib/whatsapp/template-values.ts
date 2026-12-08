@@ -24,27 +24,34 @@ import { formatLongRentalTiers, parseLongRentalTiers, DEFAULT_LONG_RENTAL_TIERS,
  *   `MAX_PRICE_HORIZON_DAYS` no hay precio confirmado: queda sin valor
  *   (decisión del dueño: no usar la tarifa de hoy para una fecha lejana).
  * - Franquicias, km, pack de km y hora extra: Configuración → Condiciones.
- * - Recargo con tarjeta y entrega en hotel: lo que cobra la web (VikRentCar).
+ * - Recargo con tarjeta y entrega en hotel o aeropuerto: lo que cobra la web (VikRentCar).
  * - Descuentos (v156): transferencia/cripto de la web, efectivo de Medios de
  *   pago y alquiler largo de Condiciones — los mismos números que usa el bot.
  */
 
 const pct = (n: number) => `${n.toLocaleString("es-AR")}%`;
 
-/** "Hotel en Ciudad de Mendoza Auto/Camioneta" ↔ oficina, un tramo, como lo cobra la web. */
-export function hotelDeliveryFees(catalog: LocationCatalog): { car: number | null; truck: number | null } {
+/**
+ * Lugar de la web cuyo nombre tiene `keyword` ("Hotel en Ciudad de Mendoza
+ * Auto/Camioneta", "Aeropuerto Mendoza Auto/Camioneta") ↔ oficina, un tramo,
+ * como lo cobra la web.
+ */
+function placeDeliveryFees(catalog: LocationCatalog, keyword: string): { car: number | null; truck: number | null } {
   const office = defaultPlaceId(catalog.places);
   const fee = (truck: boolean) => {
-    const hotel = catalog.places.find((p) => {
+    const place = catalog.places.find((p) => {
       const name = p.name.toLowerCase();
-      return name.includes("hotel") && name.includes("camioneta") === truck;
+      return name.includes(keyword) && name.includes("camioneta") === truck;
     });
-    if (office == null || !hotel || hotel.id === office) return null;
-    const found = findLocationFee(catalog.fees, office, hotel.id);
+    if (office == null || !place || place.id === office) return null;
+    const found = findLocationFee(catalog.fees, office, place.id);
     return found ? locationFeeAmount(found, 1) : null;
   };
   return { car: fee(false), truck: fee(true) };
 }
+
+export const hotelDeliveryFees = (catalog: LocationCatalog) => placeDeliveryFees(catalog, "hotel");
+export const airportDeliveryFees = (catalog: LocationCatalog) => placeDeliveryFees(catalog, "aeropuerto");
 
 type WpMethod = { name: string; active: boolean | null; priceAdjustmentValue: number | null; priceAdjustmentUnit: "percent" | "fixed" | null };
 
@@ -229,6 +236,16 @@ export function buildTemplateVariables(input: TemplateValueInputs): TemplateVari
   });
   const hotel = hotelDeliveryFees(input.catalog);
   carTruck("entrega_hotel", "Pagos y extras", "Entrega en hotel, por tramo", hotel.car, hotel.truck, ["hotel"], "la web no tiene el costo del hotel");
+  const airport = airportDeliveryFees(input.catalog);
+  carTruck(
+    "entrega_aeropuerto",
+    "Pagos y extras",
+    "Entrega en el aeropuerto, por tramo",
+    airport.car,
+    airport.truck,
+    ["aeropuerto"],
+    "la web no tiene el costo del aeropuerto",
+  );
 
   return vars;
 }

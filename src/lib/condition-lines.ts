@@ -21,12 +21,13 @@ export type GeneralConditions = {
   /**
    * Solo el bot (los mismos valores que las variables de las plantillas,
    * `template-values.ts`): pack de km, hora extra, recargo con tarjeta de la
-   * web y entrega en hotel por tramo (catálogo de VikRentCar).
+   * web y entrega en hotel o aeropuerto por tramo (catálogo de VikRentCar).
    */
   kmPack?: { car: number | null; truck: number | null };
   extraHourPercent?: number | null;
   cardSurcharge?: string | null;
   hotelDelivery?: { car: number | null; truck: number | null };
+  airportDelivery?: { car: number | null; truck: number | null };
 };
 
 /** "$20000" o "$20000 en autos; $35000 en camionetas". */
@@ -67,6 +68,11 @@ export function buildConditionLines(conditions: GeneralConditions | null): strin
   if (conditions.hotelDelivery?.car != null) {
     lines.push(
       `Entrega o retiro en un hotel de la Ciudad de Mendoza: ${carTruckText(conditions.hotelDelivery.car, conditions.hotelDelivery.truck)} por tramo.`,
+    );
+  }
+  if (conditions.airportDelivery?.car != null) {
+    lines.push(
+      `Entrega o retiro en el aeropuerto de Mendoza: ${carTruckText(conditions.airportDelivery.car, conditions.airportDelivery.truck)} por tramo (retiro y devolución se cobran por separado).`,
     );
   }
   return lines;

@@ -61,12 +61,14 @@ describe("buildConditionLines", () => {
       extraHourPercent: 10,
       cardSurcharge: "0%",
       hotelDelivery: { car: 27500, truck: 33000 },
+      airportDelivery: { car: 27500, truck: 33000 },
     });
     expect(lines).toEqual([
       "Pack de km adicional (200 km): $20000 en autos; $35000 en camionetas por pack.",
       "Hora extra: 10% de la tarifa diaria por cada hora.",
       "Recargo al pagar con tarjeta en la web: 0%.",
       "Entrega o retiro en un hotel de la Ciudad de Mendoza: $27500 en autos; $33000 en camionetas por tramo.",
+      "Entrega o retiro en el aeropuerto de Mendoza: $27500 en autos; $33000 en camionetas por tramo (retiro y devolución se cobran por separado).",
     ]);
   });
 });

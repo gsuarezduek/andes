@@ -260,3 +260,11 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - Migración `whatsapp_close_reason`, aplicada en local. tsc, lint y 1441 tests en verde. Probado en local a 375px con chats de prueba: conteos de las pestañas, aviso del Inicio, badge «Inactiva», botón «Cerrar» en lote y vista previa de Bandeja.
 - **Desplegado** (la migración ya corrió en Railway). El cierre automático sigue apagado.
 - **Pendiente:** el dueño da el OK con el número de la vista previa y recién ahí se prende el cierre automático.
+
+## v162 — El bot y las plantillas toman el traslado al aeropuerto de la web
+
+- El bot cotizaba el aeropuerto con un monto escrito a mano en Políticas («Tarifas de traslado…»: $20.000 autos / $26.000 camionetas), cuando la web cobra $27.500 / $33.000 por tramo (oficina ↔ «Aeropuerto Mendoza Auto/Camioneta»).
+- Ahora se calcula igual que el hotel: `placeDeliveryFees` en `template-values.ts` (`hotelDeliveryFees` y `airportDeliveryFees` la usan). El bot lo recibe en las condiciones generales («Entrega o retiro en el aeropuerto de Mendoza: … por tramo») y hay una variable de plantilla nueva, `{{entrega_aeropuerto}}` (`:auto` / `:camioneta`).
+- El encabezado de las condiciones del prompt aclara que esos montos mandan sobre los escritos en Políticas o documentos (mismo criterio que la lista de precios, v156). La instrucción de cotización remite al monto de las condiciones.
+- tsc, lint y 1442 tests en verde. En local a 375px, Plantillas → «Insertar dato» muestra el aeropuerto a $27.500 / $33.000. El prompt real del bot no se probó contra la IA (no hay clave en local).
+- **Pendiente del dueño:** borrar de Políticas el tema «Tarifas de traslado (retiro/devolución en el aeropuerto)».

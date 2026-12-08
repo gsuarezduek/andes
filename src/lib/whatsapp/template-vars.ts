@@ -1,6 +1,6 @@
 /**
  * Variables de las plantillas rápidas de WhatsApp: `{{precio:polo}}`,
- * `{{franquicia:auto}}`, `{{entrega_hotel}}`… Los valores los arma el servidor
+ * `{{franquicia:auto}}`, `{{entrega_hotel}}`, `{{entrega_aeropuerto}}`… Los valores los arma el servidor
  * (`template-values.ts`) desde la fuente única —tarifas de los autos,
  * Configuración → Condiciones y el catálogo de VikRentCar— y acá se reemplazan.
  *
