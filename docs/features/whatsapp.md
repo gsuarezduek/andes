@@ -276,3 +276,4 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - **Decisiones propias, a confirmar:** fuera de horario el mensaje queda para el equipo y el bot no lo contesta después, al entrar en horario. Los teléfonos de entrenamiento ignoran el horario, igual que ignoran «Dejar de responder apenas un humano contesta». El Playground y el borrador con IA no miran el horario.
 - El chip del inbox muestra «Activo 20–08 h» cuando hay horario.
 - Migración `whatsapp_bot_schedule` (3 columnas en `whatsapp_bot_config`), aplicada en local. tsc, lint, build y 1484 tests en verde (+7). Probado en local a 375px: selector de horas con autoguardado y el chip del inbox.
+- **Desplegado** (la migración ya corrió en Railway). El horario queda apagado hasta que el dueño lo prenda.
