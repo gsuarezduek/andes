@@ -10,6 +10,7 @@ import { sendBotTextMessage } from "@/lib/whatsapp/send";
 import { generateBotReply } from "@/lib/whatsapp/bot/reply";
 import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT } from "@/lib/whatsapp/bot/context";
 import { findMatch } from "@/lib/whatsapp/bot/security";
+import { isWithinBotSchedule } from "@/lib/whatsapp/bot/schedule";
 import { setPendingConfirmation, setFollowUp } from "@/lib/whatsapp/conversations";
 
 const DEFAULT_HANDOFF_MESSAGE =
@@ -22,14 +23,21 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
   const conversation = await prisma.whatsAppConversation.findUnique({ where: { id: conversationId } });
   if (!conversation || !conversation.botEnabled) return;
 
-  // Un humano ya intervino en esta conversación puntual (desde Andes o a
-  // mano desde la app/WhatsApp Web): el bot no vuelve a meterse aunque nadie
-  // haya tocado el toggle a mano. Los teléfonos de entrenamiento son la
-  // excepción a propósito — permiten seguir probando el bot desde un número
-  // propio sin que la primera respuesta manual lo calle para siempre.
+  // Los teléfonos de entrenamiento son la excepción a propósito al horario y
+  // a `onlyNewConversations` — permiten seguir probando el bot desde un
+  // número propio a cualquier hora y sin que la primera respuesta manual lo
+  // calle para siempre.
   const isTrainingPhone = (config.trainingPhones as string[]).some(
     (p) => normalizePhone(p) === normalizePhone(conversation.phoneE164),
   );
+
+  // Fuera del horario del bot el mensaje queda para el equipo, como cualquier
+  // entrante sin responder. No se contesta después al entrar en horario.
+  if (!isTrainingPhone && !isWithinBotSchedule(config, new Date())) return;
+
+  // Un humano ya intervino en esta conversación puntual (desde Andes o a
+  // mano desde la app/WhatsApp Web): el bot no vuelve a meterse aunque nadie
+  // haya tocado el toggle a mano.
   if (config.onlyNewConversations && !isTrainingPhone) {
     const humanReplied = await prisma.whatsAppMessage.findFirst({
       where: { conversationId, OR: [{ sentById: { not: null } }, { sentViaApp: true }] },

@@ -16,6 +16,7 @@ import { ChatSortSelect } from "@/components/whatsapp/chat-sort-select";
 import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { GlobalBotToggle } from "@/components/whatsapp-bot/global-bot-toggle";
+import { scheduleShortLabel } from "@/lib/whatsapp/bot/schedule";
 import { BotTrainingPanel } from "@/components/whatsapp-bot/bot-training-panel";
 import { BotSettingsTabs } from "@/components/whatsapp-bot/bot-settings-tabs";
 import { PersonalityForm } from "@/components/whatsapp-bot/personality-form";
@@ -206,7 +207,7 @@ export default async function WhatsAppPage({
             </p>
           </div>
         }
-        globalToggle={<GlobalBotToggle enabled={botConfig.enabled} />}
+        globalToggle={<GlobalBotToggle enabled={botConfig.enabled} schedule={scheduleShortLabel(botConfig)} />}
       >
         <BotSettingsTabs
           personality={
@@ -216,6 +217,9 @@ export default async function WhatsAppPage({
               trainingPhones={botConfig.trainingPhones as string[]}
               prompt={botConfig.prompt}
               model={botConfig.model}
+              scheduleEnabled={botConfig.scheduleEnabled}
+              scheduleFromHour={botConfig.scheduleFromHour}
+              scheduleToHour={botConfig.scheduleToHour}
             />
           }
           policies={<PoliciesEditor policies={botConfig.policies as { topic: string; text: string }[]} />}

@@ -207,3 +207,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v167 — API para agentes: carga de ingresos y egresos de Caja con permiso aparte (`cash:write`), marcada «vía agente» y sin duplicados al reintentar | [api-mcp](api-mcp.md) |
 | v168 — API para agentes: el agente borra lo que cargó ese mismo token en las últimas 24 h, con el borrado de Caja | [api-mcp](api-mcp.md) |
 | v169 — Habitaciones: fix, la extensión de una estadía que Booking une en un solo evento ya no queda oculta | [habitaciones](habitaciones.md) |
+| v170 — Bot de WhatsApp: horario de atención configurable (por ejemplo, solo de 20 a 8), cruzando la medianoche | [whatsapp](whatsapp.md) |

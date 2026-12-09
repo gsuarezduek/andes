@@ -8,6 +8,9 @@ import { useAutosave } from "@/components/whatsapp-bot/use-autosave";
 import { useDebouncedCallback } from "@/lib/client/use-debounced-callback";
 import { updatePersonality } from "@/app/(app)/settings/whatsapp/bot/actions";
 import { BOT_MODELS, resolveBotModel } from "@/lib/whatsapp/bot/models";
+import { formatScheduleHour, scheduleLabel } from "@/lib/whatsapp/bot/schedule";
+
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 export function PersonalityForm({
   enabled: initialEnabled,
@@ -15,8 +18,14 @@ export function PersonalityForm({
   trainingPhones: initialTrainingPhones,
   prompt: initialPrompt,
   model: initialModel,
+  scheduleEnabled: initialScheduleEnabled,
+  scheduleFromHour: initialScheduleFromHour,
+  scheduleToHour: initialScheduleToHour,
 }: {
   enabled: boolean;
+  scheduleEnabled: boolean;
+  scheduleFromHour: number;
+  scheduleToHour: number;
   onlyNewConversations: boolean;
   trainingPhones: string[];
   prompt: string;
@@ -28,6 +37,10 @@ export function PersonalityForm({
   const [trainingPhones, setTrainingPhones] = useState(initialTrainingPhones);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [model, setModel] = useState(resolveBotModel(initialModel).id);
+  const [scheduleEnabled, setScheduleEnabled] = useState(initialScheduleEnabled);
+  const [scheduleFromHour, setScheduleFromHour] = useState(initialScheduleFromHour);
+  const [scheduleToHour, setScheduleToHour] = useState(initialScheduleToHour);
+  const schedule = scheduleLabel({ scheduleEnabled, scheduleFromHour, scheduleToHour });
 
   const debouncedSavePrompt = useDebouncedCallback((value: string) => {
     run(() => updatePersonality({ prompt: value.trim() }));
@@ -56,6 +69,62 @@ export function PersonalityForm({
         Con esto apagado, ningún mensaje entrante recibe respuesta automática — el resto del inbox sigue funcionando
         normal.
       </p>
+
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          checked={scheduleEnabled}
+          onChange={(e) => {
+            setScheduleEnabled(e.target.checked);
+            run(() => updatePersonality({ scheduleEnabled: e.target.checked }));
+          }}
+          className="h-4 w-4"
+        />
+        Responder solo en un horario
+      </label>
+      {scheduleEnabled ? (
+        <div className="-mt-2 flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-3">
+            <SelectField
+              id="scheduleFromHour"
+              label="Desde"
+              value={scheduleFromHour}
+              onChange={(e) => {
+                const hour = Number(e.target.value);
+                setScheduleFromHour(hour);
+                run(() => updatePersonality({ scheduleFromHour: hour }));
+              }}
+            >
+              {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {formatScheduleHour(h)}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="scheduleToHour"
+              label="Hasta"
+              value={scheduleToHour}
+              onChange={(e) => {
+                const hour = Number(e.target.value);
+                setScheduleToHour(hour);
+                run(() => updatePersonality({ scheduleToHour: hour }));
+              }}
+            >
+              {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {formatScheduleHour(h)}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <p className="text-xs text-foreground/50">
+            {schedule
+              ? `Responde ${schedule} (hora de Mendoza), todos los días. Fuera de ese horario no contesta: los mensajes quedan para el equipo y el bot no los responde después. Los teléfonos de entrenamiento lo ignoran.`
+              : "Con «Desde» igual a «Hasta» responde las 24 horas."}
+          </p>
+        </div>
+      ) : null}
 
       <label className="flex items-center gap-2 text-sm font-medium">
         <input

@@ -268,3 +268,11 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - El encabezado de las condiciones del prompt aclara que esos montos mandan sobre los escritos en Políticas o documentos (mismo criterio que la lista de precios, v156). La instrucción de cotización remite al monto de las condiciones.
 - tsc, lint y 1442 tests en verde. En local a 375px, Plantillas → «Insertar dato» muestra el aeropuerto a $27.500 / $33.000. El prompt real del bot no se probó contra la IA (no hay clave en local).
 - **Desplegado.** **Pendiente del dueño:** borrar de Políticas el tema «Tarifas de traslado (retiro/devolución en el aeropuerto)».
+
+## v170 — Horario del bot de WhatsApp
+
+- Pedido del dueño: que el bot no hable de 8 a 20 y sí responda de 20 a 8. Configuración → Bot → Personalidad (también desde el inbox): «Responder solo en un horario», con «Desde» y «Hasta» en horas enteras, hora de Mendoza, todos los días. Puede cruzar la medianoche. «Desde» igual a «Hasta» = 24 h. Viene apagado, con 20:00 → 08:00 precargado.
+- `isWithinBotSchedule` (`src/lib/whatsapp/bot/schedule.ts`, pura y testeada) incluye la hora «desde» y excluye la «hasta» (20 → 8 responde de 20:00 a 07:59). `maybeRespondWithBot` corta antes de llamar a la IA. Es independiente del horario de atención de Bandeja (9–20, solo para la demora de respuesta).
+- **Decisiones propias, a confirmar:** fuera de horario el mensaje queda para el equipo y el bot no lo contesta después, al entrar en horario. Los teléfonos de entrenamiento ignoran el horario, igual que ignoran «Dejar de responder apenas un humano contesta». El Playground y el borrador con IA no miran el horario.
+- El chip del inbox muestra «Activo 20–08 h» cuando hay horario.
+- Migración `whatsapp_bot_schedule` (3 columnas en `whatsapp_bot_config`), aplicada en local. tsc, lint, build y 1484 tests en verde (+7). Probado en local a 375px: selector de horas con autoguardado y el chip del inbox.

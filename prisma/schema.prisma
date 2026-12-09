@@ -3061,6 +3061,14 @@ model WhatsAppBotConfig {
   model                String  @default("claude-haiku-4-5-20251001")
   onlyNewConversations Boolean @default(false) @map("only_new_conversations") // deja de responder apenas un humano contesta esa conversación
 
+  // Horario del bot (hora de Mendoza, todos los días): con `scheduleEnabled`
+  // prendido solo responde entre `scheduleFromHour` y `scheduleToHour`; puede
+  // cruzar la medianoche (20 → 8 = de noche). Desde = hasta = las 24 h. Los
+  // teléfonos de entrenamiento lo ignoran (ver isWithinBotSchedule, v170).
+  scheduleEnabled  Boolean @default(false) @map("schedule_enabled")
+  scheduleFromHour Int     @default(20) @map("schedule_from_hour")
+  scheduleToHour   Int     @default(8) @map("schedule_to_hour")
+
   // Teléfonos (E.164) que ignoran `onlyNewConversations`: el bot les sigue
   // respondiendo aunque un humano ya haya escrito en esa conversación — para
   // poder probar/entrenar el bot desde un número propio sin tener que

@@ -14,6 +14,7 @@ import { generateBotReply, type BotTools, type TranscriptTurn } from "@/lib/what
 import { checkAvailability } from "@/lib/whatsapp/bot/availability";
 import { todayContextLine } from "@/lib/whatsapp/bot/rental-context";
 import { isBotModelId } from "@/lib/whatsapp/bot/models";
+import { isValidScheduleHour } from "@/lib/whatsapp/bot/schedule";
 
 // Todas las acciones de esta pestaña usan `requireUser` (no `requireAdmin`) a
 // propósito: es "entrenamiento en equipo" — cualquier empleado carga
@@ -48,12 +49,17 @@ type PersonalityPatch = Partial<{
   trainingPhones: string[];
   prompt: string;
   model: string;
+  scheduleEnabled: boolean;
+  scheduleFromHour: number;
+  scheduleToHour: number;
 }>;
 
 /** Autoguardado: se llama en cada cambio (checkbox, chip agregada/sacada, o texto con debounce) — sin botón "Guardar". */
 export async function updatePersonality(patch: PersonalityPatch) {
   await requireUser();
   if (patch.model !== undefined && !isBotModelId(patch.model)) return;
+  if (patch.scheduleFromHour !== undefined && !isValidScheduleHour(patch.scheduleFromHour)) return;
+  if (patch.scheduleToHour !== undefined && !isValidScheduleHour(patch.scheduleToHour)) return;
   await getOrCreateConfig();
   await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: patch });
   revalidateBotPages();
