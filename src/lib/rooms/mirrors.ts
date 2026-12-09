@@ -17,8 +17,13 @@
  * Una estadía **con datos cargados por alguien del equipo** (`claimed`: una
  * reserva manual, o una importada con huésped, notas, total o cobros) nunca se
  * oculta: es una estadía real que el equipo está gestionando. Si dos de ellas
- * se pisan, se ven las dos (en carriles distintos). Las demás filas del grupo
- * sí se ocultan, como reflejo de alguna de ellas.
+ * se pisan, se ven las dos (en carriles distintos).
+ *
+ * Una fila solo se oculta como reflejo si **lo que se muestra cubre sus
+ * noches** (salvo `MIRROR_SLACK_NIGHTS` de margen). Si se extiende más allá de
+ * todo lo visible, es otra ocupación y se ve en su propio carril: el iCal de
+ * Booking une días cerrados contiguos, así que una reserva pegada a otra llega
+ * como un solo evento que empieza dentro de la anterior (v169).
  */
 
 export type MirrorCandidate = {
@@ -88,18 +93,38 @@ export function findMirroredIds(bookings: MirrorCandidate[]): Set<string> {
       // Sin ningún artefacto de disponibilidad en el grupo, podría ser un
       // overbooking real entre canales — no se oculta nada.
       if (!cluster.some(looksLikeAvailabilityArtifact)) continue;
-      // Con alguna estadía con datos cargados, se ven todas esas y se oculta
-      // el resto; si no hay ninguna, se ve solo la más "real".
-      const claimed = cluster.filter((b) => b.claimed);
-      if (claimed.length > 0) {
-        for (const b of cluster) if (!b.claimed) hidden.add(b.id);
-        continue;
+      // Las estadías con datos cargados se ven siempre. Después, de la más
+      // "real" a la menos, una fila se oculta solo si lo que se ve ya cubre
+      // sus noches (con el margen de `MIRROR_SLACK_NIGHTS`); los bloqueos,
+      // siempre. Sin ninguna con datos, la más real se ve igual.
+      const kept = cluster.filter((b) => b.claimed);
+      const rest = cluster
+        .filter((b) => !b.claimed)
+        .sort((a, b) => realness(b) - realness(a) || a.createdAt.getTime() - b.createdAt.getTime());
+      for (const b of rest) {
+        if (kept.length === 0 || (!b.isBlock && uncoveredNights(b, kept) > MIRROR_SLACK_NIGHTS)) kept.push(b);
+        else hidden.add(b.id);
       }
-      const sorted = [...cluster].sort(
-        (a, b) => realness(b) - realness(a) || a.createdAt.getTime() - b.createdAt.getTime(),
-      );
-      for (const b of sorted.slice(1)) hidden.add(b.id);
     }
   }
   return hidden;
+}
+
+/**
+ * Noches de una fila que no cubre ninguna de las que se muestran y que igual
+ * se aceptan como reflejo: los días de limpieza que una plataforma suma
+ * alrededor de la estadía ajena. Una fila que se extiende más allá es otra
+ * ocupación (caso real, v169: Booking une en un solo evento una reserva y su
+ * extensión —2→9 y 9→28— y la extensión quedaba oculta detrás de la primera).
+ */
+export const MIRROR_SLACK_NIGHTS = 2;
+
+/** Noches de `b` que no caen dentro de ninguna de `kept`. */
+function uncoveredNights(b: MirrorCandidate, kept: MirrorCandidate[]): number {
+  let count = 0;
+  for (let t = Date.parse(b.startDate); t < Date.parse(b.endDate); t += 86_400_000) {
+    const night = new Date(t).toISOString().slice(0, 10);
+    if (!kept.some((k) => k.startDate <= night && night < k.endDate)) count++;
+  }
+  return count;
 }

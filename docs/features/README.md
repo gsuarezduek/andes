@@ -206,3 +206,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v166 — API para agentes: flota, disponibilidad por fechas, alertas del día, estadías de Habitaciones, tareas y Reportes | [api-mcp](api-mcp.md) |
 | v167 — API para agentes: carga de ingresos y egresos de Caja con permiso aparte (`cash:write`), marcada «vía agente» y sin duplicados al reintentar | [api-mcp](api-mcp.md) |
 | v168 — API para agentes: el agente borra lo que cargó ese mismo token en las últimas 24 h, con el borrado de Caja | [api-mcp](api-mcp.md) |
+| v169 — Habitaciones: fix, la extensión de una estadía que Booking une en un solo evento ya no queda oculta | [habitaciones](habitaciones.md) |

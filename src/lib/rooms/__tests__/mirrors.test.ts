@@ -126,4 +126,54 @@ describe("findMirroredIds", () => {
     const block = make({ id: "block", source: "airbnb", isBlock: true, externalLabel: "Airbnb (Not available)" });
     expect(findMirroredIds([closed, block])).toEqual(new Set(["block"]));
   });
+
+  // Caso real (v169): Booking une la reserva 2→9 y su extensión 9→28 en un solo
+  // evento, y como solo exporta desde mañana, cada día llega uno nuevo
+  // ("6→28", "7→28"…). La primera tiene nombre y cobro; la extensión no.
+  const closed = { source: "booking", externalLabel: "CLOSED - Not available" } as const;
+  const daily = (day: string) =>
+    make({ id: `airbnb-${day}`, source: "airbnb", isBlock: true, externalLabel: "Airbnb (Not available)", startDate: day, endDate: day });
+
+  it("NO oculta la extensión que Booking une a una estadía con datos (caso real)", () => {
+    const first = make({ id: "first", ...closed, startDate: "2026-12-02", endDate: "2026-12-09", claimed: true, createdAt: new Date("2026-12-01") });
+    const tail1 = make({ id: "tail-1", ...closed, startDate: "2026-12-04", endDate: "2026-12-09", createdAt: new Date("2026-12-03") });
+    const merged = make({ id: "merged", ...closed, startDate: "2026-12-06", endDate: "2026-12-28", createdAt: new Date("2026-12-05") });
+    const merged2 = make({ id: "merged-2", ...closed, startDate: "2026-12-07", endDate: "2026-12-28", createdAt: new Date("2026-12-06") });
+    const merged3 = make({ id: "merged-3", ...closed, startDate: "2026-12-10", endDate: "2026-12-28", createdAt: new Date("2026-12-09") });
+    const block = { ...daily("2026-12-06"), endDate: "2026-12-07" };
+    const hidden = findMirroredIds([first, tail1, merged, merged2, merged3, block]);
+    expect(hidden.has("merged")).toBe(false);
+    expect(hidden).toEqual(new Set(["tail-1", "merged-2", "merged-3", block.id]));
+  });
+
+  it("con la extensión ya cargada, el evento unido de Booking vuelve a quedar oculto", () => {
+    const first = make({ id: "first", ...closed, startDate: "2026-12-02", endDate: "2026-12-09", claimed: true });
+    const second = make({ id: "second", ...closed, startDate: "2026-12-09", endDate: "2026-12-28", claimed: true });
+    const merged = make({ id: "merged", ...closed, startDate: "2026-12-06", endDate: "2026-12-28" });
+    const block = { ...daily("2026-12-09"), endDate: "2026-12-10" };
+    expect(findMirroredIds([first, second, merged, block])).toEqual(new Set(["merged", block.id]));
+  });
+
+  it("sigue ocultando los recortes diarios de una estadía con datos (caso real de noviembre)", () => {
+    const first = make({ id: "first", ...closed, startDate: "2026-11-12", endDate: "2026-11-20", claimed: true, createdAt: new Date("2026-11-05") });
+    const tails = ["13", "14", "15", "19"].map((d, i) =>
+      make({ id: `tail-${d}`, ...closed, startDate: `2026-11-${d}`, endDate: "2026-11-20", createdAt: new Date(`2026-11-${12 + i}`) }),
+    );
+    const block = { ...daily("2026-11-19"), endDate: "2026-11-20" };
+    expect(findMirroredIds([first, ...tails, block])).toEqual(new Set([...tails.map((t) => t.id), block.id]));
+  });
+
+  it("NO oculta un 'CLOSED' de Booking que se extiende mucho más allá de una reserva de Airbnb", () => {
+    const airbnb = make({ id: "airbnb-real", source: "airbnb", startDate: "2026-10-10", endDate: "2026-10-15" });
+    const long = make({ id: "booking-long", ...closed, startDate: "2026-10-12", endDate: "2026-10-25" });
+    expect(findMirroredIds([airbnb, long])).toEqual(new Set());
+  });
+
+  it("oculta el reflejo con hasta 2 noches de margen alrededor, no con 3", () => {
+    const real = make({ id: "real", source: "airbnb", startDate: "2026-10-10", endDate: "2026-10-15" });
+    const two = make({ id: "two", ...closed, startDate: "2026-10-09", endDate: "2026-10-16" });
+    expect(findMirroredIds([real, two])).toEqual(new Set(["two"]));
+    const three = make({ id: "three", ...closed, startDate: "2026-10-09", endDate: "2026-10-17" });
+    expect(findMirroredIds([real, three])).toEqual(new Set());
+  });
 });
