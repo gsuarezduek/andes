@@ -90,5 +90,5 @@ Bug real (H.Priv 1): un huésped reservó 2→9/12 y después extendió con otra
 - **Regla nueva** (`findMirroredIds`, `src/lib/rooms/mirrors.ts`): las estadías con datos se ven siempre; después, de la más real a la menos, una fila sin datos se oculta como reflejo solo si lo que ya se ve cubre sus noches, salvo `MIRROR_SLACK_NIGHTS` (2, los días de limpieza). Si se extiende más allá, se ve en su propio carril. Los bloqueos sincronizados se siguen ocultando siempre. Sin cambios para los grupos de una sola procedencia ni sin artefactos.
 - **Verificado contra los datos reales de producción** (75 estadías de las dos habitaciones, solo lectura): la única fila que cambia es el "6→28" de Booking, que pasa a verse como "Booking: sin nombre". La cascada diaria de noviembre sigue oculta.
 - El evento unido trae la entrada corrida (6 en vez de 9): se corrige en la ficha con "Corregir fechas" (v117) o se cargan los datos en la fila 9→28 desde la ficha de la habitación. Pendiente posible: que el sync no cree una fila nueva por día con la cascada de Booking (hoy queda oculta, pero suma filas).
-- tsc/lint/tests en verde (+5 en `mirrors.test.ts`). Sin migración.
+- tsc/lint/tests en verde (+5 en `mirrors.test.ts`). Sin migración. **Desplegado en Railway (09/12/2026).**
 
