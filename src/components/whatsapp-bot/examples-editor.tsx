@@ -6,22 +6,46 @@ import { Button } from "@/components/ui/button";
 import { AutosaveStatus } from "@/components/whatsapp-bot/autosave-status";
 import { useAutosave } from "@/components/whatsapp-bot/use-autosave";
 import { updateExamples } from "@/app/(app)/settings/whatsapp/bot/actions";
-
-type Example = { question: string; answer: string };
+import { MAX_BOT_EXAMPLES, RELEVANT_EXAMPLES, type BotExample as Example } from "@/lib/whatsapp/bot/example-selection";
 
 export function ExamplesEditor({ examples: initial }: { examples: Example[] }) {
   const { pending, saved, run } = useAutosave();
   const [examples, setExamples] = useState<Example[]>(initial);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const full = examples.length >= MAX_BOT_EXAMPLES;
+
+  /** Guarda la lista; si el servidor la rechaza, vuelve atrás y avisa en vez de perder el cambio al recargar. */
+  const save = (next: Example[], onFail?: () => void) => {
+    const prev = examples;
+    setError(null);
+    setExamples(next);
+    run(async () => {
+      const result = await updateExamples(next);
+      if (result.error) {
+        setExamples(prev);
+        setError(result.error);
+        onFail?.();
+      }
+      return result;
+    });
+  };
 
   const add = () => {
-    if (!question.trim() || !answer.trim()) return;
-    const next = [...examples, { question: question.trim(), answer: answer.trim() }];
-    setExamples(next);
+    const q = question.trim();
+    const a = answer.trim();
+    if (!q || !a) return;
+    if (full) {
+      setError(`Ya hay ${MAX_BOT_EXAMPLES} ejemplos, el máximo. Sacá o editá uno para agregar otro.`);
+      return;
+    }
     setQuestion("");
     setAnswer("");
-    run(() => updateExamples(next));
+    save([...examples, { question: q, answer: a }], () => {
+      setQuestion(q);
+      setAnswer(a);
+    });
   };
 
   const [editing, setEditing] = useState<{ index: number; question: string; answer: string } | null>(null);
@@ -31,16 +55,13 @@ export function ExamplesEditor({ examples: initial }: { examples: Example[] }) {
     const next = examples.map((e, idx) =>
       idx === editing.index ? { question: editing.question.trim(), answer: editing.answer.trim() } : e,
     );
-    setExamples(next);
     setEditing(null);
-    run(() => updateExamples(next));
+    save(next);
   };
 
   const remove = (i: number) => {
     setEditing(null);
-    const next = examples.filter((_, idx) => idx !== i);
-    setExamples(next);
-    run(() => updateExamples(next));
+    save(examples.filter((_, idx) => idx !== i));
   };
 
   return (
@@ -52,13 +73,27 @@ export function ExamplesEditor({ examples: initial }: { examples: Example[] }) {
         </p>
         <AutosaveStatus pending={pending} saved={saved} />
       </div>
+      <p className="-mt-2 text-xs text-foreground/50">
+        {examples.length} de {MAX_BOT_EXAMPLES}. En cada respuesta el bot usa los {RELEVANT_EXAMPLES} más parecidos al
+        mensaje del cliente; si ninguno se parece, los primeros de la lista.
+      </p>
 
       <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 p-3">
         <TextField id="new-question" label="Pregunta del cliente" value={question} onChange={(e) => setQuestion(e.target.value)} />
         <TextField id="new-answer" label="Cómo responderías" value={answer} onChange={(e) => setAnswer(e.target.value)} />
-        <Button type="button" variant="secondary" onClick={add} className="self-start">
+        <Button type="button" variant="secondary" onClick={add} disabled={full} className="self-start">
           + Agregar ejemplo
         </Button>
+        {full && !error ? (
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            Llegaste al máximo de {MAX_BOT_EXAMPLES} ejemplos. Sacá o editá uno para agregar otro.
+          </p>
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        ) : null}
       </div>
 
       {examples.length > 0 ? (

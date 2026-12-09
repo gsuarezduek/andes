@@ -43,7 +43,7 @@ describe("generateBotReply", () => {
       tools: makeTools(),
     });
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       reply: "¡Hola! ¿En qué te ayudo?",
       escalate: false,
       escalateReason: null,
@@ -181,7 +181,7 @@ describe("generateBotReply con un modelo 5.x (salida estructurada)", () => {
       tools: makeTools(),
     });
 
-    expect(result).toEqual({ reply: "¡Hola!", escalate: false, escalateReason: null, escalateTrigger: null, outcome: "none" });
+    expect(result).toMatchObject({ reply: "¡Hola!", escalate: false, escalateReason: null, escalateTrigger: null, outcome: "none" });
     const [gather, final] = createMock.mock.calls.map((c) => c[0]);
     expect(gather.model).toBe("claude-sonnet-5-5");
     expect(gather.output_config).toEqual({ effort: "medium" });
@@ -269,3 +269,56 @@ describe("generateBotReply con un modelo 5.x (salida estructurada)", () => {
   });
 });
 
+describe("generateBotReply — ejemplos y tokens (v171)", () => {
+  const examples = [
+    { question: "¿Hacen descuentos?", answer: "Por transferencia, 5 %." },
+    { question: "¿Cuánto cobran las horas extra?", answer: "Cada hora extra se cobra aparte." },
+    { question: "¿Puedo cruzar a Chile?", answer: "Con permiso." },
+    { question: "¿Cómo hago una reserva?", answer: "Por la web." },
+    { question: "¿Tienen silla para bebé?", answer: "Sí." },
+    { question: "¿Entregan en el aeropuerto?", answer: "Sí." },
+    { question: "¿Qué necesito para alquilar?", answer: "Licencia y DNI." },
+    { question: "¿Hay kilometraje libre?", answer: "Sí." },
+  ];
+  const run = (examplesMode?: "relevant" | "all") =>
+    generateBotReply({
+      config: { ...baseConfig, examples },
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "¿Cuánto sale la hora extra si devuelvo tarde?" }],
+      tools: makeTools(),
+      examplesMode,
+    });
+
+  it("manda solo los 6 más parecidos, fuera del bloque cacheado", async () => {
+    createMock
+      .mockResolvedValueOnce({ ...textOnly("listo"), usage: { input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 5 } })
+      .mockResolvedValueOnce({
+        ...toolUse("respond", { reply: "Se cobra aparte.", escalate: false }),
+        usage: { input_tokens: 120, cache_read_input_tokens: 900, output_tokens: 20 },
+      });
+
+    const result = await run();
+
+    const system = createMock.mock.calls[0][0].system;
+    expect(system[0].cache_control).toEqual({ type: "ephemeral" });
+    expect(system[0].text).not.toContain("Ejemplos de cómo responder");
+    expect(system[1].text).toContain("¿Cuánto cobran las horas extra?");
+    expect(result.examplesUsed).toHaveLength(6);
+    expect(result.examplesUsed).toContain("¿Cuánto cobran las horas extra?");
+    expect(result.usage).toEqual({ calls: 2, inputTokens: 220, cacheReadTokens: 1800, cacheWriteTokens: 0, outputTokens: 25 });
+  });
+
+  it('"all" manda todos dentro del bloque cacheado, como antes', async () => {
+    createMock
+      .mockResolvedValueOnce(textOnly("listo"))
+      .mockResolvedValueOnce(toolUse("respond", { reply: "Ok.", escalate: false }));
+
+    const result = await run("all");
+
+    const system = createMock.mock.calls[0][0].system;
+    expect(system[0].text).toContain("¿Hay kilometraje libre?");
+    expect(system[1].text).toBe("contexto");
+    expect(result.examplesUsed).toHaveLength(8);
+  });
+});

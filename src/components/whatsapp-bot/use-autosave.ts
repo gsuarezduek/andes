@@ -15,7 +15,9 @@ export function useAutosave() {
 
   const run = useCallback((action: () => Promise<unknown>) => {
     startTransition(async () => {
-      await action();
+      const result = await action();
+      // Una acción que devolvió `{ error }` no guardó: no mostrar "Guardado ✓".
+      if (result && typeof result === "object" && "error" in result && result.error) return;
       setSaved(true);
       if (clearRef.current) clearTimeout(clearRef.current);
       clearRef.current = setTimeout(() => setSaved(false), 2000);

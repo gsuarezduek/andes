@@ -8,6 +8,7 @@
 
 import { buildConditionLines, type GeneralConditions } from "@/lib/condition-lines";
 import type { BotFinalMode } from "@/lib/whatsapp/bot/models";
+import { MAX_BOT_EXAMPLES } from "@/lib/whatsapp/bot/example-selection";
 
 export const CONFIDENCE_INSTRUCTIONS = `Si no estás seguro de la respuesta, si el pedido excede lo que podés resolver por WhatsApp, o si el cliente pide explícitamente hablar con una persona, no inventes una respuesta: marcá escalate=true con un motivo breve en escalateReason. Es preferible derivar a que el cliente reciba información incorrecta.`;
 
@@ -106,7 +107,7 @@ export function buildPoliciesBlock(policies: BotPolicy[]): string | null {
 export function buildExamplesBlock(examples: { question: string; answer: string }[]): string | null {
   if (examples.length === 0) return null;
   const lines = examples
-    .slice(0, 20)
+    .slice(0, MAX_BOT_EXAMPLES)
     .map((e) => `Cliente: ${e.question}\nVos responderías: ${e.answer}`)
     .join("\n\n");
   return `Ejemplos de cómo responder (guían tono y estilo, no son respuestas fijas para copiar literal):\n\n${lines}`;

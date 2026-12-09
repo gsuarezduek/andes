@@ -30,6 +30,7 @@ function PendingRow({ e }: { e: Escalation }) {
   const { pending, run } = useAutosave();
   const [answer, setAnswer] = useState("");
   const [justResolved, setJustResolved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (justResolved) return null;
 
@@ -58,8 +59,10 @@ function PendingRow({ e }: { e: Escalation }) {
           disabled={pending}
           onClick={() =>
             run(async () => {
-              await resolveEscalation({ escalationId: e.id, correctAnswer: answer || undefined });
-              setJustResolved(true);
+              const result = await resolveEscalation({ escalationId: e.id, correctAnswer: answer || undefined });
+              setError(result.error ?? null);
+              if (!result.error) setJustResolved(true);
+              return result;
             })
           }
         >
@@ -70,14 +73,17 @@ function PendingRow({ e }: { e: Escalation }) {
           disabled={pending || !answer.trim() || !e.clientMessage}
           onClick={() =>
             run(async () => {
-              await resolveEscalation({ escalationId: e.id, correctAnswer: answer, addAsExample: true });
-              setJustResolved(true);
+              const result = await resolveEscalation({ escalationId: e.id, correctAnswer: answer, addAsExample: true });
+              setError(result.error ?? null);
+              if (!result.error) setJustResolved(true);
+              return result;
             })
           }
         >
           Guardar y agregar como ejemplo
         </Button>
       </div>
+      {error ? <p className="text-xs text-red-600 dark:text-red-400">{error}</p> : null}
       {!e.clientMessage ? (
         <p className="text-xs text-foreground/40">Este caso no tiene el mensaje del cliente guardado — no se puede convertir en ejemplo.</p>
       ) : null}

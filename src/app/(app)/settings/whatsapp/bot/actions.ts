@@ -10,11 +10,12 @@ import { prisma } from "@/lib/prisma";
 import { cleanInboxPatch, inboxSettings, type InboxSettings } from "@/lib/whatsapp/inbox-settings";
 import { uploadDocument } from "@/lib/whatsapp/bot/documents";
 import { buildKnowledgeBlock } from "@/lib/whatsapp/bot/knowledge";
-import { generateBotReply, type BotTools, type TranscriptTurn } from "@/lib/whatsapp/bot/reply";
+import { generateBotReply, type BotTools, type BotUsage, type TranscriptTurn } from "@/lib/whatsapp/bot/reply";
 import { checkAvailability } from "@/lib/whatsapp/bot/availability";
 import { todayContextLine } from "@/lib/whatsapp/bot/rental-context";
 import { isBotModelId } from "@/lib/whatsapp/bot/models";
 import { isValidScheduleHour } from "@/lib/whatsapp/bot/schedule";
+import { MAX_BOT_EXAMPLES, type BotExample } from "@/lib/whatsapp/bot/example-selection";
 
 // Todas las acciones de esta pestaña usan `requireUser` (no `requireAdmin`) a
 // propósito: es "entrenamiento en equipo" — cualquier empleado carga
@@ -78,12 +79,17 @@ export async function updateSecurity(patch: SecurityPatch) {
   revalidateBotPages();
 }
 
-export async function updateExamples(examples: { question: string; answer: string }[]) {
+const EXAMPLES_FULL = `Ya hay ${MAX_BOT_EXAMPLES} ejemplos, el máximo. Sacá o editá uno para agregar otro.`;
+
+/** Guarda la lista entera de Ejemplos. Pasado el tope no guarda nada y avisa: antes cortaba a 20 en silencio (v171). */
+export async function updateExamples(examples: BotExample[]): Promise<ActionState> {
   await requireUser();
-  const trimmed = examples.slice(0, 20).map((e) => ({ question: e.question.slice(0, 500), answer: e.answer.slice(0, 500) }));
+  if (examples.length > MAX_BOT_EXAMPLES) return { error: EXAMPLES_FULL };
+  const trimmed = examples.map((e) => ({ question: e.question.slice(0, 500), answer: e.answer.slice(0, 500) }));
   await getOrCreateConfig();
   await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: { examples: trimmed } });
   revalidateBotPages();
+  return { ok: true };
 }
 
 /** Días para marcar "A recuperar" como vencido en el listado — ver panel "Estados". */
@@ -136,12 +142,16 @@ export async function deleteBotDocument(id: string) {
   revalidateBotPages();
 }
 
-/** Agrega un par pregunta/respuesta a los Ejemplos del bot (tope 20, mismo recorte que `updateExamples`). */
-async function pushExample(question: string, answer: string) {
+/** Agrega un par pregunta/respuesta a los Ejemplos del bot. Lleno, no agrega (antes pisaba el último sin avisar). */
+async function pushExample(question: string, answer: string): Promise<ActionState> {
   const config = await getOrCreateConfig();
-  const examples = (config.examples as { question: string; answer: string }[]).slice(0, 19);
-  examples.push({ question: question.slice(0, 500), answer: answer.slice(0, 500) });
-  await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: { examples } });
+  const examples = config.examples as BotExample[];
+  if (examples.length >= MAX_BOT_EXAMPLES) return { error: EXAMPLES_FULL };
+  await prisma.whatsAppBotConfig.update({
+    where: { id: 1 },
+    data: { examples: [...examples, { question: question.slice(0, 500), answer: answer.slice(0, 500) }] },
+  });
+  return { ok: true };
 }
 
 /**
@@ -151,13 +161,21 @@ async function pushExample(question: string, answer: string) {
  * `clientMessage`), ese par se agrega directo a los Ejemplos del bot — así el
  * caso real se convierte en entrenamiento sin pasos manuales aparte.
  */
-export async function resolveEscalation(input: { escalationId: string; correctAnswer?: string; addAsExample?: boolean }) {
+export async function resolveEscalation(input: {
+  escalationId: string;
+  correctAnswer?: string;
+  addAsExample?: boolean;
+}): Promise<ActionState> {
   const user = await requireUser();
   const escalation = await prisma.whatsAppBotEscalation.findUnique({ where: { id: input.escalationId } });
-  if (!escalation) return;
+  if (!escalation) return { error: "El caso ya no existe." };
 
   const correctAnswer = input.correctAnswer?.trim() || null;
   const addAsExample = Boolean(input.addAsExample && correctAnswer && escalation.clientMessage);
+  // Lleno: avisar antes de marcar el caso resuelto, para no perder la respuesta escrita.
+  if (addAsExample && ((await getOrCreateConfig()).examples as BotExample[]).length >= MAX_BOT_EXAMPLES) {
+    return { error: EXAMPLES_FULL };
+  }
 
   await prisma.whatsAppBotEscalation.update({
     where: { id: input.escalationId },
@@ -171,10 +189,12 @@ export async function resolveEscalation(input: { escalationId: string; correctAn
   });
 
   if (addAsExample) {
-    await pushExample(escalation.clientMessage!, correctAnswer!);
+    const pushed = await pushExample(escalation.clientMessage!, correctAnswer!);
+    if (pushed.error) return pushed;
   }
 
   revalidateBotPages();
+  return { ok: true };
 }
 
 /**
@@ -183,13 +203,15 @@ export async function resolveEscalation(input: { escalationId: string; correctAn
  * ejemplo" de la pestaña Calidad (`resolveEscalation`), aplicado acá a
  * cualquier respuesta de prueba, no solo a las que terminaron escaladas.
  */
-export async function addPlaygroundExample(question: string, answer: string) {
+export async function addPlaygroundExample(question: string, answer: string): Promise<ActionState> {
   await requireUser();
   const q = question.trim();
   const a = answer.trim();
-  if (!q || !a) return;
-  await pushExample(q, a);
+  if (!q || !a) return { error: "Falta la pregunta o la respuesta." };
+  const pushed = await pushExample(q, a);
+  if (pushed.error) return pushed;
   revalidateBotPages();
+  return { ok: true };
 }
 
 export type PlaygroundResult = {
@@ -197,6 +219,11 @@ export type PlaygroundResult = {
   escalate?: boolean;
   escalateReason?: string | null;
   outcome?: "none" | "client_accepted" | "awaiting_client";
+  /** Para comparar costo y demora (v171): tokens de todos los llamados, segundos y ejemplos usados. */
+  usage?: BotUsage;
+  seconds?: number;
+  examplesUsed?: string[];
+  examplesTotal?: number;
   error?: string;
 };
 
@@ -206,7 +233,11 @@ export type PlaygroundResult = {
  * frontend. No persiste ni manda nada real por WhatsApp.
  * `modelOverride` prueba otro modelo de la lista sin cambiar el guardado.
  */
-export async function testBotPlayground(transcript: TranscriptTurn[], modelOverride?: string): Promise<PlaygroundResult> {
+export async function testBotPlayground(
+  transcript: TranscriptTurn[],
+  modelOverride?: string,
+  examplesMode: "relevant" | "all" = "relevant",
+): Promise<PlaygroundResult> {
   await requireUser();
   const [config, knowledgeBlock, conditions, priceList] = await Promise.all([
     getOrCreateConfig(),
@@ -224,13 +255,15 @@ export async function testBotPlayground(transcript: TranscriptTurn[], modelOverr
     getMyReservations: async () => [],
   };
 
+  const examples = config.examples as BotExample[];
+  const startedAt = Date.now();
   try {
     const result = await generateBotReply({
       config: {
         prompt: config.prompt,
         blockedWords: config.blockedWords as string[],
         escalationWords: config.escalationWords as string[],
-        examples: config.examples as { question: string; answer: string }[],
+        examples,
         // El Playground puede probar otro modelo de la lista sin tocar el guardado.
         model: modelOverride && isBotModelId(modelOverride) ? modelOverride : config.model,
       },
@@ -241,8 +274,18 @@ export async function testBotPlayground(transcript: TranscriptTurn[], modelOverr
       contextLine: `Este es un mensaje de prueba desde el panel de Configuración — no es un cliente real. ${todayContextLine()}`,
       transcript,
       tools,
+      examplesMode: examplesMode === "all" ? "all" : "relevant",
     });
-    return { reply: result.reply, escalate: result.escalate, escalateReason: result.escalateReason, outcome: result.outcome };
+    return {
+      reply: result.reply,
+      escalate: result.escalate,
+      escalateReason: result.escalateReason,
+      outcome: result.outcome,
+      usage: result.usage,
+      seconds: Math.round((Date.now() - startedAt) / 100) / 10,
+      examplesUsed: result.examplesUsed,
+      examplesTotal: examples.length,
+    };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "No se pudo generar la respuesta." };
   }

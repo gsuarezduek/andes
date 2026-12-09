@@ -4,7 +4,8 @@ import { client } from "@/lib/competitor-prices/llm";
 import { resolveBotModel, type BotModelOption } from "@/lib/whatsapp/bot/models";
 import { toWhatsAppFormat } from "@/lib/whatsapp/bot/whatsapp-format";
 import { findMatch } from "@/lib/whatsapp/bot/security";
-import { buildStaticSystemText, type GeneralConditions, type BotPolicy } from "@/lib/whatsapp/bot/prompt";
+import { buildExamplesBlock, buildStaticSystemText, type GeneralConditions, type BotPolicy } from "@/lib/whatsapp/bot/prompt";
+import { exampleQuery, selectRelevantExamples, type BotExample } from "@/lib/whatsapp/bot/example-selection";
 import type { AvailabilityToolResult } from "@/lib/whatsapp/bot/availability";
 import type { ReservationSummary } from "@/lib/whatsapp/bot/my-reservations";
 
@@ -19,7 +20,27 @@ export type BotReplyResult = {
   escalateTrigger: "confidence" | "blocked_word" | null;
   /** Clasificación interna del resultado comercial de la charla — ver OUTCOME_INSTRUCTIONS en prompt.ts. Sirve para priorizar el inbox (conversationState en conversations.ts), no se manda al cliente. */
   outcome: BotOutcome;
+  /** Tokens de todos los llamados de esta respuesta (el Playground los muestra, v171). */
+  usage: BotUsage;
+  /** Preguntas de los ejemplos que fueron en el prompt. */
+  examplesUsed: string[];
 };
+
+export type BotUsage = { calls: number; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number };
+
+function emptyUsage(): BotUsage {
+  return { calls: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 };
+}
+
+function addUsage(acc: BotUsage, msg: Anthropic.Message) {
+  acc.calls += 1;
+  const u = msg.usage;
+  if (!u) return;
+  acc.inputTokens += u.input_tokens ?? 0;
+  acc.cacheReadTokens += u.cache_read_input_tokens ?? 0;
+  acc.cacheWriteTokens += u.cache_creation_input_tokens ?? 0;
+  acc.outputTokens += u.output_tokens ?? 0;
+}
 
 /** Ejecutores reales de las tools de datos — inyectados por el llamador (respond.ts /
  *  el Playground) para que este módulo no toque Prisma directo y siga siendo testeable. */
@@ -115,7 +136,8 @@ function baseParams(model: BotModelOption) {
   };
 }
 
-function assertNotRefused(msg: Anthropic.Message) {
+function assertNotRefused(msg: Anthropic.Message, usage: BotUsage) {
+  addUsage(usage, msg);
   if (msg.stop_reason === "refusal") throw new ModelRefusalError("El modelo se negó a responder este mensaje.");
 }
 
@@ -131,6 +153,7 @@ async function callModelForFinal(
   model: BotModelOption,
   system: Anthropic.TextBlockParam[],
   messages: Anthropic.MessageParam[],
+  usage: BotUsage,
 ): Promise<RespondInput> {
   if (model.finalMode === "forced_tool") {
     const msg = await client().messages.create({
@@ -140,7 +163,7 @@ async function callModelForFinal(
       tool_choice: { type: "tool", name: "respond" },
       messages,
     });
-    assertNotRefused(msg);
+    assertNotRefused(msg, usage);
     const toolUse = msg.content.find((c) => c.type === "tool_use");
     if (!toolUse || toolUse.type !== "tool_use") throw new Error("El modelo no devolvió una respuesta.");
     return toolUse.input as RespondInput;
@@ -158,7 +181,7 @@ async function callModelForFinal(
     tool_choice: { type: "none" },
     messages,
   });
-  assertNotRefused(msg);
+  assertNotRefused(msg, usage);
   if (msg.stop_reason === "max_tokens") throw new Error("La respuesta del modelo quedó cortada.");
   // Leer por tipo de bloque: los modelos 5.x pueden devolver bloques `thinking` antes del texto.
   const text = msg.content
@@ -198,6 +221,7 @@ async function gatherToolData(
   system: Anthropic.TextBlockParam[],
   transcript: TranscriptTurn[],
   tools: BotTools,
+  usage: BotUsage,
 ): Promise<Anthropic.MessageParam[]> {
   const messages: Anthropic.MessageParam[] = transcript.map((t) => ({ role: t.role, content: t.content }));
 
@@ -209,7 +233,7 @@ async function gatherToolData(
       tool_choice: { type: "auto" },
       messages,
     });
-    assertNotRefused(msg);
+    assertNotRefused(msg, usage);
     const toolUses = msg.content.filter((c): c is Anthropic.ToolUseBlock => c.type === "tool_use");
     if (toolUses.length === 0) break; // el modelo ya tiene lo que necesita para responder
 
@@ -236,7 +260,7 @@ export async function generateBotReply(input: {
     prompt: string;
     blockedWords: string[];
     escalationWords: string[];
-    examples: { question: string; answer: string }[];
+    examples: BotExample[];
     /** Id del modelo elegido en Configuración (ver models.ts); vacío o desconocido = Haiku 4.5. */
     model?: string | null;
   };
@@ -248,12 +272,24 @@ export async function generateBotReply(input: {
   contextLine: string;
   transcript: TranscriptTurn[];
   tools: BotTools;
+  /**
+   * "relevant" (default, v171): solo los ejemplos más parecidos al mensaje
+   * del cliente, fuera del bloque cacheado. "all": todos dentro del bloque
+   * cacheado, como antes de v171 (solo el Playground, para comparar).
+   */
+  examplesMode?: "relevant" | "all";
 }): Promise<BotReplyResult> {
   const model = resolveBotModel(input.config.model);
+  const usage = emptyUsage();
+  const examples =
+    input.examplesMode === "all"
+      ? input.config.examples
+      : selectRelevantExamples(input.config.examples, exampleQuery(input.transcript));
+  const examplesUsed = examples.map((e) => e.question);
   try {
-    const result = await generateWithModel(model, input);
+    const result = await generateWithModel(model, input, examples, usage);
     // Lo que sale del bot (WhatsApp, borrador, Playground) ya va con el formato de WhatsApp.
-    return { ...result, reply: toWhatsAppFormat(result.reply) };
+    return { ...result, reply: toWhatsAppFormat(result.reply), usage, examplesUsed };
   } catch (err) {
     if (!(err instanceof ModelRefusalError)) throw err;
     return {
@@ -262,16 +298,28 @@ export async function generateBotReply(input: {
       escalateReason: "El modelo de IA se negó a responder este mensaje.",
       escalateTrigger: "confidence",
       outcome: "none",
+      usage,
+      examplesUsed,
     };
   }
 }
 
-async function generateWithModel(model: BotModelOption, input: Parameters<typeof generateBotReply>[0]): Promise<BotReplyResult> {
+type ModelResult = Omit<BotReplyResult, "usage" | "examplesUsed">;
+
+async function generateWithModel(
+  model: BotModelOption,
+  input: Parameters<typeof generateBotReply>[0],
+  examples: BotExample[],
+  usage: BotUsage,
+): Promise<ModelResult> {
+  const allInCache = input.examplesMode === "all";
   const staticText = buildStaticSystemText({
     prompt: input.config.prompt,
     blockedWords: input.config.blockedWords,
     escalationWords: input.config.escalationWords,
-    examples: input.config.examples,
+    // Los ejemplos elegidos cambian con cada mensaje: van fuera del bloque
+    // cacheado para no invalidar el caché del resto del prompt.
+    examples: allInCache ? examples : [],
     knowledgeBlock: input.knowledgeBlock,
     conditions: input.conditions,
     priceList: input.priceList,
@@ -280,11 +328,14 @@ async function generateWithModel(model: BotModelOption, input: Parameters<typeof
   });
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: staticText, cache_control: { type: "ephemeral" } },
-    { type: "text", text: input.contextLine },
+    {
+      type: "text",
+      text: [input.contextLine, allInCache ? null : buildExamplesBlock(examples)].filter(Boolean).join("\n\n"),
+    },
   ];
 
-  const messages = await gatherToolData(model, system, input.transcript, input.tools);
-  const first = await callModelForFinal(model, system, messages);
+  const messages = await gatherToolData(model, system, input.transcript, input.tools, usage);
+  const first = await callModelForFinal(model, system, messages, usage);
   if (first.escalate) {
     return {
       reply: first.reply,
@@ -316,7 +367,7 @@ async function generateWithModel(model: BotModelOption, input: Parameters<typeof
     { role: "user", content: `Esa respuesta menciona algo que no podés decir ("${blocked}"). Reformulala sin eso.` },
   ];
   try {
-    const second = await callModelForFinal(model, system, retryMessages);
+    const second = await callModelForFinal(model, system, retryMessages, usage);
     if (!second.escalate && !findMatch(second.reply, input.config.blockedWords)) {
       return {
         reply: second.reply,

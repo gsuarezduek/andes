@@ -277,3 +277,12 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 - El chip del inbox muestra «Activo 20–08 h» cuando hay horario.
 - Migración `whatsapp_bot_schedule` (3 columnas en `whatsapp_bot_config`), aplicada en local. tsc, lint, build y 1484 tests en verde (+7). Probado en local a 375px: selector de horas con autoguardado y el chip del inbox.
 - **Desplegado** (la migración ya corrió en Railway). El horario queda apagado hasta que el dueño lo prenda.
+
+## v171 — Hasta 40 ejemplos y solo los 6 más parecidos en cada respuesta
+
+- Pedido del dueño: más ejemplos sin que suban el costo ni la demora. **El tope era 20 en tres lugares:** `updateExamples` cortaba la lista a 20 en silencio (el 21 se perdía al recargar), `pushExample` (Calidad y Probar) con 20 cargados **pisaba el último** para meter el nuevo, y `buildExamplesBlock` volvía a cortar. El front no tenía tope ni aviso.
+- Ahora el tope es 40 (`MAX_BOT_EXAMPLES`, `src/lib/whatsapp/bot/example-selection.ts`). Pasado el tope no se guarda nada y la pantalla avisa: contador «N de 40», botón deshabilitado con aviso en Ejemplos y error visible en Calidad y Probar. `useAutosave` ya no muestra «Guardado ✓» si la acción devolvió `{ error }`.
+- **En cada respuesta van solo los 6 más parecidos** (`selectRelevantExamples`) a los dos últimos mensajes del cliente. La comparación es por palabras clave, sin tildes y con una raíz simple; las palabras raras pesan más, y la pregunta del ejemplo vale el doble que la respuesta. Si ninguno se parece, van los primeros de la lista. No usa embeddings: Anthropic no tiene, y sumarlos exigía otro proveedor y otra clave. No existe la opción de marcar ejemplos como fijos.
+- Los ejemplos elegidos van **fuera del bloque cacheado** (junto a la línea de contexto), así el caché del resto del prompt no se rompe en cada mensaje. Antes iban todos adentro del bloque cacheado.
+- Probar muestra debajo de cada respuesta segundos, tokens (sin caché, leídos del caché y guardados en caché), cantidad de llamados y qué ejemplos usó. El selector «Ejemplos → Todos, como antes» corre la forma vieja para comparar.
+- Sin migración y sin tocar los datos. tsc, lint, build y 1492 tests en verde (+9). Probado en local a 375px: el ejemplo 21 sigue después de recargar, y en 40 se deshabilita el botón con el aviso. Los ejemplos locales se restauraron al terminar. **Sin verificar contra la IA** (no hay clave en local): la comparación de tiempo y tokens se hace desde Probar ya desplegado.
