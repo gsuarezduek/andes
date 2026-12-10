@@ -215,3 +215,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v175 — WhatsApp: etiquetas nuevas (estado, alertas, tema, fuente) con filtros y reglas automáticas; la IA lee fotos y PDF, compara comprobantes y guarda ubicaciones | [whatsapp](whatsapp.md) |
 | v176 — WhatsApp: enviar el comprobante (PDF) de la reserva al cliente desde el chat, en es/pt/en | [whatsapp](whatsapp.md) |
 | v177 — Transferencias: el cliente sube el comprobante en la web y el auto queda bloqueado hasta confirmar; comprobantes visibles en VikRentCar y en Andes (andes-sync 1.12.0) | [sync-vikrentcar](sync-vikrentcar.md) |
+| v178 — VikRentCar: el margen de 2 h entre alquileres sigue para la web, pero no frena al equipo en el wp-admin | [sync-vikrentcar](sync-vikrentcar.md) |
