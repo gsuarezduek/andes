@@ -335,3 +335,4 @@ Pedido del dueño: mandarle al cliente el PDF de la confirmación (v173) sin sal
 - **375 px:** la cabecera del chat desbordaba (420 px) con el aviso «Bot apagado (toda la cuenta)»; ahora baja de línea.
 - **Chat de prueba restaurado en producción** (`cmtq1ifuz006fn70psuvgwu2i`): Nuevo automático, sin tema automático, Cliente repetido automático, sin alertas. Se cambiaron solo esos campos, verificados antes y después; los mensajes (18) quedaron intactos.
 - Verificado: tsc, lint, build y 1556 tests. En local, a 375 px y en escritorio: revertir el estado (Perdido a mano → Cotizado), Sin tema y fuente automática persisten al recargar, sin desborde horizontal. **Sin verificar contra la IA en local** (no hay clave).
+- **Desplegado** (sin migraciones; en vivo con el deploy de d9f2f08, que incluye este commit). Falta repetir en Probar, con la IA, el comprobante en PDF y la vista previa de Cotizado.
