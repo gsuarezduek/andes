@@ -80,4 +80,33 @@ describe("ActaDocument", () => {
     const buf = await renderToBuffer(element);
     expect(buf.subarray(0, 4).toString()).toBe("%PDF");
   });
+
+  it("renderiza fotos y el aviso de las que no entraron en el PDF", async () => {
+    // 1x1 px PNG.
+    const png =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const data: ActaData = {
+      kind: "handover",
+      dict: getDictionary("en"),
+      contract: defaultContractText("en"),
+      company: COMPANY,
+      dateStr: "14/07/2026 10:00",
+      vehicleLabel: "Toyota Etios",
+      plate: "AB123CD",
+      clientRows: [],
+      termRows: [],
+      km: 50_000,
+      fuelLevel: 10,
+      fuelLevels: 12,
+      checklist: [],
+      damages: [],
+      existingDamages: [],
+      photoDataUris: [png, png, png],
+      photosOmitted: 4,
+    };
+
+    const element = createElement(ActaDocument, data) as unknown as ReactElement<DocumentProps>;
+    const buf = await renderToBuffer(element);
+    expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+  });
 });

@@ -54,6 +54,9 @@ export type ActaData = {
   signerName?: string | null;
   signatureDataUri?: string;
   photoDataUris: string[];
+  /** Fotos de la inspección que no entraron en el PDF (tope de seguridad
+   *  `MAX_PHOTOS_IN_PDF`); se avisa con una línea para que no parezcan perdidas. */
+  photosOmitted?: number;
   /** Condiciones generales que firmó esta inspección (su `ContractVersion`,
    *  o el texto original del sistema si es null), en el idioma del acta. */
   contract: ContractText;

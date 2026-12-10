@@ -23,7 +23,10 @@ import type { Settlement } from "@/lib/settlement";
 import type { Resend } from "resend";
 import { ActaDocument, type ActaData, type ActaRow } from "./pdf";
 
-const MAX_PHOTOS_IN_PDF = 8;
+// Tope de seguridad para el peso del PDF adjunto al email (las fotos se
+// achican dentro del PDF, ver `compressPdfImages`). Hasta v179 era 8 y las
+// demás no se veían en ningún lado; si se supera, el acta avisa cuántas faltan.
+const MAX_PHOTOS_IN_PDF = 40;
 
 /**
  * Trae un archivo de storage como data URI para embeberlo en el PDF. Si falla
@@ -104,6 +107,7 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
         .map((k) => toDataUri(k, "una foto", inspectionId)),
     )
   ).filter((x): x is string => Boolean(x));
+  const photosOmitted = Math.max(0, photoKeys.length - MAX_PHOTOS_IN_PDF);
   const signatureDataUri = await toDataUri(inspection.signatureUrl, "la firma", inspectionId);
 
   const r = inspection.rental;
@@ -253,6 +257,7 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
     signerName: inspection.signerName,
     signatureDataUri,
     photoDataUris,
+    photosOmitted,
   };
 
   const element = createElement(ActaDocument, data) as unknown as ReactElement<DocumentProps>;

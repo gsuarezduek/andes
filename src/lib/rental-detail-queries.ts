@@ -10,6 +10,8 @@ export async function getRentalDetail(id: string) {
       vehicle: true,
       inspections: {
         orderBy: { createdAt: "asc" },
+        // Galería de fotos/videos de cada acta (`InspectionsSection`).
+        include: { media: { orderBy: [{ capturedAt: "asc" }, { createdAt: "asc" }] } },
       },
       documents: { orderBy: { createdAt: "asc" } },
       // Historial de verificación: solo se muestra a admins (ver

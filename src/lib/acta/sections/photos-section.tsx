@@ -14,6 +14,9 @@ export function PhotosSection({ data }: { data: ActaData }) {
           <Image key={i} src={src} style={styles.photo} />
         ))}
       </View>
+      {(data.photosOmitted ?? 0) > 0 && (
+        <Text style={styles.small}>{t.photosMore.replace("{n}", String(data.photosOmitted))}</Text>
+      )}
     </View>
   );
 }

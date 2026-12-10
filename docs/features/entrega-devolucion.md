@@ -111,3 +111,10 @@ Caso real (2026-12-07): la entrega de la #3435 en el CR TB se bloqueaba con "Ese
 - `overlapErrorMessage` nombra el auto que chocó ("Ese vehículo (CR QP · patente) ya tiene…"): sin eso, este caso parecía un vínculo fantasma en la base.
 - No hubo nada que borrar en la base. Ojo: el CR TB no estaba libre el 07–08/12, porque lo tiene la propia #3435. El CR NH "Alquilado" con la #3424 Finalizada era correcto: se volvió a entregar a las 13:09 (#3429).
 - tsc/lint/1435 tests en verde (+10). Sin migración. **Desplegado** el 2026-12-07. Sin probar en el navegador a 375px.
+
+## v180 — Galería de fotos en la ficha de la reserva y acta con todas las fotos
+
+Caso real (2026-12-10): en una entrega "sacaron más fotos de las que se ven". No había tope al cargar, pero el acta embebía solo las primeras 8 (`MAX_PHOTOS_IN_PDF`) y la ficha de la reserva no mostraba las fotos generales en ningún lado, así que el resto quedaba guardado e invisible.
+- **Galería en Inspecciones** (`InspectionsSection`): bajo cada acta, todas sus fotos en miniatura (4 por fila en el celular, abren en pestaña nueva) y los videos como link. Si el archivo ya no está en R2 (limpieza de almacenamiento), muestra "Archivada (ver acta)" en vez de una imagen rota. Si la inspección se confirmó sin señal y quedan fotos sin subir del manifiesto `pendingEvidence`, avisa cuántas siguen en el celular de quien hizo el acta.
+- **Acta**: el tope pasa de 8 a 40 (decisión del dueño: "todas, o al menos 12"); 40 es solo un techo para el peso del adjunto, las fotos ya se achican dentro del PDF. Si se supera, el acta suma "+N fotos más registradas en el sistema" (string nuevo `acta.photosMore`, es/en). Las actas ya enviadas no cambian; regenerarlas ("Ver acta PDF") ya trae todas.
+- tsc/lint/tests del acta y de evidencia en verde (+1). Sin migración. Sin probar en el navegador: la base local no tiene inspecciones con fotos.

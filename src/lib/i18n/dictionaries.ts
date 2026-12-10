@@ -74,6 +74,8 @@ export type Dictionary = {
     newDamages: string;
     comparisonTitle: string;
     photosTitle: string;
+    /** `{n}` = cantidad de fotos que no entraron en el acta. */
+    photosMore: string;
     checklistTitle: string;
     fuelPolicy: string;
     settlement: {
@@ -217,6 +219,7 @@ const es: Dictionary = {
     newDamages: "Daños nuevos",
     comparisonTitle: "Comparación con la entrega",
     photosTitle: "Fotos",
+    photosMore: "+{n} fotos más registradas en el sistema.",
     checklistTitle: "Checklist",
     fuelPolicy:
       "MDZ Rent a Car no hace reintegros por sobrante de combustible. En caso de faltante de combustible se cobrará la diferencia al valor del litro de nafta premium del día. Por pinchadura o rotura de neumáticos y/o sus componentes el cliente es total responsable de la reparación.",
@@ -374,6 +377,7 @@ const en: Dictionary = {
     newDamages: "New damages",
     comparisonTitle: "Comparison with handover",
     photosTitle: "Photos",
+    photosMore: "+{n} more photos on record.",
     checklistTitle: "Checklist",
     fuelPolicy:
       "MDZ Rent a Car does not refund surplus fuel. If fuel is missing, the difference is charged at the day's premium fuel price per liter. The customer is fully responsible for repairs to punctured or damaged tires and/or their components.",
