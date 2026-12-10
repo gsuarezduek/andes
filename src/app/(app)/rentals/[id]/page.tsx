@@ -38,7 +38,7 @@ import { InspectionsSection } from "@/components/rentals/inspections-section";
 import { DangerZoneSection } from "@/components/rentals/danger-zone-section";
 import { MergeDuplicateSection } from "@/components/rentals/merge-duplicate-section";
 import { BookingNoteSection } from "@/components/rentals/booking-note-section";
-import { ConfirmationDownload } from "@/components/rentals/confirmation-download";
+import { ConfirmationMenu } from "@/components/rentals/confirmation-menu";
 import { formatDateTime } from "@/lib/datetime";
 import { getRentalDetail, getEditableVehicles, getMergeCandidates } from "@/lib/rental-detail-queries";
 import { computeRentalFlags, isManualThirdPartyRental } from "@/lib/rental-flags";
@@ -216,7 +216,8 @@ export default async function RentalDetailPage({
             {rental.wpBookingId ? ` · orden #${rental.wpBookingId}` : ""}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 flex-col items-end gap-1">
+        <div className="flex items-center gap-1">
           {canMarkService && (
             <AddServiceButton
               rentalId={rental.id}
@@ -263,6 +264,9 @@ export default async function RentalDetailPage({
               </Badge>
             );
           })()}
+        </div>
+        {/* Comprobante para el cliente (PDF es/pt/en), a mano debajo del estado. */}
+        {rental.status !== "out_of_service" && <ConfirmationMenu rentalId={rental.id} language={rental.language} />}
         </div>
       </div>
 
@@ -325,16 +329,6 @@ export default async function RentalDetailPage({
         isAdmin={isAdmin}
       />
 
-      {/* Verificación de un admin: todos ven el estado, solo admin la cambia. */}
-      {canVerifyRental(rental.status, rental.bookingConfirmed) && (
-        <RentalVerificationSection
-          rentalId={rental.id}
-          verified={isRentalVerified(rental) ? { byName: rental.verifiedByName, at: rental.verifiedAt! } : null}
-          isAdmin={isAdmin}
-          history={isAdmin ? rental.verifications : []}
-        />
-      )}
-
       {/* Notas del equipo: mensajes internos entre compañeros sobre esta
           reserva. Mientras no se resuelven, alertan en el listado de
           Alquileres y en la barra del Calendario. */}
@@ -346,6 +340,18 @@ export default async function RentalDetailPage({
         resolveNote={(noteId) => resolveRentalNote.bind(null, rental.id, noteId)}
         placeholder="Ej: el cliente pidió cambiar el horario de entrega… (@ para mencionar a alguien)"
         teamMembers={teamMembers}
+        footer={
+          /* Verificación de un admin, compacta al pie de las notas: todos ven
+             el estado, solo admin la cambia. */
+          canVerifyRental(rental.status, rental.bookingConfirmed) ? (
+            <RentalVerificationSection
+              rentalId={rental.id}
+              verified={isRentalVerified(rental) ? { byName: rental.verifiedByName, at: rental.verifiedAt! } : null}
+              isAdmin={isAdmin}
+              history={isAdmin ? rental.verifications : []}
+            />
+          ) : undefined
+        }
       />
 
       {/* Info de la reserva (custdata): lo primero, arriba de datos del cliente.
@@ -381,9 +387,6 @@ export default async function RentalDetailPage({
               <RentalTotalChangesSection changes={totalChanges.filter((c) => c.status !== "pending")} />
               {showPayments && (
                 <PaymentsSection hasContract={hasContract} hasRealPaid={hasRealPaid} totalRef={totalRef} paidSoFar={paidSoFar} balance={balance} />
-              )}
-              {rental.status !== "out_of_service" && (
-                <ConfirmationDownload rentalId={rental.id} language={rental.language} />
               )}
             </div>
           </>

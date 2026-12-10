@@ -10,7 +10,8 @@ export type { VerificationEvent };
  * `VerificationSection` (compartido con `RoomBookingVerificationSection`) que
  * ata las acciones a este `rentalId`. Solo se renderiza para reservas
  * verificables (ver `canVerifyRental`); si después cambia algo de plata, el
- * sistema la desverifica sola (`autoUnverifyRental`).
+ * sistema la desverifica sola (`autoUnverifyRental`). Va compacta, al pie de
+ * las notas del equipo (no es lo más relevante de la reserva).
  */
 export function RentalVerificationSection({
   rentalId,
@@ -25,6 +26,7 @@ export function RentalVerificationSection({
 }) {
   return (
     <VerificationSection
+      variant="inline"
       verified={verified}
       isAdmin={isAdmin}
       history={history}

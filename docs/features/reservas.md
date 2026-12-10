@@ -81,3 +81,10 @@ Botón "Descargar confirmación (PDF)" en el detalle de cualquier reserva (no en
 - Lee solo los campos de `CONFIRMATION_RENTAL_SELECT`: nunca notas del equipo, info de la reserva, medios de pago ni datos bancarios. Los textos fijos están en `dictionary.ts`. El portugués no se suma a `Rental.language`.
 - 11 tests (`booking-confirmation.test.ts`): la #3427 del ejemplo en los 3 idiomas, una con extras y saldo cero, otra con un descuento que no cierra, una reserva manual y el texto del PDF sin notas internas, CBU ni medio de pago. tsc/lint/1523 tests en verde. Probado a 375px en local con descarga real. **Desplegado** en Railway el 10/12/2026 (la ruta responde en producción y pide sesión).
 - Pendiente: que el dueño descargue la #3427 real en los 3 idiomas y la compare con el ejemplo (desde local no hay acceso a la base de producción). Llegó solo el ejemplo en español; faltó el de portugués. Si aparece el logo verde, se reemplaza el blanco y negro.
+
+## v174 — Comprobante arriba a la derecha y verificación compacta dentro de las notas
+
+Pedido del dueño, para que el detalle de la reserva arranque por lo importante.
+- **Comprobante de la reserva:** el PDF de v173 pasa del pie de "Datos de pago y retiro" al encabezado, como link chico debajo del estado (a la derecha, a la altura de "VikRentCar · orden #…"). Despliega Español / Português / English (el idioma de la reserva va marcado), cada uno descarga directo y el menú se cierra (`ConfirmationMenu`). No se muestra en los bloqueos de service.
+- **Verificación:** deja de ser la tarjeta de arriba de todo y pasa al pie de "Notas del equipo", debajo de "Agregar nota", en una línea ("✓ Verificada · nombre · fecha" con "Quitar", o "Sin verificar por un admin" con un botón chico). `VerificationSection` suma `variant="inline"`; habitaciones sigue con la tarjeta. `TeamNotesSection` suma `footer` opcional (las notas de vehículos no cambian). Mismas acciones, permisos e historial.
+- tsc/lint/1523 tests en verde. Probado a 375px en local como admin, claro y oscuro: menú, descarga en portugués, verificar y quitar.

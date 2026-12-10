@@ -26,6 +26,9 @@ const eventLabel: Record<VerificationEvent["action"], string> = {
  * acciones de verificar/quitar ya vienen atadas al id correspondiente (ver
  * `RentalVerificationSection`/`RoomBookingVerificationSection`), así este
  * componente no sabe si está verificando un alquiler o una habitación.
+ *
+ * `variant="inline"`: una línea, sin tarjeta propia, para ir dentro de otra
+ * (el alquiler la pone al pie de las notas del equipo). Default `card`.
  */
 export function VerificationSection({
   verified,
@@ -33,12 +36,14 @@ export function VerificationSection({
   history,
   onVerify,
   onUnverify,
+  variant = "card",
 }: {
   verified: { byName: string | null; at: Date } | null;
   isAdmin: boolean;
   history: VerificationEvent[];
   onVerify: () => Promise<{ error?: string }>;
   onUnverify: () => Promise<{ error?: string }>;
+  variant?: "card" | "inline";
 }) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [error, setError] = useState<string>();
@@ -51,6 +56,67 @@ export function VerificationSection({
       if (res.error) setError(res.error);
       setConfirmingRemove(false);
     });
+  }
+
+  if (variant === "inline") {
+    return (
+      <section className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          {verified ? (
+            <div className="min-w-0 text-xs">
+              <p className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                <VerifiedIcon className="size-3.5 shrink-0" /> Verificada
+              </p>
+              <p className="text-foreground/50">
+                {verified.byName ? `${verified.byName} · ` : ""}
+                {formatDateTime(verified.at)}
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-foreground/50">Sin verificar por un admin</p>
+          )}
+          {isAdmin && !verified && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(onVerify)}
+              className="h-8 shrink-0 rounded-lg border border-foreground/15 px-3 text-xs font-semibold hover:bg-foreground/5 disabled:opacity-50"
+            >
+              {pending ? "Verificando…" : "Verificar reserva"}
+            </button>
+          )}
+          {isAdmin && verified && !confirmingRemove && (
+            <button
+              type="button"
+              onClick={() => setConfirmingRemove(true)}
+              className="shrink-0 text-xs font-medium text-foreground/50 hover:text-foreground"
+            >
+              Quitar
+            </button>
+          )}
+        </div>
+        {isAdmin && verified && confirmingRemove && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
+            <p className="text-xs">¿Quitar la verificación? Queda en el historial.</p>
+            <div className="flex shrink-0 gap-3">
+              <button type="button" disabled={pending} onClick={() => run(onUnverify)} className="text-xs font-semibold text-red-600">
+                Sí, quitar
+              </button>
+              <button type="button" disabled={pending} onClick={() => setConfirmingRemove(false)} className="text-xs font-medium text-foreground/60">
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
+        {error && <p className="text-xs font-medium text-red-600">{error}</p>}
+        {isAdmin && history.length > 0 && (
+          <details className="text-xs">
+            <summary className="cursor-pointer text-foreground/60">Historial de verificación ({history.length})</summary>
+            <VerificationHistory history={history} />
+          </details>
+        )}
+      </section>
+    );
   }
 
   return (
@@ -110,19 +176,25 @@ export function VerificationSection({
       {isAdmin && history.length > 0 && (
         <details className="text-xs">
           <summary className="cursor-pointer text-foreground/60">Historial de verificación ({history.length})</summary>
-          <ul className="mt-2 flex flex-col gap-1.5">
-            {history.map((h) => (
-              <li key={h.id} className="rounded-md bg-foreground/[0.04] px-2 py-1.5">
-                <p className="font-medium">
-                  {eventLabel[h.action]} · {h.byName}
-                </p>
-                <p className="text-foreground/50">{formatDateTime(h.createdAt)}</p>
-                {h.reason && <p className="text-foreground/70">{h.reason}</p>}
-              </li>
-            ))}
-          </ul>
+          <VerificationHistory history={history} />
         </details>
       )}
     </section>
+  );
+}
+
+function VerificationHistory({ history }: { history: VerificationEvent[] }) {
+  return (
+    <ul className="mt-2 flex flex-col gap-1.5">
+      {history.map((h) => (
+        <li key={h.id} className="rounded-md bg-foreground/[0.04] px-2 py-1.5">
+          <p className="font-medium">
+            {eventLabel[h.action]} · {h.byName}
+          </p>
+          <p className="text-foreground/50">{formatDateTime(h.createdAt)}</p>
+          {h.reason && <p className="text-foreground/70">{h.reason}</p>}
+        </li>
+      ))}
+    </ul>
   );
 }

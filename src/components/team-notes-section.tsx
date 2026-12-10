@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { SectionTitle } from "@/components/ui/section-title";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { formatDateTime } from "@/lib/datetime";
@@ -25,6 +26,9 @@ type Note = {
  * compañero, lo que convierte la nota en una tarea para esa persona (ver
  * `addRentalNote`). Sin `teamMembers` (notas de vehículo) el textarea queda
  * como siempre, sin autocompletado.
+ *
+ * `footer` (opcional): contenido extra al pie, debajo de "Agregar nota" — la
+ * reserva pone ahí su verificación compacta.
  */
 export function TeamNotesSection({
   activeNotes,
@@ -33,6 +37,7 @@ export function TeamNotesSection({
   resolveNote,
   placeholder,
   teamMembers,
+  footer,
 }: {
   activeNotes: Note[];
   resolvedNotes: Note[];
@@ -40,6 +45,7 @@ export function TeamNotesSection({
   resolveNote: (noteId: string) => (formData: FormData) => Promise<void>;
   placeholder: string;
   teamMembers?: MentionCandidate[];
+  footer?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-foreground/10 p-4">
@@ -88,6 +94,7 @@ export function TeamNotesSection({
           Mencioná a alguien con @ para convertir la nota en una tarea para esa persona.
         </p>
       )}
+      {footer && <div className="mt-1 border-t border-foreground/10 pt-3">{footer}</div>}
       {resolvedNotes.length > 0 && (
         <details className="mt-1">
           <summary className="cursor-pointer text-xs font-medium text-foreground/60">
