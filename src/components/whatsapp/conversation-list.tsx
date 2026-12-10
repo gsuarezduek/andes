@@ -15,7 +15,7 @@ import {
 } from "@/app/(app)/whatsapp/actions";
 import { mediaLabel, messagePreview } from "@/lib/whatsapp/message-preview";
 import { formatMinutes } from "@/lib/whatsapp/triage";
-import { CATEGORIES, JOB_STATUSES, STATUSES, categoryInfo, statusInfo } from "@/lib/whatsapp/categories";
+import { CATEGORIES, JOB_STATUSES, NO_TOPIC, STATUSES, categoryInfo, statusInfo } from "@/lib/whatsapp/categories";
 import { URGENT_REASON_LABEL } from "@/lib/whatsapp/labels";
 import { dateToKey } from "@/lib/rooms/dates";
 import { LostInquiryModal } from "@/components/whatsapp/lost-inquiry-modal";
@@ -287,6 +287,7 @@ export function ConversationList({
                   {c.label}
                 </option>
               ))}
+              <option value={NO_TOPIC}>Sin tema</option>
               <option value="auto">Automática (IA)</option>
             </select>
             <button type="button" className="h-9 px-2 text-sm text-foreground/60 hover:text-foreground" onClick={stopSelecting}>

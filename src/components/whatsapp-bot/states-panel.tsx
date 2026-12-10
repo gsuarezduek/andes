@@ -80,8 +80,10 @@ export function StatesPanel({ rules }: { rules: LabelRules }) {
     <div className="flex flex-col gap-5">
       <p className="text-sm text-foreground/60">
         Cada chat tiene un <b>estado</b> (uno solo), <b>alertas</b> (se combinan), un <b>tema</b> y una <b>fuente</b>.
-        La IA solo elige de estas listas, nunca crea etiquetas nuevas. Desde el chat se puede corregir cualquiera: un
-        estado puesto a mano no lo pisa ninguna regla automática.
+        La IA solo elige de estas listas, nunca crea etiquetas nuevas. Desde el chat se puede corregir cualquiera. Las
+        reglas automáticas solo avanzan el estado y no pisan uno puesto a mano, salvo Confirmado: cuando la reserva
+        vinculada está paga o confirmada, el chat pasa a Confirmado aunque alguien haya elegido otro estado. «Volver a
+        automático» recalcula el estado desde lo que pasó en el chat.
       </p>
 
       <section className="flex flex-col gap-2">

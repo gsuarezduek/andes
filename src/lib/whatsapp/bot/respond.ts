@@ -12,6 +12,7 @@ import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT, TRANSCRIPT_MEDIA_INCLU
 import { findMatch } from "@/lib/whatsapp/bot/security";
 import { isWithinBotSchedule } from "@/lib/whatsapp/bot/schedule";
 import { applyAutoStatus } from "@/lib/whatsapp/conversations";
+import { directReceiptReply } from "@/lib/whatsapp/attachments/turn";
 
 const DEFAULT_HANDOFF_MESSAGE =
   "Gracias por escribirnos. Ya le paso tu consulta a alguien del equipo para que te ayude en breve.";
@@ -62,6 +63,14 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
       reason: `El mensaje del cliente contiene: "${preMatch}".`,
       clientMessage: lastClientText,
     });
+    return;
+  }
+
+  // Un comprobante solo (v179): el texto aprobado, sin pasar por el modelo.
+  const lastOut = messages.map((m) => m.direction).lastIndexOf("out");
+  const receiptReply = directReceiptReply(messages.slice(lastOut + 1), { escalationWords, now: new Date() });
+  if (receiptReply) {
+    await sendBotTextMessage(conversationId, receiptReply);
     return;
   }
 

@@ -31,6 +31,36 @@ describe("payeeIsOwn", () => {
     expect(payeeIsOwn(receipt(), [{ name: "", reference: null }])).toBeNull();
     expect(payeeIsOwn(receipt({ payeeName: null, payeeAccount: null }), accounts)).toBeNull();
   });
+
+  it("un CBU contra cuentas que solo tienen alias no se puede comparar (no es 'no coincide')", () => {
+    const aliasOnly = [
+      { name: "Santander Rio", reference: "Alias: mdz.rent.a" },
+      { name: "SAS Mercado Pago", reference: "ALIAS: mdzrentacar.mp" },
+      { name: "PayPal", reference: "email: mdzrentacar@gmail.com" },
+    ];
+    const cbu = receipt({ payeeName: "Duek Claudia Ruth", payeeAccount: "0720708488000035977818" });
+    expect(payeeIsOwn(cbu, aliasOnly)).toBeNull();
+    // Con el CBU cargado en todas las que reciben transferencias, sí se puede decir que no.
+    const withCbu = [
+      { name: "Santander Rio", reference: "CBU 0720000000000000000001 alias mdz.rent.a" },
+      { name: "SAS Mercado Pago", reference: "CVU 0000003100000000000002 alias mdzrentacar.mp" },
+    ];
+    expect(payeeIsOwn(cbu, withCbu)).toBe(false);
+    // Un nombre que no coincide tampoco alcanza para decir que no.
+    expect(payeeIsOwn(receipt({ payeeName: "Pedro Gómez", payeeAccount: null }), accounts)).toBeNull();
+    // Un mail no cuenta como alias.
+    expect(payeeIsOwn(receipt({ payeeName: null, payeeAccount: "gmail.com" }), aliasOnly)).toBe(false);
+  });
+
+  it("comprobante a un CBU sin datos para comparar: incompleto y respuesta de 'lo veo bien'", () => {
+    const aliasOnly = [{ name: "Santander Rio", reference: "Alias: mdz.rent.a" }];
+    const r = receipt({ amount: 350000, payeeName: "Duek Claudia Ruth", payeeAccount: "0720708488000035977818" });
+    const check = compareReceipt(r, { expectation, accounts: aliasOnly, sentAt });
+    expect(check.verdict).toBe("unknown");
+    expect(check.problems.join(" ")).toContain("no pude verificar el destinatario");
+    expect(check.clientProblems).toEqual([]);
+    expect(receiptReplyText(r, check, sentAt)).toContain("lo veo bien");
+  });
 });
 
 describe("compareReceipt", () => {

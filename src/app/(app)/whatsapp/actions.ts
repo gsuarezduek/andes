@@ -8,7 +8,7 @@ import { displayName } from "@/lib/user-display";
 import { prisma } from "@/lib/prisma";
 import { sendTextMessage, sendMediaMessage, reopenWithTemplate } from "@/lib/whatsapp/send";
 import { sniffBinaryType } from "@/lib/whatsapp/attachment-kind";
-import { JOB_STATUSES, LOST_REASONS, SOURCES, parseCategory, parseStatus } from "@/lib/whatsapp/categories";
+import { JOB_STATUSES, LOST_REASONS, NO_TOPIC, SOURCES, parseCategory, parseStatus } from "@/lib/whatsapp/categories";
 import { editInquiry, loseInquiries, reopenInquiry, saveInquiry } from "@/lib/whatsapp/inquiries";
 import { cleanInquiry, type InquiryData } from "@/lib/whatsapp/classification-parse";
 import { classifyConversation } from "@/lib/whatsapp/classify";
@@ -26,6 +26,7 @@ import {
   setFollowUp,
   setTransferred,
   setUrgent,
+  setSourceAuto,
   setSourceManual,
   bulkUpdateConversations,
   setCategories,
@@ -176,7 +177,7 @@ export async function setJobStatus(conversationId: string, status: string): Prom
 export async function tagConversations(ids: string[], category: string | null): Promise<{ error?: string }> {
   await requireUser();
   const cleanIds = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
-  const parsed = parseCategory(category);
+  const parsed = category === NO_TOPIC ? NO_TOPIC : parseCategory(category);
   if (cleanIds.length === 0 || (category !== null && !parsed)) return { error: "Elegí una etiqueta." };
   try {
     await setCategories(cleanIds, parsed);
@@ -195,9 +196,14 @@ export async function tagConversations(ids: string[], category: string | null): 
   }
 }
 
-/** Por dónde nos conoció el cliente; vacío = directo. Elegida a mano, la IA no la cambia. */
+/** Por dónde nos conoció el cliente; vacío = directo. Elegida a mano, la IA no la cambia. `"auto"` = de vuelta a automática. */
 export async function setSource(conversationId: string, value: string): Promise<{ error?: string }> {
   await requireUser();
+  if (value === "auto") {
+    await setSourceAuto(conversationId);
+    revalidatePath("/whatsapp", "layout");
+    return {};
+  }
   const source = SOURCES.find((s) => s.value === value)?.value ?? null;
   if (value && !source) return { error: "Fuente inválida." };
   await setSourceManual(conversationId, source);

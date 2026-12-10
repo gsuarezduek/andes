@@ -17,7 +17,9 @@ import {
 import { OPEN_INQUIRY, closeWonInquiries } from "@/lib/whatsapp/inquiries";
 import { sortConversations, type ChatSort } from "@/lib/whatsapp/list-sort";
 import {
+  autoStatusFromFacts,
   followUpActive,
+  mentionsPrice,
   nextAutoStatus,
   rentalCountsAsConfirmed,
   transferActive,
@@ -439,17 +441,65 @@ export async function listConversations(
 
 /** Estado elegido por una persona (las reglas automáticas no lo mueven). `null` = vuelve a automático. */
 export async function setChatStatus(ids: string[], status: WhatsAppChatStatus | null) {
-  await prisma.whatsAppConversation.updateMany({
-    where: { id: { in: ids } },
-    data: status ? { status, statusManual: true, statusChangedAt: new Date() } : { statusManual: false },
-  });
-  // Perdido a mano: ya no hace falta el seguimiento del bot.
-  if (status === "lost") {
+  if (status) {
     await prisma.whatsAppConversation.updateMany({
-      where: { id: { in: ids }, followUpByTeam: false },
-      data: { followUpAt: null },
+      where: { id: { in: ids } },
+      data: { status, statusManual: true, statusChangedAt: new Date() },
     });
+  } else {
+    // Volver a automático: el estado que le toca por lo que pasó (v179).
+    const rules = await labelRules();
+    for (const id of ids) {
+      const auto = await autoStatusOf(id, rules);
+      if (!auto) continue;
+      await prisma.whatsAppConversation.updateMany({
+        where: { id },
+        data: { statusManual: false, ...(auto.changed ? { status: auto.status, statusChangedAt: new Date() } : {}) },
+      });
+    }
   }
+  // Perdido (a mano o recalculado): ya no hace falta el seguimiento del bot.
+  await prisma.whatsAppConversation.updateMany({
+    where: { id: { in: ids }, status: "lost", followUpByTeam: false, followUpAt: { not: null } },
+    data: { followUpAt: null },
+  });
+}
+
+/** Recalcula el estado de un chat desde los hechos: reserva, consulta perdida, link o comprobante, precio enviado. */
+async function autoStatusOf(
+  conversationId: string,
+  rules: Awaited<ReturnType<typeof labelRules>>,
+): Promise<{ status: WhatsAppChatStatus; changed: boolean } | null> {
+  const [conversation, link, receipt, outbound] = await Promise.all([
+    prisma.whatsAppConversation.findUnique({
+      where: { id: conversationId },
+      select: {
+        status: true,
+        rental: { select: { status: true, bookingConfirmed: true } },
+        inquiries: { orderBy: { openedAt: "desc" }, take: 1, select: { lostAt: true } },
+      },
+    }),
+    prisma.rentalQuote.findFirst({
+      where: { conversationId, isTest: false, bookingToken: { not: null } },
+      select: { id: true },
+    }),
+    prisma.whatsAppMessage.findFirst({
+      where: { conversationId, direction: "in", media: { is: { analysis: { path: ["kind"], equals: "payment_receipt" } } } },
+      select: { id: true },
+    }),
+    prisma.whatsAppMessage.findMany({ where: { conversationId, direction: "out", body: { not: null } }, select: { body: true } }),
+  ]);
+  if (!conversation) return null;
+  const status = autoStatusFromFacts(
+    {
+      rentalConfirmed: Boolean(conversation.rental && rentalCountsAsConfirmed(conversation.rental)),
+      inquiryLost: Boolean(conversation.inquiries[0]?.lostAt),
+      toConfirm: Boolean(link || receipt),
+      priceSent: outbound.some((m) => mentionsPrice(m.body)),
+    },
+    rules,
+  );
+  return { status, changed: status !== conversation.status };
 }
 
 /**
@@ -493,6 +543,35 @@ export async function setSourceManual(conversationId: string, source: WhatsAppSo
   });
 }
 
+/**
+ * Fuente de vuelta a automática (v179): "Cliente repetido" si ya alquiló antes
+ * de empezar el chat, si no Directo. Lo que diga el cliente lo vuelve a tomar
+ * la IA con el próximo análisis del chat.
+ */
+export async function setSourceAuto(conversationId: string): Promise<void> {
+  const conversation = await prisma.whatsAppConversation.findUnique({
+    where: { id: conversationId },
+    select: { phoneE164: true, createdAt: true },
+  });
+  if (!conversation) return;
+  const repeat = await rentedBefore(conversation.phoneE164, conversation.createdAt);
+  await prisma.whatsAppConversation.update({
+    where: { id: conversationId },
+    data: { source: repeat ? "repeat_customer" : null, sourceManual: false },
+  });
+}
+
+/** ¿Este teléfono ya alquiló antes de empezar el chat? (reserva en curso o terminada). */
+export async function rentedBefore(phoneE164: string, before: Date): Promise<boolean> {
+  const ids = await rentalIdsByPhone(phoneE164);
+  if (ids.length === 0) return false;
+  const rental = await prisma.rental.findFirst({
+    where: { id: { in: ids }, status: { in: ["active", "finished"] }, startAt: { lt: before } },
+    select: { id: true },
+  });
+  return rental != null;
+}
+
 export type BulkOp = "read" | "unread" | "archive" | "unarchive";
 
 /**
@@ -521,13 +600,19 @@ export async function bulkUpdateConversations(ids: string[], op: BulkOp, seenUnt
 }
 
 /**
- * Etiqueta puesta por una persona: la IA no la pisa. Con `null` vuelve a
- * "Automática" y se analiza de nuevo (`classifiedAt: null`, lo toma el cron).
+ * Etiqueta puesta por una persona: la IA no la pisa. `"none"` = sin tema, a
+ * mano (v179). Con `null` vuelve a "Automática" y se analiza de nuevo
+ * (`classifiedAt: null`, lo toma el cron).
  */
-export async function setCategories(ids: string[], category: WhatsAppCategory | null): Promise<void> {
+export async function setCategories(ids: string[], category: WhatsAppCategory | "none" | null): Promise<void> {
   await prisma.whatsAppConversation.updateMany({
     where: { id: { in: ids } },
-    data: category ? { category, categoryManual: true } : { categoryManual: false, classifiedAt: null },
+    data:
+      category === "none"
+        ? { category: null, categoryManual: true }
+        : category
+          ? { category, categoryManual: true }
+          : { categoryManual: false, classifiedAt: null },
   });
   // No era una consulta de alquiler: que no quede como consulta abierta ni en las métricas.
   if (category === "job" || category === "vendor") {

@@ -14,7 +14,7 @@ import { formatDateInput } from "@/lib/datetime";
 import { CATEGORIES, SOURCES } from "@/lib/whatsapp/categories";
 import { findAlertTerm } from "@/lib/whatsapp/triage";
 import { saveInquiry } from "@/lib/whatsapp/inquiries";
-import { rentalIdsByPhone } from "@/lib/whatsapp/conversations";
+import { rentalIdsByPhone, rentedBefore } from "@/lib/whatsapp/conversations";
 import { followUpActive, transferActive } from "@/lib/whatsapp/labels";
 import {
   buildTranscript,
@@ -125,17 +125,6 @@ export async function classifyAfterInbound(conversationId: string, inboundAt: Da
   });
   if (current?.lastInboundAt && current.lastInboundAt > inboundAt) return; // lo hace el mensaje más nuevo
   await classifyConversation(conversationId);
-}
-
-/** ¿Este teléfono ya alquiló antes de empezar el chat? (reserva en curso o terminada). */
-async function rentedBefore(phoneE164: string, before: Date): Promise<boolean> {
-  const ids = await rentalIdsByPhone(phoneE164);
-  if (ids.length === 0) return false;
-  const rental = await prisma.rental.findFirst({
-    where: { id: { in: ids }, status: { in: ["active", "finished"] }, startAt: { lt: before } },
-    select: { id: true },
-  });
-  return rental != null;
 }
 
 export async function classifyConversation(conversationId: string): Promise<void> {

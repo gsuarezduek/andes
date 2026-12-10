@@ -27,6 +27,9 @@ export const CATEGORIES: { value: WhatsAppCategory; label: string; short: string
 
 export const categoryInfo = (value: WhatsAppCategory) => CATEGORIES.find((c) => c.value === value)!;
 
+/** "Sin tema" elegido a mano (v179): la IA no le pone uno. */
+export const NO_TOPIC = "none";
+
 export function parseCategory(value: unknown): WhatsAppCategory | null {
   return CATEGORIES.find((c) => c.value === value)?.value ?? null;
 }

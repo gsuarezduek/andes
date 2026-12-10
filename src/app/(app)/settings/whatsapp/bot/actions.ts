@@ -21,7 +21,8 @@ import { MAX_BOT_EXAMPLES, type BotExample } from "@/lib/whatsapp/bot/example-se
 import { ownAccounts, readAttachment } from "@/lib/whatsapp/attachments/analyze";
 import { isReceipt, receiptNoteText } from "@/lib/whatsapp/attachments/analysis";
 import { compareReceipt } from "@/lib/whatsapp/attachments/receipt";
-import { clientTurnText, type TurnMedia } from "@/lib/whatsapp/attachments/turn";
+import { clientTurnText, directReceiptReply, type TurnMedia } from "@/lib/whatsapp/attachments/turn";
+import { mentionsPrice } from "@/lib/whatsapp/labels";
 
 // Todas las acciones de esta pestaña usan `requireUser` (no `requireAdmin`) a
 // propósito: es "entrenamiento en equipo" — cualquier empleado carga
@@ -311,6 +312,10 @@ export type PlaygroundResult = {
   seconds?: number;
   examplesUsed?: string[];
   examplesTotal?: number;
+  /** Respuesta directa al comprobante, sin pasar por el modelo (v179). */
+  direct?: boolean;
+  /** A qué estado pasaría el chat con esta respuesta (reglas Cotizado y A confirmar), si no estaba puesto a mano. */
+  statusPreview?: string | null;
   error?: string;
 };
 
@@ -359,6 +364,14 @@ export async function testBotPlayground(
     createBookingLink: (i) => createBookingLink(i, { conversationId: null, isTest: true }),
   };
 
+  // Un comprobante solo: el texto aprobado, sin modelo, igual que en un chat real (v179).
+  const lastAssistant = turns.map((t) => t.role).lastIndexOf("assistant");
+  const receiptReply = directReceiptReply(
+    turns.slice(lastAssistant + 1).map((t) => ({ body: t.content, media: t.media })),
+    { escalationWords: config.escalationWords as string[], now },
+  );
+  if (receiptReply) return { reply: receiptReply, escalate: false, outcome: "none", direct: true, statusPreview: null };
+
   const examples = config.examples as BotExample[];
   const startedAt = Date.now();
   try {
@@ -381,10 +394,15 @@ export async function testBotPlayground(
       examplesMode: examplesMode === "all" ? "all" : "relevant",
       bookingLinkMinutes: config.bookingLinkMinutes,
     });
+    // Mismas reglas que en un chat real: el precio enviado lo marca Cotizado
+    // (send.ts) y el link o "cliente aceptó" lo pasan a A confirmar (respond.ts).
+    const toConfirm = config.ruleToConfirm && (result.outcome === "client_accepted" || result.bookingLinkCreated);
+    const quoted = config.ruleQuoted && mentionsPrice(result.reply);
     return {
       reply: result.reply,
       escalate: result.escalate,
       escalateReason: result.escalateReason,
+      statusPreview: result.escalate ? null : toConfirm ? "A confirmar" : quoted ? "Cotizado" : null,
       outcome: result.outcome,
       usage: result.usage,
       seconds: Math.round((Date.now() - startedAt) / 100) / 10,

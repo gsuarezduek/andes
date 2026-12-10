@@ -49,36 +49,46 @@ function nameTokens(s: string): string[] {
     .filter((t) => t.length >= 3 && !NAME_STOPWORDS.has(t) && !/^\d+$/.test(t));
 }
 
-/** CBU/CVU (22 dígitos) y alias (palabras separadas por puntos) que aparecen en un texto. */
+/** CBU/CVU (22 dígitos) y alias (palabras separadas por puntos) que aparecen en un texto. Un mail no es un alias. */
 function accountIds(s: string): { numbers: string[]; aliases: string[] } {
   const numbers = (s.match(/\d[\d\s-]{20,}\d/g) ?? []).map((n) => n.replace(/\D/g, "")).filter((n) => n.length === 22);
-  const aliases = (normalize(s).match(/\b[a-z0-9]+(?:\.[a-z0-9]+){1,}\b/g) ?? []).filter((a) => /[a-z]/.test(a));
+  const aliases = (normalize(s.replace(/\S+@\S+/g, " ")).match(/\b[a-z0-9]+(?:\.[a-z0-9]+){1,}\b/g) ?? []).filter((a) =>
+    /[a-z]/.test(a),
+  );
   return { numbers, aliases };
 }
 
-/** ¿El destinatario es una cuenta propia? null = no hay con qué comparar. */
+/**
+ * ¿El destinatario es una cuenta propia? Sí con un CBU, alias, últimos dígitos
+ * o nombre de titular que coincide. "No" solo cuando hay con qué comparar: el
+ * comprobante trae un CBU y todas las cuentas que reciben transferencias tienen
+ * su CBU cargado (o lo mismo con el alias). Un CBU contra cuentas que solo
+ * tienen alias, o un nombre que no coincide, no alcanzan para decir que no
+ * (v179). null = no se pudo comparar.
+ */
 export function payeeIsOwn(receipt: ReceiptData, accounts: OwnAccount[]): boolean | null {
   const payee = [receipt.payeeName, receipt.payeeAccount].filter(Boolean).join(" ");
   if (!payee) return null;
-  const known = accounts.map((a) => `${a.name} ${a.reference ?? ""}`);
-  if (known.every((k) => !k.trim())) return null;
+  const known = accounts.map((a) => `${a.name} ${a.reference ?? ""}`).filter((k) => k.trim());
+  if (known.length === 0) return null;
   const ids = accountIds(payee);
   const payeeNames = receipt.payeeName ? nameTokens(receipt.payeeName) : [];
-  let comparable = false;
-  for (const k of known) {
-    const own = accountIds(k);
-    if (own.numbers.length > 0 || own.aliases.length > 0) comparable = true;
-    if (ids.numbers.some((n) => own.numbers.includes(n))) return true;
-    if (ids.aliases.some((a) => own.aliases.includes(a))) return true;
-    // Últimos dígitos de un CBU tapado ("***4567") contra un CBU propio.
-    const tail = receipt.payeeAccount?.replace(/\D/g, "");
-    if (tail && tail.length >= 4 && tail.length < 22 && own.numbers.some((n) => n.endsWith(tail))) return true;
-    const ownNames = new Set(nameTokens(k));
-    if (ownNames.size > 0) comparable = true;
-    const hits = payeeNames.filter((t) => ownNames.has(t)).length;
+  // Últimos dígitos de un CBU tapado ("***4567").
+  const digits = receipt.payeeAccount?.replace(/\D/g, "") ?? "";
+  const tail = digits.length >= 4 && digits.length < 22 ? digits : null;
+  const own = known.map((k) => ({ ...accountIds(k), names: new Set(nameTokens(k)) }));
+  for (const o of own) {
+    if (ids.numbers.some((n) => o.numbers.includes(n))) return true;
+    if (ids.aliases.some((a) => o.aliases.includes(a))) return true;
+    if (tail && o.numbers.some((n) => n.endsWith(tail))) return true;
+    const hits = payeeNames.filter((t) => o.names.has(t)).length;
     if (payeeNames.length > 0 && (hits >= 2 || hits === payeeNames.length)) return true;
   }
-  return comparable ? false : null;
+  const receiving = own.filter((o) => o.numbers.length > 0 || o.aliases.length > 0);
+  if (receiving.length === 0) return null;
+  const byNumber = (ids.numbers.length > 0 || tail != null) && receiving.every((o) => o.numbers.length > 0);
+  const byAlias = ids.aliases.length > 0 && receiving.every((o) => o.aliases.length > 0);
+  return byNumber || byAlias ? false : null;
 }
 
 const dayMonth = (key: string) => key.split("-").reverse().slice(0, 2).join("/");
@@ -142,7 +152,7 @@ export function compareReceipt(
     unknown = true;
     problems.push(
       receipt.payeeName || receipt.payeeAccount
-        ? "faltan los datos de las cuentas propias (Configuración → Medios de pago) para comparar el destinatario"
+        ? `no pude verificar el destinatario (${[receipt.payeeName, receipt.payeeAccount].filter(Boolean).join(" ")}): faltan datos de las cuentas propias en Configuración → Medios de pago (CBU/CVU y alias)`
         : "no se ve el destinatario",
     );
   }

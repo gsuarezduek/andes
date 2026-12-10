@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  autoStatusFromFacts,
   followUpActive,
   mentionsPrice,
   nextAutoStatus,
@@ -97,4 +98,27 @@ it("triageRank: transferidos, no leídos, A confirmar, seguimiento, cotizados, r
   expect(triageRank({ alerts: { ...none, followUp: true }, unread: false, status: "new" })).toBe(3);
   expect(triageRank({ alerts: none, unread: false, status: "quoted" })).toBe(4);
   expect(triageRank({ alerts: none, unread: false, status: "confirmed" })).toBe(5);
+});
+
+describe("autoStatusFromFacts (volver a automático)", () => {
+  const on = { ruleQuoted: true, ruleToConfirm: true, ruleConfirmed: true };
+  const none = { rentalConfirmed: false, inquiryLost: false, toConfirm: false, priceSent: false };
+
+  it("sin nada pasa a Nuevo, aunque a mano estuviera en Perdido", () => {
+    expect(autoStatusFromFacts(none, on)).toBe("new");
+  });
+
+  it("precio → Cotizado; link o comprobante → A confirmar; reserva confirmada → Confirmado", () => {
+    expect(autoStatusFromFacts({ ...none, priceSent: true }, on)).toBe("quoted");
+    expect(autoStatusFromFacts({ ...none, priceSent: true, toConfirm: true }, on)).toBe("to_confirm");
+    expect(autoStatusFromFacts({ ...none, toConfirm: true, rentalConfirmed: true, inquiryLost: true }, on)).toBe("confirmed");
+  });
+
+  it("la consulta marcada perdida pesa más que lo cotizado", () => {
+    expect(autoStatusFromFacts({ ...none, priceSent: true, inquiryLost: true }, on)).toBe("lost");
+  });
+
+  it("una regla apagada no cuenta", () => {
+    expect(autoStatusFromFacts({ ...none, priceSent: true }, { ...on, ruleQuoted: false })).toBe("new");
+  });
 });

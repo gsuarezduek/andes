@@ -162,12 +162,12 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   return (
     <div className="flex flex-col gap-4">
       <AutoRefresh intervalMs={8000} />
-      <div className="flex items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <ButtonLink href="/whatsapp" variant="secondary" className="mb-2 h-9 whitespace-nowrap px-3 text-xs">
             ← Conversaciones
           </ButtonLink>
-          <h1 className="text-xl font-bold tracking-tight">{conversation.customer?.name || conversation.phoneE164}</h1>
+          <h1 className="break-words text-xl font-bold tracking-tight">{conversation.customer?.name || conversation.phoneE164}</h1>
           <p className="text-sm text-foreground/60">{conversation.phoneE164}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">

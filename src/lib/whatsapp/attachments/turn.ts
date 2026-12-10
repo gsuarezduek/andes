@@ -12,6 +12,7 @@ import {
   PDF_TYPE,
 } from "@/lib/whatsapp/attachments/analysis";
 import { receiptReplyText } from "@/lib/whatsapp/attachments/receipt";
+import { findMatch } from "@/lib/whatsapp/bot/security";
 
 export type TurnMedia = { kind: string; mimeType: string; fileName?: string | null; analysis?: unknown };
 
@@ -52,4 +53,30 @@ export function clientTurnText(
 ): string {
   const parts = [m.media ? mediaTurnText(m.media, opts) : null, m.body?.trim() || null].filter(Boolean);
   return parts.length > 0 ? parts.join("\n") : "[el cliente mandó un mensaje vacío]";
+}
+
+/** Un texto que acompaña al comprobante sin pedir nada: "ahí va", "te paso el comprobante". */
+const RECEIPT_ASIDE_MAX = 160;
+
+/**
+ * Respuesta directa, sin pasar por el modelo, cuando lo que el cliente mandó
+ * desde nuestro último mensaje es un solo comprobante leído (y a lo sumo un
+ * texto corto que no pregunta nada ni toca un tema de derivación). Es el texto
+ * aprobado (`receiptReplyText`): así no depende de que el modelo lo copie, ni
+ * de que se asuste con lo que trae el comprobante (v179). null = que conteste
+ * el modelo, con la respuesta sugerida en la charla.
+ */
+export function directReceiptReply(
+  pending: { body: string | null; media?: TurnMedia | null }[],
+  opts: { escalationWords: string[]; now: Date },
+): string | null {
+  const withMedia = pending.filter((m) => m.media);
+  if (withMedia.length !== 1) return null;
+  const analysis = storedAnalysis(withMedia[0].media!.analysis);
+  if (!isReceipt(analysis)) return null;
+  for (const m of pending) {
+    const text = m.body?.trim() ?? "";
+    if (text.length > RECEIPT_ASIDE_MAX || text.includes("?") || findMatch(text, opts.escalationWords)) return null;
+  }
+  return receiptReplyText(analysis.receipt, analysis.check, opts.now);
 }

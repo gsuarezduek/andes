@@ -40,6 +40,25 @@ export function nextAutoStatus(
   return target;
 }
 
+export type StatusRules = { ruleQuoted: boolean; ruleToConfirm: boolean; ruleConfirmed: boolean };
+
+/**
+ * El estado que le toca al chat por lo que pasó, para "volver a automático"
+ * (v179): se recalcula desde cero con las mismas reglas, en vez de quedarse
+ * con lo último que eligió una persona. La consulta marcada perdida (a mano,
+ * con motivo) pesa más que lo cotizado; la reserva confirmada, más que todo.
+ */
+export function autoStatusFromFacts(
+  f: { rentalConfirmed: boolean; inquiryLost: boolean; toConfirm: boolean; priceSent: boolean },
+  rules: StatusRules,
+): WhatsAppChatStatus {
+  if (rules.ruleConfirmed && f.rentalConfirmed) return "confirmed";
+  if (f.inquiryLost) return "lost";
+  if (rules.ruleToConfirm && f.toConfirm) return "to_confirm";
+  if (rules.ruleQuoted && f.priceSent) return "quoted";
+  return "new";
+}
+
 /**
  * ¿Un mensaje nuestro trae un precio? "$ 45.000", "USD 120", "u$s 80",
  * "120.000 pesos". Misma expresión que la migración de v175 usó para los

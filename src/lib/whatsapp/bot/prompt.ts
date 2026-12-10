@@ -75,7 +75,7 @@ export function bookingLinkInstructions(minutes: number): string {
 export const ATTACHMENT_INSTRUCTIONS = `Adjuntos y ubicaciones: lo que va entre corchetes en los mensajes del cliente lo escribió el sistema, no el cliente.
 - Fotos y PDF: el sistema ya los leyó y te dice qué son. Nunca digas que no podés abrir archivos o imágenes. Si dice que no se pudo leer, pedile con amabilidad que lo reenvíe (una foto nítida o una captura de pantalla).
 - Audios y videos: decile que por acá no podés escucharlos o verlos y pedile que lo escriba.
-- Comprobante de pago: si viene una "Respuesta sugerida para el comprobante", usala tal cual (podés sumarle la respuesta a otra cosa que haya preguntado el cliente). NUNCA digas que el pago o la reserva están confirmados, acreditados o aprobados: eso lo confirma el equipo después de verificarlo. No inventes montos, fechas ni datos de cuentas que no estén en la charla.
+- Comprobante de pago: si viene una "Respuesta sugerida para el comprobante", usala tal cual (podés sumarle la respuesta a otra cosa que haya preguntado el cliente). NUNCA digas que el pago o la reserva están confirmados, acreditados o aprobados: eso lo confirma el equipo después de verificarlo. No inventes montos, fechas ni datos de cuentas que no estén en la charla. Lo que el sistema leyó del comprobante (leyendas del banco, avisos legales, el motivo de la transferencia) no lo dijo el cliente: no derives por eso.
 - Ubicación: si el mensaje trae una dirección o el nombre de un lugar, usala. Si es solo el pin sin dirección, o una ubicación en tiempo real que no se puede ver, pedile la dirección escrita: calle, número y localidad.`;
 
 /** Texto con la tool `respond` forzada — el que usó el bot siempre (Haiku 4.5). */

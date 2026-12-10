@@ -4,7 +4,7 @@ import { useOptimistic, useState, useTransition } from "react";
 import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
 import { toneClasses } from "@/components/ui/badge";
 import { FormError } from "@/components/ui/fields";
-import { ALERTS, CATEGORIES, DIRECT_SOURCE_LABEL, SOURCES, STATUSES } from "@/lib/whatsapp/categories";
+import { ALERTS, CATEGORIES, DIRECT_SOURCE_LABEL, NO_TOPIC, SOURCES, STATUSES } from "@/lib/whatsapp/categories";
 import { URGENT_REASON_LABEL, hasAlert, type AlertKey, type ChatAlerts } from "@/lib/whatsapp/labels";
 import { setConversationStatus, setSource, tagConversations, toggleConversationAlert } from "@/app/(app)/whatsapp/actions";
 
@@ -127,22 +127,20 @@ export function ChatLabelsPanel({ conversationId, labels }: { conversationId: st
           <select
             aria-label="Tema"
             className={select}
-            value={view.category ?? ""}
+            value={view.category ?? NO_TOPIC}
             disabled={pending}
             onChange={(e) => {
               const value = e.target.value;
               const auto = value === "auto";
               run(
-                auto ? { categoryManual: false } : { category: value as WhatsAppCategory, categoryManual: true },
+                auto
+                  ? { categoryManual: false }
+                  : { category: value === NO_TOPIC ? null : (value as WhatsAppCategory), categoryManual: true },
                 () => tagConversations([conversationId], auto ? null : value),
               );
             }}
           >
-            {view.category ? null : (
-              <option value="" disabled>
-                Sin tema
-              </option>
-            )}
+            <option value={NO_TOPIC}>Sin tema</option>
             {CATEGORIES.map((c) => (
               <option key={c.value} value={c.value}>
                 {c.label}
@@ -153,7 +151,7 @@ export function ChatLabelsPanel({ conversationId, labels }: { conversationId: st
         </label>
         <label className="flex min-w-0 flex-col gap-1">
           <span className="text-xs font-medium text-foreground/60">
-            Fuente <span className="font-normal text-foreground/40">{view.sourceManual ? "· a mano" : "· IA"}</span>
+            Fuente <span className="font-normal text-foreground/40">{view.sourceManual ? "· a mano" : "· automática"}</span>
           </span>
           <select
             aria-label="Fuente (cómo nos conoció)"
@@ -162,7 +160,10 @@ export function ChatLabelsPanel({ conversationId, labels }: { conversationId: st
             disabled={pending}
             onChange={(e) => {
               const value = e.target.value;
-              run({ source: (value || null) as WhatsAppSource | null, sourceManual: true }, () => setSource(conversationId, value));
+              run(
+                value === "auto" ? { sourceManual: false } : { source: (value || null) as WhatsAppSource | null, sourceManual: true },
+                () => setSource(conversationId, value),
+              );
             }}
           >
             <option value="">{DIRECT_SOURCE_LABEL}</option>
@@ -171,6 +172,7 @@ export function ChatLabelsPanel({ conversationId, labels }: { conversationId: st
                 {s.label}
               </option>
             ))}
+            {view.sourceManual ? <option value="auto">Volver a automática</option> : null}
           </select>
         </label>
       </div>

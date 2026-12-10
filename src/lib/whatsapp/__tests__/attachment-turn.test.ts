@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clientTurnText, mediaTurnText } from "@/lib/whatsapp/attachments/turn";
+import { clientTurnText, directReceiptReply, mediaTurnText } from "@/lib/whatsapp/attachments/turn";
 import { locationText, UNSUPPORTED_TEXT } from "@/lib/whatsapp/special-messages";
 import { parseInboundEvent } from "@/lib/whatsapp/chakra";
 
@@ -63,5 +63,26 @@ describe("ubicaciones", () => {
     expect(pin.text).toContain("📍 Ubicación");
     const [live] = parseInboundEvent(payload({ type: "unsupported" }));
     expect(live.text).toBe(UNSUPPORTED_TEXT);
+  });
+});
+
+describe("directReceiptReply", () => {
+  const pdf = { kind: "document", mimeType: "application/pdf", fileName: "comprobante.pdf", analysis: receiptAnalysis };
+  const opts = { escalationWords: ["cancelar", "reembolso"], now };
+
+  it("un comprobante solo (foto o PDF) va con el texto aprobado, sin modelo", () => {
+    expect(directReceiptReply([{ body: null, media: pdf }], opts)).toMatch(/^Recibí tu comprobante de .*105\.000 del 10\/12, lo veo bien 👌/);
+    expect(directReceiptReply([{ body: "Hola, te paso el comprobante", media: null }, { body: "", media: pdf }], opts)).toContain(
+      "lo veo bien",
+    );
+  });
+
+  it("si además pregunta algo, toca un tema de derivación o manda otro adjunto, contesta el modelo", () => {
+    expect(directReceiptReply([{ body: "¿a qué hora retiro?", media: pdf }], opts)).toBeNull();
+    expect(directReceiptReply([{ body: "quiero cancelar", media: null }, { body: null, media: pdf }], opts)).toBeNull();
+    expect(directReceiptReply([{ body: null, media: pdf }, { body: null, media: pdf }], opts)).toBeNull();
+    expect(directReceiptReply([{ body: "hola", media: null }], opts)).toBeNull();
+    const photo = { kind: "image", mimeType: "image/jpeg", analysis: { readable: true, kind: "vehicle_photo", description: "Un auto", receipt: null } };
+    expect(directReceiptReply([{ body: null, media: photo }], opts)).toBeNull();
   });
 });

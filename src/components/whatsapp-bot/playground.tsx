@@ -18,7 +18,12 @@ type Turn = PlaygroundTurn & {
   /** Lo que haría con el adjunto en un chat real (nota interna y etiquetas), sin hacerlo. */
   attachment?: { note: string | null; labels: string[] };
   escalate?: boolean;
+  escalateReason?: string | null;
   outcome?: "none" | "client_accepted" | "awaiting_client";
+  /** Estado al que pasaría el chat con esta respuesta (reglas Cotizado y A confirmar). */
+  statusPreview?: string | null;
+  /** Respuesta directa al comprobante, sin modelo. */
+  direct?: boolean;
   stats?: Pick<PlaygroundResult, "usage" | "seconds" | "examplesUsed" | "examplesTotal"> & { mode: "relevant" | "all" };
 };
 
@@ -51,10 +56,7 @@ function Stats({ stats }: { stats: NonNullable<Turn["stats"]> }) {
   );
 }
 
-const OUTCOME_LABEL: Record<string, string> = {
-  client_accepted: "✅ El estado pasaría a \"A confirmar\"",
-  awaiting_client: "🕒 Se prendería la alerta \"Hacer seguimiento\"",
-};
+const FOLLOW_UP_LABEL = "🕒 Se prendería la alerta \"Hacer seguimiento\"";
 
 /** Las tres formas en que llega una ubicación por WhatsApp, con el mismo texto que guarda el webhook. */
 const LOCATIONS: { label: string; text: string }[] = [
@@ -199,7 +201,10 @@ export function Playground() {
           role: "assistant",
           content: result.reply ?? "",
           escalate: result.escalate,
+          escalateReason: result.escalateReason,
           outcome: result.outcome,
+          statusPreview: result.statusPreview,
+          direct: result.direct,
           stats: {
             usage: result.usage,
             seconds: result.seconds,
@@ -319,10 +324,18 @@ export function Playground() {
                 {t.content}
               </div>
               {t.attachment ? <AttachmentEffects media={t.media} effects={t.attachment} /> : null}
-              {t.escalate ? <span className="mt-1 text-xs text-amber-600 dark:text-amber-400">🚩 Esto pasaría a un humano</span> : null}
-              {t.outcome && t.outcome !== "none" ? (
-                <span className="mt-1 text-xs text-foreground/50">{OUTCOME_LABEL[t.outcome]}</span>
+              {t.escalate ? (
+                <span className="mt-1 max-w-[85%] text-xs text-amber-600 dark:text-amber-400">
+                  🚩 Esto pasaría a un humano{t.escalateReason ? `: ${t.escalateReason}` : ""}
+                </span>
               ) : null}
+              {t.direct ? (
+                <span className="mt-1 text-xs text-foreground/50">📄 Respuesta fija para comprobantes (no pasa por la IA)</span>
+              ) : null}
+              {t.statusPreview ? (
+                <span className="mt-1 text-xs text-foreground/50">🏷 El estado pasaría a &quot;{t.statusPreview}&quot;</span>
+              ) : null}
+              {t.outcome === "awaiting_client" ? <span className="mt-1 text-xs text-foreground/50">{FOLLOW_UP_LABEL}</span> : null}
               {t.role === "assistant" && t.stats ? <Stats stats={t.stats} /> : null}
               {t.role === "assistant" ? <Feedback turns={turns} index={i} /> : null}
             </div>
