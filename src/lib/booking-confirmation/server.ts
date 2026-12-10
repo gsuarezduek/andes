@@ -26,7 +26,7 @@ async function logoDataUri(): Promise<string> {
 export async function renderBookingConfirmation(
   rentalId: string,
   locale: ConfirmationLocale,
-): Promise<{ pdf: Buffer; fileName: string } | null> {
+): Promise<{ pdf: Buffer; fileName: string; number: string } | null> {
   const rental = await prisma.rental.findUnique({ where: { id: rentalId }, select: CONFIRMATION_RENTAL_SELECT });
   if (!rental || rental.status === "out_of_service") return null;
 
@@ -36,5 +36,5 @@ export async function renderBookingConfirmation(
     logoDataUri: await logoDataUri(),
   }) as unknown as ReactElement<DocumentProps>;
   const pdf = await renderToBuffer(element);
-  return { pdf, fileName: confirmationFileName(data.number, locale) };
+  return { pdf, fileName: confirmationFileName(data.number, locale), number: data.number };
 }

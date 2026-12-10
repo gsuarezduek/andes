@@ -213,3 +213,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v173 — Descargar confirmación de reserva (PDF) para el cliente, en español, portugués o inglés | [reservas](reservas.md) |
 | v174 — Detalle de reserva: comprobante (PDF) arriba a la derecha y verificación compacta dentro de las notas del equipo | [reservas](reservas.md) |
 | v175 — WhatsApp: etiquetas nuevas (estado, alertas, tema, fuente) con filtros y reglas automáticas; la IA lee fotos y PDF, compara comprobantes y guarda ubicaciones | [whatsapp](whatsapp.md) |
+| v176 — WhatsApp: enviar el comprobante (PDF) de la reserva al cliente desde el chat, en es/pt/en | [whatsapp](whatsapp.md) |

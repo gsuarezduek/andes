@@ -62,6 +62,8 @@ export type ConfirmationDictionary = {
   contactTitle: string;
   hours: string;
   footer: string;
+  /** Texto que acompaña al PDF cuando se manda por WhatsApp. */
+  whatsappCaption: (number: string) => string;
 };
 
 const es: ConfirmationDictionary = {
@@ -103,6 +105,7 @@ const es: ConfirmationDictionary = {
   contactTitle: "Contacto",
   hours: "Atención de 9 a 20 hs",
   footer: "MDZ Rent a Car · Alquiler de autos en Mendoza desde 2003 · ¡Gracias por elegirnos!",
+  whatsappCaption: (n) => `Te enviamos el comprobante de tu reserva N.º ${n}. ¡Gracias por elegirnos!`,
 };
 
 const pt: ConfirmationDictionary = {
@@ -144,6 +147,7 @@ const pt: ConfirmationDictionary = {
   contactTitle: "Contato",
   hours: "Atendimento das 9h às 20h",
   footer: "MDZ Rent a Car · Aluguel de carros em Mendoza desde 2003 · Obrigado por nos escolher!",
+  whatsappCaption: (n) => `Segue o comprovante da sua reserva N.º ${n}. Obrigado por nos escolher!`,
 };
 
 const en: ConfirmationDictionary = {
@@ -185,10 +189,22 @@ const en: ConfirmationDictionary = {
   contactTitle: "Contact",
   hours: "Open from 9:00 to 20:00",
   footer: "MDZ Rent a Car · Car rental in Mendoza since 2003 · Thank you for choosing us!",
+  whatsappCaption: (n) => `Here is the confirmation of your booking No. ${n}. Thank you for choosing us!`,
 };
 
 const DICTIONARIES: Record<ConfirmationLocale, ConfirmationDictionary> = { es, pt, en };
 
 export function getConfirmationDictionary(locale: ConfirmationLocale): ConfirmationDictionary {
   return DICTIONARIES[locale];
+}
+
+/**
+ * Idioma sugerido para mandar la confirmación por WhatsApp: portugués si el
+ * teléfono es de Brasil (+55) o Portugal (+351); si no, el de la reserva.
+ * Solo preselecciona: el empleado lo cambia antes de enviar.
+ */
+export function suggestedConfirmationLocale(rentalLanguage: "es" | "en", phoneE164: string | null): ConfirmationLocale {
+  const digits = (phoneE164 ?? "").replace(/\D/g, "");
+  if (digits.startsWith("55") || digits.startsWith("351")) return "pt";
+  return rentalLanguage;
 }

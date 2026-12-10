@@ -125,7 +125,12 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         <h2 className={PANEL_TITLE}>Reserva</h2>
         {current ? (
           <>
-            <ChatRentalCard conversationId={conversation.id} rental={current} />
+            <ChatRentalCard
+              conversationId={conversation.id}
+              rental={current}
+              phoneE164={conversation.phoneE164}
+              windowOpen={windowOpen}
+            />
             <OtherRentals conversationId={conversation.id} rentals={otherRentals} />
           </>
         ) : (

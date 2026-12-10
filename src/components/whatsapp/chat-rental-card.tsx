@@ -8,6 +8,9 @@ import { rentalStatusDisplay } from "@/lib/rental-ui";
 import { vehicleDisplayName } from "@/lib/vehicle-ui";
 import type { ChatRental } from "@/lib/whatsapp/chat-rentals";
 import type { TodayEvent } from "@/lib/whatsapp/triage";
+import { SendConfirmationButton } from "@/components/whatsapp/send-confirmation-button";
+import { confirmationNumber } from "@/lib/booking-confirmation/data";
+import { suggestedConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
 
 export function todayLabel(e: TodayEvent): string {
   return `${e.kind === "pickup" ? "Retira" : "Devuelve"} hoy ${formatTime(e.at)}`;
@@ -26,8 +29,21 @@ function guaranteeText(r: ChatRental): string {
   return r.guaranteeTaken ? "Resuelta" : "Sin registrar";
 }
 
-/** Ficha de la reserva del cliente dentro del chat: fechas, plata, garantía e incidencias. */
-export function ChatRentalCard({ conversationId, rental: r }: { conversationId: string; rental: ChatRental }) {
+/**
+ * Ficha de la reserva del cliente dentro del chat: fechas, plata, garantía e
+ * incidencias, y el botón para mandarle el comprobante (PDF) por el chat.
+ */
+export function ChatRentalCard({
+  conversationId,
+  rental: r,
+  phoneE164,
+  windowOpen,
+}: {
+  conversationId: string;
+  rental: ChatRental;
+  phoneE164: string;
+  windowOpen: boolean;
+}) {
   const { label, tone } = rentalStatusDisplay(r.status, r.bookingConfirmed);
   const { totalRef, paidSoFar, balance } = r.payments;
   const incidents = [
@@ -96,6 +112,15 @@ export function ChatRentalCard({ conversationId, rental: r }: { conversationId: 
           </ul>
         )}
       </div>
+      {r.status !== "cancelled" ? (
+        <SendConfirmationButton
+          conversationId={conversationId}
+          rentalId={r.id}
+          number={confirmationNumber(r)}
+          suggestedLocale={suggestedConfirmationLocale(r.language, phoneE164)}
+          windowOpen={windowOpen}
+        />
+      ) : null}
       <div className="flex items-center justify-between gap-3">
         <Link href={`/rentals/${r.id}`} className="font-medium underline underline-offset-2">
           Abrir reserva

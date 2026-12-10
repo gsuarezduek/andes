@@ -16,6 +16,9 @@ import { draftReply, type ReplyDraft } from "@/lib/whatsapp/bot/draft";
 import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
 import { hasUnresolvedMarker } from "@/lib/whatsapp/template-vars";
 import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
+import { getChatRentals } from "@/lib/whatsapp/chat-rentals";
+import { renderBookingConfirmation } from "@/lib/booking-confirmation/server";
+import { getConfirmationDictionary, isConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
 import {
   setConversationRental,
   setConversationPinned,
@@ -318,4 +321,47 @@ export async function setChatSort(value: string): Promise<void> {
     maxAge: 60 * 60 * 24 * 365,
   });
   revalidatePath("/whatsapp");
+}
+
+/**
+ * Manda la confirmación de reserva (PDF, v176) al cliente del chat, como
+ * documento con un texto en su idioma. Mismas reglas que un adjunto (ventana
+ * de 24 h). Solo una reserva de este chat (vinculada o del mismo teléfono):
+ * nunca el comprobante de otro cliente. No toca la reserva.
+ */
+export async function sendBookingConfirmation(
+  conversationId: string,
+  rentalId: string,
+  lang: string,
+): Promise<{ error?: string }> {
+  const user = await requireUser();
+  if (!isConfirmationLocale(lang)) return { error: "Idioma inválido." };
+  try {
+    const conversation = await prisma.whatsAppConversation.findUnique({
+      where: { id: conversationId },
+      select: { rentalId: true, phoneE164: true },
+    });
+    if (!conversation) return { error: "No se encontró la conversación." };
+    const rentals = await getChatRentals(conversation);
+    const rental = rentals.find((r) => r.id === rentalId);
+    if (!rental) return { error: "Esa reserva no es de este cliente." };
+    if (rental.status === "cancelled") return { error: "La reserva está cancelada." };
+
+    const result = await renderBookingConfirmation(rentalId, lang);
+    if (!result) return { error: "No se encontró la reserva." };
+    const caption = getConfirmationDictionary(lang).whatsappCaption(result.number);
+    await sendMediaMessage(
+      conversationId,
+      { buffer: result.pdf, mimeType: "application/pdf", filename: result.fileName },
+      caption,
+      user.id,
+      displayName(user),
+    );
+  } catch (err) {
+    console.error("whatsapp booking confirmation failed", err);
+    return { error: err instanceof Error ? err.message : "No se pudo enviar el comprobante." };
+  }
+  revalidatePath(`/whatsapp/${conversationId}`);
+  revalidatePath("/whatsapp");
+  return {};
 }

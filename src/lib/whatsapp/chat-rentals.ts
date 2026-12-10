@@ -13,6 +13,7 @@ const SELECT = {
   status: true,
   bookingConfirmed: true,
   wpBookingId: true,
+  language: true,
   startAt: true,
   endAt: true,
   bookingModel: true,
