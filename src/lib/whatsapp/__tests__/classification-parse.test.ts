@@ -26,7 +26,7 @@ describe("parseClassification", () => {
   it("toma los datos válidos", () => {
     const r = parseClassification(
       {
-        category: "inquiry",
+        category: "new_booking",
         startDate: "2026-12-10",
         endDate: "2026-12-15",
         pickupTime: "14:00",
@@ -37,7 +37,7 @@ describe("parseClassification", () => {
       },
       TODAY,
     );
-    expect(r.category).toBe("inquiry");
+    expect(r.category).toBe("new_booking");
     expect(r.source).toBe("instagram");
     expect(r.inquiry).toEqual({
       ...EMPTY,
@@ -55,7 +55,8 @@ describe("parseClassification", () => {
       { category: "unclear", startDate: "2025-12-10", endDate: "2026-02-31", pickupTime: "25:00", passengers: 200 },
       TODAY,
     );
-    expect(r).toEqual({ category: null, source: null, inquiry: EMPTY });
+    expect(r).toEqual({ category: null, courtesyOnly: false, source: null, inquiry: EMPTY });
+    expect(parseClassification({ source: "repeat_customer", courtesyOnly: true }, TODAY)).toMatchObject({ source: null, courtesyOnly: true });
     expect(parseClassification({ startDate: "2026-12-10", endDate: "2026-12-08" }, TODAY).inquiry.endDate).toBeNull();
     expect(parseClassification(null, TODAY).category).toBeNull();
   });
@@ -76,14 +77,14 @@ describe("mergeInquiry", () => {
 
 describe("isClosingCourtesy", () => {
   it("'gracias' después de una respuesta nuestra", () => {
-    expect(isClosingCourtesy({ category: "courtesy", lastOutboundBody: "¡Listo!", hasOpenState: false })).toBe(true);
+    expect(isClosingCourtesy({ courtesyOnly: true, lastOutboundBody: "¡Listo!", hasOpenState: false })).toBe(true);
   });
 
   it("nunca si lo último nuestro fue una pregunta, si no hubo respuesta o si hay algo abierto", () => {
-    expect(isClosingCourtesy({ category: "courtesy", lastOutboundBody: "¿Te lo reservo?", hasOpenState: false })).toBe(false);
-    expect(isClosingCourtesy({ category: "courtesy", lastOutboundBody: null, hasOpenState: false })).toBe(false);
-    expect(isClosingCourtesy({ category: "courtesy", lastOutboundBody: "Listo", hasOpenState: true })).toBe(false);
-    expect(isClosingCourtesy({ category: "inquiry", lastOutboundBody: "Listo", hasOpenState: false })).toBe(false);
+    expect(isClosingCourtesy({ courtesyOnly: true, lastOutboundBody: "¿Te lo reservo?", hasOpenState: false })).toBe(false);
+    expect(isClosingCourtesy({ courtesyOnly: true, lastOutboundBody: null, hasOpenState: false })).toBe(false);
+    expect(isClosingCourtesy({ courtesyOnly: true, lastOutboundBody: "Listo", hasOpenState: true })).toBe(false);
+    expect(isClosingCourtesy({ courtesyOnly: false, lastOutboundBody: "Listo", hasOpenState: false })).toBe(false);
   });
 });
 

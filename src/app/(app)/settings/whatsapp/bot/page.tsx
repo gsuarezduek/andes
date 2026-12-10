@@ -66,7 +66,16 @@ export default async function WhatsAppBotSettingsPage() {
             handoffMessage={config.handoffMessage}
           />
         }
-        states={<StatesPanel followUpStaleDays={config.followUpStaleDays} />}
+        states={<StatesPanel
+            rules={{
+              ruleQuoted: config.ruleQuoted,
+              ruleToConfirm: config.ruleToConfirm,
+              ruleConfirmed: config.ruleConfirmed,
+              urgentHours: config.urgentHours,
+              depositPercent: config.depositPercent,
+              followUpStaleDays: config.followUpStaleDays,
+            }}
+          />}
         examples={<ExamplesEditor examples={config.examples as { question: string; answer: string }[]} />}
         inbox={<InboxSettingsPanel config={inboxSettings(config)} inactiveCount={inactiveCount} canAutoClose />}
         documents={<DocumentsPanel documents={documents} maxDocuments={MAX_DOCUMENTS} />}

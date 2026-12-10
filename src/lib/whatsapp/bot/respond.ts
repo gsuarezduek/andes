@@ -8,10 +8,10 @@ import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/whatsapp/phone";
 import { sendBotTextMessage } from "@/lib/whatsapp/send";
 import { generateBotReply } from "@/lib/whatsapp/bot/reply";
-import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT } from "@/lib/whatsapp/bot/context";
+import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT, TRANSCRIPT_MEDIA_INCLUDE } from "@/lib/whatsapp/bot/context";
 import { findMatch } from "@/lib/whatsapp/bot/security";
 import { isWithinBotSchedule } from "@/lib/whatsapp/bot/schedule";
-import { setPendingConfirmation, setFollowUp } from "@/lib/whatsapp/conversations";
+import { applyAutoStatus } from "@/lib/whatsapp/conversations";
 
 const DEFAULT_HANDOFF_MESSAGE =
   "Gracias por escribirnos. Ya le paso tu consulta a alguien del equipo para que te ayude en breve.";
@@ -49,6 +49,7 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
     where: { conversationId },
     orderBy: { createdAt: "desc" },
     take: TRANSCRIPT_LIMIT,
+    include: TRANSCRIPT_MEDIA_INCLUDE,
   });
   messages.reverse(); // orden cronológico
 
@@ -90,18 +91,19 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
 
   await sendBotTextMessage(conversationId, result.reply);
 
-  // "outcome" solo prende estos flags — nunca los apaga desde acá: se
-  // resuelven solos (vincular reserva / el cliente vuelve a escribir, ver
-  // conversationState en conversations.ts) o a mano desde el hilo. Un
-  // "none" en un mensaje posterior no debe borrar lo que ya se marcó antes.
-  if (result.outcome === "client_accepted") {
-    await setPendingConfirmation(conversationId, true).catch((err) => {
-      console.error("whatsapp bot: setPendingConfirmation failed", err);
+  // Reglas automáticas de etiquetas (v175). Solo prenden: nunca retroceden el
+  // estado ni apagan alertas desde acá. "Cotizado" lo marca el envío si la
+  // respuesta trae un precio (send.ts).
+  if (result.outcome === "client_accepted" || result.bookingLinkCreated) {
+    await applyAutoStatus(conversationId, "to_confirm").catch((err) => {
+      console.error("whatsapp bot: to_confirm rule failed", err);
     });
-  } else if (result.outcome === "awaiting_client") {
-    await setFollowUp(conversationId, true).catch((err) => {
-      console.error("whatsapp bot: setFollowUp failed", err);
-    });
+  }
+  if (result.outcome === "awaiting_client") {
+    // El seguimiento del bot no pisa uno pedido por el equipo (un comprobante a verificar).
+    await prisma.whatsAppConversation
+      .updateMany({ where: { id: conversationId, followUpByTeam: false }, data: { followUpAt: new Date() } })
+      .catch((err) => console.error("whatsapp bot: follow-up failed", err));
   }
 }
 

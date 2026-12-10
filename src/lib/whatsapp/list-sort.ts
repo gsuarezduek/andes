@@ -1,8 +1,6 @@
-import type { ConversationState } from "@/lib/whatsapp/conversations";
-
 /**
  * Orden de la lista de chats. "recent" (por defecto) es el de WhatsApp: último
- * mensaje, entrante o saliente, arriba. "priority" es el triage (reclamos,
+ * mensaje, entrante o saliente, arriba. "priority" es el triage (urgentes,
  * retiros próximos, después por estado). La elección vive en una cookie del
  * dispositivo, como el tema: es una comodidad de pantalla.
  */
@@ -19,20 +17,12 @@ export function parseChatSort(value: string | undefined | null): ChatSort {
   return value === "priority" ? "priority" : "recent";
 }
 
-const STATE_PRIORITY: Record<ConversationState, number> = {
-  confirm: 0,
-  transfer: 1,
-  unread: 2,
-  confirmed: 3,
-  followup: 4,
-  read: 5,
-};
-
 type Sortable = {
   pinnedAt: Date | null;
   lastMessageAt: Date | null;
   rank: number;
-  state: ConversationState;
+  /** `triageRank` (labels.ts): transferidos, no leídos, A confirmar, seguimiento, cotizados, resto. */
+  triage: number;
   todayEvent: { at: Date } | null;
   openInquiry: { startDate: Date | null } | null;
 };
@@ -48,14 +38,14 @@ function rankDate(c: Sortable): number {
 }
 
 function byPriority(a: Sortable, b: Sortable): number {
-  // Reclamos y palabras sensibles, después consultas con retiro próximo (la
-  // más cercana primero) y después el resto, por estado.
+  // Urgentes, después consultas con retiro próximo (la más cercana primero) y
+  // después el resto, por estado y alertas.
   if (a.rank !== b.rank) return a.rank - b.rank;
   if (a.rank === 1) {
     const diff = rankDate(a) - rankDate(b);
     if (diff) return diff; // NaN (dos sin fecha) cuenta como empate
   }
-  return STATE_PRIORITY[a.state] - STATE_PRIORITY[b.state] || byRecent(a, b);
+  return a.triage - b.triage || byRecent(a, b);
 }
 
 /**

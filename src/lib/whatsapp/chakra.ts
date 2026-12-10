@@ -36,6 +36,13 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { WhatsAppMediaKind } from "@prisma/client";
 import type { InboundReferral } from "@/lib/whatsapp/source";
+import {
+  UNSUPPORTED_TEXT,
+  contactsText,
+  locationText,
+  type MetaContact,
+  type MetaLocation,
+} from "@/lib/whatsapp/special-messages";
 
 const API_ROOT = "https://api.chakrahq.com";
 const EXT_BASE = `${API_ROOT}/v1/ext`; // mensajería y plantillas
@@ -329,6 +336,10 @@ interface MetaMessage {
   video?: { id: string; mime_type: string; caption?: string };
   document?: { id: string; mime_type: string; caption?: string; filename?: string };
   sticker?: { id: string; mime_type: string };
+  location?: MetaLocation;
+  contacts?: MetaContact[];
+  button?: { text?: string };
+  interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   referral?: { source_url?: string; headline?: string };
 }
 
@@ -382,8 +393,20 @@ export function parseInboundEvent(payload: unknown): InboundMessageEvent[] {
               ...(m.document?.filename ? { fileName: m.document.filename } : {}),
             },
           });
+        } else if (m.type === "location" && m.location) {
+          // v175: antes se descartaban; el bot necesita la dirección (o pedirla escrita).
+          events.push({ ...base, text: locationText(m.location) });
+        } else if (m.type === "contacts" && Array.isArray(m.contacts)) {
+          events.push({ ...base, text: contactsText(m.contacts) });
+        } else if (m.type === "button" && m.button?.text) {
+          events.push({ ...base, text: m.button.text });
+        } else if (m.type === "interactive" && (m.interactive?.button_reply?.title || m.interactive?.list_reply?.title)) {
+          events.push({ ...base, text: m.interactive.button_reply?.title ?? m.interactive.list_reply?.title });
+        } else if (m.type === "unsupported") {
+          // La ubicación en tiempo real llega así: la API de WhatsApp no la entrega.
+          events.push({ ...base, text: UNSUPPORTED_TEXT });
         }
-        // Otros tipos (location, contacts, button, interactive, reaction, unsupported) se ignoran a propósito.
+        // Las reacciones (y cualquier otro tipo) se ignoran a propósito.
       }
     }
   }

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 
-type Tone = "neutral" | "emerald" | "amber" | "red" | "blue" | "orange" | "violet";
+export type Tone = "neutral" | "emerald" | "amber" | "red" | "blue" | "orange" | "violet";
 
-const tones: Record<Tone, string> = {
+/** Clases de color de cada tono: las usan también los chips de etiquetas de WhatsApp. */
+export const toneClasses: Record<Tone, string> = {
   neutral: "bg-foreground/10 text-foreground/70",
   // "Positivo" en toda la app es emerald (no green) — mismo tono que el ring
   // "complete" de acá abajo y el resto de los indicadores de éxito.
@@ -33,7 +34,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${tones[tone]} ${ring ? ringTones[ring] : ""}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${toneClasses[tone]} ${ring ? ringTones[ring] : ""}`}
     >
       {children}
     </span>

@@ -6,7 +6,7 @@ import { isValidCronRequest } from "@/lib/cron-auth";
 import { maybeRunDailyCompetitorAlerts, type AlertRunSummary } from "@/lib/competitor-prices/alerts";
 import { classifyPending } from "@/lib/whatsapp/classify";
 import { closeWonInquiries, recordMissingWonInquiries } from "@/lib/whatsapp/inquiries";
-import { autoCloseInactiveConversations } from "@/lib/whatsapp/conversations";
+import { autoCloseInactiveConversations, syncConfirmedStatuses } from "@/lib/whatsapp/conversations";
 
 export const runtime = "nodejs";
 // El sync puede tardar unos segundos; no lo cachees.
@@ -54,6 +54,8 @@ export async function POST(req: NextRequest) {
     await closeWonInquiries().catch((err) => console.error("whatsapp close won inquiries failed", err));
     // Y los chats que terminaron en reserva sin haber abierto una consulta quedan registrados como ganados.
     await recordMissingWonInquiries().catch((err) => console.error("whatsapp missing won inquiries failed", err));
+    // Estado "Confirmado" de los chats cuya reserva vinculada quedó confirmada o paga en Andes (v175).
+    await syncConfirmedStatuses().catch((err) => console.error("whatsapp confirmed statuses failed", err));
     // Cierre automático de los chats sin mensajes en 30 días, solo si se prendió en "Bandeja".
     await autoCloseInactiveConversations().catch((err) => console.error("whatsapp close inactive failed", err));
   });

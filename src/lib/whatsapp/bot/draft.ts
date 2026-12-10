@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { generateBotReply } from "@/lib/whatsapp/bot/reply";
-import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT } from "@/lib/whatsapp/bot/context";
+import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT, TRANSCRIPT_MEDIA_INCLUDE } from "@/lib/whatsapp/bot/context";
 
 export type ReplyDraft = { text: string; warning: string | null };
 
@@ -21,7 +21,7 @@ export async function draftReply(conversationId: string): Promise<ReplyDraft> {
     prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} }),
     prisma.whatsAppConversation.findUnique({
       where: { id: conversationId },
-      include: { messages: { orderBy: { createdAt: "desc" }, take: TRANSCRIPT_LIMIT } },
+      include: { messages: { orderBy: { createdAt: "desc" }, take: TRANSCRIPT_LIMIT, include: TRANSCRIPT_MEDIA_INCLUDE } },
     }),
   ]);
   const transcript = toTranscript([...(conversation?.messages ?? [])].reverse());

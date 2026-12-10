@@ -96,10 +96,10 @@ describe("buildWhatsAppMetrics", () => {
       msg("dir", "in", "2026-10-10T13:00:00Z"),
     ],
     conversations: [
-      { id: "ig", source: "instagram", category: "inquiry", handledAt: null },
-      { id: "dir", source: null, category: "inquiry", handledAt: null },
+      { id: "ig", source: "instagram", category: "new_booking", handledAt: null },
+      { id: "dir", source: null, category: "new_booking", handledAt: null },
       { id: "cv", source: null, category: "job", handledAt: null },
-      { id: "read", source: null, category: "booking", handledAt: d("2026-12-02T16:00:00Z") },
+      { id: "read", source: null, category: "booking_change", handledAt: d("2026-12-02T16:00:00Z") },
     ],
     inquiries: [
       { conversationId: "ig", openedAt: d("2026-12-01T13:00:00Z"), wonAt: d("2026-12-02T13:00:00Z"), lostAt: null, lostReason: null },

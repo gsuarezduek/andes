@@ -1,13 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { parseChatSort, sortConversations } from "@/lib/whatsapp/list-sort";
-import type { ConversationState } from "@/lib/whatsapp/conversations";
 
 type Row = {
   id: string;
   pinnedAt: Date | null;
   lastMessageAt: Date | null;
   rank: number;
-  state: ConversationState;
+  triage: number;
   todayEvent: { at: Date } | null;
   openInquiry: { startDate: Date | null } | null;
 };
@@ -17,7 +16,7 @@ const row = (id: string, last: string | null, extra: Partial<Row> = {}): Row => 
   pinnedAt: null,
   lastMessageAt: last ? new Date(last) : null,
   rank: 2,
-  state: "read",
+  triage: 5,
   todayEvent: null,
   openInquiry: null,
   ...extra,
@@ -35,9 +34,9 @@ describe("parseChatSort", () => {
 
 describe("sortConversations", () => {
   const list = [
-    row("viejo-reclamo", "2026-12-01T10:00:00Z", { rank: 0, state: "unread" }),
+    row("viejo-reclamo", "2026-12-01T10:00:00Z", { rank: 0, triage: 1 }),
     row("reciente-leido", "2026-12-04T10:00:00Z"),
-    row("medio-no-leido", "2026-12-03T10:00:00Z", { state: "unread" }),
+    row("medio-no-leido", "2026-12-03T10:00:00Z", { triage: 1 }),
     row("sin-mensajes", null),
   ];
 

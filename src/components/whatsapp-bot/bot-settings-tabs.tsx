@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { TabBar } from "@/components/ui/tabs";
 
-const SECTIONS = ["Personalidad", "Políticas", "Seguridad", "Estados", "Bandeja", "Ejemplos", "Documentos", "Calidad", "Probar"];
+const SECTIONS = ["Personalidad", "Políticas", "Seguridad", "Etiquetas", "Bandeja", "Ejemplos", "Documentos", "Calidad", "Probar"];
 
 export function BotSettingsTabs({
   personality,

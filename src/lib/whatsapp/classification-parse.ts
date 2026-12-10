@@ -3,6 +3,7 @@ import { parseCategory, SOURCES } from "@/lib/whatsapp/categories";
 import { mediaLabel } from "@/lib/whatsapp/message-preview";
 import { formatDateTime } from "@/lib/datetime";
 import { isDateKey } from "@/lib/rooms/dates";
+import { storedAnalysis } from "@/lib/whatsapp/attachments/analysis";
 
 /**
  * Parte pura de la clasificación con IA: armar el texto que ve el modelo y
@@ -24,6 +25,8 @@ export type InquiryData = {
 export type Classification = {
   /** Null = todavía no se entiende de qué trata ("Hola"). */
   category: WhatsAppCategory | null;
+  /** Lo último del cliente es solo cortesía ("gracias", "ok"). */
+  courtesyOnly: boolean;
   inquiry: InquiryData;
   source: WhatsAppSource | null;
 };
@@ -62,7 +65,9 @@ export function parseClassification(raw: unknown, todayKey: string): Classificat
   const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return {
     category: parseCategory(input.category),
-    source: SOURCES.find((s) => s.value === input.source)?.value ?? null,
+    courtesyOnly: input.courtesyOnly === true,
+    // "Cliente repetido" no lo elige la IA: sale de las reservas anteriores (classify.ts).
+    source: SOURCES.find((s) => s.value === input.source && s.value !== "repeat_customer")?.value ?? null,
     inquiry: cleanInquiry(input, todayKey),
   };
 }
@@ -116,7 +121,7 @@ export type TranscriptMessage = {
   body: string | null;
   createdAt: Date;
   viaTemplate?: boolean;
-  media: { kind: string; mimeType: string; fileName?: string | null } | null;
+  media: { kind: string; mimeType: string; fileName?: string | null; analysis?: unknown } | null;
 };
 
 const MAX_BODY = 1500;
@@ -126,7 +131,9 @@ export function buildTranscript(messages: TranscriptMessage[]): string {
   return messages
     .map((m) => {
       const who = m.direction === "in" ? "CLIENTE" : "NOSOTROS";
-      const media = m.media ? `[${mediaLabel(m.media)}${m.media.fileName ? ` "${m.media.fileName}"` : ""}] ` : "";
+      const read = storedAnalysis(m.media?.analysis);
+      const detail = read?.readable && read.description ? `: ${read.description.slice(0, 200)}` : "";
+      const media = m.media ? `[${mediaLabel(m.media)}${m.media.fileName ? ` "${m.media.fileName}"` : ""}${detail}] ` : "";
       const body = m.body ? m.body.slice(0, MAX_BODY) : m.media ? "" : m.viaTemplate ? "[plantilla]" : "[adjunto]";
       return `${who} (${formatDateTime(m.createdAt)}): ${media}${body}`.trim();
     })
@@ -139,10 +146,10 @@ export function buildTranscript(messages: TranscriptMessage[]): string {
  * pregunta: un "ok" a "¿te lo reservo?" es una aceptación.
  */
 export function isClosingCourtesy(input: {
-  category: WhatsAppCategory | null;
+  courtesyOnly: boolean;
   lastOutboundBody: string | null;
   hasOpenState: boolean;
 }): boolean {
-  if (input.category !== "courtesy" || input.hasOpenState) return false;
+  if (!input.courtesyOnly || input.hasOpenState) return false;
   return Boolean(input.lastOutboundBody) && !/[?¿]/.test(input.lastOutboundBody!);
 }

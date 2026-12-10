@@ -4,10 +4,20 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
-import type { WhatsAppCategory } from "@prisma/client";
+import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
 import { countInactiveConversations, listConversations, listJobAttachments } from "@/lib/whatsapp/conversations";
 import { INACTIVE_DAYS } from "@/lib/whatsapp/triage";
-import { CATEGORIES, parseCategory } from "@/lib/whatsapp/categories";
+import {
+  ALERTS,
+  CATEGORIES,
+  DIRECT_SOURCE_LABEL,
+  SOURCES,
+  STATUSES,
+  parseAlert,
+  parseCategory,
+  parseStatus,
+} from "@/lib/whatsapp/categories";
+import { hasAlert, type AlertKey } from "@/lib/whatsapp/labels";
 import { inboxSettings } from "@/lib/whatsapp/inbox-settings";
 import { InboxSettingsPanel } from "@/components/whatsapp-bot/inbox-settings-panel";
 import { MAX_DOCUMENTS } from "@/lib/whatsapp/bot/documents";
@@ -30,91 +40,140 @@ import { Playground } from "@/components/whatsapp-bot/playground";
 
 export const metadata: Metadata = { title: "WhatsApp — Andes" };
 
-type FilterValue =
-  | "all"
-  | "alert"
-  | "confirm"
-  | "transfer"
-  | "unread"
-  | "confirmed"
-  | "followup"
-  | "open"
-  | "waiting"
-  | "jobs"
-  | "archived";
+type FilterValue = "all" | "open" | "waiting" | "unread" | "jobs" | "archived";
 
 const FILTER_TABS: { value: FilterValue; label: string; activeClass: string }[] = [
   { value: "all", label: "Todas", activeClass: "bg-foreground/10 text-foreground" },
-  { value: "alert", label: "⚠ Alertas", activeClass: "bg-red-500/15 text-red-700 dark:text-red-400" },
-  { value: "confirm", label: "A confirmar", activeClass: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
-  { value: "transfer", label: "Transferidos", activeClass: "bg-red-500/15 text-red-700 dark:text-red-400" },
-  { value: "unread", label: "No leídas", activeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  { value: "confirmed", label: "Confirmado", activeClass: "bg-violet-500/15 text-violet-700 dark:text-violet-400" },
-  { value: "followup", label: "Hacer seguimiento", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
   // "open" sigue en la URL (el aviso del Inicio linkea a /whatsapp?filter=open).
   { value: "open", label: "Por responder", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
   { value: "waiting", label: "Esperando al cliente", activeClass: "bg-foreground/10 text-foreground" },
+  { value: "unread", label: "No leídas", activeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
   { value: "jobs", label: "Postulaciones", activeClass: "bg-orange-500/15 text-orange-700 dark:text-orange-400" },
   { value: "archived", label: "Cerradas", activeClass: "bg-foreground/10 text-foreground" },
 ];
 
-function listHref(filter: FilterValue, category: WhatsAppCategory | null): string {
+/** Filtros por etiqueta (v175), combinables entre sí y con la vista. */
+type LabelFilters = {
+  status: WhatsAppChatStatus | null;
+  alert: AlertKey | null;
+  category: WhatsAppCategory | null;
+  source: WhatsAppSource | "direct" | null;
+};
+
+const NO_FILTERS: LabelFilters = { status: null, alert: null, category: null, source: null };
+
+/** Links viejos (?filter=confirm, ?filter=followup…) de antes de v175: pasan al filtro equivalente. */
+const LEGACY_FILTERS: Record<string, Partial<LabelFilters>> = {
+  confirm: { status: "to_confirm" },
+  confirmed: { status: "confirmed" },
+  transfer: { alert: "transfer" },
+  followup: { alert: "followUp" },
+  alert: { alert: "urgent" },
+};
+
+function listHref(filter: FilterValue, labels: LabelFilters): string {
   const params = new URLSearchParams();
   if (filter !== "all") params.set("filter", filter);
-  if (category) params.set("cat", category);
+  if (labels.status) params.set("status", labels.status);
+  if (labels.alert) params.set("alert", labels.alert);
+  if (labels.category) params.set("cat", labels.category);
+  if (labels.source) params.set("src", labels.source);
   const query = params.toString();
   return query ? `/whatsapp?${query}` : "/whatsapp";
+}
+
+type Row = Awaited<ReturnType<typeof listConversations>>[number];
+
+function matches(c: Row, f: LabelFilters, skip?: keyof LabelFilters): boolean {
+  if (skip !== "status" && f.status && c.status !== f.status) return false;
+  if (skip !== "alert" && f.alert && !hasAlert(c.alerts, f.alert)) return false;
+  if (skip !== "category" && f.category && c.category !== f.category) return false;
+  if (skip !== "source" && f.source && (c.source ?? "direct") !== f.source) return false;
+  return true;
+}
+
+function FilterChips<T extends string>({
+  title,
+  options,
+  active,
+  hrefFor,
+  count,
+}: {
+  title: string;
+  options: { value: T; label: string }[];
+  active: T | null;
+  hrefFor: (value: T | null) => string;
+  count: (value: T) => number;
+}) {
+  const chip = "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 font-medium transition-colors";
+  return (
+    <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 text-xs sm:mx-0 sm:flex-wrap sm:px-0">
+      <span className="w-14 shrink-0 text-foreground/50">{title}:</span>
+      {options.map((o) => (
+        <Link
+          key={o.value}
+          href={hrefFor(active === o.value ? null : o.value)}
+          className={`${chip} ${
+            active === o.value
+              ? "border-foreground bg-foreground text-background"
+              : "border-foreground/15 text-foreground/60 hover:bg-foreground/5"
+          }`}
+        >
+          {o.label} ({count(o.value)})
+        </Link>
+      ))}
+    </div>
+  );
 }
 
 function FilterTabs({
   counts,
   active,
-  category,
-  categoryCounts,
+  labels,
+  inView,
 }: {
   counts: Record<FilterValue, number>;
   active: FilterValue;
-  category: WhatsAppCategory | null;
-  categoryCounts: Map<WhatsAppCategory, number>;
+  labels: LabelFilters;
+  inView: Row[];
 }) {
   const chip = "shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-medium transition-colors";
+  const facet = <K extends keyof LabelFilters>(key: K) => ({
+    active: labels[key],
+    hrefFor: (value: LabelFilters[K] | null) => listHref(active, { ...labels, [key]: value }),
+    count: (value: NonNullable<LabelFilters[K]>) =>
+      inView.filter((c) => matches(c, { ...labels, [key]: value }, undefined)).length,
+  });
+  const anyFilter = Object.values(labels).some(Boolean);
   return (
     <div className="flex flex-col gap-2">
       <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 text-sm sm:mx-0 sm:flex-wrap sm:px-0">
         {FILTER_TABS.map((tab) => (
           <Link
             key={tab.value}
-            href={listHref(tab.value, tab.value === "jobs" ? null : category)}
-            className={`${chip} ${
-              active === tab.value
-                ? tab.activeClass
-                : tab.value === "alert" && counts.alert > 0
-                  ? "text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                  : "text-foreground/60 hover:bg-foreground/5"
-            }`}
+            href={listHref(tab.value, tab.value === "jobs" ? NO_FILTERS : labels)}
+            className={`${chip} ${active === tab.value ? tab.activeClass : "text-foreground/60 hover:bg-foreground/5"}`}
           >
             {tab.label} ({counts[tab.value]})
           </Link>
         ))}
       </div>
       {active !== "jobs" ? (
-        <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 text-xs sm:mx-0 sm:flex-wrap sm:px-0">
-          <span className="text-foreground/50">Tema:</span>
-          {CATEGORIES.filter((c) => c.value !== "job").map((c) => (
-            <Link
-              key={c.value}
-              href={listHref(active, category === c.value ? null : c.value)}
-              title={c.label}
-              className={`${chip} border ${
-                category === c.value
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-foreground/15 text-foreground/60 hover:bg-foreground/5"
-              }`}
-            >
-              {c.short} ({categoryCounts.get(c.value) ?? 0})
+        <>
+          <FilterChips title="Estado" options={STATUSES} {...facet("status")} />
+          <FilterChips title="Alerta" options={ALERTS} {...facet("alert")} />
+          <FilterChips title="Tema" options={CATEGORIES.filter((c) => c.value !== "job")} {...facet("category")} />
+          <FilterChips
+            title="Fuente"
+            options={[...SOURCES, { value: "direct" as const, label: DIRECT_SOURCE_LABEL }]}
+            {...facet("source")}
+          />
+          {anyFilter ? (
+            <Link href={listHref(active, NO_FILTERS)} className="self-start text-xs text-foreground/60 underline underline-offset-2">
+              Quitar filtros
             </Link>
-          ))}
-        </div>
+          ) : null}
+        </>
       ) : null}
     </div>
   );
@@ -122,27 +181,31 @@ function FilterTabs({
 
 const EMPTY_STATE_LABEL: Record<FilterValue, string> = {
   all: "",
-  alert: "No hay mensajes con palabras sensibles sin atender.",
   open: "No hay conversaciones esperando una respuesta nuestra.",
   waiting: "No hay conversaciones esperando al cliente.",
   jobs: "No hay postulaciones laborales.",
-  confirm: "No hay conversaciones en \"A confirmar\".",
-  transfer: "No hay conversaciones transferidas.",
   unread: "No hay conversaciones no leídas.",
-  confirmed: "No hay conversaciones marcadas \"Confirmado\".",
-  followup: "No hay conversaciones en \"Hacer seguimiento\".",
   archived: "No hay conversaciones cerradas.",
 };
 
 export default async function WhatsAppPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; cat?: string }>;
+  searchParams: Promise<{ filter?: string; cat?: string; status?: string; alert?: string; src?: string }>;
 }) {
   const user = await requireUser();
-  const { filter, cat } = await searchParams;
+  const { filter, cat, status, alert, src } = await searchParams;
   const active: FilterValue = FILTER_TABS.find((t) => t.value === filter)?.value ?? "all";
-  const category = active === "jobs" ? null : parseCategory(cat);
+  const legacy = (filter && LEGACY_FILTERS[filter]) || {};
+  const labels: LabelFilters =
+    active === "jobs"
+      ? NO_FILTERS
+      : {
+          status: parseStatus(status) ?? legacy.status ?? null,
+          alert: parseAlert(alert) ?? legacy.alert ?? null,
+          category: parseCategory(cat),
+          source: src === "direct" ? "direct" : (SOURCES.find((s) => s.value === src)?.value ?? null),
+        };
   const sort = parseChatSort((await cookies()).get(CHAT_SORT_COOKIE)?.value);
 
   // Bot de IA y entrenamiento: visible para cualquier empleado, no solo admin
@@ -171,21 +234,19 @@ export default async function WhatsAppPage({
     if (value === "archived") return archived;
     if (value === "jobs") return jobs;
     if (value === "all") return inbox;
-    if (value === "alert") return inbox.filter((c) => c.alertAt != null);
     if (value === "open") return inbox.filter((c) => c.owesReply);
     if (value === "waiting") return inbox.filter((c) => c.awaitsClient);
-    return inbox.filter((c) => c.state === value);
+    return inbox.filter((c) => c.unread);
   };
   const counts = Object.fromEntries(FILTER_TABS.map((t) => [t.value, inFilter(t.value).length])) as Record<
     FilterValue,
     number
   >;
-  const inState = inFilter(active);
-  const categoryCounts = new Map<WhatsAppCategory, number>();
-  for (const c of inState) if (c.category) categoryCounts.set(c.category, (categoryCounts.get(c.category) ?? 0) + 1);
-  const conversations = category ? inState.filter((c) => c.category === category) : inState;
+  const inView = inFilter(active);
+  const conversations = inView.filter((c) => matches(c, labels));
+  const anyFilter = Object.values(labels).some(Boolean);
   const jobAttachments = active === "jobs" ? await listJobAttachments(jobs.map((c) => c.id)) : [];
-  const filters = <FilterTabs counts={counts} active={active} category={category} categoryCounts={categoryCounts} />;
+  const filters = <FilterTabs counts={counts} active={active} labels={labels} inView={inView} />;
 
   return (
     <div className="flex flex-col gap-5">
@@ -231,7 +292,18 @@ export default async function WhatsAppPage({
               handoffMessage={botConfig.handoffMessage}
             />
           }
-          states={<StatesPanel followUpStaleDays={botConfig.followUpStaleDays} />}
+          states={
+            <StatesPanel
+              rules={{
+                ruleQuoted: botConfig.ruleQuoted,
+                ruleToConfirm: botConfig.ruleToConfirm,
+                ruleConfirmed: botConfig.ruleConfirmed,
+                urgentHours: botConfig.urgentHours,
+                depositPercent: botConfig.depositPercent,
+                followUpStaleDays: botConfig.followUpStaleDays,
+              }}
+            />
+          }
           examples={<ExamplesEditor examples={botConfig.examples as { question: string; answer: string }[]} />}
           inbox={
             <InboxSettingsPanel
@@ -261,8 +333,8 @@ export default async function WhatsAppPage({
         <>
           {filters}
           <p className="rounded-lg border border-foreground/10 px-4 py-3 text-sm text-foreground/50">
-            {category
-              ? "No hay conversaciones de este tema en esta vista."
+            {anyFilter
+              ? "No hay conversaciones con estos filtros en esta vista."
               : active === "all"
               ? "Todavía no llegó ningún mensaje. Si ya conectaste la cuenta en Configuración → WhatsApp, esperá a que un cliente escriba, o revisá que el webhook esté dado de alta en Chakra."
               : EMPTY_STATE_LABEL[active]}
@@ -270,7 +342,7 @@ export default async function WhatsAppPage({
         </>
       ) : (
         <ConversationList
-          key={`${active}-${category ?? ""}`}
+          key={listHref(active, labels)}
           archivedView={active === "archived"}
           openView={active === "open"}
           conversations={conversations}

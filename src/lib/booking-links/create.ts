@@ -70,7 +70,6 @@ export type BookingLinkResult =
       /** Precios por medio de pago, con el traslado incluido; null si la fecha está fuera de la ventana de precio confirmado. */
       prices: BotQuotePrice[] | null;
       deliveryFee: number;
-      note: string;
     }
   | { ok: false; error: string };
 
@@ -280,6 +279,5 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
     days,
     prices: quote?.prices ?? null,
     deliveryFee,
-    note: "El total final lo calcula la web al abrir el link; si difiere de esta cotización, manda el de la web.",
   };
 }

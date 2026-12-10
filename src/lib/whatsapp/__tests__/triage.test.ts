@@ -43,9 +43,10 @@ describe("businessMinutesBetween (Mendoza, UTC-3)", () => {
 describe("slaStatus", () => {
   const config = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20 };
   const now = d("2026-12-01T18:00:00Z");
-  const chat = (awaitingSince: string | null, category: "inquiry" | "courtesy" | null = null) => ({
+  const chat = (awaitingSince: string | null, courtesyOnly = false, category: "new_booking" | "vendor" | null = null) => ({
     awaitingSince: awaitingSince ? d(awaitingSince) : null,
     category,
+    courtesyOnly,
     archivedAt: null,
   });
 
@@ -55,29 +56,34 @@ describe("slaStatus", () => {
     expect(slaStatus(chat("2026-12-01T17:30:00Z"), config, now)?.level).toBe("ok");
   });
 
-  it("no cuenta lo contestado, la cortesía ni lo de hace más de una semana", () => {
+  it("no cuenta lo contestado, la cortesía, los proveedores ni lo de hace más de una semana", () => {
     expect(slaStatus(chat(null), config, now)).toBeNull();
-    expect(slaStatus(chat("2026-12-01T10:00:00Z", "courtesy"), config, now)).toBeNull();
+    expect(slaStatus(chat("2026-12-01T10:00:00Z", true), config, now)).toBeNull();
+    expect(slaStatus(chat("2026-12-01T10:00:00Z", false, "vendor"), config, now)).toBeNull();
     expect(slaStatus(chat("2026-11-20T10:00:00Z"), config, now)).toBeNull();
   });
 });
 
 describe("priorityRank", () => {
   const now = d("2026-12-04T12:00:00Z");
-  const base = { category: null, alertAt: null, awaitingSince: now, state: "unread", inquiryStart: null };
+  const none = { transfer: false, followUp: false, urgent: null };
+  const base = { alerts: none, awaitingSince: now, unread: true, inquiryStart: null };
 
-  it("reclamos y palabras sensibles primero, consultas próximas después", () => {
-    expect(priorityRank({ ...base, category: "claim" }, now)).toBe(0);
-    expect(priorityRank({ ...base, alertAt: now }, now)).toBe(0);
-    expect(priorityRank({ ...base, category: "inquiry", inquiryStart: d("2026-12-04T00:00:00Z") }, now)).toBe(1);
-    expect(priorityRank({ ...base, category: "inquiry", inquiryStart: d("2027-02-01T00:00:00Z") }, now)).toBe(2);
+  it("urgentes primero, retiros próximos después", () => {
+    expect(priorityRank({ ...base, alerts: { ...none, urgent: "claim" } }, now)).toBe(0);
+    expect(priorityRank({ ...base, alerts: { ...none, urgent: "alert_word" } }, now)).toBe(0);
+    expect(priorityRank({ ...base, alerts: { ...none, urgent: "pickup" } }, now)).toBe(0);
+    expect(priorityRank({ ...base, inquiryStart: d("2026-12-04T00:00:00Z") }, now)).toBe(1);
+    expect(priorityRank({ ...base, inquiryStart: d("2027-02-01T00:00:00Z") }, now)).toBe(2);
     expect(priorityRank(base, now)).toBe(2);
   });
 
-  it("un reclamo o una consulta ya contestados no quedan arriba", () => {
-    const answered = { ...base, awaitingSince: null, state: "read" };
-    expect(priorityRank({ ...answered, category: "claim" }, now)).toBe(2);
+  it("un retiro próximo o una consulta ya contestados no quedan arriba", () => {
+    const answered = { ...base, awaitingSince: null, unread: false };
+    expect(priorityRank({ ...answered, alerts: { ...none, urgent: "pickup" } }, now)).toBe(2);
     expect(priorityRank({ ...answered, inquiryStart: d("2026-12-05T00:00:00Z") }, now)).toBe(2);
+    // Un urgente marcado a mano queda arriba aunque esté contestado.
+    expect(priorityRank({ ...answered, alerts: { ...none, urgent: "manual" } }, now)).toBe(0);
   });
 });
 

@@ -18,6 +18,10 @@ import { isBotModelId } from "@/lib/whatsapp/bot/models";
 import { isValidScheduleHour } from "@/lib/whatsapp/bot/schedule";
 import { isValidBookingLinkMinutes } from "@/lib/booking-links/web";
 import { MAX_BOT_EXAMPLES, type BotExample } from "@/lib/whatsapp/bot/example-selection";
+import { ownAccounts, readAttachment } from "@/lib/whatsapp/attachments/analyze";
+import { isReceipt, receiptNoteText } from "@/lib/whatsapp/attachments/analysis";
+import { compareReceipt } from "@/lib/whatsapp/attachments/receipt";
+import { clientTurnText, type TurnMedia } from "@/lib/whatsapp/attachments/turn";
 
 // Todas las acciones de esta pestaña usan `requireUser` (no `requireAdmin`) a
 // propósito: es "entrenamiento en equipo" — cualquier empleado carga
@@ -103,6 +107,34 @@ export async function updateFollowUpStaleDays(days: number) {
   await getOrCreateConfig();
   await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: { followUpStaleDays: clamped } });
   revalidateBotPages();
+}
+
+export type LabelRulesPatch = Partial<{
+  ruleQuoted: boolean;
+  ruleToConfirm: boolean;
+  ruleConfirmed: boolean;
+  urgentHours: number;
+  depositPercent: number | null;
+}>;
+
+/** Panel "Etiquetas": reglas automáticas del estado y de Urgente (v175). */
+export async function updateLabelRules(patch: LabelRulesPatch) {
+  await requireUser();
+  const data: LabelRulesPatch = {};
+  if (typeof patch.ruleQuoted === "boolean") data.ruleQuoted = patch.ruleQuoted;
+  if (typeof patch.ruleToConfirm === "boolean") data.ruleToConfirm = patch.ruleToConfirm;
+  if (typeof patch.ruleConfirmed === "boolean") data.ruleConfirmed = patch.ruleConfirmed;
+  if (typeof patch.urgentHours === "number" && Number.isFinite(patch.urgentHours)) {
+    data.urgentHours = Math.max(1, Math.min(72, Math.round(patch.urgentHours)));
+  }
+  if (patch.depositPercent === null) data.depositPercent = null;
+  else if (typeof patch.depositPercent === "number" && Number.isFinite(patch.depositPercent)) {
+    data.depositPercent = Math.max(1, Math.min(100, Math.round(patch.depositPercent)));
+  }
+  await getOrCreateConfig();
+  await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data });
+  revalidateBotPages();
+  return {};
 }
 
 /** Pestaña "Bandeja": etiquetas con IA, palabras sensibles y tiempos de respuesta. */
@@ -218,6 +250,57 @@ export async function addPlaygroundExample(question: string, answer: string): Pr
   return { ok: true };
 }
 
+/** Turno del simulador: el adjunto viaja ya leído (ver `analyzePlaygroundAttachment`). */
+export type PlaygroundTurn = TranscriptTurn & { media?: TurnMedia };
+
+export type PlaygroundAttachmentResult = {
+  error?: string;
+  media?: TurnMedia;
+  /** Lo que haría en un chat real, sin hacerlo: nota interna y etiquetas. */
+  note?: string | null;
+  labels?: string[];
+};
+
+/**
+ * Simulador: lee una foto o un PDF con el mismo análisis que los adjuntos
+ * reales y, si es un comprobante, lo compara contra un total simulado. No
+ * guarda nada ni toca ninguna reserva: devuelve lo que pasaría.
+ */
+export async function analyzePlaygroundAttachment(formData: FormData): Promise<PlaygroundAttachmentResult> {
+  await requireUser();
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Elegí una foto o un PDF." };
+  const model = formData.get("model");
+  const total = Number(formData.get("total"));
+  const caption = String(formData.get("caption") ?? "").trim() || null;
+  const mime = file.type || "application/octet-stream";
+  const kind = mime.startsWith("image/") ? "image" : "document";
+  const [config, accounts] = await Promise.all([getOrCreateConfig(), ownAccounts()]);
+  const analysis = await readAttachment(
+    Buffer.from(await file.arrayBuffer()),
+    mime,
+    caption,
+    typeof model === "string" && isBotModelId(model) ? model : undefined,
+  );
+  if (isReceipt(analysis)) {
+    const expectation = Number.isFinite(total) && total > 0 ? { total, balance: total, depositPercent: config.depositPercent } : null;
+    analysis.check = compareReceipt(analysis.receipt, { expectation, accounts, sentAt: new Date() });
+  }
+  const receipt = isReceipt(analysis);
+  return {
+    media: { kind, mimeType: mime, fileName: file.name || null, analysis },
+    note: receipt ? receiptNoteText(analysis.receipt, analysis.check) : null,
+    labels: receipt
+      ? [
+          ...(config.ruleToConfirm ? ["Estado: A confirmar"] : []),
+          "Tema: Comprobante",
+          "Alerta: Hacer seguimiento",
+          `Alerta: Urgente si el retiro es en menos de ${config.urgentHours} h`,
+        ]
+      : [],
+  };
+}
+
 export type PlaygroundResult = {
   reply?: string;
   escalate?: boolean;
@@ -238,11 +321,25 @@ export type PlaygroundResult = {
  * `modelOverride` prueba otro modelo de la lista sin cambiar el guardado.
  */
 export async function testBotPlayground(
-  transcript: TranscriptTurn[],
+  turns: PlaygroundTurn[],
   modelOverride?: string,
   examplesMode: "relevant" | "all" = "relevant",
 ): Promise<PlaygroundResult> {
   await requireUser();
+  // Los adjuntos se cuentan igual que en producción (v175): lo leído y, si el
+  // comprobante todavía no se contestó, la respuesta sugerida.
+  const now = new Date();
+  const transcript: TranscriptTurn[] = turns.map((t, i) =>
+    t.role === "user" && t.media
+      ? {
+          role: "user",
+          content: clientTurnText(
+            { body: t.content, media: t.media },
+            { suggestReply: !turns.slice(i + 1).some((n) => n.role === "assistant"), now },
+          ),
+        }
+      : { role: t.role, content: t.content },
+  );
   const [config, knowledgeBlock, conditions, priceList] = await Promise.all([
     getOrCreateConfig(),
     buildKnowledgeBlock(),

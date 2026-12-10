@@ -228,16 +228,28 @@ enum WhatsAppDirection {
   out // de Andes hacia el cliente
 }
 
-/// De qué trata un chat de WhatsApp. La pone la IA (ver
-/// src/lib/whatsapp/classify.ts) o una persona, que manda sobre la IA.
+/// Tema del chat ("Tema" en pantalla), de una lista cerrada (v175). Lo elige
+/// la IA (ver src/lib/whatsapp/classify.ts) o una persona, que manda sobre la
+/// IA. Los valores viejos se renombraron en la migración: inquiry →
+/// new_booking, booking → booking_change, payment → receipt, courtesy → other.
 enum WhatsAppCategory {
-  inquiry // consulta de alquiler
-  booking // reserva existente / logística
-  claim // reclamo / daños
-  payment
+  new_booking // reserva nueva (consulta de alquiler)
+  booking_change // reserva existente: cambios, horarios, logística
+  claim // reclamo o daño
+  receipt // comprobante de pago
   job // postulación laboral (CV)
   vendor // proveedor / spam
-  courtesy // "gracias", "ok"
+  other
+}
+
+/// Estado comercial del chat, uno solo por chat (v175). Lo mueven las reglas
+/// automáticas (ver src/lib/whatsapp/labels.ts) o una persona.
+enum WhatsAppChatStatus {
+  new
+  quoted // le mandamos precio
+  to_confirm // falta el pago: link de pre-reserva o comprobante sin verificar
+  confirmed // reserva vinculada confirmada o pagada
+  lost
 }
 
 /// Estado de una postulación laboral. Null = nueva.
@@ -254,6 +266,7 @@ enum WhatsAppSource {
   facebook
   website
   referral // recomendación de otra persona
+  repeat_customer // ya alquiló antes con este teléfono (v175)
 }
 
 /// Por qué una consulta de alquiler no terminó en reserva.
@@ -309,6 +322,7 @@ model User {
   createdVehicleNotes            VehicleNote[]               @relation("VehicleNoteCreator")
   resolvedVehicleNotes           VehicleNote[]               @relation("VehicleNoteResolver")
   createdRentalNotes             RentalNote[]                @relation("RentalNoteCreator")
+  createdWhatsAppChatNotes       WhatsAppChatNote[]          @relation("WhatsAppChatNoteCreator")
   resolvedRentalNotes            RentalNote[]                @relation("RentalNoteResolver")
   verifiedRentals                Rental[]                    @relation("RentalVerifier")
   createdRoomBookings            RoomBooking[]               @relation("RoomBookingCreator")
@@ -2844,21 +2858,38 @@ model WhatsAppConversation {
   archivedAt     DateTime?            @map("archived_at")
   archivedReason WhatsAppCloseReason? @map("archived_reason")
 
-  // Etiqueta del chat. `categoryManual`: la eligió una persona y la IA no la
+  // Tema del chat. `categoryManual`: la eligió una persona y la IA no la
   // toca hasta que vuelva a "Automática".
   category       WhatsAppCategory?
   categoryManual Boolean           @default(false) @map("category_manual")
+  // Lo último que escribió el cliente es solo cortesía ("gracias", "ok"):
+  // antes era el tema "Cortesía" (v175). No cuenta tiempo sin respuesta.
+  courtesyOnly   Boolean           @default(false) @map("courtesy_only")
+
+  // Estado del chat (v175). `statusManual`: lo eligió una persona y las
+  // reglas automáticas no lo mueven, salvo "Confirmado" por la reserva.
+  status          WhatsAppChatStatus @default(new)
+  statusManual    Boolean            @default(false) @map("status_manual")
+  statusChangedAt DateTime?          @map("status_changed_at")
+
+  // Alerta "Urgente" puesta a mano, y "no es urgente" a mano: apaga la
+  // urgencia calculada (retiro próximo, palabra sensible) por 24 h. Ver
+  // urgency() en src/lib/whatsapp/labels.ts.
+  urgentAt          DateTime? @map("urgent_at")
+  urgentDismissedAt DateTime? @map("urgent_dismissed_at")
   // Último entrante ya analizado por la IA: si `lastInboundAt` es más nuevo,
   // hay algo sin clasificar.
-  classifiedAt   DateTime?         @map("classified_at")
+  classifiedAt      DateTime? @map("classified_at")
 
   // Palabra sensible en un mensaje del cliente ("abogado", "reclamo"…). Se
   // apaga cuando contesta una persona (no el bot) o al marcar leído a mano.
   alertTerm String?   @map("alert_term")
   alertAt   DateTime? @map("alert_at")
 
-  jobStatus WhatsAppJobStatus? @map("job_status")
-  source    WhatsAppSource?
+  jobStatus    WhatsAppJobStatus? @map("job_status")
+  source       WhatsAppSource?
+  // La fuente la eligió una persona (también "Directo"): la IA no la cambia.
+  sourceManual Boolean            @default(false) @map("source_manual")
 
   // El bot responde mientras esté true. Se apaga solo al escalar a un
   // humano (ver WhatsAppBotEscalation) o a mano desde el hilo.
@@ -2879,12 +2910,18 @@ model WhatsAppConversation {
   // "A confirmar": el cliente acaba de aceptar una propuesta concreta y
   // falta que un humano arme la reserva. Se resuelve solo (deja de contar)
   // en cuanto esta conversación queda vinculada a una reserva (`rentalId`).
+  // Sin uso desde v175: pasó a `status: to_confirm` (respaldo en
+  // whatsapp_labels_backup_v175).
   pendingConfirmationAt DateTime? @map("pending_confirmation_at")
 
   // "A recuperar": se cotizó (completo o de referencia) y el cliente quedó
   // en responder después. Se resuelve solo apenas el cliente vuelve a
   // escribir (`lastInboundAt` más nuevo que esto) o al vincular una reserva.
-  followUpAt DateTime? @map("follow_up_at")
+  followUpAt     DateTime? @map("follow_up_at")
+  // "Hacer seguimiento" para el equipo (comprobante a verificar, o puesto a
+  // mano): no se resuelve cuando el cliente vuelve a escribir, sino cuando
+  // contesta una persona o se confirma (v175).
+  followUpByTeam Boolean   @default(false) @map("follow_up_by_team")
 
   // "Confirmado": marcado a mano — a diferencia de los dos de arriba, este
   // nunca lo prende el bot ni se resuelve solo. Pensado para clientes
@@ -2892,6 +2929,7 @@ model WhatsAppConversation {
   // reserva puntual vinculada en Andes) y no hace falta que siga apareciendo
   // como "a recuperar". Prenderlo también limpia `pendingConfirmationAt`/
   // `followUpAt` (mismo criterio que vincular una reserva).
+  // Sin uso desde v175: pasó a `status: confirmed`.
   confirmedAt DateTime? @map("confirmed_at")
 
   // "Transferido": el bot escaló porque no estaba seguro (ver
@@ -2907,6 +2945,7 @@ model WhatsAppConversation {
   escalations  WhatsAppBotEscalation[]
   rentalQuotes RentalQuote[]
   inquiries    WhatsAppInquiry[]
+  notes        WhatsAppChatNote[]
 
   @@index([lastMessageAt])
   @@index([customerId])
@@ -3019,6 +3058,12 @@ model WhatsAppMedia {
   // Nube → Limpieza (el mensaje queda, el adjunto no). La UI lo muestra como
   // "adjunto eliminado" en vez de un reproductor/imagen rotos.
   deletedAt DateTime? @map("deleted_at")
+
+  // Lo que la IA leyó del adjunto del cliente (foto o PDF, v175): tipo,
+  // descripción y, si es un comprobante, monto, fecha, banco, etc. Ver
+  // src/lib/whatsapp/attachments/. Null = sin analizar (o no se analiza).
+  analysis   Json?     @map("analysis")
+  analyzedAt DateTime? @map("analyzed_at")
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -3138,9 +3183,60 @@ model WhatsAppBotConfig {
   // closeInactiveConversations). Apagado hasta que el dueño lo prenda.
   autoCloseInactive    Boolean @default(false) @map("auto_close_inactive")
 
+  // Reglas automáticas de etiquetas (v175), editables en Bot → Etiquetas.
+  ruleQuoted     Boolean @default(true) @map("rule_quoted") // mandamos precio → Cotizado
+  ruleToConfirm  Boolean @default(true) @map("rule_to_confirm") // link de pre-reserva o comprobante → A confirmar
+  ruleConfirmed  Boolean @default(true) @map("rule_confirmed") // reserva vinculada confirmada o pagada → Confirmado
+  urgentHours    Int     @default(12) @map("urgent_hours") // retiro dentro de estas horas → Urgente (0 = apagado)
+  // Seña esperada como % del total, para comparar los comprobantes. Null = no
+  // se compara contra la seña (solo total y saldo).
+  depositPercent Int?    @map("deposit_percent")
+
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("whatsapp_bot_config")
+}
+
+/// Nota interna de un chat de WhatsApp (v175): la escribe el sistema (por
+/// ejemplo, lo que se leyó de un comprobante) y no se le manda al cliente.
+model WhatsAppChatNote {
+  id String @id @default(cuid())
+
+  conversationId String               @map("conversation_id")
+  conversation   WhatsAppConversation @relation(fields: [conversationId], references: [id])
+
+  text String @db.Text
+
+  // Nombre congelado (ver Inspection.userName). "Bot de IA" para las automáticas.
+  createdById   String? @map("created_by_id")
+  createdBy     User?   @relation("WhatsAppChatNoteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String  @map("created_by_name")
+
+  // El mensaje del cliente que la originó (un comprobante): evita repetirla.
+  messageId String? @unique @map("message_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([conversationId, createdAt])
+  @@map("whatsapp_chat_notes")
+}
+
+/// Respaldo de las etiquetas de WhatsApp antes del cambio de esquema de v175.
+/// Solo lectura: no lo usa la app.
+model WhatsAppLabelBackupV175 {
+  id                    String    @id
+  category              String?
+  categoryManual        Boolean   @map("category_manual")
+  source                String?
+  pendingConfirmationAt DateTime? @map("pending_confirmation_at")
+  followUpAt            DateTime? @map("follow_up_at")
+  confirmedAt           DateTime? @map("confirmed_at")
+  transferredAt         DateTime? @map("transferred_at")
+  alertTerm             String?   @map("alert_term")
+  alertAt               DateTime? @map("alert_at")
+  backedUpAt            DateTime  @map("backed_up_at")
+
+  @@map("whatsapp_labels_backup_v175")
 }
 
 /// Documento de la base de conocimiento del bot (PDF/DOCX/TXT). El texto se

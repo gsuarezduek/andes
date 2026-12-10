@@ -13,17 +13,16 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
 import {
   needsReply,
-  conversationState,
   autoLinkRentalIfUnambiguous,
   listConversations,
   setConversationRental,
-  setConfirmed,
+  applyAutoStatus,
   setTransferred,
   bulkUpdateConversations,
   closeInactiveConversations,
   autoCloseInactiveConversations,
 } from "@/lib/whatsapp/conversations";
-import { awaitsClient, owesReply } from "@/lib/whatsapp/triage";
+import { awaitsClient, isMarkedUnread, owesReply } from "@/lib/whatsapp/triage";
 import { isFollowUpStale } from "@/lib/whatsapp/follow-up";
 
 const d = (s: string) => new Date(s);
@@ -67,149 +66,6 @@ describe("needsReply", () => {
         lastReadAt: d("2026-09-06T10:01:00Z"),
       }),
     ).toBe(true);
-  });
-});
-
-describe("conversationState", () => {
-  const base = {
-    rentalId: null as string | null,
-    pendingConfirmationAt: null as Date | null,
-    followUpAt: null as Date | null,
-    confirmedAt: null as Date | null,
-    transferredAt: null as Date | null,
-    lastInboundAt: null as Date | null,
-    lastOutboundAt: null as Date | null,
-    lastReadAt: null as Date | null,
-  };
-
-  it("sin nada marcado, es 'read'", () => {
-    expect(conversationState(base)).toBe("read");
-  });
-
-  it("con pendingConfirmationAt y sin reserva vinculada, es 'confirm'", () => {
-    expect(conversationState({ ...base, pendingConfirmationAt: d("2026-09-06T10:00:00Z") })).toBe("confirm");
-  });
-
-  it("'confirm' se resuelve solo al vincular una reserva", () => {
-    expect(conversationState({ ...base, pendingConfirmationAt: d("2026-09-06T10:00:00Z"), rentalId: "r1" })).toBe(
-      "read",
-    );
-  });
-
-  it("con followUpAt y el cliente no volvió a escribir, es 'followup'", () => {
-    expect(conversationState({ ...base, followUpAt: d("2026-09-06T10:00:00Z") })).toBe("followup");
-  });
-
-  it("'followup' se resuelve solo apenas el cliente vuelve a escribir", () => {
-    // El nuevo entrante también deja la conversación al día (respondida/vista)
-    // para aislar la lógica de followup de la de needsReply, que gana prioridad.
-    expect(
-      conversationState({
-        ...base,
-        followUpAt: d("2026-09-06T10:00:00Z"),
-        lastInboundAt: d("2026-09-06T11:00:00Z"),
-        lastReadAt: d("2026-09-06T11:05:00Z"),
-      }),
-    ).toBe("read");
-  });
-
-  it("un entrante ANTERIOR a followUpAt no lo resuelve (era el mensaje que motivó la cotización)", () => {
-    // El bot respondió (seteando followUpAt) después de ese entrante, así que
-    // ya está contestado — needsReply no debe interferir con la lectura de followup.
-    expect(
-      conversationState({
-        ...base,
-        followUpAt: d("2026-09-06T10:00:00Z"),
-        lastInboundAt: d("2026-09-06T09:00:00Z"),
-        lastOutboundAt: d("2026-09-06T10:00:01Z"),
-      }),
-    ).toBe("followup");
-  });
-
-  it("'followup' también se resuelve al vincular una reserva", () => {
-    expect(conversationState({ ...base, followUpAt: d("2026-09-06T10:00:00Z"), rentalId: "r1" })).toBe("read");
-  });
-
-  it("prioridad: 'confirm' gana sobre 'unread'", () => {
-    expect(
-      conversationState({
-        ...base,
-        pendingConfirmationAt: d("2026-09-06T10:00:00Z"),
-        lastInboundAt: d("2026-09-06T11:00:00Z"),
-      }),
-    ).toBe("confirm");
-  });
-
-  it("con confirmedAt marcado a mano, es 'confirmed'", () => {
-    expect(conversationState({ ...base, confirmedAt: d("2026-09-06T10:00:00Z") })).toBe("confirmed");
-  });
-
-  it("'confirmed' gana sobre 'followup'", () => {
-    expect(
-      conversationState({
-        ...base,
-        confirmedAt: d("2026-09-06T10:00:00Z"),
-        followUpAt: d("2026-09-06T09:00:00Z"),
-      }),
-    ).toBe("confirmed");
-  });
-
-  it("'unread' sigue ganando sobre 'confirmed' — un mensaje nuevo importa igual", () => {
-    expect(
-      conversationState({
-        ...base,
-        confirmedAt: d("2026-09-06T10:00:00Z"),
-        lastInboundAt: d("2026-09-06T11:00:00Z"),
-      }),
-    ).toBe("unread");
-  });
-
-  it("con transferredAt y sin salida posterior, es 'transfer'", () => {
-    expect(conversationState({ ...base, transferredAt: d("2026-09-06T10:00:00Z") })).toBe("transfer");
-  });
-
-  it("el propio mensaje de handoff (salida ANTES de transferredAt) no lo resuelve", () => {
-    expect(
-      conversationState({
-        ...base,
-        transferredAt: d("2026-09-06T10:00:00Z"),
-        lastOutboundAt: d("2026-09-06T09:59:59Z"),
-      }),
-    ).toBe("transfer");
-  });
-
-  it("'transfer' se resuelve apenas hay una salida DESPUÉS de transferredAt (humano o bot reactivado)", () => {
-    expect(
-      conversationState({
-        ...base,
-        transferredAt: d("2026-09-06T10:00:00Z"),
-        lastOutboundAt: d("2026-09-06T10:00:01Z"),
-      }),
-    ).toBe("read");
-  });
-
-  it("'transfer' también se resuelve al vincular una reserva", () => {
-    expect(conversationState({ ...base, transferredAt: d("2026-09-06T10:00:00Z"), rentalId: "r1" })).toBe("read");
-  });
-
-  it("prioridad: 'confirm' gana sobre 'transfer'", () => {
-    expect(
-      conversationState({
-        ...base,
-        pendingConfirmationAt: d("2026-09-06T10:00:00Z"),
-        transferredAt: d("2026-09-06T09:00:00Z"),
-      }),
-    ).toBe("confirm");
-  });
-
-  it("prioridad: 'transfer' gana sobre 'unread'", () => {
-    expect(
-      conversationState({
-        ...base,
-        transferredAt: d("2026-09-06T10:00:00Z"),
-        lastInboundAt: d("2026-09-06T11:00:00Z"),
-      }),
-    ).toBe("transfer");
   });
 });
 
@@ -258,13 +114,18 @@ describe("listConversations", () => {
 describe("setConversationRental", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(null);
   });
 
-  it("al vincular, limpia 'a confirmar'/'a recuperar'/'transferido'", async () => {
+  it("al vincular, saca 'transferido' y el seguimiento del bot (no el del equipo)", async () => {
     await setConversationRental("c1", "r1");
     expect(prismaMock.whatsAppConversation.update).toHaveBeenCalledWith({
       where: { id: "c1" },
-      data: { rentalId: "r1", pendingConfirmationAt: null, followUpAt: null, transferredAt: null },
+      data: { rentalId: "r1", transferredAt: null },
+    });
+    expect(prismaMock.whatsAppConversation.updateMany).toHaveBeenCalledWith({
+      where: { id: "c1", followUpByTeam: false },
+      data: { followUpAt: null },
     });
   });
 
@@ -277,26 +138,36 @@ describe("setConversationRental", () => {
   });
 });
 
-describe("setConfirmed", () => {
+describe("applyAutoStatus", () => {
+  const rules = { ruleQuoted: true, ruleToConfirm: true, ruleConfirmed: true, urgentHours: 12, depositPercent: null };
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaMock.whatsAppBotConfig.findUnique.mockResolvedValue(rules);
+    prismaMock.whatsAppConversation.updateMany.mockResolvedValue({ count: 1 });
   });
 
-  it("al marcar, limpia 'a confirmar'/'a recuperar' — mismo criterio que vincular una reserva", async () => {
-    await setConfirmed("c1", true);
-    const call = prismaMock.whatsAppConversation.update.mock.calls[0][0];
-    expect(call.where).toEqual({ id: "c1" });
-    expect(call.data.confirmedAt).toBeInstanceOf(Date);
-    expect(call.data.pendingConfirmationAt).toBeNull();
-    expect(call.data.followUpAt).toBeNull();
+  it("avanza solo hacia adelante y repite el estado leído en el where", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue({ status: "new", statusManual: false });
+    expect(await applyAutoStatus("c1", "quoted")).toBe("quoted");
+    const call = prismaMock.whatsAppConversation.updateMany.mock.calls[0][0];
+    expect(call.where).toEqual({ id: "c1", status: "new" });
+    expect(call.data.status).toBe("quoted");
+
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue({ status: "to_confirm", statusManual: false });
+    expect(await applyAutoStatus("c1", "quoted")).toBeNull();
   });
 
-  it("al descartar, solo limpia confirmedAt", async () => {
-    await setConfirmed("c1", false);
-    expect(prismaMock.whatsAppConversation.update).toHaveBeenCalledWith({
-      where: { id: "c1" },
-      data: { confirmedAt: null },
-    });
+  it("no pisa un estado puesto a mano, salvo Confirmado desde la reserva", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue({ status: "new", statusManual: true });
+    expect(await applyAutoStatus("c1", "to_confirm")).toBeNull();
+    expect(await applyAutoStatus("c1", "confirmed", { fromRental: true })).toBe("confirmed");
+  });
+
+  it("con la regla apagada no cambia nada", async () => {
+    prismaMock.whatsAppBotConfig.findUnique.mockResolvedValue({ ...rules, ruleQuoted: false });
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue({ status: "new", statusManual: false });
+    expect(await applyAutoStatus("c1", "quoted")).toBeNull();
+    expect(prismaMock.whatsAppConversation.updateMany).not.toHaveBeenCalled();
   });
 });
 
@@ -354,19 +225,17 @@ describe("autoLinkRentalIfUnambiguous", () => {
     expect(prismaMock.whatsAppConversation.update).not.toHaveBeenCalled();
   });
 
-  it("vincula sola cuando hay exactamente una reserva candidata por teléfono, y limpia 'a confirmar'/'a recuperar'", async () => {
+  it("vincula sola cuando hay exactamente una reserva candidata por teléfono, y saca 'transferido'", async () => {
     prismaMock.whatsAppConversation.findUnique.mockResolvedValue({ rentalId: null });
     prismaMock.rental.findMany.mockResolvedValue([{ id: "r2" }]);
 
     await autoLinkRentalIfUnambiguous("c1", "+5492611234567");
 
-    // Reproduce el bug real reportado: una reserva ya confirmada (vinculada
-    // acá) seguía mostrando el botón "A recuperar" activo porque el vínculo
-    // automático escribía `rentalId` directo, sin pasar por
-    // `setConversationRental` (que sí limpia estos campos).
+    // El vínculo automático pasa por `setConversationRental` (que limpia
+    // las alertas y sincroniza el estado), no escribe `rentalId` directo.
     expect(prismaMock.whatsAppConversation.update).toHaveBeenCalledWith({
       where: { id: "c1" },
-      data: { rentalId: "r2", pendingConfirmationAt: null, followUpAt: null, transferredAt: null },
+      data: { rentalId: "r2", transferredAt: null },
     });
   });
 
@@ -391,24 +260,19 @@ describe("autoLinkRentalIfUnambiguous", () => {
 
 describe("marcado a mano como no leído", () => {
   const base = {
-    rentalId: null,
-    pendingConfirmationAt: null,
-    followUpAt: null,
-    confirmedAt: null,
-    transferredAt: null,
     lastInboundAt: d("2026-12-01T10:00:00Z"),
     lastOutboundAt: d("2026-12-01T10:05:00Z"),
     lastReadAt: d("2026-12-01T10:06:00Z"),
   };
 
-  it("vuelve a 'unread' aunque ya esté contestado y leído", () => {
-    expect(conversationState({ ...base, markedUnreadAt: d("2026-12-01T11:00:00Z") })).toBe("unread");
+  it("vuelve a no leído aunque ya esté contestado y leído", () => {
+    expect(isMarkedUnread({ ...base, markedUnreadAt: d("2026-12-01T11:00:00Z") })).toBe(true);
   });
 
   it("se resuelve solo al abrir el chat o al contestar después", () => {
     const markedUnreadAt = d("2026-12-01T11:00:00Z");
-    expect(conversationState({ ...base, markedUnreadAt, lastReadAt: d("2026-12-01T11:01:00Z") })).toBe("read");
-    expect(conversationState({ ...base, markedUnreadAt, lastOutboundAt: d("2026-12-01T11:01:00Z") })).toBe("read");
+    expect(isMarkedUnread({ ...base, markedUnreadAt, lastReadAt: d("2026-12-01T11:01:00Z") })).toBe(false);
+    expect(isMarkedUnread({ ...base, markedUnreadAt, lastOutboundAt: d("2026-12-01T11:01:00Z") })).toBe(false);
   });
 });
 

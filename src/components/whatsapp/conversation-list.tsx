@@ -6,10 +6,17 @@ import { formatDateInput, formatDateTime, formatTime } from "@/lib/datetime";
 import { Badge } from "@/components/ui/badge";
 import { PinToggle } from "@/components/whatsapp/pin-toggle";
 import { useDebouncedCallback } from "@/lib/client/use-debounced-callback";
-import { bulkConversations, searchConversationIdsByMessage, setJobStatus, tagConversations } from "@/app/(app)/whatsapp/actions";
+import {
+  bulkConversations,
+  searchConversationIdsByMessage,
+  setConversationStatus,
+  setJobStatus,
+  tagConversations,
+} from "@/app/(app)/whatsapp/actions";
 import { mediaLabel, messagePreview } from "@/lib/whatsapp/message-preview";
-import { formatMinutes, isMarkedUnread } from "@/lib/whatsapp/triage";
-import { CATEGORIES, JOB_STATUSES, categoryInfo } from "@/lib/whatsapp/categories";
+import { formatMinutes } from "@/lib/whatsapp/triage";
+import { CATEGORIES, JOB_STATUSES, STATUSES, categoryInfo, statusInfo } from "@/lib/whatsapp/categories";
+import { URGENT_REASON_LABEL } from "@/lib/whatsapp/labels";
 import { dateToKey } from "@/lib/rooms/dates";
 import { LostInquiryModal } from "@/components/whatsapp/lost-inquiry-modal";
 import { Modal } from "@/components/ui/modal";
@@ -35,19 +42,14 @@ function formatAge(from: Date): string {
   return `${Math.floor(hours / 24)} días`;
 }
 
-const STATE_BG: Record<Conversation["state"], string> = {
-  confirm: "bg-emerald-500/5 dark:bg-emerald-500/10",
-  transfer: "bg-red-500/5 dark:bg-red-500/10",
-  unread: "bg-amber-500/5 dark:bg-amber-500/10",
-  confirmed: "bg-violet-500/5 dark:bg-violet-500/10",
-  followup: "bg-blue-500/5 dark:bg-blue-500/10",
-  read: "",
-};
-
-/** Sin leer en Andes: llegó algo que nadie abrió ni contestó, o se marcó a mano. */
-function isUnread(c: Conversation): boolean {
-  return c.needsReply || isMarkedUnread(c);
+/** Fondo de la fila: lo más urgente manda (v175). */
+function rowBackground(c: Conversation): string {
+  if (c.alerts.urgent || c.alerts.transfer) return "bg-red-500/5 dark:bg-red-500/10";
+  if (c.unread) return "bg-amber-500/5 dark:bg-amber-500/10";
+  return "";
 }
+
+const isUnread = (c: Conversation) => c.unread;
 
 /**
  * Busca por nombre del cliente o teléfono en el momento (sin ida y vuelta al
@@ -133,7 +135,7 @@ export function ConversationList({
 
   // "Marcar todos" no toca los chats con una palabra sensible: un reclamo se
   // resuelve contestando o de a uno, nunca barriendo la lista.
-  const unread = filtered.filter((c) => isUnread(c) && !c.alertAt);
+  const unread = filtered.filter((c) => isUnread(c) && !c.alertAt && !c.alerts.urgent);
   // Solo cuenta lo que sigue en pantalla: el listado se refresca solo y una
   // conversación elegida pudo salir del filtro.
   const chosen = filtered.filter((c) => selected.has(c.id));
@@ -161,6 +163,15 @@ export function ConversationList({
     setBulkError(undefined);
     startBulk(async () => {
       const result = await tagConversations(chosen.map((c) => c.id), value === "auto" ? null : value);
+      if (result.error) setBulkError(result.error);
+      else stopSelecting();
+    });
+  }
+
+  function runStatus(value: string) {
+    setBulkError(undefined);
+    startBulk(async () => {
+      const result = await setConversationStatus(chosen.map((c) => c.id), value === "auto" ? null : value);
       if (result.error) setBulkError(result.error);
       else stopSelecting();
     });
@@ -245,14 +256,31 @@ export function ConversationList({
               </button>
             ) : null}
             <select
-              aria-label="Etiquetar las elegidas"
+              aria-label="Cambiar el estado de las elegidas"
+              className={`${bulkButton} bg-background`}
+              disabled={pending || chosen.length === 0}
+              value=""
+              onChange={(e) => runStatus(e.target.value)}
+            >
+              <option value="" disabled>
+                Estado…
+              </option>
+              {STATUSES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+              <option value="auto">Automático</option>
+            </select>
+            <select
+              aria-label="Cambiar el tema de las elegidas"
               className={`${bulkButton} bg-background`}
               disabled={pending || chosen.length === 0}
               value=""
               onChange={(e) => runTag(e.target.value)}
             >
               <option value="" disabled>
-                Etiquetar…
+                Tema…
               </option>
               {CATEGORIES.map((c) => (
                 <option key={c.value} value={c.value}>
@@ -314,7 +342,8 @@ export function ConversationList({
       ) : (
         <ul className="flex flex-col divide-y divide-foreground/10 overflow-hidden rounded-xl border border-foreground/10">
           {filtered.map((c) => {
-            const stale = c.state === "followup" && isFollowUpStale(c.followUpAt, followUpStaleDays);
+            const stale = c.alerts.followUp && !c.followUpByTeam && isFollowUpStale(c.followUpAt, followUpStaleDays);
+            const status = statusInfo(c.status);
             return (
             <li key={c.id}>
               <Link
@@ -325,10 +354,8 @@ export function ConversationList({
                   toggle(c.id);
                 }}
                 className={`flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-foreground/[0.03] ${
-                  c.alertAt ? "border-l-4 border-l-red-600" : ""
-                } ${
-                  c.alertAt ? STATE_BG.transfer : stale ? "bg-orange-500/5 dark:bg-orange-500/10" : STATE_BG[c.state]
-                }`}
+                  c.alerts.urgent ? "border-l-4 border-l-red-600" : ""
+                } ${rowBackground(c)}`}
               >
                 {selecting ? (
                   <input
@@ -343,33 +370,35 @@ export function ConversationList({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className={`truncate ${isUnread(c) ? "font-bold" : "font-medium"}`}>{c.customer?.name || c.phoneE164}</p>
-                    {c.alertAt ? <Badge tone="red">⚠ {c.alertTerm}</Badge> : null}
+                    {c.category !== "job" ? <Badge tone={status.tone}>{status.label}</Badge> : null}
+                    {c.alerts.urgent ? (
+                      <Badge tone="red">
+                        ⚠ Urgente
+                        {c.alerts.urgent === "alert_word" && c.alertTerm
+                          ? ` · ${c.alertTerm}`
+                          : c.alerts.urgent !== "manual"
+                            ? ` · ${URGENT_REASON_LABEL[c.alerts.urgent]}`
+                            : ""}
+                      </Badge>
+                    ) : null}
+                    {c.alerts.transfer ? <Badge tone="red">🚩 Transferido</Badge> : null}
+                    {c.alerts.followUp ? (
+                      <Badge tone={stale ? "orange" : "blue"}>{stale ? "Seguimiento · vencido" : "Seguimiento"}</Badge>
+                    ) : null}
                     {c.todayEvent ? (
                       <Badge tone="amber">
                         {c.todayEvent.kind === "pickup" ? "Retira" : "Devuelve"} hoy {formatTime(c.todayEvent.at)}
                       </Badge>
                     ) : null}
-                    {c.category ? <Badge tone={categoryInfo(c.category).tone}>{categoryInfo(c.category).short}</Badge> : null}
+                    {c.category ? <Badge tone="neutral">{categoryInfo(c.category).short}</Badge> : null}
                     {c.openInquiry?.startDate ? (
                       <span className="text-xs font-medium text-foreground/60">
                         📅 {shortDate(c.openInquiry.startDate)}
                         {c.openInquiry.endDate ? ` al ${shortDate(c.openInquiry.endDate)}` : ""}
                       </span>
                     ) : null}
-                    {c.state === "confirm" ? <Badge tone="emerald">A confirmar</Badge> : null}
-                    {c.state === "transfer" ? <Badge tone="red">🚩 Transferido</Badge> : null}
-                    {/* En el celular alcanza con el contador verde y la negrita. */}
-                    {c.state === "unread" ? (
-                      <span className="hidden sm:inline">
-                        <Badge tone="amber">No leído</Badge>
-                      </span>
-                    ) : null}
-                    {c.state === "confirmed" ? <Badge tone="violet">Confirmado</Badge> : null}
                     {archivedView && c.archivedReason === "inactive" ? <Badge tone="neutral">Inactiva</Badge> : null}
-                    {c.state === "followup" ? (
-                      <Badge tone={stale ? "orange" : "blue"}>{stale ? "Hacer seguimiento · vencido" : "Hacer seguimiento"}</Badge>
-                    ) : null}
-                    {globalBotEnabled && !c.botEnabled && c.state !== "transfer" ? (
+                    {globalBotEnabled && !c.botEnabled && !c.alerts.transfer ? (
                       <Badge tone="red">Bot apagado</Badge>
                     ) : null}
                   </div>

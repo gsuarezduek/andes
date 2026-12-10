@@ -16,7 +16,17 @@ import {
 } from "@/lib/whatsapp/triage";
 import { OPEN_INQUIRY, closeWonInquiries } from "@/lib/whatsapp/inquiries";
 import { sortConversations, type ChatSort } from "@/lib/whatsapp/list-sort";
-import type { WhatsAppCategory } from "@prisma/client";
+import {
+  followUpActive,
+  nextAutoStatus,
+  rentalCountsAsConfirmed,
+  transferActive,
+  triageRank,
+  urgency,
+  type ChatAlerts,
+} from "@/lib/whatsapp/labels";
+import { dateToKey } from "@/lib/rooms/dates";
+import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
 
 export function isSessionWindowOpen(lastInboundAt: Date | null): boolean {
   return Boolean(lastInboundAt && Date.now() - lastInboundAt.getTime() < SESSION_WINDOW_MS);
@@ -37,43 +47,14 @@ export function needsReply(c: { lastInboundAt: Date | null; lastOutboundAt: Date
   return !answered && !viewed;
 }
 
-export type ConversationState = "confirm" | "transfer" | "unread" | "confirmed" | "followup" | "read";
-
-/**
- * Estado de triage de la conversación, en orden de prioridad de arriba hacia
- * abajo: "confirm" (el bot detectó que el cliente aceptó una propuesta y
- * falta armar la reserva) > "transfer" (el bot escaló porque no estaba
- * seguro, ver WhatsAppBotEscalation) > "unread" (needsReply) > "confirmed"
- * (marcado a mano, ver `setConfirmed`) > "followup" (cotizamos, esperamos
- * que el cliente responda) > "read" (todo lo demás). Vincular una reserva o
- * marcar "confirmed" resuelven "confirm"/"followup"/"transfer" por igual
- * (`setConversationRental`/`setConfirmed` ya limpian esos campos al
- * hacerlo) — los chequeos `!c.rentalId` de acá son una segunda capa por si
- * queda algún dato viejo de antes de ese fix.
- */
-export function conversationState(c: {
-  rentalId: string | null;
-  pendingConfirmationAt: Date | null;
-  followUpAt: Date | null;
-  confirmedAt: Date | null;
-  transferredAt: Date | null;
-  lastInboundAt: Date | null;
-  lastOutboundAt: Date | null;
-  lastReadAt: Date | null;
-  markedUnreadAt?: Date | null;
-}): ConversationState {
-  if (c.pendingConfirmationAt && !c.rentalId) return "confirm";
-  // Se resuelve solo apenas hay una salida (humano, o el bot si lo
-  // reactivan) más nueva que el momento en que se escaló — el mensaje de
-  // handoff en sí no cuenta porque se manda ANTES de setear transferredAt.
-  const transferResolved =
-    c.transferredAt != null && c.lastOutboundAt != null && c.lastOutboundAt.getTime() > c.transferredAt.getTime();
-  if (c.transferredAt && !c.rentalId && !transferResolved) return "transfer";
-  if (needsReply(c) || isMarkedUnread(c)) return "unread";
-  if (c.confirmedAt) return "confirmed";
-  const clientRepliedSince = c.lastInboundAt != null && c.lastInboundAt.getTime() > (c.followUpAt?.getTime() ?? -Infinity);
-  if (c.followUpAt && !c.rentalId && !clientRepliedSince) return "followup";
-  return "read";
+/** Alertas del chat (v175), ver `labels.ts`. */
+export function chatAlerts(
+  c: Parameters<typeof transferActive>[0] &
+    Parameters<typeof followUpActive>[0] &
+    Parameters<typeof urgency>[0],
+  ctx: Parameters<typeof urgency>[1],
+): ChatAlerts {
+  return { transfer: transferActive(c), followUp: followUpActive(c), urgent: urgency(c, ctx) };
 }
 
 /**
@@ -128,21 +109,98 @@ export async function countNeedsReply(): Promise<number> {
  * persistida). Útil para desambiguar cuando hay varias reservas candidatas o
  * el cliente escribe desde un número distinto al cargado en la reserva.
  *
- * Al vincular, limpia `pendingConfirmationAt`/`followUpAt`/`transferredAt`:
- * antes solo se "ignoraban" en `conversationState()` pero quedaban
- * prendidos en la base, así que el botón manual de "A recuperar"/"A
- * confirmar" (que lee el campo crudo, no el estado calculado) seguía
- * apareciendo activo aunque ya hubiera una reserva confirmada — bug real
- * reportado por el dueño.
+ * Al vincular, apaga "Transferido" y el seguimiento del bot (el de un
+ * comprobante para el equipo sigue), y si la reserva está confirmada o pagada
+ * el chat pasa a Confirmado (regla de v175).
  */
 export async function setConversationRental(conversationId: string, rentalId: string | null) {
   await prisma.whatsAppConversation.update({
     where: { id: conversationId },
-    data: rentalId
-      ? { rentalId, pendingConfirmationAt: null, followUpAt: null, transferredAt: null }
-      : { rentalId },
+    data: rentalId ? { rentalId, transferredAt: null } : { rentalId },
   });
-  if (rentalId) await closeWonInquiries(conversationId);
+  if (!rentalId) return;
+  await prisma.whatsAppConversation.updateMany({
+    where: { id: conversationId, followUpByTeam: false },
+    data: { followUpAt: null },
+  });
+  await closeWonInquiries(conversationId);
+  await syncStatusFromRental(conversationId);
+}
+
+/**
+ * Regla automática del estado (v175): lleva el chat a `target` si la regla
+ * está prendida y `nextAutoStatus` lo permite (solo hacia adelante, sin pisar
+ * lo elegido a mano). Devuelve el estado nuevo o null si no cambió.
+ */
+export async function applyAutoStatus(
+  conversationId: string,
+  target: WhatsAppChatStatus,
+  opts: { fromRental?: boolean } = {},
+): Promise<WhatsAppChatStatus | null> {
+  const [conversation, rules] = await Promise.all([
+    prisma.whatsAppConversation.findUnique({
+      where: { id: conversationId },
+      select: { status: true, statusManual: true },
+    }),
+    labelRules(),
+  ]);
+  if (!conversation) return null;
+  const ruleOn =
+    target === "quoted" ? rules.ruleQuoted : target === "to_confirm" ? rules.ruleToConfirm : target === "confirmed" ? rules.ruleConfirmed : false;
+  if (!ruleOn) return null;
+  const next = nextAutoStatus(conversation.status, conversation.statusManual, target, opts);
+  if (!next) return null;
+  // Repite el estado leído: si otro proceso lo cambió en el medio, no lo pisa.
+  const { count } = await prisma.whatsAppConversation.updateMany({
+    where: { id: conversationId, status: conversation.status },
+    data: { status: next, statusChangedAt: new Date(), ...(next === "confirmed" ? { statusManual: false } : {}) },
+  });
+  return count > 0 ? next : null;
+}
+
+/** Reglas automáticas de etiquetas, con los valores por defecto si no existe la fila. */
+export async function labelRules() {
+  const config = await prisma.whatsAppBotConfig.findUnique({
+    where: { id: 1 },
+    select: { ruleQuoted: true, ruleToConfirm: true, ruleConfirmed: true, urgentHours: true, depositPercent: true },
+  });
+  return config ?? { ruleQuoted: true, ruleToConfirm: true, ruleConfirmed: true, urgentHours: 12, depositPercent: null };
+}
+
+/** "Confirmado" cuando la reserva vinculada está confirmada o pagada en Andes. */
+export async function syncStatusFromRental(conversationId: string): Promise<void> {
+  const conversation = await prisma.whatsAppConversation.findUnique({
+    where: { id: conversationId },
+    select: { rental: { select: { status: true, bookingConfirmed: true } } },
+  });
+  if (conversation?.rental && rentalCountsAsConfirmed(conversation.rental)) {
+    await applyAutoStatus(conversationId, "confirmed", { fromRental: true });
+  }
+}
+
+/**
+ * Lo corre el cron de `/api/sync` después de importar las reservas: los chats
+ * con una reserva vinculada que ya quedó confirmada o pagada pasan a
+ * Confirmado. Devuelve cuántos cambiaron.
+ */
+export async function syncConfirmedStatuses(): Promise<number> {
+  if (!(await labelRules()).ruleConfirmed) return 0;
+  const rows = await prisma.whatsAppConversation.findMany({
+    where: {
+      status: { not: "confirmed" },
+      rental: {
+        is: {
+          OR: [{ status: { in: ["active", "finished"] } }, { status: "reserved", bookingConfirmed: true }],
+        },
+      },
+    },
+    select: { id: true },
+  });
+  let changed = 0;
+  for (const row of rows) {
+    if (await applyAutoStatus(row.id, "confirmed", { fromRental: true })) changed++;
+  }
+  return changed;
 }
 
 type InboundStats = { id: string; unread: number; awaitingSince: Date | null };
@@ -191,6 +249,30 @@ async function todayEventFinder(now: Date) {
     const forms = phoneDigitForms(c.phoneE164);
     return events.find((e) => e.id === c.rentalId || (e.phone && forms.includes(e.phone)))?.event ?? null;
   };
+}
+
+/**
+ * Retiros dentro de las próximas `hours` horas (reservas confirmadas o no),
+ * para la alerta Urgente. Mismo cruce por teléfono que `todayEventFinder`.
+ */
+async function upcomingPickupFinder(now: Date, hours: number) {
+  if (hours <= 0) return () => null;
+  const rentals = await prisma.rental.findMany({
+    where: { status: "reserved", startAt: { gte: now, lte: new Date(now.getTime() + hours * 3_600_000) } },
+    select: { id: true, clientPhone: true, startAt: true },
+  });
+  const rows = rentals.map((r) => ({ id: r.id, phone: r.clientPhone?.replace(/\D/g, "") || null, at: r.startAt }));
+  return (c: { rentalId: string | null; phoneE164: string }): Date | null => {
+    if (rows.length === 0) return null;
+    const forms = phoneDigitForms(c.phoneE164);
+    return rows.find((r) => r.id === c.rentalId || (r.phone && forms.includes(r.phone)))?.at ?? null;
+  };
+}
+
+/** Retiro pedido en una consulta: el día y la hora que dijo el cliente (sin hora, el mediodía). */
+export function inquiryPickupAt(i: { startDate: Date | null; pickupTime: string | null } | null): Date | null {
+  if (!i?.startDate) return null;
+  return mendozaWallTimeToUtc(`${dateToKey(i.startDate)}T${i.pickupTime ?? "12:00"}`);
 }
 
 /** Postulaciones: bandeja aparte, no suman a la comercial. `OR null`: un `not` solo descartaría los sin etiqueta. */
@@ -294,14 +376,14 @@ export async function autoCloseInactiveConversations(now = new Date()): Promise<
 }
 
 /** Valores por defecto del schema, para llamadores sin la config a mano. */
-const DEFAULT_CONFIG = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20 };
+const DEFAULT_CONFIG = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20, urgentHours: 12 };
 
 export async function listConversations(
-  config: SlaConfig = DEFAULT_CONFIG,
+  config: SlaConfig & { urgentHours: number } = DEFAULT_CONFIG,
   sort: ChatSort = "recent",
 ) {
   const now = new Date();
-  const [conversations, stats, todayEventOf] = await Promise.all([
+  const [conversations, stats, todayEventOf, pickupOf] = await Promise.all([
     prisma.whatsAppConversation.findMany({
       orderBy: { lastMessageAt: "desc" },
       include: {
@@ -322,12 +404,20 @@ export async function listConversations(
     }),
     inboundStats(),
     todayEventFinder(now),
+    upcomingPickupFinder(now, config.urgentHours),
   ]);
   const rows = conversations.map(({ messages, inquiries, ...c }) => {
-    const state = conversationState(c);
     const awaitingSince = stats.get(c.id)?.awaitingSince ?? null;
     const openInquiry = inquiries?.[0] ?? null;
     const todayEvent = todayEventOf(c);
+    const unread = needsReply(c) || isMarkedUnread(c);
+    const owes = owesReply(c, now);
+    const alerts = chatAlerts(c, {
+      now,
+      pickupAt: pickupOf(c) ?? inquiryPickupAt(openInquiry),
+      urgentHours: config.urgentHours,
+      owesReply: owes,
+    });
     return {
       ...c,
       lastMessage: messages[0] ?? null,
@@ -335,42 +425,42 @@ export async function listConversations(
       todayEvent,
       unreadCount: stats.get(c.id)?.unread ?? 0,
       needsReply: needsReply(c),
-      state,
+      unread,
+      alerts,
       sla: slaStatus({ ...c, awaitingSince }, config, now),
-      owesReply: owesReply(c, now),
+      owesReply: owes,
       awaitsClient: awaitsClient(c),
-      rank: priorityRank({ ...c, awaitingSince, state, inquiryStart: openInquiry?.startDate ?? null, today: todayEvent }, now),
+      rank: priorityRank({ ...c, awaitingSince, unread, alerts, inquiryStart: openInquiry?.startDate ?? null, today: todayEvent }, now),
+      triage: triageRank({ alerts, unread, status: c.status }),
     };
   });
   return sortConversations(rows, sort);
 }
 
-/** Marca/descarta "A confirmar" a mano — el bot lo prende solo (ver reply.ts), esto es el escape manual. */
-export async function setPendingConfirmation(conversationId: string, on: boolean) {
-  await prisma.whatsAppConversation.update({
-    where: { id: conversationId },
-    data: { pendingConfirmationAt: on ? new Date() : null },
+/** Estado elegido por una persona (las reglas automáticas no lo mueven). `null` = vuelve a automático. */
+export async function setChatStatus(ids: string[], status: WhatsAppChatStatus | null) {
+  await prisma.whatsAppConversation.updateMany({
+    where: { id: { in: ids } },
+    data: status ? { status, statusManual: true, statusChangedAt: new Date() } : { statusManual: false },
   });
-}
-
-/** Marca/descarta "A recuperar" a mano. */
-export async function setFollowUp(conversationId: string, on: boolean) {
-  await prisma.whatsAppConversation.update({
-    where: { id: conversationId },
-    data: { followUpAt: on ? new Date() : null },
-  });
+  // Perdido a mano: ya no hace falta el seguimiento del bot.
+  if (status === "lost") {
+    await prisma.whatsAppConversation.updateMany({
+      where: { id: { in: ids }, followUpByTeam: false },
+      data: { followUpAt: null },
+    });
+  }
 }
 
 /**
- * Marca/descarta "Confirmado" a mano — nunca lo prende el bot. Al prenderlo,
- * limpia "A confirmar"/"A recuperar" (mismo criterio que vincular una
- * reserva, ver `setConversationRental`): si ya está confirmado, esos dos ya
- * no aplican. Al apagarlo, no toca nada más.
+ * Prende/apaga "Hacer seguimiento". `byTeam`: lo pide el equipo (a mano o un
+ * comprobante) y no se resuelve solo cuando el cliente escribe; sin eso es el
+ * del bot (quedó esperando al cliente).
  */
-export async function setConfirmed(conversationId: string, on: boolean) {
+export async function setFollowUp(conversationId: string, on: boolean, byTeam = true) {
   await prisma.whatsAppConversation.update({
     where: { id: conversationId },
-    data: on ? { confirmedAt: new Date(), pendingConfirmationAt: null, followUpAt: null } : { confirmedAt: null },
+    data: on ? { followUpAt: new Date(), followUpByTeam: byTeam } : { followUpAt: null, followUpByTeam: false },
   });
 }
 
@@ -384,6 +474,22 @@ export async function setTransferred(conversationId: string, on: boolean) {
   await prisma.whatsAppConversation.update({
     where: { id: conversationId },
     data: { transferredAt: on ? new Date() : null },
+  });
+}
+
+/** Urgente a mano. Apagarlo silencia también la urgencia calculada por un rato (ver `urgency`). */
+export async function setUrgent(conversationId: string, on: boolean) {
+  await prisma.whatsAppConversation.update({
+    where: { id: conversationId },
+    data: on ? { urgentAt: new Date(), urgentDismissedAt: null } : { urgentAt: null, urgentDismissedAt: new Date() },
+  });
+}
+
+/** Fuente elegida por una persona (también "Directo", con `null`): la IA no la cambia. */
+export async function setSourceManual(conversationId: string, source: WhatsAppSource | null) {
+  await prisma.whatsAppConversation.update({
+    where: { id: conversationId },
+    data: { source, sourceManual: true },
   });
 }
 
@@ -456,6 +562,7 @@ export async function getConversation(id: string) {
       rental: { select: RENTAL_CARD_SELECT },
       // La abierta si hay; si no, la última cerrada.
       inquiries: { orderBy: { openedAt: "desc" }, take: 5 },
+      notes: { orderBy: { createdAt: "desc" }, take: 20, select: { id: true, text: true, createdByName: true, createdAt: true } },
       messages: {
         orderBy: { createdAt: "asc" },
         include: { media: true },

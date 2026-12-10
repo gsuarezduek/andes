@@ -8,7 +8,7 @@ import { displayName } from "@/lib/user-display";
 import { prisma } from "@/lib/prisma";
 import { sendTextMessage, sendMediaMessage, reopenWithTemplate } from "@/lib/whatsapp/send";
 import { sniffBinaryType } from "@/lib/whatsapp/attachment-kind";
-import { JOB_STATUSES, LOST_REASONS, SOURCES, parseCategory } from "@/lib/whatsapp/categories";
+import { JOB_STATUSES, LOST_REASONS, SOURCES, parseCategory, parseStatus } from "@/lib/whatsapp/categories";
 import { editInquiry, loseInquiries, reopenInquiry, saveInquiry } from "@/lib/whatsapp/inquiries";
 import { cleanInquiry, type InquiryData } from "@/lib/whatsapp/classification-parse";
 import { classifyConversation } from "@/lib/whatsapp/classify";
@@ -19,10 +19,11 @@ import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
 import {
   setConversationRental,
   setConversationPinned,
-  setPendingConfirmation,
+  setChatStatus,
   setFollowUp,
-  setConfirmed,
   setTransferred,
+  setUrgent,
+  setSourceManual,
   bulkUpdateConversations,
   setCategories,
   type BulkOp,
@@ -176,7 +177,7 @@ export async function tagConversations(ids: string[], category: string | null): 
   if (cleanIds.length === 0 || (category !== null && !parsed)) return { error: "Elegí una etiqueta." };
   try {
     await setCategories(cleanIds, parsed);
-    if (parsed === "inquiry") {
+    if (parsed === "new_booking") {
       for (const id of cleanIds) await saveInquiry(id, null, { openIfMissing: true });
     }
     // De a uno se vuelve a analizar en el momento; en lote lo toma el cron.
@@ -191,13 +192,45 @@ export async function tagConversations(ids: string[], category: string | null): 
   }
 }
 
-/** Por dónde nos conoció el cliente; vacío = directo. */
+/** Por dónde nos conoció el cliente; vacío = directo. Elegida a mano, la IA no la cambia. */
 export async function setSource(conversationId: string, value: string): Promise<{ error?: string }> {
   await requireUser();
   const source = SOURCES.find((s) => s.value === value)?.value ?? null;
-  if (value && !source) return { error: "Canal inválido." };
-  await prisma.whatsAppConversation.update({ where: { id: conversationId }, data: { source } });
+  if (value && !source) return { error: "Fuente inválida." };
+  await setSourceManual(conversationId, source);
   revalidatePath("/whatsapp", "layout");
+  return {};
+}
+
+/** Estado del chat elegido a mano, de a uno o en lote; `null` = que lo muevan las reglas automáticas. */
+export async function setConversationStatus(ids: string[], value: string | null): Promise<{ error?: string }> {
+  await requireUser();
+  const cleanIds = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  const status = parseStatus(value);
+  if (cleanIds.length === 0 || (value !== null && !status)) return { error: "Elegí un estado." };
+  try {
+    await setChatStatus(cleanIds, status);
+    revalidatePath("/whatsapp", "layout");
+    return {};
+  } catch (err) {
+    console.error("whatsapp status failed", err);
+    return { error: "No se pudo cambiar el estado. Probá de nuevo." };
+  }
+}
+
+/** Prende/apaga una alerta a mano: Transferido, Hacer seguimiento o Urgente. */
+export async function toggleConversationAlert(
+  conversationId: string,
+  alert: string,
+  on: boolean,
+): Promise<{ error?: string }> {
+  await requireUser();
+  if (alert === "transfer") await setTransferred(conversationId, on);
+  else if (alert === "followUp") await setFollowUp(conversationId, on, true);
+  else if (alert === "urgent") await setUrgent(conversationId, on);
+  else return { error: "Alerta inválida." };
+  revalidatePath(`/whatsapp/${conversationId}`);
+  revalidatePath("/whatsapp");
   return {};
 }
 
@@ -238,38 +271,6 @@ export async function reopenLostInquiry(inquiryId: string): Promise<{ error?: st
   if (!(await reopenInquiry(inquiryId))) return { error: "Este chat ya tiene otra consulta abierta." };
   revalidatePath("/whatsapp", "layout");
   return {};
-}
-
-/** Marca/descarta "A confirmar" a mano — el bot lo prende solo (ver whatsapp/bot/respond.ts), esto es el escape manual. */
-export async function toggleConversationConfirm(conversationId: string, on: boolean) {
-  await requireUser();
-  await setPendingConfirmation(conversationId, on);
-  revalidatePath(`/whatsapp/${conversationId}`);
-  revalidatePath("/whatsapp");
-}
-
-/** Marca/descarta "A recuperar" a mano. */
-export async function toggleConversationFollowUp(conversationId: string, on: boolean) {
-  await requireUser();
-  await setFollowUp(conversationId, on);
-  revalidatePath(`/whatsapp/${conversationId}`);
-  revalidatePath("/whatsapp");
-}
-
-/** Marca/descarta "Confirmado" a mano — nunca lo prende el bot (ver setConfirmed). */
-export async function toggleConversationConfirmed(conversationId: string, on: boolean) {
-  await requireUser();
-  await setConfirmed(conversationId, on);
-  revalidatePath(`/whatsapp/${conversationId}`);
-  revalidatePath("/whatsapp");
-}
-
-/** Marca/descarta "Transferido" a mano — el bot lo prende solo al escalar (ver whatsapp/bot/respond.ts). */
-export async function toggleConversationTransferred(conversationId: string, on: boolean) {
-  await requireUser();
-  await setTransferred(conversationId, on);
-  revalidatePath(`/whatsapp/${conversationId}`);
-  revalidatePath("/whatsapp");
 }
 
 /** Vincula (o desvincula, `rentalId: null`) la conversación a una reserva. Ligado con `.bind()` desde botones y el buscador. */

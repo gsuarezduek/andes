@@ -1,14 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { useAutosave } from "@/components/whatsapp-bot/use-autosave";
-import { testBotPlayground, addPlaygroundExample, type PlaygroundResult } from "@/app/(app)/settings/whatsapp/bot/actions";
-import type { TranscriptTurn } from "@/lib/whatsapp/bot/reply";
+import {
+  testBotPlayground,
+  addPlaygroundExample,
+  analyzePlaygroundAttachment,
+  type PlaygroundResult,
+  type PlaygroundTurn,
+} from "@/app/(app)/settings/whatsapp/bot/actions";
+import { locationText, UNSUPPORTED_TEXT } from "@/lib/whatsapp/special-messages";
 import { BOT_MODELS } from "@/lib/whatsapp/bot/models";
 import { RELEVANT_EXAMPLES } from "@/lib/whatsapp/bot/example-selection";
 
-type Turn = TranscriptTurn & {
+type Turn = PlaygroundTurn & {
+  /** Lo que haría con el adjunto en un chat real (nota interna y etiquetas), sin hacerlo. */
+  attachment?: { note: string | null; labels: string[] };
   escalate?: boolean;
   outcome?: "none" | "client_accepted" | "awaiting_client";
   stats?: Pick<PlaygroundResult, "usage" | "seconds" | "examplesUsed" | "examplesTotal"> & { mode: "relevant" | "all" };
@@ -44,9 +52,33 @@ function Stats({ stats }: { stats: NonNullable<Turn["stats"]> }) {
 }
 
 const OUTCOME_LABEL: Record<string, string> = {
-  client_accepted: "✅ Pasaría a \"A confirmar\"",
-  awaiting_client: "🕒 Pasaría a \"Hacer seguimiento\"",
+  client_accepted: "✅ El estado pasaría a \"A confirmar\"",
+  awaiting_client: "🕒 Se prendería la alerta \"Hacer seguimiento\"",
 };
+
+/** Las tres formas en que llega una ubicación por WhatsApp, con el mismo texto que guarda el webhook. */
+const LOCATIONS: { label: string; text: string }[] = [
+  {
+    label: "Pin con dirección",
+    text: locationText({ latitude: -32.8895, longitude: -68.8458, name: "Hotel Diplomatic", address: "Belgrano 1041, Mendoza" }),
+  },
+  { label: "Solo el pin", text: locationText({ latitude: -32.8895, longitude: -68.8458 }) },
+  { label: "En tiempo real", text: UNSUPPORTED_TEXT },
+];
+
+const ATTACH_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+
+/** Lo que leyó la IA del adjunto y lo que haría en un chat real. */
+function AttachmentEffects({ media, effects }: { media: Turn["media"]; effects: NonNullable<Turn["attachment"]> }) {
+  const analysis = media?.analysis as { readable?: boolean; description?: string } | undefined;
+  return (
+    <div className="mt-1 flex max-w-[85%] flex-col gap-0.5 text-right text-xs text-foreground/50">
+      <p>{analysis?.readable ? `Leído: ${analysis.description}` : "⚠ No se pudo leer el archivo"}</p>
+      {effects.note ? <p>📝 Nota interna: {effects.note}</p> : null}
+      {effects.labels.length > 0 ? <p>🏷 {effects.labels.join(" · ")}</p> : null}
+    </div>
+  );
+}
 
 /** El mensaje del cliente que motivó esta respuesta — el turno "user" inmediato anterior. */
 function questionFor(turns: Turn[], assistantIndex: number): string {
@@ -144,18 +176,16 @@ export function Playground() {
   const [model, setModel] = useState("");
   // "all" = todos los ejemplos en el prompt, como antes de v171: solo para comparar demora y tokens.
   const [examplesMode, setExamplesMode] = useState<"relevant" | "all">("relevant");
+  // Total de una reserva simulada, para comparar el monto de un comprobante.
+  const [total, setTotal] = useState("");
   const [pending, start] = useTransition();
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const send = () => {
-    const text = draft.trim();
-    if (!text) return;
-    setError(null);
-    const next: Turn[] = [...turns, { role: "user", content: text }];
+  const ask = (next: Turn[]) => {
     setTurns(next);
-    setDraft("");
     start(async () => {
       const result = await testBotPlayground(
-        next.map(({ role, content }) => ({ role, content })),
+        next.map(({ role, content, media }) => ({ role, content, media })),
         model || undefined,
         examplesMode,
       );
@@ -178,6 +208,41 @@ export function Playground() {
             mode: examplesMode,
           },
         },
+      ]);
+    });
+  };
+
+  const send = () => {
+    const text = draft.trim();
+    if (!text) return;
+    setError(null);
+    setDraft("");
+    ask([...turns, { role: "user", content: text }]);
+  };
+
+  const sendLocation = (text: string) => {
+    setError(null);
+    ask([...turns, { role: "user", content: text }]);
+  };
+
+  const attach = (file: File) => {
+    setError(null);
+    const caption = draft.trim();
+    const form = new FormData();
+    form.set("file", file);
+    form.set("caption", caption);
+    form.set("model", model);
+    form.set("total", total);
+    start(async () => {
+      const read = await analyzePlaygroundAttachment(form);
+      if (read.error || !read.media) {
+        setError(read.error ?? "No se pudo leer el archivo.");
+        return;
+      }
+      setDraft("");
+      ask([
+        ...turns,
+        { role: "user", content: caption, media: read.media, attachment: { note: read.note ?? null, labels: read.labels ?? [] } },
       ]);
     });
   };
@@ -221,6 +286,22 @@ export function Playground() {
           un rato sale más cara y más lenta.
         </span>
       </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Total de la reserva simulada (opcional)</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          value={total}
+          onChange={(e) => setTotal(e.target.value)}
+          placeholder="Ej.: 350000"
+          className="max-w-[12rem] rounded-lg border border-foreground/15 bg-transparent p-2.5 text-base outline-none focus:border-foreground/40"
+        />
+        <span className="text-xs text-foreground/50">
+          Contra este total (y la seña configurada en Etiquetas) se compara el monto de un comprobante adjunto. Vacío = sin
+          reserva vinculada.
+        </span>
+      </label>
       <div className="flex min-h-[200px] flex-col gap-2 rounded-xl border border-foreground/10 p-3">
         {turns.length === 0 ? (
           <p className="text-sm text-foreground/40">Escribí como si fueras un cliente…</p>
@@ -232,8 +313,12 @@ export function Playground() {
                   t.role === "user" ? "bg-foreground text-background" : "bg-foreground/[0.06]"
                 }`}
               >
+                {t.media ? (
+                  <p className="font-medium">📎 {t.media.fileName || (t.media.kind === "image" ? "Foto" : "Archivo")}</p>
+                ) : null}
                 {t.content}
               </div>
+              {t.attachment ? <AttachmentEffects media={t.media} effects={t.attachment} /> : null}
               {t.escalate ? <span className="mt-1 text-xs text-amber-600 dark:text-amber-400">🚩 Esto pasaría a un humano</span> : null}
               {t.outcome && t.outcome !== "none" ? (
                 <span className="mt-1 text-xs text-foreground/50">{OUTCOME_LABEL[t.outcome]}</span>
@@ -263,6 +348,30 @@ export function Playground() {
         <Button type="button" onClick={send} disabled={pending}>
           Enviar
         </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <input
+          ref={fileRef}
+          type="file"
+          accept={ATTACH_ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) attach(file);
+          }}
+        />
+        <Button type="button" variant="secondary" disabled={pending} onClick={() => fileRef.current?.click()}>
+          📎 Adjuntar foto o PDF
+        </Button>
+        {LOCATIONS.map((l) => (
+          <Button key={l.label} type="button" variant="secondary" disabled={pending} onClick={() => sendLocation(l.text)}>
+            📍 {l.label}
+          </Button>
+        ))}
+        <span className="w-full text-xs text-foreground/50">
+          El texto escrito arriba viaja como pie del adjunto. La lectura del archivo usa el modelo elegido y no guarda nada.
+        </span>
       </div>
     </div>
   );

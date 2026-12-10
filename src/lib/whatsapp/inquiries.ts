@@ -150,7 +150,7 @@ export async function recordMissingWonInquiries(now = new Date()): Promise<numbe
   return count;
 }
 
-/** Marca como perdidas las consultas abiertas de estos chats y los saca de "Hacer seguimiento". */
+/** Marca como perdidas las consultas abiertas de estos chats: el chat pasa a Perdido y sale de "Hacer seguimiento" (el del bot). */
 export async function loseInquiries(
   conversationIds: string[],
   reason: WhatsAppLostReason,
@@ -165,7 +165,11 @@ export async function loseInquiries(
     }),
     prisma.whatsAppConversation.updateMany({
       where: { id: inChats },
-      data: { followUpAt: null, pendingConfirmationAt: null },
+      data: { status: "lost", statusChangedAt: new Date() },
+    }),
+    prisma.whatsAppConversation.updateMany({
+      where: { id: inChats, followUpByTeam: false },
+      data: { followUpAt: null },
     }),
   ]);
   return count;

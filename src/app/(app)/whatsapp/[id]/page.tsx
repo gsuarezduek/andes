@@ -4,11 +4,14 @@ import { after } from "next/server";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import {
+  chatAlerts,
   getConversation,
+  inquiryPickupAt,
   isSessionWindowOpen,
   markConversationRead,
   autoLinkRentalIfUnambiguous,
 } from "@/lib/whatsapp/conversations";
+import { owesReply } from "@/lib/whatsapp/triage";
 import { getRentalPickerOptions } from "@/lib/cash";
 import { getQuickReplySetup, NO_QUICK_REPLIES } from "@/lib/whatsapp/quick-replies";
 import { ButtonLink } from "@/components/ui/button";
@@ -17,9 +20,9 @@ import { ConversationThread } from "@/components/whatsapp/conversation-thread";
 import { CustomerInfoForm } from "@/components/whatsapp/customer-info-form";
 import { BotToggle } from "@/components/whatsapp/bot-toggle";
 import { PinToggle } from "@/components/whatsapp/pin-toggle";
-import { ConversationStateToggles } from "@/components/whatsapp/state-toggle";
 import { ChatRentalCard, OtherRentals, todayLabel } from "@/components/whatsapp/chat-rental-card";
-import { ChatTags } from "@/components/whatsapp/chat-tags";
+import { ChatLabelsPanel } from "@/components/whatsapp/chat-labels-panel";
+import { ChatNotes } from "@/components/whatsapp/chat-notes";
 import { InquiryPanel } from "@/components/whatsapp/inquiry-panel";
 import { inquiryData } from "@/lib/whatsapp/inquiries";
 import { getInquiryFleet } from "@/lib/whatsapp/inquiry-fleet";
@@ -64,12 +67,22 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           orderBy: { name: "asc" },
           select: { id: true, name: true, language: true, variableCount: true },
         }),
-    prisma.whatsAppBotConfig.findUnique({ where: { id: 1 }, select: { enabled: true } }),
+    prisma.whatsAppBotConfig.findUnique({ where: { id: 1 }, select: { enabled: true, urgentHours: true } }),
     windowOpen ? getQuickReplySetup(conversation.id, user.role) : Promise.resolve(NO_QUICK_REPLIES),
   ]);
 
   const [current, ...otherRentals] = chatRentals;
   const today = chatRentals.find((r) => r.today)?.today ?? null;
+  const now = new Date();
+  const nextPickup = chatRentals
+    .filter((r) => r.status === "reserved" && r.startAt >= now)
+    .sort((a, b) => a.startAt.getTime() - b.startAt.getTime())[0]?.startAt;
+  const alerts = chatAlerts(conversation, {
+    now,
+    pickupAt: nextPickup ?? (inquiryOpen ? inquiryPickupAt(inquiry) : null),
+    urgentHours: botConfig?.urgentHours ?? 12,
+    owesReply: owesReply(conversation, now),
+  });
 
   const inquirySection = inquiry ? (
     <section className={PANEL}>
@@ -91,10 +104,23 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     </section>
   ) : null;
 
+  // Etiquetas arriba de todo: en la compu la barra queda fija y se ven sin scroll.
   const side = (
     <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto">
-      {/* Con la consulta abierta va primero; ya cerrada, abajo de la reserva. */}
-      {inquiryOpen ? inquirySection : null}
+      <section className={PANEL} aria-label="Etiquetas">
+        <ChatLabelsPanel
+          conversationId={conversation.id}
+          labels={{
+            status: conversation.status,
+            statusManual: conversation.statusManual,
+            alerts,
+            category: conversation.category,
+            categoryManual: conversation.categoryManual,
+            source: conversation.source,
+            sourceManual: conversation.sourceManual,
+          }}
+        />
+      </section>
       <section className={PANEL}>
         <h2 className={PANEL_TITLE}>Reserva</h2>
         {current ? (
@@ -107,24 +133,24 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         )}
         {!conversation.rental ? <RentalLinkPicker conversationId={conversation.id} options={rentalOptions} /> : null}
       </section>
-      {inquiryOpen ? null : inquirySection}
-      <section className={PANEL}>
-        <h2 className={PANEL_TITLE}>Chat</h2>
-        <ChatTags
-          conversationId={conversation.id}
-          category={conversation.category}
-          categoryManual={conversation.categoryManual}
-          source={conversation.source}
-        />
-        {conversation.customer ? (
+      {inquirySection}
+      {conversation.notes.length > 0 ? (
+        <section className={PANEL}>
+          <h2 className={PANEL_TITLE}>Notas internas</h2>
+          <ChatNotes notes={conversation.notes} />
+        </section>
+      ) : null}
+      {conversation.customer ? (
+        <section className={PANEL}>
+          <h2 className={PANEL_TITLE}>Cliente</h2>
           <CustomerInfoForm
             customerId={conversation.customer.id}
             conversationId={conversation.id}
             name={conversation.customer.name}
             email={conversation.customer.email}
           />
-        ) : null}
-      </section>
+        </section>
+      ) : null}
     </aside>
   );
 
@@ -148,14 +174,6 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           />
         </div>
       </div>
-
-      <ConversationStateToggles
-        conversationId={conversation.id}
-        confirming={conversation.pendingConfirmationAt != null}
-        transferring={conversation.transferredAt != null}
-        followingUp={conversation.followUpAt != null}
-        confirmed={conversation.confirmedAt != null}
-      />
 
       {/* En la compu, la ficha queda fija a la derecha; en el celular va arriba del hilo. */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">

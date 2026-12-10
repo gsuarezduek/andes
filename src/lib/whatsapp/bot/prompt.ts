@@ -67,6 +67,17 @@ export function bookingLinkInstructions(minutes: number): string {
 - Después de mandar el link, marcá "outcome":"awaiting_client".`;
 }
 
+/**
+ * Adjuntos y ubicaciones del cliente (v175). El sistema ya leyó las fotos y
+ * los PDF y los pone en la charla entre corchetes; esto le dice al bot qué
+ * hacer con eso. Va en código, no en las políticas editables.
+ */
+export const ATTACHMENT_INSTRUCTIONS = `Adjuntos y ubicaciones: lo que va entre corchetes en los mensajes del cliente lo escribió el sistema, no el cliente.
+- Fotos y PDF: el sistema ya los leyó y te dice qué son. Nunca digas que no podés abrir archivos o imágenes. Si dice que no se pudo leer, pedile con amabilidad que lo reenvíe (una foto nítida o una captura de pantalla).
+- Audios y videos: decile que por acá no podés escucharlos o verlos y pedile que lo escriba.
+- Comprobante de pago: si viene una "Respuesta sugerida para el comprobante", usala tal cual (podés sumarle la respuesta a otra cosa que haya preguntado el cliente). NUNCA digas que el pago o la reserva están confirmados, acreditados o aprobados: eso lo confirma el equipo después de verificarlo. No inventes montos, fechas ni datos de cuentas que no estén en la charla.
+- Ubicación: si el mensaje trae una dirección o el nombre de un lugar, usala. Si es solo el pin sin dirección, o una ubicación en tiempo real que no se puede ver, pedile la dirección escrita: calle, número y localidad.`;
+
 /** Texto con la tool `respond` forzada — el que usó el bot siempre (Haiku 4.5). */
 export const OUTCOME_INSTRUCTIONS = outcomeInstructions("forced_tool");
 export const TOOL_USAGE_INSTRUCTIONS = toolUsageInstructions("forced_tool");
@@ -145,6 +156,7 @@ export function buildStaticSystemText(input: {
     input.prompt.trim() || "Sos el asistente de WhatsApp de una rentadora de autos. Respondé breve y amable.",
     CONFIDENCE_INSTRUCTIONS,
     DATE_INSTRUCTIONS,
+    ATTACHMENT_INSTRUCTIONS,
     toolUsageInstructions(finalMode),
     outcomeInstructions(finalMode),
     input.bookingLinkMinutes ? bookingLinkInstructions(input.bookingLinkMinutes) : null,

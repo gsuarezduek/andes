@@ -46,7 +46,7 @@ export async function getWhatsAppMetrics(range: MetricsRange, source: SourceKey 
   const ids = [...new Set([...messages, ...inquiries].map((r) => r.conversationId))];
   const conversations = await prisma.whatsAppConversation.findMany({
     where: { id: { in: ids } },
-    select: { id: true, source: true, category: true, handledAt: true },
+    select: { id: true, source: true, category: true, courtesyOnly: true, handledAt: true },
   });
   return buildWhatsAppMetrics(
     { start: range.start, end: range.end, days, months, messages, conversations, inquiries, hours: config },

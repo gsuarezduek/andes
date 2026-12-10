@@ -212,3 +212,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v172 — Bot de WhatsApp: herramienta `create_booking_link`, link `/r/<token>` a la web con todo precargado y pre-reserva «Pendiente de pago» en el calendario | [whatsapp](whatsapp.md) |
 | v173 — Descargar confirmación de reserva (PDF) para el cliente, en español, portugués o inglés | [reservas](reservas.md) |
 | v174 — Detalle de reserva: comprobante (PDF) arriba a la derecha y verificación compacta dentro de las notas del equipo | [reservas](reservas.md) |
+| v175 — WhatsApp: etiquetas nuevas (estado, alertas, tema, fuente) con filtros y reglas automáticas; la IA lee fotos y PDF, compara comprobantes y guarda ubicaciones | [whatsapp](whatsapp.md) |

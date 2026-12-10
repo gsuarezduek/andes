@@ -9,15 +9,27 @@ import { findMyReservations } from "@/lib/whatsapp/bot/my-reservations";
 import { getBotPriceList } from "@/lib/whatsapp/bot/price-list";
 import { createBookingLink } from "@/lib/booking-links/create";
 import type { generateBotReply, TranscriptTurn } from "@/lib/whatsapp/bot/reply";
+import { clientTurnText, type TurnMedia } from "@/lib/whatsapp/attachments/turn";
 
 export const TRANSCRIPT_LIMIT = 20;
 
-type Message = Pick<WhatsAppMessage, "direction" | "body">;
+type Message = Pick<WhatsAppMessage, "direction" | "body"> & { media?: TurnMedia | null };
 
-/** La charla en el formato del modelo. Los salientes sin texto no aportan nada. */
-export function toTranscript(messages: Message[]): TranscriptTurn[] {
-  return messages.flatMap((m): TranscriptTurn[] => {
-    if (m.direction === "in") return [{ role: "user", content: m.body || "[el cliente mandó un adjunto]" }];
+/** Para leer los mensajes con lo que la IA leyó de cada adjunto (v175). */
+export const TRANSCRIPT_MEDIA_INCLUDE = {
+  media: { select: { kind: true, mimeType: true, fileName: true, analysis: true } },
+} as const;
+
+/**
+ * La charla en el formato del modelo. Los salientes sin texto no aportan
+ * nada. Los adjuntos del cliente van como lo que leyó la IA (fotos y PDF) o
+ * como un aviso de que no se pueden abrir (audios, videos); un comprobante
+ * todavía sin contestar trae la respuesta sugerida.
+ */
+export function toTranscript(messages: Message[], now: Date = new Date()): TranscriptTurn[] {
+  const lastOut = messages.map((m) => m.direction).lastIndexOf("out");
+  return messages.flatMap((m, i): TranscriptTurn[] => {
+    if (m.direction === "in") return [{ role: "user", content: clientTurnText(m, { suggestReply: i > lastOut, now }) }];
     return m.body ? [{ role: "assistant", content: m.body }] : [];
   });
 }

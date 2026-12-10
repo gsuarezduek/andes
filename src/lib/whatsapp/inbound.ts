@@ -17,6 +17,8 @@ import { maybeRespondWithBot } from "@/lib/whatsapp/bot/respond";
 import { autoLinkRentalIfUnambiguous } from "@/lib/whatsapp/conversations";
 import { classifyAfterInbound, flagAlertTerm } from "@/lib/whatsapp/classify";
 import { detectSource } from "@/lib/whatsapp/source";
+import { analyzeInboundMessage } from "@/lib/whatsapp/attachments/analyze";
+import { markQuotedIfPrice } from "@/lib/whatsapp/send";
 import {
   verifyWebhookSignature,
   parseInboundEvent,
@@ -127,7 +129,7 @@ async function handleInboundMessage(account: ChakraAccount, event: InboundMessag
 
   const mediaId = event.media ? await downloadAndStoreMedia(account, event.media) : undefined;
 
-  await prisma.whatsAppMessage.create({
+  const message = await prisma.whatsAppMessage.create({
     data: {
       conversationId: conversation.id,
       waMessageId: event.waMessageId,
@@ -142,13 +144,19 @@ async function handleInboundMessage(account: ChakraAccount, event: InboundMessag
     console.error("whatsapp alert term failed", err),
   );
 
-  // Etiqueta y datos de la consulta. Aparte del bot: corre aunque esté apagado.
-  after(() =>
-    classifyAfterInbound(conversation.id, event.timestamp).catch((err) => console.error("whatsapp classify failed", err)),
-  );
   // Fire-and-forget: no bloquea el 200 que espera el BSP (reintenta agresivo
-  // si tarda). Un fallo del bot no debe romper la confirmación del webhook.
-  after(() => maybeRespondWithBot(conversation.id).catch((err) => console.error("whatsapp bot failed", err)));
+  // si tarda). Primero se lee el adjunto (foto o PDF, v175), así la
+  // clasificación y el bot ya lo ven leído. La clasificación va aparte del
+  // bot: corre aunque esté apagado. Un fallo no rompe la confirmación del webhook.
+  after(async () => {
+    if (mediaId) {
+      await analyzeInboundMessage(message.id).catch((err) => console.error("whatsapp attachment analysis failed", err));
+    }
+    await Promise.all([
+      classifyAfterInbound(conversation.id, event.timestamp).catch((err) => console.error("whatsapp classify failed", err)),
+      maybeRespondWithBot(conversation.id).catch((err) => console.error("whatsapp bot failed", err)),
+    ]);
+  });
   after(() =>
     autoLinkRentalIfUnambiguous(conversation.id, event.fromE164).catch((err) =>
       console.error("whatsapp auto-link rental failed", err),
@@ -200,4 +208,5 @@ async function handleOutboundEcho(account: ChakraAccount, event: OutboundEchoEve
       createdAt: event.timestamp,
     },
   });
+  await markQuotedIfPrice(conversation.id, event.text);
 }

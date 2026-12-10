@@ -25,7 +25,12 @@ export type BotReplyResult = {
   usage: BotUsage;
   /** Preguntas de los ejemplos que fueron en el prompt. */
   examplesUsed: string[];
+  /** Se generó un link de pre-reserva en esta respuesta (regla "A confirmar", v175). */
+  bookingLinkCreated: boolean;
 };
+
+/** Lo que hicieron las herramientas en una respuesta. */
+type ToolTrace = { bookingLinkCreated: boolean };
 
 export type BotUsage = { calls: number; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number };
 
@@ -222,7 +227,7 @@ async function callModelForFinal(
   return { ...parsed, escalateReason: parsed.escalateReason?.trim() || undefined };
 }
 
-async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools): Promise<unknown> {
+async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools, trace: ToolTrace): Promise<unknown> {
   try {
     if (use.name === "check_availability") {
       return await tools.checkAvailability(use.input as { startDate: string; endDate: string; vehicleQuery?: string });
@@ -231,7 +236,9 @@ async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools): Pr
       return await tools.getMyReservations(use.input as { bookingNumber?: string });
     }
     if (use.name === "create_booking_link" && tools.createBookingLink) {
-      return await tools.createBookingLink(use.input as BookingLinkRequest);
+      const result = await tools.createBookingLink(use.input as BookingLinkRequest);
+      if (result.ok) trace.bookingLinkCreated = true;
+      return result;
     }
     return { error: `Herramienta desconocida: ${use.name}` };
   } catch (err) {
@@ -254,6 +261,7 @@ async function gatherToolData(
   transcript: TranscriptTurn[],
   tools: BotTools,
   usage: BotUsage,
+  trace: ToolTrace,
 ): Promise<Anthropic.MessageParam[]> {
   const messages: Anthropic.MessageParam[] = transcript.map((t) => ({ role: t.role, content: t.content }));
 
@@ -273,7 +281,7 @@ async function gatherToolData(
     messages.push({ role: "assistant", content: msg.content as unknown as Anthropic.ContentBlockParam[] });
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
     for (const use of toolUses) {
-      toolResults.push({ type: "tool_result", tool_use_id: use.id, content: JSON.stringify(await executeDataTool(use, tools)) });
+      toolResults.push({ type: "tool_result", tool_use_id: use.id, content: JSON.stringify(await executeDataTool(use, tools, trace)) });
     }
     messages.push({ role: "user", content: toolResults });
   }
@@ -320,10 +328,11 @@ export async function generateBotReply(input: {
       ? input.config.examples
       : selectRelevantExamples(input.config.examples, exampleQuery(input.transcript));
   const examplesUsed = examples.map((e) => e.question);
+  const trace: ToolTrace = { bookingLinkCreated: false };
   try {
-    const result = await generateWithModel(model, input, examples, usage);
+    const result = await generateWithModel(model, input, examples, usage, trace);
     // Lo que sale del bot (WhatsApp, borrador, Playground) ya va con el formato de WhatsApp.
-    return { ...result, reply: toWhatsAppFormat(result.reply), usage, examplesUsed };
+    return { ...result, reply: toWhatsAppFormat(result.reply), usage, examplesUsed, bookingLinkCreated: trace.bookingLinkCreated };
   } catch (err) {
     if (!(err instanceof ModelRefusalError)) throw err;
     return {
@@ -334,17 +343,19 @@ export async function generateBotReply(input: {
       outcome: "none",
       usage,
       examplesUsed,
+      bookingLinkCreated: trace.bookingLinkCreated,
     };
   }
 }
 
-type ModelResult = Omit<BotReplyResult, "usage" | "examplesUsed">;
+type ModelResult = Omit<BotReplyResult, "usage" | "examplesUsed" | "bookingLinkCreated">;
 
 async function generateWithModel(
   model: BotModelOption,
   input: Parameters<typeof generateBotReply>[0],
   examples: BotExample[],
   usage: BotUsage,
+  trace: ToolTrace,
 ): Promise<ModelResult> {
   const allInCache = input.examplesMode === "all";
   const staticText = buildStaticSystemText({
@@ -369,7 +380,7 @@ async function generateWithModel(
     },
   ];
 
-  const messages = await gatherToolData(model, system, input.transcript, input.tools, usage);
+  const messages = await gatherToolData(model, system, input.transcript, input.tools, usage, trace);
   const dataTools = dataToolsFor(input.tools);
   const first = await callModelForFinal(model, system, messages, usage, dataTools);
   if (first.escalate) {

@@ -91,6 +91,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Garantías** (`CashMovement.isGuarantee`) vinculadas a una reserva o estadía nunca cuentan como cobrado: toda suma de lo pagado filtra `isGuarantee: false`.
 - **Singletons** `id=1`: `ConditionSettings`, `EmailSettings`, `WhatsAppSettings`, `WhatsAppBotConfig`.
 - **Reportes** está cacheado (`unstable_cache`, tag `reports`): un cambio que lo afecte llama a `revalidateTag("reports")`. El dashboard del Home no se cachea a propósito.
+- **Etiquetas de WhatsApp** (v175): el estado del chat lo mueven solo `applyAutoStatus` (reglas, siempre hacia adelante y sin pisar lo puesto a mano) y `setChatStatus` (a mano), en `src/lib/whatsapp/conversations.ts`. Tema y fuente son listas cerradas (`categories.ts`): la IA nunca crea etiquetas. Un lugar nuevo que mande un precio al cliente llama a `markQuotedIfPrice` (`send.ts`).
 - **Métricas de WhatsApp:** solo salen de `getWhatsAppMetrics` (`src/lib/whatsapp/metrics-queries.ts`), con las definiciones de `METRIC_DEFINITIONS`. Una pantalla nueva no las vuelve a calcular por su cuenta (v153).
 - **Precios y condiciones en textos para el cliente** (plantillas rápidas, bot): salen de `src/lib/whatsapp/template-values.ts` (variables `{{…}}`); no se escriben montos fijos ni se recalcula la tarifa por otro lado (v154).
 - **API para agentes** (v165): un dato nuevo que se exponga a agentes va como herramienta en `src/lib/api/tools/<área>.ts` y se suma a `READ_TOOLS` (`src/lib/api/read-tools.ts`), que sirve a la vez al MCP y al REST; reusa la consulta de la pantalla y filtra las cuentas "Solo Finanzas" según `actor.canSeeFinanceOnly`. Una herramienta que escriba necesita un alcance nuevo en `API_SCOPES` (`src/lib/api/token-format.ts`), no se suma a `read`, va en `WRITE_TOOLS` y reusa el alta de la pantalla (v167: `createMovement`, `src/lib/cash-movement-create.ts`).
@@ -141,7 +142,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v175.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v176.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -157,6 +158,7 @@ Así este archivo no vuelve a crecer:
 - Prender el cierre automático de WhatsApp en Bot → Bandeja (OK dado, 919 a cerrar) y confirmar que «Marcar leída» saca un chat de «Por responder» (v161).
 - Borrar de Políticas del bot el tema «Tarifas de traslado (retiro/devolución en el aeropuerto)»: el monto ahora sale de la web (v162).
 - Correr «Revisar montos fijos» en WhatsApp → Plantillas para pasar los montos escritos a mano a variables (v154).
+- WhatsApp v175: cargar en Configuración → Medios de pago, en la referencia de cada cuenta propia, CBU/CVU y alias (para comparar el destinatario de los comprobantes), y el % de seña en Bot → Etiquetas (vacío = no se compara contra la seña).
 - Varias secciones del historial dicen "sin desplegar todavía" y pueden estar desactualizadas: antes de asumir algo de producción, confirmarlo (por ejemplo, `npx prisma migrate status` contra Railway).
 
 <!-- BEGIN:nextjs-agent-rules -->

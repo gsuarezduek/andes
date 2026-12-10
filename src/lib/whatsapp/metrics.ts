@@ -26,8 +26,6 @@ export const INQUIRIES_TRACKED_SINCE = mendozaWallTimeToUtc("2026-11-04T00:00");
 
 /** No son clientes: no cuentan como chats ni como consultas. */
 const NOT_A_CUSTOMER: ReadonlySet<WhatsAppCategory> = new Set(["job", "vendor"]);
-/** Tampoco esperan una respuesta (la cortesía es un "gracias" que no hace falta contestar). */
-const NOT_A_CONTACT: ReadonlySet<WhatsAppCategory> = new Set(["job", "vendor", "courtesy"]);
 
 /** Canal de origen; null en la base = directo. */
 export type SourceKey = WhatsAppSource | "direct";
@@ -38,6 +36,8 @@ export type MetricsConversation = {
   id: string;
   source: WhatsAppSource | null;
   category: WhatsAppCategory | null;
+  /** Lo último del cliente fue solo un "gracias" (antes, el tema "Cortesía"): no espera respuesta. */
+  courtesyOnly?: boolean;
   /** "Marcar como leído" a mano: no hacía falta contestar. */
   handledAt: Date | null;
 };
@@ -164,9 +164,11 @@ export function buildWhatsAppMetrics(input: MetricsInput, source: SourceKey | nu
   };
   const inPeriod = (d: Date) => d >= input.start && d < input.end;
 
+  // Tampoco esperan una respuesta los "gracias" sueltos.
   const contacts = firstResponses(input.messages, input.start, input.end, input.hours).filter((c) => {
-    const category = byId.get(c.conversationId)?.category;
-    return !category || !NOT_A_CONTACT.has(category);
+    const conversation = byId.get(c.conversationId);
+    if (conversation?.courtesyOnly) return false;
+    return !conversation?.category || !NOT_A_CUSTOMER.has(conversation.category);
   });
   const isUnanswered = (c: Contact) => {
     if (c.minutes !== null) return false;

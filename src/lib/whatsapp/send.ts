@@ -5,6 +5,17 @@ import { storage } from "@/lib/storage";
 import { getDecryptedAccount } from "@/lib/whatsapp/settings";
 import { sendSessionTextMessage, sendTemplateMessage, uploadMedia, sendMediaByLink } from "@/lib/whatsapp/chakra";
 import { classifyOutboundAttachment } from "@/lib/whatsapp/attachment-kind";
+import { mentionsPrice } from "@/lib/whatsapp/labels";
+
+/**
+ * Regla automática "Cotizado" (v175): le mandamos un precio. Import dinámico
+ * porque conversations.ts importa este módulo.
+ */
+export async function markQuotedIfPrice(conversationId: string, text: string | null | undefined): Promise<void> {
+  if (!mentionsPrice(text)) return;
+  const { applyAutoStatus } = await import("@/lib/whatsapp/conversations");
+  await applyAutoStatus(conversationId, "quoted").catch((err) => console.error("whatsapp quoted rule failed", err));
+}
 
 const EXTENSION_BY_MIME: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -69,6 +80,7 @@ async function sendOutboundText(
       data: { lastMessageAt: now, lastOutboundAt: now, ...(sender.sentByBot ? {} : ALERT_ATTENDED) },
     }),
   ]);
+  await markQuotedIfPrice(conversationId, text);
 }
 
 /** Mensaje de texto libre de un miembro del equipo. Solo dentro de la ventana de 24hs. */

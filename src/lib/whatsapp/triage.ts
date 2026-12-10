@@ -1,6 +1,7 @@
 import type { WhatsAppCategory } from "@prisma/client";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { keyToDate } from "@/lib/rooms/dates";
+import type { ChatAlerts } from "@/lib/whatsapp/labels";
 
 /**
  * Reglas puras del inbox de WhatsApp. Sin `server-only`: las usan el listado
@@ -76,18 +77,18 @@ export function businessMinutesBetween(from: Date, to: Date, openHour: number, c
   return Math.floor(total / 60_000);
 }
 
-/** Categorías que no esperan una respuesta con apuro. */
-const NO_SLA: ReadonlySet<WhatsAppCategory> = new Set(["job", "vendor", "courtesy"]);
+/** Temas que no esperan una respuesta con apuro (y un "gracias" suelto, `courtesyOnly`). */
+const NO_SLA: ReadonlySet<WhatsAppCategory> = new Set(["job", "vendor"]);
 
 export type SlaStatus = { minutes: number; level: "ok" | "warn" | "late" };
 
 /** Cuánto hace (en horario comercial) que el cliente espera, o null si no hay nada que contestar. */
 export function slaStatus(
-  c: { awaitingSince: Date | null; category: WhatsAppCategory | null; archivedAt: Date | null },
+  c: { awaitingSince: Date | null; category: WhatsAppCategory | null; courtesyOnly?: boolean; archivedAt: Date | null },
   config: SlaConfig,
   now: Date,
 ): SlaStatus | null {
-  if (!c.awaitingSince || c.archivedAt || (c.category && NO_SLA.has(c.category))) return null;
+  if (!c.awaitingSince || c.archivedAt || c.courtesyOnly || (c.category && NO_SLA.has(c.category))) return null;
   if (now.getTime() - c.awaitingSince.getTime() > SLA_MAX_AGE_DAYS * DAY_MS) return null;
   const minutes = businessMinutesBetween(c.awaitingSince, now, config.businessOpenHour, config.businessCloseHour);
   return { minutes, level: minutes > config.slaMinutes ? "late" : minutes * 2 > config.slaMinutes ? "warn" : "ok" };
@@ -148,23 +149,24 @@ export function rentalToday(
 export const UPCOMING_INQUIRY_DAYS = 14;
 
 /**
- * 0 = reclamo o palabra sensible sin resolver, 1 = espera algo de nosotros y
- * retira/devuelve hoy o consulta por un retiro próximo, 2 = el resto (ahí manda
- * el estado de siempre, ver `listConversations`).
+ * 0 = Urgente con algo pendiente de nuestro lado (reclamo, palabra sensible,
+ * retiro próximo, a mano), 1 = espera algo de nosotros y retira/devuelve hoy
+ * o consulta por un retiro próximo, 2 = el resto (ahí manda `triageRank`, ver
+ * labels.ts).
  */
 export function priorityRank(
   c: {
-    category: WhatsAppCategory | null;
-    alertAt: Date | null;
+    alerts: ChatAlerts;
     awaitingSince: Date | null;
-    state: string;
+    unread: boolean;
     inquiryStart: Date | null;
     today?: TodayEvent | null;
   },
   now: Date,
 ): 0 | 1 | 2 {
-  const pending = c.awaitingSince != null || c.state === "unread" || c.state === "transfer" || c.state === "confirm";
-  if (c.alertAt || (c.category === "claim" && pending)) return 0;
+  const pending = c.awaitingSince != null || c.unread || c.alerts.transfer;
+  if (c.alerts.urgent === "manual" || c.alerts.urgent === "alert_word" || c.alerts.urgent === "claim") return 0;
+  if (c.alerts.urgent === "pickup" && pending) return 0;
   if (c.today && pending) return 1;
   if (c.inquiryStart && pending) {
     const days = Math.round((c.inquiryStart.getTime() - keyToDate(formatDateInput(now)).getTime()) / DAY_MS);
