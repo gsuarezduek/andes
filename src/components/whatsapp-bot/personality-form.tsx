@@ -9,6 +9,7 @@ import { useDebouncedCallback } from "@/lib/client/use-debounced-callback";
 import { updatePersonality } from "@/app/(app)/settings/whatsapp/bot/actions";
 import { BOT_MODELS, resolveBotModel } from "@/lib/whatsapp/bot/models";
 import { formatScheduleHour, scheduleLabel } from "@/lib/whatsapp/bot/schedule";
+import { BOOKING_LINK_MINUTES_OPTIONS } from "@/lib/booking-links/web";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
@@ -21,11 +22,13 @@ export function PersonalityForm({
   scheduleEnabled: initialScheduleEnabled,
   scheduleFromHour: initialScheduleFromHour,
   scheduleToHour: initialScheduleToHour,
+  bookingLinkMinutes: initialBookingLinkMinutes,
 }: {
   enabled: boolean;
   scheduleEnabled: boolean;
   scheduleFromHour: number;
   scheduleToHour: number;
+  bookingLinkMinutes: number;
   onlyNewConversations: boolean;
   trainingPhones: string[];
   prompt: string;
@@ -40,6 +43,7 @@ export function PersonalityForm({
   const [scheduleEnabled, setScheduleEnabled] = useState(initialScheduleEnabled);
   const [scheduleFromHour, setScheduleFromHour] = useState(initialScheduleFromHour);
   const [scheduleToHour, setScheduleToHour] = useState(initialScheduleToHour);
+  const [bookingLinkMinutes, setBookingLinkMinutes] = useState(initialBookingLinkMinutes);
   const schedule = scheduleLabel({ scheduleEnabled, scheduleFromHour, scheduleToHour });
 
   const debouncedSavePrompt = useDebouncedCallback((value: string) => {
@@ -125,6 +129,29 @@ export function PersonalityForm({
           </p>
         </div>
       ) : null}
+
+      <div className="flex flex-col gap-1">
+        <SelectField
+          id="bookingLinkMinutes"
+          label="Bloqueo del link de reserva"
+          value={bookingLinkMinutes}
+          onChange={(e) => {
+            const minutes = Number(e.target.value);
+            setBookingLinkMinutes(minutes);
+            run(() => updatePersonality({ bookingLinkMinutes: minutes }));
+          }}
+        >
+          {BOOKING_LINK_MINUTES_OPTIONS.map((m) => (
+            <option key={m} value={m}>
+              {m} minutos
+            </option>
+          ))}
+        </SelectField>
+        <p className="text-xs text-foreground/50">
+          Cuando el bot manda un link para reservar en la web, el auto queda bloqueado este tiempo en el calendario
+          («Pendiente de pago»). Pasado ese plazo se libera solo.
+        </p>
+      </div>
 
       <label className="flex items-center gap-2 text-sm font-medium">
         <input

@@ -142,6 +142,18 @@ export type Dictionary = {
     sending: string;
     signedDone: string;
   };
+  /** Página pública del link de reserva del bot (v172): solo se ve si no redirige a la web. */
+  bookingLink: {
+    pageTitle: string;
+    expiredTitle: string;
+    expiredBody: string;
+    bookedTitle: string;
+    bookedBody: string;
+    invalidTitle: string;
+    invalidBody: string;
+    requoteWeb: string;
+    backToChat: string;
+  };
 };
 
 const es: Dictionary = {
@@ -288,6 +300,17 @@ const es: Dictionary = {
     sending: "Enviando…",
     signedDone: "¡Gracias! Tu firma fue enviada. Podés cerrar esta página.",
   },
+  bookingLink: {
+    pageTitle: "Tu reserva — MDZ Rent a Car",
+    expiredTitle: "Este link de reserva venció",
+    expiredBody: "El auto ya no está reservado para vos y no se cobró nada. Podés volver a cotizar con las mismas fechas en la web, o escribirnos por el mismo chat de WhatsApp y te armamos un link nuevo.",
+    bookedTitle: "Esta reserva ya se hizo",
+    bookedBody: "Ya recibimos la reserva de este link. Si querés cambiar algo, escribinos por el mismo chat de WhatsApp.",
+    invalidTitle: "No encontramos este link",
+    invalidBody: "Revisá que esté completo, o escribinos por el mismo chat de WhatsApp.",
+    requoteWeb: "Volver a cotizar en la web",
+    backToChat: "Para un link nuevo, respondé en el chat de WhatsApp donde te lo mandamos.",
+  },
 };
 
 const en: Dictionary = {
@@ -429,6 +452,17 @@ const en: Dictionary = {
     sendError: "Couldn't send the signature. Please try again.",
     sending: "Sending…",
     signedDone: "Thank you! Your signature was sent. You can close this page.",
+  },
+  bookingLink: {
+    pageTitle: "Your booking — MDZ Rent a Car",
+    expiredTitle: "This booking link has expired",
+    expiredBody: "The car is no longer held for you and nothing was charged. You can get a new quote for the same dates on our website, or message us in the same WhatsApp chat and we'll send you a new link.",
+    bookedTitle: "This booking is already done",
+    bookedBody: "We already received the booking from this link. If you need to change anything, message us in the same WhatsApp chat.",
+    invalidTitle: "We couldn't find this link",
+    invalidBody: "Check that the link is complete, or message us in the same WhatsApp chat.",
+    requoteWeb: "Get a new quote on the website",
+    backToChat: "For a new link, reply in the WhatsApp chat where we sent it.",
   },
 };
 

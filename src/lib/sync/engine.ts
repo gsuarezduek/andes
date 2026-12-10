@@ -6,6 +6,7 @@ import { upsertBooking } from "./booking-upsert";
 import { syncCarRates } from "./car-rates";
 import { syncWpPaymentGateways } from "./payment-gateways-sync";
 import { syncLocationCatalog } from "./location-catalog-sync";
+import { attachBookingLinks } from "@/lib/booking-links/attach";
 import { recordLog, buildMessage, errMsg, type SyncSummary } from "./log";
 
 export type { SyncSummary };
@@ -74,6 +75,13 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
         errors++;
         problems.push(`orden #${b.wpBookingId}: ${errMsg(e)}`);
       }
+    }
+    // Links de reserva del bot (v172): vincular las órdenes que salieron de un
+    // link y liberar su bloqueo (best-effort).
+    try {
+      await attachBookingLinks(bookings);
+    } catch (e) {
+      problems.push(`links de reserva: ${errMsg(e)}`);
     }
     // Refrescar la tarifa por día de cada modelo (best-effort: no debe tumbar el
     // sync de reservas). Reusa la misma conexión; no la cierra (lo hace el finally).

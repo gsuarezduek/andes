@@ -145,7 +145,7 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
   // El vehículo puede haber cambiado dentro del wizard (ver `fetchHandoverVehicle`)
   // o venir de una reserva "sin unidad asignada" — revalidar acá que siga libre
   // en estas fechas, no solo confiar en el chequeo que se hizo al elegirlo.
-  const clash = await findOverlappingRental(vehicle.id, rental.startAt, rental.endAt, rental.id);
+  const clash = await findOverlappingRental(vehicle.id, rental.startAt, rental.endAt, rental.id, { ignoreHolds: true });
   if (clash) return { ok: false, error: overlapErrorMessage(clash) };
 
   // Contrato que firmó el cliente: el que le mostró el wizard (ver
@@ -399,7 +399,7 @@ export async function fetchHandoverVehicle(
   if (!vehicle) return { ok: false, error: "El vehículo no existe." };
   if (vehicle.archivedAt) return { ok: false, error: "Ese vehículo está archivado." };
 
-  const clash = await findOverlappingRental(vehicle.id, rental.startAt, rental.endAt, rental.id);
+  const clash = await findOverlappingRental(vehicle.id, rental.startAt, rental.endAt, rental.id, { ignoreHolds: true });
   if (clash) return { ok: false, error: overlapErrorMessage(clash) };
 
   const [existingDamages, conditions] = await Promise.all([

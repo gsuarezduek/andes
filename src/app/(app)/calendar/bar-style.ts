@@ -1,5 +1,6 @@
 import type { RentalStatus } from "@prisma/client";
-import type { CalendarBar, RoomCalendarBar } from "@/lib/calendar";
+import type { CalendarBar, CalendarQuoteBar, RoomCalendarBar } from "@/lib/calendar";
+import { formatTime } from "@/lib/datetime";
 import { rentalStatusDisplay, paymentBorderClass } from "@/lib/rental-ui";
 
 /** Etiqueta de estado para el tooltip: la "oficial" (src/lib/rental-ui), la
@@ -35,13 +36,39 @@ export function paymentBorderClasses(bar: CalendarBar): string {
  *  — mismo naranja que "Pendiente" (una consulta todavía sin confirmar),
  *  pero punteado y más transparente: Pendiente es sólido, esto no es una
  *  reserva real. */
-export function quoteBarClasses(): string {
+export function quoteBarClasses(link?: CalendarQuoteBar["link"]): string {
+  // Pre-reserva del link de reserva del bot (v172): bloquea el auto mientras
+  // dura, así que se dibuja con borde sólido (más cerca de "Pendiente").
+  if (link?.status === "active" && !link.isTest) {
+    return "border-2 border-solid border-orange-500 bg-orange-500/40 text-orange-950 hover:bg-orange-500/50 dark:text-orange-100";
+  }
+  if (link?.status === "expired" || link?.isTest) {
+    return "border-2 border-dashed border-slate-400 bg-slate-400/15 text-slate-600 hover:bg-slate-400/25 dark:text-slate-300";
+  }
   return "border-2 border-dashed border-orange-500 bg-orange-500/20 text-orange-800 hover:bg-orange-500/30 dark:text-orange-200";
 }
 
 /** Chip del tooltip/detalle de presupuesto (mismo criterio que `chipClasses`). */
-export function quoteChipClasses(): string {
+export function quoteChipClasses(link?: CalendarQuoteBar["link"]): string {
+  if (link?.status === "expired" || link?.isTest) return "bg-slate-500/20 text-slate-600 dark:text-slate-300";
   return "bg-orange-500/20 text-orange-700 dark:text-orange-400";
+}
+
+/** Texto del chip: "Presupuesto", "Pendiente de pago" o "Link vencido" (v172). */
+export function quoteChipLabel(link?: CalendarQuoteBar["link"]): string {
+  if (!link) return "Presupuesto";
+  if (link.isTest) return "Link de prueba";
+  return link.status === "active" ? "Pendiente de pago" : "Link vencido";
+}
+
+/** Etiqueta corta de la barra de un link de reserva (null si es un presupuesto común). */
+export function bookingLinkBarLabel(link: CalendarQuoteBar["link"]): string | null {
+  if (!link) return null;
+  if (link.isTest) return link.status === "active" ? "Prueba · link del simulador" : "Prueba · link vencido";
+  if (link.status === "active") {
+    return `🔒 Pendiente de pago${link.holdUntil ? ` · hasta ${formatTime(link.holdUntil)}` : ""}`;
+  }
+  return "Link vencido";
 }
 
 /** Clases del chip de estado en el tooltip (fondo suave + texto). */

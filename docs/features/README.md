@@ -209,3 +209,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v169 — Habitaciones: fix, la extensión de una estadía que Booking une en un solo evento ya no queda oculta | [habitaciones](habitaciones.md) |
 | v170 — Bot de WhatsApp: horario de atención configurable (por ejemplo, solo de 20 a 8), cruzando la medianoche | [whatsapp](whatsapp.md) |
 | v171 — Bot de WhatsApp: hasta 40 ejemplos con aviso al llegar al tope; en cada respuesta, solo los 6 más parecidos al mensaje; tokens y demora en Probar | [whatsapp](whatsapp.md) |
+| v172 — Bot de WhatsApp: herramienta `create_booking_link`, link `/r/<token>` a la web con todo precargado y pre-reserva «Pendiente de pago» en el calendario | [whatsapp](whatsapp.md) |

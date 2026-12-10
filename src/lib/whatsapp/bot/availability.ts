@@ -18,6 +18,7 @@ import { formatLongRentalTiers, type LongRentalTier } from "@/lib/long-rental-di
 import { getLongRentalTiers } from "@/lib/long-rental-settings";
 import { botPaymentDiscounts, webPaymentDiscounts, type BotPaymentDiscount } from "@/lib/payment-discounts";
 import { getCashDiscount } from "@/lib/payment-discounts-server";
+import { activeHoldWhere } from "@/lib/booking-links/web";
 
 /** Como máximo, cuántos días de rango puede pedir una consulta. */
 export const MAX_AVAILABILITY_RANGE_DAYS = 60;
@@ -145,9 +146,17 @@ export function estimateBotQuote(input: {
   now: Date;
   priceAdjustments?: PaymentPriceAdjustment[];
   longRentalTiers?: LongRentalTier[];
+  /**
+   * Link de reserva (v172): rango exacto con horario y días como los cuenta la
+   * web (sin hora extra aparte), en vez de las 09:00 por defecto.
+   */
+  exact?: { startAt: Date; endAt: Date; days: number };
+  /** Traslado, que entra en los precios por medio de pago (como el presupuestador). */
+  deliveryFee?: number;
 }): BotQuote | null {
-  const { startAt, endAt } = buildQuoteRange(input.startDate, input.endDate, BOT_QUOTE_TIME, BOT_QUOTE_TIME);
-  const breakdown = quoteDaysBreakdown(startAt, endAt);
+  const { startAt, endAt } =
+    input.exact ?? buildQuoteRange(input.startDate, input.endDate, BOT_QUOTE_TIME, BOT_QUOTE_TIME);
+  const breakdown = input.exact ? { days: input.exact.days, extraHours: 0 } : quoteDaysBreakdown(startAt, endAt);
   // Una entrada por día de calendario desde el retiro (igual que la grilla
   // del Calendario); `estimateQuoteTotal` cobra los primeros `breakdown.days`.
   const daySeasons = Array.from({ length: breakdown.days }, (_, i) =>
@@ -156,7 +165,13 @@ export function estimateBotQuote(input: {
   const todaySeasons = seasonsForDayAndCar(input.seasonRows, input.now, input.wpCarId ?? null);
   const estimate = estimateQuoteTotal(input.dailyRate, todaySeasons, daySeasons, breakdown, null);
   if (!estimate) return null;
-  const options = quotePriceOptions(estimate.total, breakdown.days, input.priceAdjustments ?? [], 0, input.longRentalTiers ?? []);
+  const options = quotePriceOptions(
+    estimate.total,
+    breakdown.days,
+    input.priceAdjustments ?? [],
+    input.deliveryFee ?? 0,
+    input.longRentalTiers ?? [],
+  );
   return {
     listTotal: estimate.total,
     days: breakdown.days,
@@ -272,7 +287,15 @@ export async function checkAvailability(input: {
  * comparten la tool del bot y el panel de la consulta en el chat.
  */
 export async function findAvailableVehicles(
-  input: { startDate: string; endDate: string; range: AvailabilityRange; priceConfirmed: boolean; now: Date },
+  input: {
+    startDate: string;
+    endDate: string;
+    range: AvailabilityRange;
+    priceConfirmed: boolean;
+    now: Date;
+    /** Los bloqueos de links de esta conversación no le ocultan el auto a ella misma (v172). */
+    ignoreHoldsOfConversationId?: string | null;
+  },
   where: Prisma.VehicleWhereInput = {},
 ) {
   const vehicles = await prisma.vehicle.findMany({
@@ -291,9 +314,21 @@ export async function findAvailableVehicles(
   });
   if (vehicles.length === 0) return [];
 
-  const [rentals, seasonRates, priceAdjustments, longRentalTiers] = await Promise.all([
+  const vehicleIds = vehicles.map((v) => v.id);
+  const [rentals, holds, seasonRates, priceAdjustments, longRentalTiers] = await Promise.all([
     prisma.rental.findMany({
-      where: { vehicleId: { in: vehicles.map((v) => v.id) }, status: { in: [...BLOCKING_STATUSES] } },
+      where: { vehicleId: { in: vehicleIds }, status: { in: [...BLOCKING_STATUSES] } },
+      select: { vehicleId: true, startAt: true, endAt: true },
+    }),
+    // Pre-reservas de links del bot vigentes: bloquean el auto igual que una reserva (v172).
+    prisma.rentalQuote.findMany({
+      where: {
+        vehicleId: { in: vehicleIds },
+        ...activeHoldWhere(input.now),
+        ...(input.ignoreHoldsOfConversationId
+          ? { OR: [{ conversationId: null }, { conversationId: { not: input.ignoreHoldsOfConversationId } }] }
+          : {}),
+      },
       select: { vehicleId: true, startAt: true, endAt: true },
     }),
     prisma.seasonRate.findMany({
@@ -306,7 +341,7 @@ export async function findAvailableVehicles(
 
   return filterAvailableVehicles(
     vehicles.map((v) => ({ ...v, dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null })),
-    rentals,
+    [...rentals, ...holds],
     input.range,
   )
     .map((v) => ({

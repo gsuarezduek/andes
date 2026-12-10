@@ -22,6 +22,9 @@ export const config = {
     // `api/mcp` y `api/v1` también se excluyen: los llaman agentes sin
     // sesión, con un token de API validado en cada handler (v165,
     // src/lib/api/auth.ts).
-    "/((?!api/auth|api/sync|api/daily-summary|api/competitor-prices|api/webhooks/whatsapp|api/mcp|api/v1|sign|api/sign|forgot-password|reset-password|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)",
+    // `r/` (links de reserva del bot, v172) también: lo abre el cliente desde
+    // WhatsApp, sin sesión; se valida por el código no adivinable + vencimiento.
+    // Va con la barra para no excluir otras rutas que empiezan con "r".
+    "/((?!api/auth|api/sync|api/daily-summary|api/competitor-prices|api/webhooks/whatsapp|api/mcp|api/v1|r/|sign|api/sign|forgot-password|reset-password|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)",
   ],
 };

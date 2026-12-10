@@ -3,7 +3,7 @@ import type { CalendarBar, CalendarColumn, CalendarNote, CalendarQuoteBar, Calen
 import { formatTime } from "@/lib/datetime";
 import { formatArs } from "@/lib/contract";
 import { VerifiedIcon } from "@/components/ui/icons";
-import { barClasses, paymentBorderClasses, quoteBarClasses } from "./bar-style";
+import { barClasses, bookingLinkBarLabel, paymentBorderClasses, quoteBarClasses } from "./bar-style";
 import { LABEL_W_CLASS, QUOTE_TRACK_H } from "./calendar-constants";
 
 /** Ícono de "reserva verificada" (ver v53) — mismo marcado en la vista
@@ -446,7 +446,7 @@ export function Row({
                 }
                 onQuoteClick(q);
               }}
-              className={`absolute overflow-hidden rounded px-1 text-left text-[10px] font-medium shadow-sm transition-shadow hover:ring-2 hover:ring-orange-300 ${quoteBarClasses()}`}
+              className={`absolute overflow-hidden rounded px-1 text-left text-[10px] font-medium shadow-sm transition-shadow hover:ring-2 hover:ring-orange-300 ${quoteBarClasses(q.link)}`}
               style={{
                 left: q.startIndex * colW + 2,
                 width: q.span * colW - 4,
@@ -454,7 +454,11 @@ export function Row({
                 height: QUOTE_TRACK_H - 2,
               }}
             >
-              <span className="truncate">{q.clientName ?? "Presupuesto"}</span>
+              <span className="truncate">
+                {bookingLinkBarLabel(q.link)
+                  ? `${bookingLinkBarLabel(q.link)}${q.clientName ? ` · ${q.clientName}` : ""}`
+                  : (q.clientName ?? "Presupuesto")}
+              </span>
             </button>
           );
         })}

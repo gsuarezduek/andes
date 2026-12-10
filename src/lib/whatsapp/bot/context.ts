@@ -7,6 +7,7 @@ import { findRentalContext, formatRentalContextLine, todayContextLine } from "@/
 import { checkAvailability } from "@/lib/whatsapp/bot/availability";
 import { findMyReservations } from "@/lib/whatsapp/bot/my-reservations";
 import { getBotPriceList } from "@/lib/whatsapp/bot/price-list";
+import { createBookingLink } from "@/lib/booking-links/create";
 import type { generateBotReply, TranscriptTurn } from "@/lib/whatsapp/bot/reply";
 
 export const TRANSCRIPT_LIMIT = 20;
@@ -28,8 +29,10 @@ export function toTranscript(messages: Message[]): TranscriptTurn[] {
  */
 export async function buildReplyInput(
   config: WhatsAppBotConfig,
-  conversation: Pick<WhatsAppConversation, "phoneE164" | "customerId">,
+  conversation: Pick<WhatsAppConversation, "id" | "phoneE164" | "customerId">,
   transcript: TranscriptTurn[],
+  /** El bot ofrece el link de reserva (v172); el borrador con IA no, porque el operador todavía no lo mandó. */
+  options: { bookingLinks?: boolean } = {},
 ): Promise<Parameters<typeof generateBotReply>[0]> {
   const [knowledgeBlock, rental, customer, conditions, priceList] = await Promise.all([
     buildKnowledgeBlock(),
@@ -61,6 +64,11 @@ export async function buildReplyInput(
     tools: {
       checkAvailability: (i) => checkAvailability(i),
       getMyReservations: (i) => findMyReservations({ phoneE164: conversation.phoneE164, ...i }),
+      // El chat del link es SIEMPRE esta conversación, nunca un dato del modelo.
+      ...(options.bookingLinks
+        ? { createBookingLink: (i) => createBookingLink(i, { conversationId: conversation.id, isTest: false }) }
+        : {}),
     },
+    bookingLinkMinutes: config.bookingLinkMinutes,
   };
 }

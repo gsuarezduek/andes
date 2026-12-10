@@ -18,6 +18,7 @@ import type { LongRentalTier } from "@/lib/long-rental-discount";
 import { QuotePriceBox } from "./quote-per-day-box";
 import { deliveryFeeToQuote, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
+import { BookingLinkPanel } from "./booking-link-panel";
 
 /** Botón "Enviar por WhatsApp" del presupuesto — se muestra en la vista de
  *  solo lectura y en la editable por igual (mandar el mensaje no modifica el
@@ -150,10 +151,13 @@ export function QuoteDetailModal({
     });
   }
 
-  if (!canEdit) {
+  // Un link de reserva del bot (v172) no se edita: el link ya lleva fechas,
+  // horarios y lugares fijos. Se ve en solo lectura (se puede liberar o borrar).
+  if (!canEdit || quote.link) {
     return (
       <Modal open onClose={onClose} title="Presupuesto" className="max-w-sm">
         <div className="flex flex-col gap-2 text-sm">
+          {quote.link ? <BookingLinkPanel quoteId={quote.quoteId} link={quote.link} onReleased={onClose} /> : null}
           <p className="font-semibold">{quote.clientName ?? "Sin nombre de cliente"}</p>
           {quote.estimatedTotal != null ? (
             <p>

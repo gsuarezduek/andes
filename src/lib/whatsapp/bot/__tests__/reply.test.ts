@@ -321,4 +321,47 @@ describe("generateBotReply — ejemplos y tokens (v171)", () => {
     expect(system[1].text).toBe("contexto");
     expect(result.examplesUsed).toHaveLength(8);
   });
+
+  describe("create_booking_link (v172)", () => {
+    const input = {
+      vehicle: "Renault Logan",
+      pickupDate: "2027-01-15",
+      pickupTime: "10:00",
+      returnDate: "2027-01-18",
+      returnTime: "10:00",
+    };
+
+    it("no ofrece la herramienta si no viene en las tools (borradores)", async () => {
+      createMock
+        .mockResolvedValueOnce(textOnly("nada"))
+        .mockResolvedValueOnce(toolUse("respond", { reply: "Hola", escalate: false }));
+      await generateBotReply({ config: baseConfig, knowledgeBlock: null, contextLine: "c", transcript: [{ role: "user", content: "Hola" }], tools: makeTools() });
+      const names = createMock.mock.calls[0][0].tools.map((t: { name: string }) => t.name);
+      expect(names).not.toContain("create_booking_link");
+      expect(JSON.stringify(createMock.mock.calls[0][0].system)).not.toContain("create_booking_link");
+    });
+
+    it("la ofrece, la ejecuta y le pasa el resultado al modelo", async () => {
+      const createBookingLink = vi.fn().mockResolvedValue({ ok: true, url: "https://andes.test/r/abc", expiresAt: "10:30" });
+      const tools: BotTools = { ...makeTools(), createBookingLink };
+      createMock
+        .mockResolvedValueOnce(toolUse("create_booking_link", input))
+        .mockResolvedValueOnce(textOnly("listo"))
+        .mockResolvedValueOnce(toolUse("respond", { reply: "Te dejo el link: https://andes.test/r/abc", escalate: false }));
+      const result = await generateBotReply({
+        config: baseConfig,
+        knowledgeBlock: null,
+        contextLine: "c",
+        transcript: [{ role: "user", content: "Quiero el Logan" }],
+        tools,
+        bookingLinkMinutes: 30,
+      });
+      const names = createMock.mock.calls[0][0].tools.map((t: { name: string }) => t.name);
+      expect(names).toContain("create_booking_link");
+      expect(JSON.stringify(createMock.mock.calls[0][0].system)).toContain("30 minutos");
+      expect(createBookingLink).toHaveBeenCalledWith(expect.objectContaining(input));
+      expect(JSON.stringify(createMock.mock.calls[1][0].messages)).toContain("https://andes.test/r/abc");
+      expect(result.reply).toContain("https://andes.test/r/abc");
+    });
+  });
 });

@@ -106,6 +106,15 @@ export function vikRentCarUnixToUtc(seconds: number): Date {
   return new Date(wallAsUtc.getTime() - offsetMs);
 }
 
+/**
+ * Inversa de `vikRentCarUnixToUtc`: el timestamp que VikRentCar espera para
+ * un instante real (la hora de pared de Mendoza escrita como si fuera UTC).
+ * Verificado contra la web: 15/01/2027 10:00 de Mendoza → 1800007200 (v172).
+ */
+export function utcToVikRentCarUnix(date: Date): number {
+  return Math.round((date.getTime() + tzOffsetMs(date, APP_TIME_ZONE)) / 1000);
+}
+
 /** Offset (tz − UTC) en ms para un instante dado, calculado vía Intl. */
 function tzOffsetMs(date: Date, tz: string): number {
   const dtf = new Intl.DateTimeFormat("en-US", {

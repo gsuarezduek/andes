@@ -87,3 +87,19 @@ export async function deleteQuote(id: string) {
   await deleteRentalQuote(id);
   revalidatePath("/calendar");
 }
+
+/** "Liberar ahora" de un link de reserva del bot (v172): vence la pre-reserva
+ *  ya mismo para que el auto vuelva a estar libre. El presupuesto queda (se
+ *  dibuja como "Link vencido" 24 h). Abierto a cualquier usuario, igual que
+ *  borrar un presupuesto. */
+export async function releaseBookingHold(id: string): Promise<{ error?: string }> {
+  await requireUser();
+  const now = new Date();
+  const res = await prisma.rentalQuote.updateMany({
+    where: { id, bookingToken: { not: null }, bookedRentalId: null, holdUntil: { gt: now } },
+    data: { holdUntil: now },
+  });
+  if (res.count === 0) return { error: "La pre-reserva ya no estaba activa (venció o se reservó en la web)." };
+  revalidatePath("/calendar");
+  return {};
+}

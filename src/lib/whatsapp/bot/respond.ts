@@ -67,7 +67,7 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
   const transcript = toTranscript(messages);
   if (transcript.length === 0) return;
 
-  const input = await buildReplyInput(config, conversation, transcript);
+  const input = await buildReplyInput(config, conversation, transcript, { bookingLinks: true });
 
   let result;
   try {

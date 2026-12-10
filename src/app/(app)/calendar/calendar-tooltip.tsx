@@ -3,7 +3,7 @@ import type { CalendarBar, CalendarColumnSeason, CalendarNote, CalendarQuoteBar,
 import { formatDateTime } from "@/lib/datetime";
 import { formatArs, formatMoney } from "@/lib/contract";
 import { roomSourceLabels } from "@/lib/rooms/feed-url";
-import { chipClasses, quoteChipClasses, roomChipClasses, statusLabel } from "./bar-style";
+import { chipClasses, quoteChipClasses, quoteChipLabel, roomChipClasses, statusLabel } from "./bar-style";
 
 export type HoverContent =
   | { type: "bar"; bar: CalendarBar }
@@ -46,10 +46,20 @@ function QuoteTooltipBody({ quote }: { quote: CalendarQuoteBar }) {
     <>
       <p className="flex items-center gap-2 text-sm font-semibold">
         <span className="truncate">{quote.clientName ?? "Presupuesto"}</span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${quoteChipClasses()}`}>
-          Presupuesto
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${quoteChipClasses(quote.link)}`}>
+          {quoteChipLabel(quote.link)}
         </span>
       </p>
+      {quote.link ? (
+        <p className="mt-1 text-foreground/70">
+          {quote.link.isTest
+            ? "Link de prueba del simulador («Probar»): no bloquea el auto."
+            : quote.link.status === "active"
+            ? `Link de reserva enviado por el bot: el auto queda bloqueado hasta ${quote.link.holdUntil ? formatDateTime(quote.link.holdUntil) : "—"}.`
+            : "Link de reserva vencido: el auto ya no está bloqueado."}
+          {quote.link.openedAt ? " El cliente abrió el link." : " El cliente todavía no abrió el link."}
+        </p>
+      ) : null}
       {quote.estimatedTotal != null ? (
         <p className="mt-1 font-medium text-orange-700 dark:text-orange-400">
           Estimado: {formatArs(quote.estimatedTotal + (quote.deliveryFee ?? 0))}

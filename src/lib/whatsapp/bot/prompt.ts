@@ -55,6 +55,18 @@ const TOOL_USAGE_BODY = `- check_availability: para cualquier pregunta sobre aut
   - Esta herramienta también devuelve "priceConfirmed". Si es false (la fecha de retiro queda a más de ~60 días de hoy), NO tenés un precio real para esas fechas — por eso "quote" te llega en null a propósito, y no tiene nada que ver con el precio de hoy. En ese caso NUNCA informes un precio: ni el que vino en null, ni uno que hayas dado antes en la charla para otras fechas, ni el de hoy "como referencia". Decile al cliente que para esas fechas todavía no tenemos la tarifa confirmada (puede variar por temporada) y que un asesor se la confirma a la brevedad — sí podés confirmarle si hay autos libres, solo el precio queda pendiente. Marcá "outcome":"awaiting_client" para que el equipo lo vea en el inbox y se encargue de confirmarle el precio.
 - get_my_reservations: para preguntas sobre LA RESERVA DEL CLIENTE QUE TE ESTÁ ESCRIBIENDO (estado, fechas, auto, total, saldo), o si te da un número de reserva. Nunca inventes esos datos ni un precio de una reserva sin haberla llamado antes. Si no encuentra nada con el número que te dieron, decile que no la encontrás asociada a su teléfono y ofrecé derivarlo con una persona — nunca asumas que es de otra persona ni la des por buena igual.`;
 
+/**
+ * Cómo usar el link de reserva (v172). Solo va en el prompt cuando la respuesta
+ * ofrece la herramienta (el bot y Probar; el borrador con IA no la tiene).
+ */
+export function bookingLinkInstructions(minutes: number): string {
+  return `Link de reserva (create_booking_link): cuando el cliente aceptó un auto y fechas concretas y quiere reservar, generale el link para que complete sus datos y pague en la web; el auto queda reservado para él mientras el link está vigente (${minutes} minutos).
+- Antes de llamarla necesitás el auto, el día y la hora de retiro y de devolución, y dónde retira y devuelve. Si falta la hora o el lugar, preguntalos juntos en un solo mensaje (si no dice el lugar, es la oficina).
+- Con el resultado, mandale el link tal cual viene en "url", con un resumen: auto, retiro y devolución (día, hora y lugar) y el total con los precios de "prices", igual que con check_availability (primero el precio con descuento y a qué medios aplica). Aclarale que en la página completa sus datos y elige cómo pagar, y que el auto queda reservado hasta la hora que indica "expiresAt": pasado ese horario se libera y le cotizás de nuevo.
+- Nunca inventes, armes ni modifiques un link, ni digas que la reserva quedó hecha: queda hecha cuando paga en la web. Si la herramienta devuelve un error, seguí lo que dice (preguntar, volver a consultar disponibilidad o derivar a una persona).
+- Después de mandar el link, marcá "outcome":"awaiting_client".`;
+}
+
 /** Texto con la tool `respond` forzada — el que usó el bot siempre (Haiku 4.5). */
 export const OUTCOME_INSTRUCTIONS = outcomeInstructions("forced_tool");
 export const TOOL_USAGE_INSTRUCTIONS = toolUsageInstructions("forced_tool");
@@ -125,6 +137,8 @@ export function buildStaticSystemText(input: {
   priceList?: string | null;
   /** Cómo pide reply.ts la respuesta final (ver models.ts). Default: la tool `respond` forzada. */
   finalMode?: BotFinalMode;
+  /** Minutos del link de reserva, solo si la respuesta ofrece la herramienta (v172). */
+  bookingLinkMinutes?: number | null;
 }): string {
   const finalMode = input.finalMode ?? "forced_tool";
   const blocks = [
@@ -133,6 +147,7 @@ export function buildStaticSystemText(input: {
     DATE_INSTRUCTIONS,
     toolUsageInstructions(finalMode),
     outcomeInstructions(finalMode),
+    input.bookingLinkMinutes ? bookingLinkInstructions(input.bookingLinkMinutes) : null,
     buildSecurityBlock(input.blockedWords, input.escalationWords),
     buildExamplesBlock(input.examples),
     buildConditionsBlock(input.conditions ?? null),

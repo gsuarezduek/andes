@@ -12,9 +12,11 @@ import { uploadDocument } from "@/lib/whatsapp/bot/documents";
 import { buildKnowledgeBlock } from "@/lib/whatsapp/bot/knowledge";
 import { generateBotReply, type BotTools, type BotUsage, type TranscriptTurn } from "@/lib/whatsapp/bot/reply";
 import { checkAvailability } from "@/lib/whatsapp/bot/availability";
+import { createBookingLink } from "@/lib/booking-links/create";
 import { todayContextLine } from "@/lib/whatsapp/bot/rental-context";
 import { isBotModelId } from "@/lib/whatsapp/bot/models";
 import { isValidScheduleHour } from "@/lib/whatsapp/bot/schedule";
+import { isValidBookingLinkMinutes } from "@/lib/booking-links/web";
 import { MAX_BOT_EXAMPLES, type BotExample } from "@/lib/whatsapp/bot/example-selection";
 
 // Todas las acciones de esta pestaña usan `requireUser` (no `requireAdmin`) a
@@ -53,6 +55,7 @@ type PersonalityPatch = Partial<{
   scheduleEnabled: boolean;
   scheduleFromHour: number;
   scheduleToHour: number;
+  bookingLinkMinutes: number;
 }>;
 
 /** Autoguardado: se llama en cada cambio (checkbox, chip agregada/sacada, o texto con debounce) — sin botón "Guardar". */
@@ -61,6 +64,7 @@ export async function updatePersonality(patch: PersonalityPatch) {
   if (patch.model !== undefined && !isBotModelId(patch.model)) return;
   if (patch.scheduleFromHour !== undefined && !isValidScheduleHour(patch.scheduleFromHour)) return;
   if (patch.scheduleToHour !== undefined && !isValidScheduleHour(patch.scheduleToHour)) return;
+  if (patch.bookingLinkMinutes !== undefined && !isValidBookingLinkMinutes(patch.bookingLinkMinutes)) return;
   await getOrCreateConfig();
   await prisma.whatsAppBotConfig.update({ where: { id: 1 }, data: patch });
   revalidateBotPages();
@@ -250,9 +254,12 @@ export async function testBotPlayground(
   // de verdad en la prueba. `get_my_reservations` no tiene un teléfono/
   // conversación real detrás en el playground, así que devuelve vacío (el
   // modelo lo interpreta igual que un cliente sin reservas registradas).
+  // El link de reserva se crea de verdad (bloquea el auto en Andes, marcado
+  // "prueba") para poder probar el flujo entero; no sale ningún mensaje.
   const tools: BotTools = {
     checkAvailability: (i) => checkAvailability(i),
     getMyReservations: async () => [],
+    createBookingLink: (i) => createBookingLink(i, { conversationId: null, isTest: true }),
   };
 
   const examples = config.examples as BotExample[];
@@ -275,6 +282,7 @@ export async function testBotPlayground(
       transcript,
       tools,
       examplesMode: examplesMode === "all" ? "all" : "relevant",
+      bookingLinkMinutes: config.bookingLinkMinutes,
     });
     return {
       reply: result.reply,

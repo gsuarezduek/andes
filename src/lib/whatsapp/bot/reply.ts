@@ -8,6 +8,7 @@ import { buildExamplesBlock, buildStaticSystemText, type GeneralConditions, type
 import { exampleQuery, selectRelevantExamples, type BotExample } from "@/lib/whatsapp/bot/example-selection";
 import type { AvailabilityToolResult } from "@/lib/whatsapp/bot/availability";
 import type { ReservationSummary } from "@/lib/whatsapp/bot/my-reservations";
+import type { BookingLinkRequest, BookingLinkResult } from "@/lib/booking-links/create";
 
 export type TranscriptTurn = { role: "user" | "assistant"; content: string };
 
@@ -47,6 +48,8 @@ function addUsage(acc: BotUsage, msg: Anthropic.Message) {
 export type BotTools = {
   checkAvailability: (input: { startDate: string; endDate: string; vehicleQuery?: string }) => Promise<AvailabilityToolResult>;
   getMyReservations: (input: { bookingNumber?: string }) => Promise<ReservationSummary[]>;
+  /** Link de reserva (v172). Sin esto la herramienta no se ofrece (borrador con IA). */
+  createBookingLink?: (input: BookingLinkRequest) => Promise<BookingLinkResult>;
 };
 
 const RESPOND_TOOL = {
@@ -100,12 +103,37 @@ const GET_MY_RESERVATIONS_TOOL = {
   },
 };
 
+const CREATE_BOOKING_LINK_TOOL = {
+  name: "create_booking_link",
+  description:
+    "Genera el link de reserva para que el cliente complete sus datos y pague en la web, con el auto, las fechas, los horarios y los lugares ya cargados, y bloquea el auto mientras el link está vigente. Usala solo cuando el cliente aceptó un auto y fechas concretas y quiere reservar.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      vehicle: { type: "string", description: 'El auto tal como lo devolvió check_availability (ej. "Renault Logan Life 1.6").' },
+      pickupDate: { type: "string", description: "Fecha de retiro, YYYY-MM-DD." },
+      pickupTime: { type: "string", description: "Hora de retiro que dijo el cliente, HH:MM (24 h)." },
+      returnDate: { type: "string", description: "Fecha de devolución, YYYY-MM-DD." },
+      returnTime: { type: "string", description: "Hora de devolución que dijo el cliente, HH:MM (24 h)." },
+      pickupPlace: { type: "string", description: 'Lugar de retiro como lo dijo el cliente ("oficina", "aeropuerto", "hotel"). Vacío = la oficina.' },
+      returnPlace: { type: "string", description: "Lugar de devolución. Vacío = el mismo del retiro." },
+      language: { type: "string", enum: ["es", "en"], description: "Idioma en que escribe el cliente." },
+    },
+    required: ["vehicle", "pickupDate", "pickupTime", "returnDate", "returnTime"],
+  },
+};
+
 /** Tools de datos disponibles en la fase de consulta — `respond` NUNCA entra
  *  acá: con `tool_choice: "auto"` el modelo puede simplemente no llamar
  *  ninguna, así que si `respond` compitiera en esta lista, "auto" podía
  *  resolver con texto plano sin pasar por ninguna tool y el bot escalaba
  *  siempre (bug real de producción — ver la fase forzada de abajo). */
 const DATA_TOOLS = [CHECK_AVAILABILITY_TOOL, GET_MY_RESERVATIONS_TOOL];
+
+/** Las tools de datos de una respuesta: el link de reserva solo si quien llama lo ofrece. */
+function dataToolsFor(tools: BotTools): Anthropic.Tool[] {
+  return tools.createBookingLink ? [...DATA_TOOLS, CREATE_BOOKING_LINK_TOOL] : DATA_TOOLS;
+}
 /** Cota la cantidad de idas y vueltas de consulta de datos por mensaje (costo/latencia). */
 const MAX_TOOL_ROUNDS = 4;
 
@@ -154,6 +182,7 @@ async function callModelForFinal(
   system: Anthropic.TextBlockParam[],
   messages: Anthropic.MessageParam[],
   usage: BotUsage,
+  dataTools: Anthropic.Tool[],
 ): Promise<RespondInput> {
   if (model.finalMode === "forced_tool") {
     const msg = await client().messages.create({
@@ -177,7 +206,7 @@ async function callModelForFinal(
       format: { type: "json_schema", schema: RESPOND_SCHEMA },
     },
     system,
-    tools: DATA_TOOLS,
+    tools: dataTools,
     tool_choice: { type: "none" },
     messages,
   });
@@ -200,6 +229,9 @@ async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools): Pr
     }
     if (use.name === "get_my_reservations") {
       return await tools.getMyReservations(use.input as { bookingNumber?: string });
+    }
+    if (use.name === "create_booking_link" && tools.createBookingLink) {
+      return await tools.createBookingLink(use.input as BookingLinkRequest);
     }
     return { error: `Herramienta desconocida: ${use.name}` };
   } catch (err) {
@@ -229,7 +261,7 @@ async function gatherToolData(
     const msg = await client().messages.create({
       ...baseParams(model),
       system,
-      tools: DATA_TOOLS,
+      tools: dataToolsFor(tools),
       tool_choice: { type: "auto" },
       messages,
     });
@@ -278,6 +310,8 @@ export async function generateBotReply(input: {
    * cacheado, como antes de v171 (solo el Playground, para comparar).
    */
   examplesMode?: "relevant" | "all";
+  /** Minutos del link de reserva, para la instrucción del prompt (v172). Solo cuenta si `tools.createBookingLink` existe. */
+  bookingLinkMinutes?: number | null;
 }): Promise<BotReplyResult> {
   const model = resolveBotModel(input.config.model);
   const usage = emptyUsage();
@@ -325,6 +359,7 @@ async function generateWithModel(
     priceList: input.priceList,
     policies: input.policies,
     finalMode: model.finalMode,
+    bookingLinkMinutes: input.tools.createBookingLink ? (input.bookingLinkMinutes ?? 30) : null,
   });
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: staticText, cache_control: { type: "ephemeral" } },
@@ -335,7 +370,8 @@ async function generateWithModel(
   ];
 
   const messages = await gatherToolData(model, system, input.transcript, input.tools, usage);
-  const first = await callModelForFinal(model, system, messages, usage);
+  const dataTools = dataToolsFor(input.tools);
+  const first = await callModelForFinal(model, system, messages, usage, dataTools);
   if (first.escalate) {
     return {
       reply: first.reply,
@@ -367,7 +403,7 @@ async function generateWithModel(
     { role: "user", content: `Esa respuesta menciona algo que no podés decir ("${blocked}"). Reformulala sin eso.` },
   ];
   try {
-    const second = await callModelForFinal(model, system, retryMessages, usage);
+    const second = await callModelForFinal(model, system, retryMessages, usage, dataTools);
     if (!second.escalate && !findMatch(second.reply, input.config.blockedWords)) {
       return {
         reply: second.reply,

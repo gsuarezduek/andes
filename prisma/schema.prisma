@@ -907,6 +907,8 @@ model Rental {
   cashMovements         CashMovement[]
   maintenanceLogs       MaintenanceLog[]
   whatsAppConversations WhatsAppConversation[]
+  // Link de reserva del bot del que salió esta reserva de la web (v172).
+  bookingLinkQuote      RentalQuote?           @relation("BookingLinkRental")
   whatsAppInquiries     WhatsAppInquiry[]
   tasks                 Task[]
   permits               Permit[]
@@ -964,6 +966,24 @@ model RentalQuote {
   conversationId String?               @map("conversation_id")
   conversation   WhatsAppConversation? @relation(fields: [conversationId], references: [id])
 
+  // Link de reserva del bot (v172): un presupuesto con `bookingToken` es una
+  // pre-reserva. Mientras `holdUntil` esté en el futuro, bloquea `vehicleId`
+  // en esas fechas (mostrador, disponibilidad del bot) y el link de
+  // `/r/<bookingToken>` lleva a la web con todo precargado. Vencido, el link
+  // dice que venció y el auto queda libre, sin que nada tenga que correr.
+  // Cuando la orden de la web entra por el sync (mismo modelo y mismas
+  // fechas), `bookedRentalId` la vincula y el bloqueo se libera.
+  bookingToken   String?   @unique @map("booking_token")
+  bookingUrl     String?   @map("booking_url") @db.Text // URL de la web que se mandó, congelada
+  bookingLang    String?   @map("booking_lang") // "es" | "en": idioma de la página de link vencido
+  wpCarId        Int?      @map("wp_car_id") // modelo de VikRentCar (idcar) del link
+  holdUntil      DateTime? @map("hold_until")
+  isTest         Boolean   @default(false) @map("is_test") // creado desde Probar
+  linkOpenedAt   DateTime? @map("link_opened_at") // primera vez que el cliente abrió el link
+  bookedRentalId String?   @unique @map("booked_rental_id")
+  bookedRental   Rental?   @relation("BookingLinkRental", fields: [bookedRentalId], references: [id], onDelete: SetNull)
+  bookedAt       DateTime? @map("booked_at")
+
   // `createdByName` congela el nombre al momento del hecho (ver
   // Inspection.userName) — sobrevive a que se borre el usuario.
   createdById   String? @map("created_by_id")
@@ -977,6 +997,7 @@ model RentalQuote {
   @@index([startAt])
   @@index([endAt])
   @@index([conversationId])
+  @@index([holdUntil])
   @@map("rental_quotes")
 }
 
@@ -3068,6 +3089,9 @@ model WhatsAppBotConfig {
   scheduleEnabled  Boolean @default(false) @map("schedule_enabled")
   scheduleFromHour Int     @default(20) @map("schedule_from_hour")
   scheduleToHour   Int     @default(8) @map("schedule_to_hour")
+
+  // Minutos que dura un link de reserva del bot y el bloqueo del auto (v172).
+  bookingLinkMinutes Int @default(30) @map("booking_link_minutes")
 
   // Teléfonos (E.164) que ignoran `onlyNewConversations`: el bot les sigue
   // respondiendo aunque un humano ya haya escrito en esa conversación — para

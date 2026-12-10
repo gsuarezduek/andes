@@ -55,6 +55,7 @@ export default async function WhatsAppBotSettingsPage() {
             scheduleEnabled={config.scheduleEnabled}
             scheduleFromHour={config.scheduleFromHour}
             scheduleToHour={config.scheduleToHour}
+            bookingLinkMinutes={config.bookingLinkMinutes}
           />
         }
         policies={<PoliciesEditor policies={config.policies as { topic: string; text: string }[]} />}

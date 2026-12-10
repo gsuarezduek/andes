@@ -14,6 +14,11 @@ import { roomPaidTotal, type RoomPaymentForBalance } from "@/lib/rooms/payments"
 import { getUsdRateHistory } from "@/lib/usd-rate-queries";
 import { getSpecialDatesMap } from "@/lib/special-dates-queries";
 import { placeCode, type PlaceCode } from "@/lib/place-code";
+import { env } from "@/lib/env";
+import { bookingLinkStatus } from "@/lib/booking-links/web";
+
+/** Un link de reserva vencido se sigue dibujando este tiempo, para hacer el seguimiento (v172). */
+const EXPIRED_LINK_VISIBLE_MS = 24 * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -120,6 +125,14 @@ export type CalendarQuoteBar = {
   createdById: string | null;
   conversationId: string | null;
   conversationLabel: string | null;
+  /** Link de reserva del bot (v172): "active" bloquea el auto hasta `holdUntil`. */
+  link: {
+    status: "active" | "expired";
+    holdUntil: Date | null;
+    url: string;
+    isTest: boolean;
+    openedAt: Date | null;
+  } | null;
   lane: number;
 };
 
@@ -401,6 +414,11 @@ type QuoteRow = {
   createdByName: string | null;
   conversationId: string | null;
   conversation: { phoneE164: string; customer: { name: string | null } | null } | null;
+  bookingToken: string | null;
+  holdUntil: Date | null;
+  bookedRentalId: string | null;
+  isTest: boolean;
+  linkOpenedAt: Date | null;
 };
 
 /** Construye la barra de un presupuesto recortada a la ventana — mismo
@@ -412,6 +430,7 @@ function toQuoteBar(q: QuoteRow, windowStart: Date, days: number): CalendarQuote
   const endIndex = Math.min(days - 1, Math.ceil(relEnd) - 1);
   if (endIndex < startIndex) return null;
   const conversationName = q.conversation?.customer?.name?.trim() || q.conversation?.phoneE164 || null;
+  const status = bookingLinkStatus(q, new Date());
   return {
     quoteId: q.id,
     vehicleId: q.vehicleId,
@@ -431,6 +450,16 @@ function toQuoteBar(q: QuoteRow, windowStart: Date, days: number): CalendarQuote
     createdById: q.createdById,
     conversationId: q.conversationId,
     conversationLabel: conversationName,
+    link:
+      q.bookingToken && (status === "active" || status === "expired")
+        ? {
+            status,
+            holdUntil: q.holdUntil,
+            url: `${env.appUrl}/r/${q.bookingToken}`,
+            isTest: q.isTest,
+            openedAt: q.linkOpenedAt,
+          }
+        : null,
     lane: 0,
   };
 }
@@ -617,6 +646,12 @@ export async function getCalendarData(opts?: {
       where: {
         startAt: { lt: windowEnd },
         endAt: { gt: windowStart },
+        // Links de reserva: el ya reservado no se dibuja (está la reserva), el
+        // vencido solo un día (v172). Los presupuestos de siempre, todos.
+        OR: [
+          { bookingToken: null },
+          { bookedRentalId: null, holdUntil: { gt: new Date(Date.now() - EXPIRED_LINK_VISIBLE_MS) } },
+        ],
       },
       select: {
         id: true,
@@ -635,6 +670,11 @@ export async function getCalendarData(opts?: {
         createdByName: true,
         conversationId: true,
         conversation: { select: { phoneE164: true, customer: { select: { name: true } } } },
+        bookingToken: true,
+        holdUntil: true,
+        bookedRentalId: true,
+        isTest: true,
+        linkOpenedAt: true,
       },
       orderBy: { startAt: "asc" },
     }),
