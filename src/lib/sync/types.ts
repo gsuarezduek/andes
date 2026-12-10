@@ -44,6 +44,22 @@ export type RawBooking = {
   optionals: string | null; // orders.optionals: "id:cantidad;" (ver optionals.ts)
   paymentMethod: string | null; // orders.idpayment, solo el nombre (ej. "Stripe"); sin paymentlog
   couponCode: string | null; // orders.coupon: solo el código (ej. "MDZLOVER"); el %/monto del descuento no se trae
+  /**
+   * Comprobantes de pago que el cliente subió desde la página de la orden
+   * (VikRentCar de MDZ + andes-sync ≥ 1.12.0, v177). `null` = la fuente no los
+   * trae (plugin viejo, grupo Económico apagado o adaptador MySQL): no se pisa
+   * lo guardado. `[]` = ninguno.
+   */
+  receipts?: RawReceipt[] | null;
+};
+
+/** Un comprobante de pago subido en la web. `ts` es Unix real (UTC), no la hora de pared de VRC. */
+export type RawReceipt = {
+  id: number;
+  ts: number;
+  mime: string;
+  /** true si al subirlo el auto quedó bloqueado; false si ya no estaba libre. */
+  locked: boolean;
 };
 
 /**

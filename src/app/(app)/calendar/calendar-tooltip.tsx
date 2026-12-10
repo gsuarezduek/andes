@@ -145,6 +145,12 @@ function BarTooltipBody({ bar }: { bar: CalendarBar }) {
         {formatDateTime(bar.startAt)} → {formatDateTime(bar.endAt)}
         {bar.bookingModel ? ` · ${bar.bookingModel}` : ""}
       </p>
+      {bar.receiptCount ? (
+        <p className="mt-0.5 font-medium text-emerald-700 dark:text-emerald-400">
+          📎 {bar.receiptCount === 1 ? "Comprobante de pago subido en la web" : `${bar.receiptCount} comprobantes subidos en la web`}
+          {bar.confirmed ? "" : ": falta confirmarla en VikRentCar"}
+        </p>
+      ) : null}
       {bar.pickupPlace || bar.returnPlace ? (
         <p className="mt-0.5 text-foreground/60">
           {bar.pickupPlace ? `Retiro: ${bar.pickupPlace}` : null}

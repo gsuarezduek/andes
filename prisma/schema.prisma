@@ -882,6 +882,10 @@ model Rental {
   // Código de cupón/descuento de VikRentCar (orders.coupon, ej. "ANDESHOSTING").
   // Solo referencia — no aplica ningún descuento automático en Andes.
   bookingCouponCode         String?   @map("booking_coupon_code")
+  // Comprobantes de pago que el cliente subió en la web (v177): lista de
+  // { id, uploadedAt, mime, locked } (ver `BookingReceipt`). El archivo queda
+  // en WordPress; Andes lo pide a andes-sync al abrirlo.
+  bookingReceipts           Json?     @map("booking_receipts")
   // Cuánto de `bookingPaid` ya se importó como ingreso a Caja (ver
   // `importBookingPayment` en booking-upsert.ts): permite importar solo la
   // diferencia si `totpaid` sigue creciendo entre corridas, sin duplicar.

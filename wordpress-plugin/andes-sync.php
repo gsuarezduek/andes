@@ -2,9 +2,14 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.11.1
+ * Version: 1.12.0
  * Author: MDZ Rent a Car
  *
+ * v1.12.0: /bookings agrega `receipts` (comprobantes de pago que el cliente
+ *          subió desde la página de la orden: id, ts, mime, locked; tabla
+ *          vikrentcar_mdz_receipts del VikRentCar de MDZ) y se agrega
+ *          /receipts/{id}, que devuelve el archivo. Grupo Económico. Si la
+ *          tabla no existe (VikRentCar sin comprobantes), `receipts` va vacío.
  * v1.11.1: la página de ajustes vive dentro del menú VikRentCar; si VikRentCar
  *          no está activo vuelve a Ajustes; la URL vieja redirige.
  * v1.11.0: /cars agrega `characteristics` (nombres de las características del
@@ -163,7 +168,7 @@ function andes_sync_groups()
 {
     return [
         'share_client'        => ['Cliente (datos personales)', 'clientName, clientEmail, clientPhone, clientDocNumber, clientCountry'],
-        'share_financial'     => ['Económico', 'orderTotal, totpaid (pagado), carCost, optionals (+ catálogo /optionals), paymentMethod (+ métodos de pago /payments), couponCode'],
+        'share_financial'     => ['Económico', 'orderTotal, totpaid (pagado), carCost, optionals (+ catálogo /optionals), paymentMethod (+ métodos de pago /payments), couponCode, receipts (comprobantes de pago + archivo en /receipts/{id})'],
         'share_custdata'      => ['Texto libre de la reserva', 'custData (la "Info de la reserva")'],
         'share_booking_extra' => ['Extras de la reserva', 'createdUnix, days, lang, carName, pickupPlace, returnPlace'],
         'share_rates'         => ['Tarifa y temporadas', 'baseDailyRate en /cars, el endpoint /seasons y /places (lugares y costos de traslado)'],
@@ -270,6 +275,15 @@ add_action('rest_api_init', function () {
         'callback'            => 'andes_sync_places',
         'permission_callback' => 'andes_sync_authorized',
     ]);
+
+    register_rest_route('andes/v1', '/receipts/(?P<id>\\d+)', [
+        'methods'             => 'GET',
+        'callback'            => 'andes_sync_receipt_file',
+        'permission_callback' => 'andes_sync_authorized',
+        'args'                => [
+            'id' => ['sanitize_callback' => 'absint'],
+        ],
+    ]);
 });
 
 /** Autenticación por token compartido (header X-Andes-Token o ?token=). */
@@ -336,10 +350,68 @@ function andes_sync_bookings(WP_REST_Request $request)
     }
 
     $opts     = andes_sync_opts();
-    $bookings = array_map(function ($r) use ($opts) {
-        return andes_sync_normalize_order($r, $opts);
+    $receipts = !empty($opts['share_financial'])
+        ? andes_sync_receipts_by_order(array_map(fn($r) => (int) $r['id'], $rows))
+        : null;
+    $bookings = array_map(function ($r) use ($opts, $receipts) {
+        $b = andes_sync_normalize_order($r, $opts);
+        $b['receipts'] = $receipts === null ? null : ($receipts[(int) $r['id']] ?? []);
+        return $b;
     }, $rows);
     return new WP_REST_Response(['bookings' => $bookings], 200);
+}
+
+/** ¿Existe la tabla de comprobantes del VikRentCar de MDZ? */
+function andes_sync_receipts_table()
+{
+    global $wpdb;
+    $table = $wpdb->prefix . 'vikrentcar_mdz_receipts';
+    $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+    return $found === $table ? $table : null;
+}
+
+/** Comprobantes de pago por orden: [idorder => [{id, ts, mime, locked}]]. Sin el nombre del archivo. */
+function andes_sync_receipts_by_order(array $ids)
+{
+    global $wpdb;
+    $ids = array_values(array_filter(array_unique($ids)));
+    $table = andes_sync_receipts_table();
+    if (!$table || empty($ids)) {
+        return [];
+    }
+    $in = implode(',', array_fill(0, count($ids), '%d'));
+    $rows = $wpdb->get_results(
+        $wpdb->prepare("SELECT id, idorder, ts, mime, locked FROM {$table} WHERE idorder IN ({$in}) ORDER BY id", ...$ids),
+        ARRAY_A
+    );
+    $out = [];
+    foreach ((array) $rows as $r) {
+        $out[(int) $r['idorder']][] = [
+            'id'     => (int) $r['id'],
+            'ts'     => (int) $r['ts'],
+            'mime'   => (string) $r['mime'],
+            'locked' => (int) $r['locked'] === 1,
+        ];
+    }
+    return $out;
+}
+
+/** Archivo de un comprobante (solo lectura). Lo sirve el módulo MDZ-RECEIPTS de VikRentCar. */
+function andes_sync_receipt_file(WP_REST_Request $request)
+{
+    if (!andes_sync_share('share_financial')) {
+        return new WP_Error('andes_disabled', 'Grupo Económico desactivado en Andes Sync', ['status' => 403]);
+    }
+    $table = andes_sync_receipts_table();
+    if (!$table || !class_exists('MdzReceipts')) {
+        return new WP_Error('andes_no_receipts', 'VikRentCar no tiene comprobantes', ['status' => 404]);
+    }
+    global $wpdb;
+    $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id = %d", (int) $request['id']), ARRAY_A);
+    if (!$row) {
+        return new WP_Error('andes_not_found', 'No existe ese comprobante', ['status' => 404]);
+    }
+    MdzReceipts::stream($row); // manda el archivo y termina
 }
 
 /** Modelos de la flota (seed de vehículos) + tarifa base 1 día (dispcost days=1). */

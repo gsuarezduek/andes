@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Rental, RentalStatus } from "@prisma/client";
+import type { Prisma, Rental, RentalStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { isRentalVerified } from "@/lib/rental-verification";
@@ -16,6 +16,7 @@ import { getSpecialDatesMap } from "@/lib/special-dates-queries";
 import { placeCode, type PlaceCode } from "@/lib/place-code";
 import { env } from "@/lib/env";
 import { bookingLinkStatus } from "@/lib/booking-links/web";
+import { parseBookingReceipts } from "@/lib/booking-receipts";
 
 /** Un link de reserva vencido se sigue dibujando este tiempo, para hacer el seguimiento (v172). */
 const EXPIRED_LINK_VISIBLE_MS = 24 * 60 * 60 * 1000;
@@ -57,6 +58,8 @@ export type CalendarBar = {
   status: string;
   /** Reserva confirmada en VikRentCar. `false` = standby → barra naranja. */
   confirmed: boolean;
+  /** Comprobantes de pago subidos en la web (v177), para el tooltip. */
+  receiptCount?: number;
   /** Nota de la reserva (custdata de VikRentCar), para el tooltip. */
   note: string | null;
   /** Nombres de conductores adicionales, para el tooltip. */
@@ -324,6 +327,7 @@ type RentalRow = {
   clientName: string;
   status: RentalStatus;
   bookingConfirmed: boolean;
+  bookingReceipts: Prisma.JsonValue;
   startAt: Date;
   endAt: Date;
   bookingNote: string | null;
@@ -373,6 +377,7 @@ function toBar(
     clientName: r.clientName?.trim() || "Sin nombre",
     status: r.status,
     confirmed: r.bookingConfirmed,
+    receiptCount: parseBookingReceipts(r.bookingReceipts).length,
     note: r.bookingNote?.trim() || null,
     extraDrivers: extraDriverNames(r.additionalDrivers),
     startAt: r.startAt,
@@ -619,6 +624,7 @@ export async function getCalendarData(opts?: {
         clientName: true,
         status: true,
         bookingConfirmed: true,
+        bookingReceipts: true,
         startAt: true,
         endAt: true,
         bookingNote: true,

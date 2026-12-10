@@ -6,6 +6,7 @@ import { resolveLocale } from "@/lib/i18n/config";
 import { computeBalance, paidTotal, roundMoney, type ContractPricing, type RentalPayment } from "@/lib/contract";
 import type { RawBooking, RawOptional } from "./types";
 import { resolveOptionals } from "./optionals";
+import { toBookingReceipts } from "@/lib/booking-receipts";
 import { effectiveClientName } from "./client-name";
 import { syncCommission } from "@/lib/commissions-sync";
 import { syncAutoInvoice } from "@/lib/auto-invoice";
@@ -439,6 +440,8 @@ function bookingFacts(b: RawBooking, optionals: RawOptional[] = []) {
     bookingInsuranceUpgrade: opt.insuranceUpgrade,
     bookingPaymentMethod: b.paymentMethod,
     bookingCouponCode: b.couponCode,
+    // Comprobantes subidos en la web (v177). Sin dato de la fuente, no se toca.
+    ...(b.receipts != null ? { bookingReceipts: toBookingReceipts(b.receipts) } : {}),
   };
 }
 

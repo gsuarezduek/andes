@@ -214,3 +214,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v174 — Detalle de reserva: comprobante (PDF) arriba a la derecha y verificación compacta dentro de las notas del equipo | [reservas](reservas.md) |
 | v175 — WhatsApp: etiquetas nuevas (estado, alertas, tema, fuente) con filtros y reglas automáticas; la IA lee fotos y PDF, compara comprobantes y guarda ubicaciones | [whatsapp](whatsapp.md) |
 | v176 — WhatsApp: enviar el comprobante (PDF) de la reserva al cliente desde el chat, en es/pt/en | [whatsapp](whatsapp.md) |
+| v177 — Transferencias: el cliente sube el comprobante en la web y el auto queda bloqueado hasta confirmar; comprobantes visibles en VikRentCar y en Andes (andes-sync 1.12.0) | [sync-vikrentcar](sync-vikrentcar.md) |

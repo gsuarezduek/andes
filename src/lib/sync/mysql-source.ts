@@ -402,5 +402,7 @@ function normalizeOrder(r: OrderRow): RawBooking {
     optionals: clean(r.optionals),
     paymentMethod: paymentMethodName(r.idpayment),
     couponCode: couponCode(r.coupon),
+    // Los comprobantes (v177) solo llegan por andes-sync: el archivo no se puede servir desde MySQL.
+    receipts: null,
   };
 }

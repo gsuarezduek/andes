@@ -38,6 +38,8 @@ import { InspectionsSection } from "@/components/rentals/inspections-section";
 import { DangerZoneSection } from "@/components/rentals/danger-zone-section";
 import { MergeDuplicateSection } from "@/components/rentals/merge-duplicate-section";
 import { BookingNoteSection } from "@/components/rentals/booking-note-section";
+import { BookingReceiptsSection } from "@/components/rentals/booking-receipts-section";
+import { parseBookingReceipts } from "@/lib/booking-receipts";
 import { ConfirmationMenu } from "@/components/rentals/confirmation-menu";
 import { formatDateTime } from "@/lib/datetime";
 import { getRentalDetail, getEditableVehicles, getMergeCandidates } from "@/lib/rental-detail-queries";
@@ -282,6 +284,13 @@ export default async function RentalDetailPage({
           Reserva sin confirmar en VikRentCar. Verificá con el cliente antes de entregar.
         </p>
       )}
+
+      <BookingReceiptsSection
+        rentalId={rental.id}
+        receipts={parseBookingReceipts(rental.bookingReceipts)}
+        confirmed={rental.bookingConfirmed}
+        wpOrderUrl={wpOrderUrl}
+      />
 
       {rental.bookingConfirmed &&
         rental.status === "reserved" &&

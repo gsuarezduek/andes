@@ -341,6 +341,29 @@ describe("upsertBooking — reserva todavía reservada (no entregada)", () => {
     );
   });
 
+  it("trae los comprobantes de pago subidos en la web (v177)", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(reservedRental());
+
+    await upsertBooking(baseBooking({ receipts: [{ id: 7, ts: 1800000000, mime: "image/jpeg", locked: true }] }));
+
+    expect(prismaMock.rental.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          bookingReceipts: [{ id: 7, uploadedAt: new Date(1800000000 * 1000).toISOString(), mime: "image/jpeg", locked: true }],
+        }),
+      }),
+    );
+  });
+
+  it("no toca los comprobantes si la fuente no los trae (plugin viejo o grupo Económico apagado)", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(reservedRental());
+
+    await upsertBooking(baseBooking({ receipts: null }));
+
+    const data = prismaMock.rental.update.mock.calls[0][0].data;
+    expect(data).not.toHaveProperty("bookingReceipts");
+  });
+
   it("con datesEditedAt (hora corregida a mano): no pisa startAt/endAt, pero sí el lugar", async () => {
     prismaMock.rental.findUnique.mockResolvedValue(reservedRental({ datesEditedAt: new Date("2026-01-01") }));
 

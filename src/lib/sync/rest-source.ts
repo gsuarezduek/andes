@@ -62,6 +62,8 @@ export class RestBookingSource implements BookingSource {
       paymentMethod: b.paymentMethod ?? null,
       // Compat con plugins < v1.7.0 que no devuelven `couponCode`.
       couponCode: b.couponCode ?? null,
+      // Compat con plugins < v1.12.0 que no devuelven `receipts`.
+      receipts: Array.isArray(b.receipts) ? b.receipts : null,
     }));
   }
 

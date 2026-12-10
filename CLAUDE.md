@@ -142,7 +142,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v177.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v178.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -150,6 +150,7 @@ Así este archivo no vuelve a crecer:
 - Casilla remitente de emails y verificación del dominio en Resend.
 - Cantidad de empleados. Política de nafta (hoy solo se registra la diferencia, no se cobra).
 - Probar en un celular real: flujo offline de la entrega (modo avión), firma por QR y el flujo de entrega a 375px.
+- Comprobantes de transferencia (v177): instalar el zip de VikRentCar con MDZ-RECEIPTS y andes-sync 1.12.0, subir `minuteslock` a 30 y cambiar el texto de los medios de pago que pide el comprobante por WhatsApp.
 - Programar el cron diario de `POST /api/daily-summary` en Railway (mismo mecanismo que `/api/sync`).
 - PROD-03: decidir cómo se arman las plantillas de condiciones por modelo/segmento (3 opciones en `docs/features/plataforma.md`, v12).
 - Completar las plantillas de WhatsApp `/licencia` y `/butaca`, y revisar las demás (v149).
