@@ -71,3 +71,13 @@ La pestaña Pagos de una reserva listaba todos los movimientos de Caja con el mi
 - Los egresos sueltos vinculados a la reserva van en "Otros movimientos", con su descripción y signo menos.
 - Regla pura en `src/lib/rental-payment-groups.ts` (4 tests). Solo cambia cómo se muestra: saldo, Caja y Reportes siguen igual. Sin migración.
 - tsc/lint/1280 tests y build en verde. Probado a 375px en local, claro y oscuro, con una garantía activa y otra devuelta en parte. Sin desplegar todavía.
+
+## v173 — Descargar confirmación de reserva (PDF) para el cliente
+
+Botón "Descargar confirmación (PDF)" en el detalle de cualquier reserva (no en los bloqueos de service), con selector de idioma: Español, Português o English. Arranca en el idioma de la reserva. Es para mandárselo al cliente por WhatsApp. Solo lee: no guarda nada ni toca reservas, Caja, precios ni el bot.
+- Ruta `GET /api/rentals/[id]/confirmation?lang=es|pt|en` (con sesión), descarga `confirmacion-<nro>-<idioma>.pdf`. Usa `@react-pdf/renderer`, el logo blanco y negro de `public/brand` y entra en una página. Código en `src/lib/booking-confirmation/`.
+- Total, pagado y saldo salen de `computeRentalPayments`, lo mismo que el detalle. Un saldo a favor se imprime como $ 0.
+- **Decisiones del dueño:** el desglose usa solo lo que tiene Andes (días × tarifa, packs de km, extras, extensiones cobradas) y se muestra **solo si suma el total**; si no, días y total. Andes no guarda traslado ni descuentos por reserva (el cupón viene sin monto), así que nunca se inventan esas líneas. Sin categoría del vehículo. Las reservas manuales llevan un código corto interno (últimos 6 caracteres del id). Sin los bloques "Incluido" ni "Entrega en el aeropuerto" del ejemplo.
+- Lee solo los campos de `CONFIRMATION_RENTAL_SELECT`: nunca notas del equipo, info de la reserva, medios de pago ni datos bancarios. Los textos fijos están en `dictionary.ts`. El portugués no se suma a `Rental.language`.
+- 11 tests (`booking-confirmation.test.ts`): la #3427 del ejemplo en los 3 idiomas, una con extras y saldo cero, otra con un descuento que no cierra, una reserva manual y el texto del PDF sin notas internas, CBU ni medio de pago. tsc/lint/1523 tests en verde. Probado a 375px en local con descarga real.
+- Pendiente: generar la #3427 real en producción y compararla con el ejemplo (desde local no hay acceso a la base). Llegó solo el ejemplo en español; faltó el de portugués. Si aparece el logo verde, se reemplaza el blanco y negro.

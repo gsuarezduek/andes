@@ -1,0 +1,194 @@
+/**
+ * Textos fijos de la confirmación de reserva (PDF que el empleado le manda al
+ * cliente por WhatsApp), en español, portugués e inglés. Los datos de la
+ * reserva (nombres, lugares, montos, fechas) se imprimen igual en los tres.
+ *
+ * El portugués existe solo acá: no es un idioma de `Rental.language`, se
+ * elige al descargar y no se guarda.
+ *
+ * Nunca agregar acá: notas internas, cargos por devolución fuera de horario,
+ * excepciones a la garantía con tarjeta ni datos bancarios (CBU/alias).
+ */
+
+import type { RentalStatus } from "@prisma/client";
+
+export const CONFIRMATION_LOCALES = ["es", "pt", "en"] as const;
+export type ConfirmationLocale = (typeof CONFIRMATION_LOCALES)[number];
+
+export const confirmationLocaleLabels: Record<ConfirmationLocale, string> = {
+  es: "Español",
+  pt: "Português",
+  en: "English",
+};
+
+export function isConfirmationLocale(v: unknown): v is ConfirmationLocale {
+  return typeof v === "string" && (CONFIRMATION_LOCALES as readonly string[]).includes(v);
+}
+
+/** Contacto que figura en la confirmación (dato fijo, igual en los tres idiomas). */
+export const CONFIRMATION_CONTACT = {
+  whatsapp: "+54 9 261 230-6787",
+  web: "mdzrentacar.com",
+} as const;
+
+export type ConfirmationDictionary = {
+  title: string;
+  bookingNo: string;
+  status: string;
+  statusLabels: Record<Exclude<RentalStatus, "reserved"> | "confirmed" | "pending", string>;
+  createdAt: string;
+  client: string;
+  vehicle: string;
+  pickup: string;
+  dropoff: string;
+  days: string;
+  daysValue: (n: number) => string;
+  /** Sufijo de la hora ("16:00 hs"); vacío si el idioma no lo usa. */
+  timeSuffix: string;
+  /** Locale de Intl para el nombre del día de la semana. */
+  weekdayLocale: string;
+  pricesTitle: string;
+  rentalLine: (days: number, rate: string) => string;
+  kmPacksLine: (packs: number, km: number) => string;
+  extensionLine: (days: number) => string;
+  /** Etiqueta de los extras cuando no tienen descripción cargada. */
+  extras: string;
+  total: string;
+  paid: string;
+  balance: string;
+  vatIncluded: string;
+  bringTitle: string;
+  bringItems: string[];
+  contactTitle: string;
+  hours: string;
+  footer: string;
+};
+
+const es: ConfirmationDictionary = {
+  title: "Confirmación de reserva",
+  bookingNo: "Reserva N.º",
+  status: "Estado",
+  statusLabels: {
+    confirmed: "CONFIRMADA",
+    pending: "PENDIENTE DE CONFIRMACIÓN",
+    active: "EN CURSO",
+    finished: "FINALIZADA",
+    cancelled: "CANCELADA",
+    out_of_service: "CANCELADA",
+  },
+  createdAt: "Fecha de reserva",
+  client: "Cliente",
+  vehicle: "Vehículo",
+  pickup: "Retiro",
+  dropoff: "Devolución",
+  days: "Días",
+  daysValue: (n) => (n === 1 ? "1 día" : `${n} días`),
+  timeSuffix: "hs",
+  weekdayLocale: "es-AR",
+  pricesTitle: "Detalle de precios",
+  rentalLine: (days, rate) => `Alquiler: ${days} ${days === 1 ? "día" : "días"} × ${rate}`,
+  kmPacksLine: (packs, km) => `Km adicionales: ${packs} × ${km} km`,
+  extras: "Extras",
+  extensionLine: (days) => `Extensión (+${days} ${days === 1 ? "día" : "días"})`,
+  total: "Total",
+  paid: "Pagado",
+  balance: "Saldo pendiente",
+  vatIncluded: "Precios con IVA incluido.",
+  bringTitle: "Qué traer al retirar",
+  bringItems: [
+    "Licencia de conducir vigente (aceptamos licencias extranjeras).",
+    "DNI o pasaporte.",
+    "Tarjeta de crédito a nombre del titular para la garantía.",
+  ],
+  contactTitle: "Contacto",
+  hours: "Atención de 9 a 20 hs",
+  footer: "MDZ Rent a Car · Alquiler de autos en Mendoza desde 2003 · ¡Gracias por elegirnos!",
+};
+
+const pt: ConfirmationDictionary = {
+  title: "Confirmação de reserva",
+  bookingNo: "Reserva N.º",
+  status: "Status",
+  statusLabels: {
+    confirmed: "CONFIRMADA",
+    pending: "PENDENTE DE CONFIRMAÇÃO",
+    active: "EM ANDAMENTO",
+    finished: "FINALIZADA",
+    cancelled: "CANCELADA",
+    out_of_service: "CANCELADA",
+  },
+  createdAt: "Data da reserva",
+  client: "Cliente",
+  vehicle: "Veículo",
+  pickup: "Retirada",
+  dropoff: "Devolução",
+  days: "Dias",
+  daysValue: (n) => (n === 1 ? "1 dia" : `${n} dias`),
+  timeSuffix: "h",
+  weekdayLocale: "pt-BR",
+  pricesTitle: "Detalhamento de preços",
+  rentalLine: (days, rate) => `Aluguel: ${days} ${days === 1 ? "dia" : "dias"} × ${rate}`,
+  kmPacksLine: (packs, km) => `Km adicionais: ${packs} × ${km} km`,
+  extras: "Extras",
+  extensionLine: (days) => `Prorrogação (+${days} ${days === 1 ? "dia" : "dias"})`,
+  total: "Total",
+  paid: "Pago",
+  balance: "Saldo pendente",
+  vatIncluded: "Preços com impostos (IVA) incluídos.",
+  bringTitle: "O que trazer na retirada",
+  bringItems: [
+    "Carteira de motorista válida (aceitamos carteiras estrangeiras).",
+    "Documento de identidade (RG) ou passaporte.",
+    "Cartão de crédito em nome do titular para a garantia.",
+  ],
+  contactTitle: "Contato",
+  hours: "Atendimento das 9h às 20h",
+  footer: "MDZ Rent a Car · Aluguel de carros em Mendoza desde 2003 · Obrigado por nos escolher!",
+};
+
+const en: ConfirmationDictionary = {
+  title: "Booking confirmation",
+  bookingNo: "Booking No.",
+  status: "Status",
+  statusLabels: {
+    confirmed: "CONFIRMED",
+    pending: "PENDING CONFIRMATION",
+    active: "IN PROGRESS",
+    finished: "COMPLETED",
+    cancelled: "CANCELLED",
+    out_of_service: "CANCELLED",
+  },
+  createdAt: "Booking date",
+  client: "Customer",
+  vehicle: "Vehicle",
+  pickup: "Pick-up",
+  dropoff: "Drop-off",
+  days: "Days",
+  daysValue: (n) => (n === 1 ? "1 day" : `${n} days`),
+  timeSuffix: "",
+  weekdayLocale: "en-US",
+  pricesTitle: "Price details",
+  rentalLine: (days, rate) => `Rental: ${days} ${days === 1 ? "day" : "days"} × ${rate}`,
+  kmPacksLine: (packs, km) => `Additional km: ${packs} × ${km} km`,
+  extras: "Extras",
+  extensionLine: (days) => `Extension (+${days} ${days === 1 ? "day" : "days"})`,
+  total: "Total",
+  paid: "Paid",
+  balance: "Balance due",
+  vatIncluded: "Prices include VAT.",
+  bringTitle: "What to bring at pick-up",
+  bringItems: [
+    "Valid driver's license (foreign licenses accepted).",
+    "ID card or passport.",
+    "Credit card in the main driver's name for the security deposit.",
+  ],
+  contactTitle: "Contact",
+  hours: "Open from 9:00 to 20:00",
+  footer: "MDZ Rent a Car · Car rental in Mendoza since 2003 · Thank you for choosing us!",
+};
+
+const DICTIONARIES: Record<ConfirmationLocale, ConfirmationDictionary> = { es, pt, en };
+
+export function getConfirmationDictionary(locale: ConfirmationLocale): ConfirmationDictionary {
+  return DICTIONARIES[locale];
+}

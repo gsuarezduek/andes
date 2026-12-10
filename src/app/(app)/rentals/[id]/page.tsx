@@ -38,6 +38,7 @@ import { InspectionsSection } from "@/components/rentals/inspections-section";
 import { DangerZoneSection } from "@/components/rentals/danger-zone-section";
 import { MergeDuplicateSection } from "@/components/rentals/merge-duplicate-section";
 import { BookingNoteSection } from "@/components/rentals/booking-note-section";
+import { ConfirmationDownload } from "@/components/rentals/confirmation-download";
 import { formatDateTime } from "@/lib/datetime";
 import { getRentalDetail, getEditableVehicles, getMergeCandidates } from "@/lib/rental-detail-queries";
 import { computeRentalFlags, isManualThirdPartyRental } from "@/lib/rental-flags";
@@ -380,6 +381,9 @@ export default async function RentalDetailPage({
               <RentalTotalChangesSection changes={totalChanges.filter((c) => c.status !== "pending")} />
               {showPayments && (
                 <PaymentsSection hasContract={hasContract} hasRealPaid={hasRealPaid} totalRef={totalRef} paidSoFar={paidSoFar} balance={balance} />
+              )}
+              {rental.status !== "out_of_service" && (
+                <ConfirmationDownload rentalId={rental.id} language={rental.language} />
               )}
             </div>
           </>

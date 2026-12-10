@@ -210,3 +210,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v170 — Bot de WhatsApp: horario de atención configurable (por ejemplo, solo de 20 a 8), cruzando la medianoche | [whatsapp](whatsapp.md) |
 | v171 — Bot de WhatsApp: hasta 40 ejemplos con aviso al llegar al tope; en cada respuesta, solo los 6 más parecidos al mensaje; tokens y demora en Probar | [whatsapp](whatsapp.md) |
 | v172 — Bot de WhatsApp: herramienta `create_booking_link`, link `/r/<token>` a la web con todo precargado y pre-reserva «Pendiente de pago» en el calendario | [whatsapp](whatsapp.md) |
+| v173 — Descargar confirmación de reserva (PDF) para el cliente, en español, portugués o inglés | [reservas](reservas.md) |
