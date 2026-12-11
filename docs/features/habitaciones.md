@@ -101,3 +101,4 @@ Caso real: un huésped canceló en Booking y la estadía seguía confirmada, sin
 - **El sync no la resucita:** con `cancelledManuallyAt` seteado, aunque el evento siga en el feed, queda cancelada (`syncRoomFeed`).
 - Migración `20261211162752_room_booking_manual_cancel` (`cancelled_manually_at`, `cancelled_manually_by_name`, nombre congelado sin relación, igual que `datesEditedByName`).
 - tsc/lint/tests en verde (+3 en `sync.test.ts`). Probado en el navegador a 375 px (cancelar y restaurar) con datos locales. **Desplegado en Railway (11/12/2026).**
+- **Ajuste (pedido del dueño):** la cancelación va **al pie de la ficha**, en una caja desplegable con borde y botón rojos y confirmación en el lugar, igual que «Eliminar reserva» en los autos (`CancelStaySection`, `src/components/rooms/cancel-stay-section.tsx`, reemplaza al botón con `<Modal>`). Aplica también a las reservas manuales (antes un botón gris debajo de «Guardar cambios»). Probado a 375 px.

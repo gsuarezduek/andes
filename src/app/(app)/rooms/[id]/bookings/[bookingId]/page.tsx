@@ -13,15 +13,15 @@ import { getCurrentUsdRate, getUsdRateHistory } from "@/lib/usd-rate-queries";
 import { paymentInCurrency, roomPaidTotal } from "@/lib/rooms/payments";
 import { canVerifyRoomBooking, isRoomBookingVerified } from "@/lib/room-booking-verification";
 import { Badge } from "@/components/ui/badge";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { SavedBanner } from "@/components/ui/saved-banner";
 import { ResendCheckInButton } from "@/components/rooms/resend-check-in-button";
-import { CancelImportedBookingButton } from "@/components/rooms/cancel-imported-booking-button";
+import { CancelStaySection } from "@/components/rooms/cancel-stay-section";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { BookingForm } from "@/components/rooms/booking-form";
 import { RoomPaymentForm } from "@/components/rooms/room-payment-form";
 import { RoomBookingVerificationSection } from "@/components/rooms/room-booking-verification-section";
-import { setManualBookingCancelled, updateBooking } from "../../../actions";
+import { updateBooking } from "../../../actions";
 
 export const metadata: Metadata = { title: "Reserva de habitación — Andes" };
 
@@ -108,7 +108,7 @@ export default async function RoomBookingPage({
         {imported ? (
           <p className="text-xs text-foreground/50">
             Viene del calendario de {roomSourceLabels[b.source]}. La cancelación se maneja desde ahí (si no se refleja acá, un admin
-            puede marcarla como cancelada abajo); acá podés anotar huésped, notas y cobros. Las fechas las manda{" "}
+            puede cancelarla al pie de esta página); acá podés anotar huésped, notas y cobros. Las fechas las manda{" "}
             {roomSourceLabels[b.source]} hasta el día de entrada; desde ahí, si están mal, se corrigen abajo.
           </p>
         ) : null}
@@ -202,22 +202,6 @@ export default async function RoomBookingPage({
             suggestedRate={room.nightlyRate}
           />
         </div>
-        {!imported ? (
-          <form action={setManualBookingCancelled.bind(null, bookingId, b.status !== "cancelled")}>
-            <Button type="submit" variant="secondary">
-              {b.status === "cancelled" ? "Restaurar reserva" : "Cancelar reserva"}
-            </Button>
-          </form>
-        ) : isAdmin && (b.status === "confirmed" || cancelledManually) ? (
-          <div>
-            <CancelImportedBookingButton
-              bookingId={bookingId}
-              sourceLabel={roomSourceLabels[b.source]}
-              cancelled={b.status === "cancelled"}
-              paymentsCount={payments.length + guarantees.length}
-            />
-          </div>
-        ) : null}
         {detail.createdByName ? <p className="text-xs text-foreground/40">Cargada por {detail.createdByName}</p> : null}
       </section>
 
@@ -278,6 +262,19 @@ export default async function RoomBookingPage({
         ) : null}
         <RoomPaymentForm bookingId={bookingId} paymentMethods={paymentMethods} bookingCurrency={b.currency} usdRate={usdRate} />
       </section>
+
+      {/* Cancelar / restaurar, al pie como «Eliminar reserva» en los autos. Las
+          importadas solo las cancela un admin y solo se restauran si se
+          cancelaron a mano (la cancelación del calendario la manda el sync). */}
+      {!imported || (isAdmin && (b.status === "confirmed" || cancelledManually)) ? (
+        <CancelStaySection
+          bookingId={bookingId}
+          kind={imported ? "imported" : "manual"}
+          sourceLabel={roomSourceLabels[b.source]}
+          cancelled={b.status === "cancelled"}
+          paymentsCount={payments.length + guarantees.length}
+        />
+      ) : null}
     </div>
   );
 }
