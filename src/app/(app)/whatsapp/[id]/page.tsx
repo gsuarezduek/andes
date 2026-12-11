@@ -79,6 +79,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     .filter((r) => r.status === "reserved" && r.startAt >= now)
     .sort((a, b) => a.startAt.getTime() - b.startAt.getTime())[0]?.startAt;
   const owes = owesReply(conversation, now);
+  const chatName = conversation.customer?.name || conversation.phoneE164;
   const alerts = chatAlerts(conversation, {
     now,
     pickupAt: nextPickup ?? (inquiryOpen ? inquiryPickupAt(inquiry) : null),
@@ -108,7 +109,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
 
   // Etiquetas arriba de todo: en la compu la barra queda fija y se ven sin scroll.
   const side = (
-    <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto">
+    <aside className="flex flex-col gap-4 lg:sticky lg:top-36 lg:max-h-[calc(100dvh-10rem)] lg:self-start lg:overflow-y-auto">
       <section className={PANEL} aria-label="Etiquetas">
         <ChatLabelsPanel
           conversationId={conversation.id}
@@ -164,23 +165,33 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   return (
     <div className="flex flex-col gap-4">
       <AutoRefresh intervalMs={8000} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <ButtonLink href="/whatsapp" variant="secondary" className="mb-2 h-9 whitespace-nowrap px-3 text-xs">
-            ← Conversaciones
+      {/* Fija debajo de la barra de Andes (v185): en un chat largo, volver y el nombre quedan a mano. */}
+      <div className="sticky top-16 z-20 -mx-4 -mt-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-foreground/10 bg-background/95 px-4 py-2 backdrop-blur">
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-2">
+          <ButtonLink
+            href="/whatsapp"
+            variant="secondary"
+            aria-label="Volver a las conversaciones"
+            className="h-9 shrink-0 whitespace-nowrap px-3 text-xs"
+          >
+            ←<span className="hidden sm:inline">Conversaciones</span>
           </ButtonLink>
-          <h1 className="break-words text-xl font-bold tracking-tight">{conversation.customer?.name || conversation.phoneE164}</h1>
-          <p className="text-sm text-foreground/60">{conversation.phoneE164}</p>
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-bold tracking-tight" title={chatName}>
+              {chatName}
+            </h1>
+            <p className="truncate text-xs text-foreground/60">{conversation.phoneE164}</p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {owes && conversation.lastInboundAt ? (
             <MarkAnsweredButton conversationId={conversation.id} lastInboundAt={conversation.lastInboundAt} />
           ) : null}
           <PinToggle conversationId={conversation.id} pinned={conversation.pinnedAt != null} className="p-2" />
           <BotToggle
             conversationId={conversation.id}
-            botEnabled={conversation.botEnabled}
-            globalEnabled={botConfig?.enabled ?? false}
+            delegated={conversation.botEnabled && conversation.botDelegatedAt != null}
+            autoActive={(botConfig?.enabled ?? false) && conversation.botEnabled}
           />
         </div>
       </div>

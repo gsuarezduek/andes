@@ -11,6 +11,7 @@ import { generateBotReply } from "@/lib/whatsapp/bot/reply";
 import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT, TRANSCRIPT_MEDIA_INCLUDE } from "@/lib/whatsapp/bot/context";
 import { findMatch } from "@/lib/whatsapp/bot/security";
 import { isWithinBotSchedule } from "@/lib/whatsapp/bot/schedule";
+import { botGate } from "@/lib/whatsapp/bot/gate";
 import { applyAutoStatus } from "@/lib/whatsapp/conversations";
 import { directReceiptReply } from "@/lib/whatsapp/attachments/turn";
 
@@ -19,27 +20,32 @@ const DEFAULT_HANDOFF_MESSAGE =
 
 export async function maybeRespondWithBot(conversationId: string): Promise<void> {
   const config = await prisma.whatsAppBotConfig.findUnique({ where: { id: 1 } });
-  if (!config?.enabled) return;
+  if (!config) return;
 
   const conversation = await prisma.whatsAppConversation.findUnique({ where: { id: conversationId } });
-  if (!conversation || !conversation.botEnabled) return;
+  if (!conversation) return;
 
-  // Los teléfonos de entrenamiento son la excepción a propósito al horario y
-  // a `onlyNewConversations` — permiten seguir probando el bot desde un
-  // número propio a cualquier hora y sin que la primera respuesta manual lo
-  // calle para siempre.
-  const isTrainingPhone = (config.trainingPhones as string[]).some(
-    (p) => normalizePhone(p) === normalizePhone(conversation.phoneE164),
-  );
-
-  // Fuera del horario del bot el mensaje queda para el equipo, como cualquier
-  // entrante sin responder. No se contesta después al entrar en horario.
-  if (!isTrainingPhone && !isWithinBotSchedule(config, new Date())) return;
+  // Quién contesta y cuándo: ver `botGate`. Los teléfonos de entrenamiento
+  // ignoran el horario y `onlyNewConversations` (probar a cualquier hora); un
+  // chat delegado a mano ("Bot a cargo", v185) ignora además el apagado de
+  // toda la cuenta. Fuera de horario el mensaje queda para el equipo y no se
+  // contesta después al entrar en horario.
+  const gate = botGate({
+    globalEnabled: config.enabled,
+    botEnabled: conversation.botEnabled,
+    delegated: conversation.botDelegatedAt != null,
+    trainingPhone: (config.trainingPhones as string[]).some(
+      (p) => normalizePhone(p) === normalizePhone(conversation.phoneE164),
+    ),
+    withinSchedule: isWithinBotSchedule(config, new Date()),
+    onlyNewConversations: config.onlyNewConversations,
+  });
+  if (gate === "skip") return;
 
   // Un humano ya intervino en esta conversación puntual (desde Andes o a
   // mano desde la app/WhatsApp Web): el bot no vuelve a meterse aunque nadie
   // haya tocado el toggle a mano.
-  if (config.onlyNewConversations && !isTrainingPhone) {
+  if (gate === "check_human") {
     const humanReplied = await prisma.whatsAppMessage.findFirst({
       where: { conversationId, OR: [{ sentById: { not: null } }, { sentViaApp: true }] },
     });
@@ -127,7 +133,7 @@ async function handoff(
   await prisma.$transaction([
     prisma.whatsAppConversation.update({
       where: { id: conversationId },
-      data: { botEnabled: false, transferredAt: new Date() },
+      data: { botEnabled: false, botDelegatedAt: null, transferredAt: new Date() },
     }),
     prisma.whatsAppBotEscalation.create({
       data: {

@@ -1,53 +1,75 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toggleConversationBot } from "@/app/(app)/whatsapp/actions";
 
 /**
- * "Tomar el control"/"Devolver al bot" — apaga/prende el bot para esta
- * conversación puntual. `globalEnabled` es el interruptor de toda la cuenta
- * (Configuración/`/whatsapp` → "Bot de IA"): si está apagado, el bot no le
- * responde a nadie sin importar `botEnabled` de esta conversación — mostrar
- * "Bot activo" en ese caso confundía (bug real reportado: aparecía en verde
- * con el bot apagado para toda la cuenta).
+ * "Bot a cargo" (v185): un solo interruptor por chat. Prendido = delegado al
+ * bot: contesta siempre, aunque el bot esté apagado para toda la cuenta, fuera
+ * de horario y aunque alguien del equipo escriba (decisión del dueño); se
+ * corta solo si el bot deriva. Apagado = lo atiende el equipo. Los chats que
+ * nadie tocó siguen con el bot automático (chats nuevos, en horario, si el
+ * bot de la cuenta está prendido).
  */
 export function BotToggle({
   conversationId,
-  botEnabled,
-  globalEnabled,
+  delegated,
+  autoActive,
 }: {
   conversationId: string;
-  botEnabled: boolean;
-  globalEnabled: boolean;
+  /** `botDelegatedAt` cargado y `botEnabled`. */
+  delegated: boolean;
+  /** Sin delegar, pero el bot automático de la cuenta puede contestar en este chat. */
+  autoActive: boolean;
 }) {
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
-  if (!globalEnabled) {
-    return (
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => start(() => toggleConversationBot(conversationId, !botEnabled))}
-        title={botEnabled ? "El bot está apagado para toda la cuenta — activalo en 'Bot de IA'." : "Devolver al bot cuando se reactive."}
-        className="rounded-full bg-foreground/10 px-2.5 py-1 text-xs font-medium text-foreground/60 hover:bg-foreground/15"
-      >
-        Bot apagado (toda la cuenta)
-      </button>
-    );
-  }
+  const toggle = () =>
+    start(async () => {
+      setError(null);
+      const result = await toggleConversationBot(conversationId, !delegated);
+      if (result.error) setError(result.error);
+    });
 
   return (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={() => start(() => toggleConversationBot(conversationId, !botEnabled))}
-      className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-        botEnabled
-          ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-400"
-          : "bg-foreground/10 text-foreground/60 hover:bg-foreground/15"
-      }`}
-    >
-      {botEnabled ? "🤖 Bot activo — tomar el control" : "Devolver al bot"}
-    </button>
+    <span className="flex flex-col items-end gap-0.5">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={delegated}
+        disabled={pending}
+        onClick={toggle}
+        title={
+          delegated
+            ? "El bot atiende este chat siempre (aunque esté apagado para la cuenta o fuera de horario). Tocá para que lo atienda el equipo."
+            : `El bot toma este chat y lo continúa: contesta siempre, también fuera de horario, hasta que derive o le saques el control.${
+                autoActive ? " Ahora lo atiende el bot automático (chats nuevos, en horario)." : ""
+              }`
+        }
+        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+          delegated
+            ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-400"
+            : "bg-foreground/10 text-foreground/70 hover:bg-foreground/15"
+        }`}
+      >
+        <span
+          aria-hidden
+          className={`relative inline-block h-3.5 w-6 rounded-full transition-colors ${
+            delegated ? "bg-emerald-600" : "bg-foreground/30"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 size-2.5 rounded-full bg-white transition-all ${delegated ? "left-3" : "left-0.5"}`}
+          />
+        </span>
+        🤖 Bot a cargo
+      </button>
+      {error ? (
+        <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {error}
+        </span>
+      ) : null}
+    </span>
   );
 }

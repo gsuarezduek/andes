@@ -2903,6 +2903,10 @@ model WhatsAppConversation {
   // El bot responde mientras esté true. Se apaga solo al escalar a un
   // humano (ver WhatsAppBotEscalation) o a mano desde el hilo.
   botEnabled Boolean @default(true) @map("bot_enabled")
+  // Delegado al bot a mano desde el chat ("Bot a cargo", v185): el bot
+  // contesta aunque esté apagado para toda la cuenta, fuera de horario y
+  // aunque haya escrito una persona. Se corta al escalar o al tomar el control.
+  botDelegatedAt DateTime? @map("bot_delegated_at")
 
   // Fijado propio de Andes (no es un espejo de "pinear" en WhatsApp — esa
   // función vive en el protocolo del teléfono/multi-dispositivo y Meta no la

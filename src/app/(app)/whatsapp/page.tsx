@@ -10,7 +10,6 @@ import { OWES_REPLY_HELP } from "@/lib/whatsapp/triage";
 import {
   ALERTS,
   CATEGORIES,
-  DIRECT_SOURCE_LABEL,
   SOURCES,
   STATUSES,
   parseAlert,
@@ -169,11 +168,7 @@ function FilterTabs({
           <FilterChips title="Estado" options={STATUSES} {...facet("status")} />
           <FilterChips title="Alerta" options={ALERTS} {...facet("alert")} />
           <FilterChips title="Tema" options={CATEGORIES.filter((c) => c.value !== "job")} {...facet("category")} />
-          <FilterChips
-            title="Fuente"
-            options={[...SOURCES, { value: "direct" as const, label: DIRECT_SOURCE_LABEL }]}
-            {...facet("source")}
-          />
+          {/* Sin la fila de Fuente (v185, pedido del dueño): se sigue viendo y editando en cada chat. Un link viejo con ?src= sigue filtrando. */}
           {anyFilter ? (
             <Link href={listHref(active, NO_FILTERS)} className="self-start text-xs text-foreground/60 underline underline-offset-2">
               Quitar filtros

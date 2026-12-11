@@ -399,6 +399,7 @@ export function ConversationList({
                       </span>
                     ) : null}
                     {archivedView && c.archivedReason === "inactive" ? <Badge tone="neutral">Inactiva</Badge> : null}
+                    {c.botEnabled && c.botDelegatedAt ? <Badge tone="emerald">🤖 Bot a cargo</Badge> : null}
                     {globalBotEnabled && !c.botEnabled && !c.alerts.transfer ? (
                       <Badge tone="red">Bot apagado</Badge>
                     ) : null}

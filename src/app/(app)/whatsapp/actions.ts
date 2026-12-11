@@ -13,6 +13,7 @@ import { editInquiry, loseInquiries, reopenInquiry, saveInquiry } from "@/lib/wh
 import { cleanInquiry, type InquiryData } from "@/lib/whatsapp/classification-parse";
 import { classifyConversation } from "@/lib/whatsapp/classify";
 import { draftReply, type ReplyDraft } from "@/lib/whatsapp/bot/draft";
+import { maybeRespondWithBot } from "@/lib/whatsapp/bot/respond";
 import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
 import { hasUnresolvedMarker } from "@/lib/whatsapp/template-vars";
 import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
@@ -30,6 +31,7 @@ import {
   setSourceManual,
   bulkUpdateConversations,
   markConversationHandled,
+  isSessionWindowOpen,
   setCategories,
   type BulkOp,
 } from "@/lib/whatsapp/conversations";
@@ -112,18 +114,35 @@ export async function reopenConversation(
 }
 
 /**
- * Al reactivar el bot a mano ("Devolver al bot"), también limpia
- * `transferredAt` — reactivarlo es la forma más directa de decir "esto ya
- * no necesita seguir marcado como Transferido", aunque nadie haya mandado
- * un mensaje todavía.
+ * "Bot a cargo" (v185). Prendido = delegado: el bot contesta siempre en este
+ * chat (ver `botGate`) y, si lo último es un mensaje del cliente dentro de la
+ * ventana de 24 h, lo responde en el momento. También limpia `transferredAt`:
+ * pasárselo al bot es decir que ya no hace falta seguir marcado como
+ * Transferido. Apagado = lo toma el equipo (el bot no contesta en este chat).
  */
-export async function toggleConversationBot(conversationId: string, botEnabled: boolean) {
+export async function toggleConversationBot(conversationId: string, inCharge: boolean): Promise<{ error?: string }> {
   await requireUser();
-  await prisma.whatsAppConversation.update({
-    where: { id: conversationId },
-    data: botEnabled ? { botEnabled, transferredAt: null } : { botEnabled },
-  });
+  try {
+    const conversation = await prisma.whatsAppConversation.update({
+      where: { id: conversationId },
+      data: inCharge
+        ? { botEnabled: true, botDelegatedAt: new Date(), transferredAt: null }
+        : { botEnabled: false, botDelegatedAt: null },
+      select: { lastInboundAt: true, lastOutboundAt: true },
+    });
+    const clientWaiting =
+      conversation.lastInboundAt != null &&
+      (conversation.lastOutboundAt == null || conversation.lastOutboundAt < conversation.lastInboundAt);
+    if (inCharge && clientWaiting && isSessionWindowOpen(conversation.lastInboundAt)) {
+      after(() => maybeRespondWithBot(conversationId).catch((err) => console.error("whatsapp bot (delegated) failed", err)));
+    }
+  } catch (err) {
+    console.error("whatsapp bot toggle failed", err);
+    return { error: "No se pudo cambiar. Probá de nuevo." };
+  }
   revalidatePath(`/whatsapp/${conversationId}`);
+  revalidatePath("/whatsapp");
+  return {};
 }
 
 /** Fijar/quitar fijado — propio de Andes, compartido para todo el equipo (no por usuario). */
