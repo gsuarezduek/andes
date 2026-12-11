@@ -232,6 +232,7 @@ Pedido del dueño: la Billetera de `/caja/saldos/caja-fuerte` daba distinto que 
 - **Billetera eliminada** (decisión del dueño: sacarla, no corregirla): se borraron `getWalletBalance` (`cash.ts`) y `walletDeltaFromTransfers` (`account-transfers.ts`, con sus tests). El efectivo en mano es el saldo de la cuenta Efectivo en Saldos (el mismo que usa el arqueo desde v128).
 - **`CashCountHistory`**: arriba, una tarjeta con **Pérdidas** y **Sobrantes** (ajustes vigentes) y "N arqueos · X coinciden · Y con diferencia" del período elegido con `DatePeriodPicker` (Total / Por mes / Personalizado; arranca en el **mes actual**, por fecha del arqueo en hora Mendoza). El detalle por fila se abre con «Ver detalle (N)» (de a 10, «Ver todos»). Las **diferencias sin revisar** van siempre arriba ("Para revisar"), sean del período que sean. Resumen puro: `summarizeCashCounts` (`cash-count.ts`, testeado).
 - `getAccountCashCounts` ya **no tiene tope de 100**: el Total del resumen y las líneas de ajuste del historial mensual necesitan todos los arqueos.
+- **Desplegado** el 2026-12-11 (commit `8a98143`, en producción con el deploy de `8b3e15b`). No se probó en producción.
 
 ## v184 — Comisión por egreso: no sobre comisiones ni con «Sin comisión automática»
 
