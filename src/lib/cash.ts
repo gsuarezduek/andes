@@ -7,9 +7,8 @@ import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { paymentAdjustedAmount, type RentalPayment } from "@/lib/contract";
 import type { FieldChange } from "@/lib/movement-audit";
 import { monthRangeUtc, resolveCashPeriod, type CashPeriod } from "@/lib/cash-period";
-import { getLegacySafeBalance } from "@/lib/safe";
 import { resolveToPrincipal } from "@/lib/third-party-accounts";
-import { applyTransfersToBalances, bitcoinBalances, walletDeltaFromTransfers, type BitcoinBalance } from "@/lib/account-transfers";
+import { applyTransfersToBalances, bitcoinBalances, type BitcoinBalance } from "@/lib/account-transfers";
 import { emptyCurrencyTotals, sumByCurrency, type Currency, type CurrencyTotals } from "@/lib/currency";
 import { vehicleDisplayName } from "@/lib/vehicle-ui";
 import { computeRentalPayments } from "@/lib/rental-payments";
@@ -769,79 +768,6 @@ export async function getDeletedCashMovements(period: CashPeriod): Promise<Delet
   });
 }
 
-/**
- * Saldo de "Billetera": efectivo físico en mano que todavía NO se depositó en
- * la caja fuerte. Histórico completo (no por período) — mismo criterio que
- * `getSafeBalance`, representa cuánto hay HOY, no un movimiento puntual.
- * Separado por moneda (un ingreso en efectivo puede ser ARS o USD).
- *
- * Billetera = (ingresos − egresos en Caja con un medio marcado `isCash`, más
- * los traspasos que entran/salen de esas cuentas) − el saldo de los
- * movimientos VIEJOS de la caja fuerte (`SafeMovement`, sin cuenta de origen:
- * antes se restaban de la Billetera directo). Los traspasos nuevos hacia/desde
- * la caja fuerte ya bajan/suben la cuenta de efectivo, así que NO se restan de
- * nuevo acá (sería contarlos dos veces) — ver `getLegacySafeBalance`.
- * Info sensible — solo para admin (mismo criterio que la Caja fuerte). El
- * arqueo del Home NO usa esto, sino `getCashCountBalance` (el saldo de la
- * cuenta en Saldos).
- */
-export async function getWalletBalance(canSeeFinanceOnly = true): Promise<CurrencyTotals> {
-  // Para quien no tiene acceso de Finanzas, una cuenta de efectivo reservada
-  // a Finanzas cuenta como si no fuera efectivo: no entra en la Billetera.
-  const hidden = await financeOnlyAccountIds(canSeeFinanceOnly);
-  const isWalletCash = (account: { id: string; isCash: boolean } | null) =>
-    !!account?.isCash && !hidden.includes(account.id);
-  const cashMethod = { isCash: true, ...(hidden.length ? { id: { notIn: hidden } } : {}) };
-  // Ajustes de arqueo (v157): se guardan en la cuenta principal; cuentan si
-  // la principal o alguna subcuenta es de efectivo.
-  const cashPrincipalIds = await prisma.paymentMethod
-    .findMany({ where: cashMethod, select: { id: true, parentId: true } })
-    .then((rows) => [...new Set(rows.map((r) => r.parentId ?? r.id))].filter((id) => !hidden.includes(id)));
-  const [income, expense, legacySafeBalance, transfers, adjustments] = await Promise.all([
-    prisma.cashMovement.groupBy({
-      by: ["currency"],
-      where: { type: "income", deletedAt: null, paymentMethod: cashMethod },
-      _sum: { amount: true },
-    }),
-    prisma.cashMovement.groupBy({
-      by: ["currency"],
-      where: { type: "expense", deletedAt: null, paymentMethod: cashMethod },
-      _sum: { amount: true },
-    }),
-    getLegacySafeBalance(),
-    prisma.accountTransfer.findMany({
-      where: { deletedAt: null },
-      include: { fromAccount: { select: { id: true, isCash: true } }, toAccount: { select: { id: true, isCash: true } } },
-    }),
-    getAdjustmentEvents(cashPrincipalIds),
-  ]);
-  const totals = emptyCurrencyTotals();
-  for (const a of adjustments) {
-    totals.ars += a.ars;
-    totals.usd += a.usd;
-  }
-  for (const row of income) totals[row.currency] += Number(row._sum.amount ?? 0);
-  for (const row of expense) totals[row.currency] -= Number(row._sum.amount ?? 0);
-  // Un traspaso que saca plata de una cuenta `isCash` (o la mete) también
-  // mueve el efectivo en mano, aunque no sea ingreso ni egreso.
-  const transferDelta = walletDeltaFromTransfers(
-    transfers.map((t) => ({
-      fromAccountId: t.fromAccountId,
-      fromAmount: Number(t.fromAmount),
-      fromCurrency: t.fromCurrency,
-      toAccountId: t.toAccountId,
-      toAmount: Number(t.toAmount),
-      toCurrency: t.toCurrency,
-      fromIsCash: isWalletCash(t.fromAccount),
-      toIsCash: isWalletCash(t.toAccount),
-    })),
-  );
-  return {
-    ars: totals.ars + transferDelta.ars - legacySafeBalance.ars,
-    usd: totals.usd + transferDelta.usd - legacySafeBalance.usd,
-  };
-}
-
 export type OwnAccountBalance = {
   id: string;
   name: string;
@@ -879,14 +805,11 @@ export type OwnAccountBalance = {
  * `recipientPaymentMethodId` ni el tipo `debt`: el Destino de un Egreso nunca
  * es una cuenta propia (ver `CashMovementForm`/`createCashMovement`), así que
  * solo entra plata por un Ingreso con esta cuenta como medio y sale por un
- * Egreso con esta cuenta como Origen. Distinto de la "Billetera"
- * (`getWalletBalance`): esto es el saldo de UNA cuenta puntual, no el
- * agregado de todas las marcadas `isCash` menos lo depositado en la caja
- * fuerte. Suma también `PaymentMethod.balanceAdjustment{Ars,Usd}` — corrección
+ * Egreso con esta cuenta como Origen. Suma también `PaymentMethod.balanceAdjustment{Ars,Usd}` — corrección
  * manual que no pasa por ningún movimiento (ver comentario en el schema), y
  * los ajustes vigentes de arqueo/conciliación (`CashCount.adjustment*`, v157).
  * Info sensible (posición de plata real) — solo para admin, mismo criterio
- * que la Caja fuerte y la Billetera.
+ * que la Caja fuerte.
  */
 export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<OwnAccountBalance[]> {
   const resolved = await resolveToPrincipal("own", canSeeFinanceOnly);

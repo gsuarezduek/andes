@@ -88,6 +88,23 @@ export function summarizeAdjustments(adjustments: CurrencyTotals[]): { losses: C
 }
 
 /**
+ * Resumen de los arqueos/conciliaciones de un período, para el encabezado del
+ * historial de una cuenta (v183): cuántos se hicieron, cuántos coincidieron y
+ * las pérdidas/sobrantes de los ajustes vigentes. Pura y testeable.
+ */
+export function summarizeCashCounts(
+  items: { matches: boolean; adjustment: CurrencyTotals; adjustedAt: Date | null; adjustmentVoidedAt: Date | null }[],
+): { count: number; matching: number; withDiff: number; losses: CurrencyTotals; gains: CurrencyTotals } {
+  const matching = items.filter((c) => c.matches).length;
+  return {
+    count: items.length,
+    matching,
+    withDiff: items.length - matching,
+    ...summarizeAdjustments(items.filter(isAdjustmentActive).map((c) => c.adjustment)),
+  };
+}
+
+/**
  * Pérdidas y sobrantes en pesos para Reportes: cada moneda de cada ajuste se
  * pasa a pesos con `toArsAt` (el valor del USD vigente en la fecha del
  * arqueo). Lo que no se puede convertir (sin valor del USD) se cuenta en

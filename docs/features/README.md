@@ -220,3 +220,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v180 — Galería de fotos de cada acta en la ficha de la reserva; el acta incluye hasta 40 fotos (antes 8) y avisa las que no entraron | [entrega-devolucion](entrega-devolucion.md) |
 | v181 — WhatsApp: «Marcar como respondido» en el chat, «Por responder» ignora los chats con la reserva vinculada Finalizada o Cancelada (salvo mensajes posteriores a la devolución) y tooltip de la pestaña | [whatsapp](whatsapp.md) |
 | v182 — Habitaciones: «Marcar como cancelada» en las estadías de Airbnb/Booking (cancelaciones de último momento y no-shows que el sync no detecta) | [habitaciones](habitaciones.md) |
+| v183 — Caja fuerte sin «Billetera»; arqueos/conciliaciones de cada cuenta con resumen de pérdidas y sobrantes por período y detalle desplegable | [caja-cuentas](caja-cuentas.md) |

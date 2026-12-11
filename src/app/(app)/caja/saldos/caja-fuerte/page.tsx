@@ -6,7 +6,7 @@ import { CurrencyTotalsDisplay } from "@/components/cash/currency-totals-display
 import { SafeSection } from "@/components/cash/safe-section";
 import { CajaSectionNav } from "@/components/cash/caja-section-nav";
 import { getAllSafeMovements, getSafeBalance, getSafeMovementEdits } from "@/lib/safe";
-import { getBitcoinAccountBalances, getOwnAccountBalances, getWalletBalance } from "@/lib/cash";
+import { getBitcoinAccountBalances, getOwnAccountBalances } from "@/lib/cash";
 import { getBtcPrice } from "@/lib/btc-price";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
 import { buildTransferOptions, SAFE_ACCOUNT_ID } from "@/lib/account-transfers";
@@ -29,9 +29,8 @@ export default async function SafeAccountPage() {
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
   const financeOnlyIds = await financeOnlyAccountIds(canSeeFinanceOnly);
 
-  const [balance, walletBalance, movements, edits, transfers, accounts, usdRate, bitcoinAccounts] = await Promise.all([
+  const [balance, movements, edits, transfers, accounts, usdRate, bitcoinAccounts] = await Promise.all([
     getSafeBalance(),
-    getWalletBalance(canSeeFinanceOnly),
     getAllSafeMovements(),
     getSafeMovementEdits(),
     getAccountTransfers({ safe: true, limit: 50, maskAccountIds: financeOnlyIds }),
@@ -64,7 +63,7 @@ export default async function SafeAccountPage() {
         buttonClassName="w-full"
       />
 
-      <SafeSection movements={movements} transfers={transfers} walletBalance={walletBalance} edits={edits} />
+      <SafeSection movements={movements} transfers={transfers} edits={edits} />
 
       <ButtonLink href="/caja" variant="secondary">
         Volver a Caja

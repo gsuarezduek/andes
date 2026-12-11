@@ -88,24 +88,6 @@ export function bitcoinBalances(
 }
 
 /**
- * Efecto neto de los traspasos sobre la Billetera (efectivo en mano): lo que
- * sale de una cuenta `isCash` resta, lo que entra a una suma. Un traspaso
- * entre dos cuentas `isCash` (o ninguna) no la mueve. Pura y testeable.
- */
-export function walletDeltaFromTransfers(
-  transfers: (TransferAmounts & { fromIsCash: boolean; toIsCash: boolean })[],
-): CurrencyTotals {
-  const delta = emptyCurrencyTotals();
-  for (const t of transfers) {
-    const fromCurrency = fiatCurrency(t.fromCurrency);
-    const toCurrency = fiatCurrency(t.toCurrency);
-    if (t.fromIsCash && fromCurrency) delta[fromCurrency] -= t.fromAmount;
-    if (t.toIsCash && toCurrency) delta[toCurrency] += t.toAmount;
-  }
-  return delta;
-}
-
-/**
  * Efecto neto de los traspasos sobre el saldo de la Caja fuerte: lo que entra
  * (destino `null`) suma, lo que sale (origen `null`) resta. Pura y testeable.
  */

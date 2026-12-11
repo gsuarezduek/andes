@@ -109,7 +109,7 @@ export async function getUnreviewedCashCountIssues(): Promise<CashCountItem[]> {
  */
 export async function getAccountCashCounts(
   accountIds: string[],
-  { includeLegacyHome, limit = 100 }: { includeLegacyHome: boolean; limit?: number },
+  { includeLegacyHome }: { includeLegacyHome: boolean },
 ): Promise<CashCountItem[]> {
   const rows = await prisma.cashCount.findMany({
     where: {
@@ -118,8 +118,9 @@ export async function getAccountCashCounts(
         ...(includeLegacyHome ? [{ paymentMethodId: null, source: "home" as const }] : []),
       ],
     },
+    // Todos, sin tope: el resumen del historial filtra por período en el
+    // cliente y el historial mensual pone una línea por cada ajuste (v183).
     orderBy: { createdAt: "desc" },
-    take: limit,
   });
   return rows.map(toItem);
 }
@@ -159,9 +160,8 @@ export async function getLastChecksByAccount(): Promise<Record<string, LastAccou
  * pedido del dueño): el mismo que muestra la tarjeta de la cuenta de efectivo
  * en Caja → Saldos (`getOwnAccountBalances`: ajuste manual y ajustes de
  * arqueo incluidos), sumando las cuentas principales que son de efectivo (o
- * tienen una subcuenta `isCash`) — normalmente una sola, "Efectivo". A
- * propósito NO es la "Billetera" (`getWalletBalance`): esa no suma el ajuste
- * manual y resta los movimientos viejos de la Caja fuerte (v128).
+ * tienen una subcuenta `isCash`) — normalmente una sola, "Efectivo". Antes
+ * de v128 era la "Billetera" de la Caja fuerte, que se sacó en v183.
  */
 export async function getCashCountBalanceArs(canSeeFinanceOnly: boolean): Promise<number> {
   const [accounts, ids] = await Promise.all([getOwnAccountBalances(canSeeFinanceOnly), cashPrincipalIds()]);

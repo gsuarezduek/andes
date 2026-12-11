@@ -9,6 +9,7 @@ import {
   roundCents,
   shortCountWhen,
   summarizeAdjustments,
+  summarizeCashCounts,
 } from "@/lib/cash-count";
 import { formatMoney } from "@/lib/contract";
 
@@ -50,6 +51,26 @@ describe("ajustes de arqueo/conciliación (v157)", () => {
     expect(summarizeAdjustments([{ ars: -10_000, usd: 20 }, { ars: 500, usd: -5 }, { ars: -0.1, usd: 0 }])).toEqual({
       losses: { ars: 10_000.1, usd: 5 },
       gains: { ars: 500, usd: 20 },
+    });
+  });
+
+  it("resume un período: cuántos coinciden y solo los ajustes vigentes suman", () => {
+    const at = new Date("2026-12-01T12:00:00Z");
+    const base = { matches: false, adjustedAt: at, adjustmentVoidedAt: null };
+    expect(
+      summarizeCashCounts([
+        { ...base, matches: true, adjustment: { ars: 0, usd: 0 }, adjustedAt: null },
+        { ...base, adjustment: { ars: -10_000, usd: 0 } },
+        { ...base, adjustment: { ars: 2_000, usd: 0 } },
+        { ...base, adjustment: { ars: -99_000, usd: 0 }, adjustmentVoidedAt: at },
+        { ...base, adjustment: { ars: 0, usd: 0 }, adjustedAt: null },
+      ]),
+    ).toEqual({
+      count: 5,
+      matching: 1,
+      withDiff: 4,
+      losses: { ars: 10_000, usd: 0 },
+      gains: { ars: 2_000, usd: 0 },
     });
   });
 

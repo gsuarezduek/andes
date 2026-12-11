@@ -3,7 +3,6 @@ import {
   applyTransfersToBalances,
   bitcoinBalances,
   safeDeltaFromTransfers,
-  walletDeltaFromTransfers,
 } from "@/lib/account-transfers";
 import { emptyCurrencyTotals } from "@/lib/currency";
 
@@ -37,22 +36,6 @@ describe("applyTransfersToBalances", () => {
       { ...base, fromAccountId: "a2", fromAmount: 200, toAccountId: "a", toAmount: 200 },
     ]);
     expect(balances.get("a")).toEqual({ ars: 500, usd: 0 });
-  });
-});
-
-describe("walletDeltaFromTransfers", () => {
-  it("de efectivo a banco baja la billetera", () => {
-    const d = walletDeltaFromTransfers([
-      { ...base, fromAccountId: "e", fromAmount: 100, toAccountId: "b", toAmount: 100, fromIsCash: true, toIsCash: false },
-    ]);
-    expect(d).toEqual({ ars: -100, usd: 0 });
-  });
-  it("de banco a efectivo la sube; entre cuentas no-efectivo no la mueve", () => {
-    const d = walletDeltaFromTransfers([
-      { ...base, fromAccountId: "b", fromAmount: 50, toAccountId: "e", toAmount: 50, fromIsCash: false, toIsCash: true },
-      { ...base, fromAccountId: "b", fromAmount: 999, toAccountId: "c", toAmount: 999, fromIsCash: false, toIsCash: false },
-    ]);
-    expect(d).toEqual({ ars: 50, usd: 0 });
   });
 });
 
@@ -118,8 +101,7 @@ describe("cuentas Bitcoin", () => {
     expect(result.get("btc")).toEqual({ btc: 0, netContributed: { ars: 0, usd: 0 } });
   });
 
-  it("la Billetera y la Caja fuerte ignoran el lado en BTC", () => {
-    expect(walletDeltaFromTransfers([{ ...buy, fromIsCash: true, toIsCash: false }])).toEqual({ ars: 0, usd: -7400 });
+  it("la Caja fuerte ignora el lado en BTC", () => {
     expect(safeDeltaFromTransfers([{ ...buy, fromAccountId: null }])).toEqual({ ars: 0, usd: -7400 });
   });
 });

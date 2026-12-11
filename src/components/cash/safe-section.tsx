@@ -1,32 +1,14 @@
-import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/contract";
 import { formatDateTime } from "@/lib/datetime";
-import { CURRENCIES, type CurrencyTotals } from "@/lib/currency";
 import { SafeMovementRow } from "./safe-movement-row";
 import { TransferList } from "./transfer-list";
 import type { AccountTransferRow } from "@/lib/account-transfers-queries";
 import type { SafeMovementEditRow, SafeMovementRow as SafeMovementRowData } from "@/lib/safe";
 
-/** Uno o más `moneda: monto` en línea, separados por " · " — pesos siempre
- *  (aunque sea $0), dólares solo si hay saldo en esa moneda. */
-function InlineCurrencyTotals({ totals }: { totals: CurrencyTotals }) {
-  return (
-    <>
-      {CURRENCIES.filter((c) => c === "ars" || totals[c] !== 0)
-        .map((c) => (
-          <span key={c} className={totals[c] < 0 ? "text-red-600" : ""}>
-            {formatMoney(totals[c], c)}
-          </span>
-        ))
-        .reduce<ReactNode[]>((acc, node, i) => (i === 0 ? [node] : [...acc, " · ", node]), [])}
-    </>
-  );
-}
-
 /**
- * Cuerpo del historial de la Caja fuerte (billetera + traspasos + movimientos
- * viejos + ediciones) — vive en su propia página, `/caja/saldos/caja-fuerte`
- * (mismo patrón que `/caja/saldos/[id]` para una cuenta propia; la Caja
+ * Cuerpo del historial de la Caja fuerte (traspasos + movimientos viejos +
+ * ediciones; la "Billetera" se sacó en v183) — vive en su propia página,
+ * `/caja/saldos/caja-fuerte` (mismo patrón que `/caja/saldos/[id]` para una cuenta propia; la Caja
  * fuerte ya no tiene su propia pestaña en Caja, ver v44). El título y el
  * saldo grande quedan en la página, no acá. Ya no se cargan movimientos desde
  * acá: el efectivo entra y sale con "Mover entre cuentas" (pestaña Saldos),
@@ -37,30 +19,18 @@ function InlineCurrencyTotals({ totals }: { totals: CurrencyTotals }) {
 export function SafeSection({
   movements,
   transfers,
-  walletBalance,
   edits,
 }: {
   movements: SafeMovementRowData[];
   transfers: AccountTransferRow[];
-  walletBalance: CurrencyTotals;
   edits?: SafeMovementEditRow[];
 }) {
   return (
     <section className="flex flex-col gap-3">
       <p className="text-xs text-foreground/50">
         Efectivo físico guardado — no se relaciona con los ingresos/egresos de reservas. Para meter o sacar efectivo
-        usá &quot;Mover entre cuentas&quot; en la pestaña Saldos.
+        usá &quot;Mover entre cuentas&quot;.
       </p>
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2">
-        <div>
-          <p className="text-sm font-medium">Billetera</p>
-          <p className="text-xs text-foreground/50">Efectivo en mano, todavía sin depositar acá.</p>
-        </div>
-        <span className="shrink-0 text-sm font-semibold">
-          <InlineCurrencyTotals totals={walletBalance} />
-        </span>
-      </div>
-
       <div className="flex flex-col gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground/50">Traspasos</h3>
         <TransferList transfers={transfers} perspectiveSafe emptyText="Sin traspasos hacia o desde la caja fuerte." />
