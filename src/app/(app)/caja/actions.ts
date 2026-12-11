@@ -100,6 +100,8 @@ export async function createCashMovement(type: "income" | "expense", formData: F
         invoicingCuit,
         // Fecha del movimiento (v163): vacío u hoy = ahora.
         dateKey: formData.get("date")?.toString(),
+        // «Sin comisión automática» (v184), solo en un egreso.
+        skipCommission: formData.get("skipCommission") === "on",
       },
       { id: user.id, name: displayName(user) },
     ));

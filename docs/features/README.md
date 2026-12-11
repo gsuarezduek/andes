@@ -221,3 +221,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v181 — WhatsApp: «Marcar como respondido» en el chat, «Por responder» ignora los chats con la reserva vinculada Finalizada o Cancelada (salvo mensajes posteriores a la devolución) y tooltip de la pestaña | [whatsapp](whatsapp.md) |
 | v182 — Habitaciones: «Marcar como cancelada» en las estadías de Airbnb/Booking (cancelaciones de último momento y no-shows que el sync no detecta) | [habitaciones](habitaciones.md) |
 | v183 — Caja fuerte sin «Billetera»; arqueos/conciliaciones de cada cuenta con resumen de pérdidas y sobrantes por período y detalle desplegable | [caja-cuentas](caja-cuentas.md) |
+| v184 — Caja: la comisión automática por egreso no sale sobre egresos de una categoría de comisiones ni con «Sin comisión automática» (casilla en «+ Egreso» y `skip_commission` en el MCP) | [caja-cuentas](caja-cuentas.md) |

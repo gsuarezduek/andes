@@ -1,10 +1,49 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { computeCommission, resolveExpenseCommissionConfig, type ResolvedCommissionConfig } from "@/lib/commissions";
+import {
+  computeCommission,
+  expenseSkipsCommission,
+  resolveExpenseCommissionConfig,
+  type ResolvedCommissionConfig,
+} from "@/lib/commissions";
 import { formatMoney } from "@/lib/contract";
 import type { Currency } from "@/lib/currency";
 
 type Tx = Prisma.TransactionClient;
+
+/**
+ * Categorías de comisiones (v184): las que alguna cuenta tiene como categoría
+ * de su comisión automática, por ingreso o por egreso. Un egreso cargado en
+ * una de ellas ya es una comisión: no genera otra (`expenseSkipsCommission`).
+ * Sirve también al formulario de «+ Egreso», que tilda «Sin comisión
+ * automática» al elegir una de estas.
+ */
+export async function getCommissionCategoryIds(db: Pick<Tx, "paymentMethod">): Promise<Set<string>> {
+  const rows = await db.paymentMethod.findMany({
+    where: { OR: [{ commissionCategoryId: { not: null } }, { expenseCommissionCategoryId: { not: null } }] },
+    select: { commissionCategoryId: true, expenseCommissionCategoryId: true },
+  });
+  const ids = new Set<string>();
+  for (const r of rows) {
+    if (r.commissionCategoryId) ids.add(r.commissionCategoryId);
+    if (r.expenseCommissionCategoryId) ids.add(r.expenseCommissionCategoryId);
+  }
+  return ids;
+}
+
+/** Categoría de egreso para el formulario de Caja: `isCommission` tilda «Sin comisión automática» (v184). */
+export type ExpenseCategoryOption = { id: string; name: string; isCommission: boolean };
+
+/** Categorías activas de egreso, en orden, marcando las de comisiones. */
+export async function getExpenseCategoryOptions(
+  db: Pick<Tx, "paymentMethod" | "cashMovementCategory">,
+): Promise<ExpenseCategoryOption[]> {
+  const [categories, commissionIds] = await Promise.all([
+    db.cashMovementCategory.findMany({ where: { active: true }, orderBy: { ordering: "asc" }, select: { id: true, name: true } }),
+    getCommissionCategoryIds(db),
+  ]);
+  return categories.map((c) => ({ ...c, isCommission: commissionIds.has(c.id) }));
+}
 
 /** Quién dispara el cambio (para la auditoría). `id: null` = automático (ej. sync de VikRentCar). */
 export type CommissionActor = { id: string | null; name: string | null };
@@ -158,7 +197,10 @@ export async function syncCommission(tx: Tx, incomeId: string, actor: Commission
  * tocar nada puntual de cada uno. No aplica a garantías (devolver un depósito
  * no es un gasto del negocio) ni a un egreso que ya es, a su vez, la comisión
  * de otro movimiento (`commissionSourceId` no nulo) — una comisión nunca
- * genera su propia comisión, evita encadenarse sola.
+ * genera su propia comisión, evita encadenarse sola. Tampoco a un egreso de
+ * una categoría de comisiones ni a uno marcado «Sin comisión automática»
+ * (v184, `expenseSkipsCommission`). Los rendimientos de fondos no pasan por
+ * acá: son `FundMovement`, no movimientos de Caja.
  */
 export async function syncExpenseCommission(tx: Tx, expenseId: string, actor: CommissionActor): Promise<void> {
   const expense = await tx.cashMovement.findUnique({
@@ -180,6 +222,7 @@ export async function syncExpenseCommission(tx: Tx, expenseId: string, actor: Co
     !expense.deletedAt &&
     !expense.isGuarantee &&
     expense.commissionSourceId == null &&
+    !expenseSkipsCommission(expense, await getCommissionCategoryIds(tx)) &&
     method != null;
   const config: ResolvedCommissionConfig | null = method
     ? resolveExpenseCommissionConfig({

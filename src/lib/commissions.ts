@@ -56,3 +56,18 @@ export function resolveExpenseCommissionConfig(method: ExpenseCommissionSource):
   }
   return { percent: method.expenseCommissionPercent, fixed: method.expenseCommissionFixed, category: method.expenseCommissionCategory };
 }
+
+/**
+ * Un egreso que no lleva comisión automática del medio de pago aunque la
+ * cuenta la tenga configurada (v184): lo marcaron «Sin comisión automática»
+ * (`skipCommission`), o su categoría es una categoría de comisiones — la que
+ * alguna cuenta usa para sus comisiones automáticas (`commissionCategoryIds`,
+ * por id, nunca por nombre). Así las comisiones de tarjeta que cobra Mercado
+ * Pago, cargadas a mano, no generan una comisión sobre la comisión. Pura.
+ */
+export function expenseSkipsCommission(
+  expense: { skipCommission: boolean; categoryId: string | null },
+  commissionCategoryIds: ReadonlySet<string>,
+): boolean {
+  return expense.skipCommission || (expense.categoryId != null && commissionCategoryIds.has(expense.categoryId));
+}

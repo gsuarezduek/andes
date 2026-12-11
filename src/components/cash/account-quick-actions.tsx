@@ -37,7 +37,7 @@ export function AccountQuickActions({
   paymentMethods: PaymentMethodOption[];
   rentalOptions: RentalPickerOption[];
   roomBookingOptions: RoomBookingPickerOption[];
-  expenseCategories: { id: string; name: string }[];
+  expenseCategories: { id: string; name: string; isCommission?: boolean }[];
   transferAccounts: TransferAccountOption[];
   transferBalances: Record<string, TransferBalance>;
   usdRate: number | null;

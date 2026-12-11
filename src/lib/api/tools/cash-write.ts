@@ -25,7 +25,7 @@ const createCashMovement = defineTool({
   name: "create_cash_movement",
   title: "Cargar un ingreso o egreso de Caja",
   scope: API_SCOPES.cashWrite,
-  description: `Carga un ingreso (income) o egreso (expense) en Caja, igual que «+ Ingreso / + Egreso». Las cuentas salen de list_accounts y las categorías de list_expense_categories. En un egreso, account_id es el Origen y recipient_account_id el Destino opcional (una cuenta ajena: proveedor, asociado o gastos varios). Si la cuenta tiene requires_note, mandá account_note. date: un día anterior para algo que pasó otro día (hasta ${MOVEMENT_DATE_MAX_DAYS_BACK} días atrás, nunca futuro); vacío = ahora. Si el medio de pago tiene comisión, se genera sola. Mandá siempre un request_key único por movimiento: si reintentás con la misma clave, devuelve el ya cargado en vez de duplicarlo. Para deshacer una carga equivocada, delete_cash_movement (solo lo que cargó este token, dentro de ${AGENT_DELETE_WINDOW_HOURS} h); no se puede editar desde acá.`,
+  description: `Carga un ingreso (income) o egreso (expense) en Caja, igual que «+ Ingreso / + Egreso». Las cuentas salen de list_accounts y las categorías de list_expense_categories. En un egreso, account_id es el Origen y recipient_account_id el Destino opcional (una cuenta ajena: proveedor, asociado o gastos varios). Si la cuenta tiene requires_note, mandá account_note. date: un día anterior para algo que pasó otro día (hasta ${MOVEMENT_DATE_MAX_DAYS_BACK} días atrás, nunca futuro); vacío = ahora. Si el medio de pago tiene comisión, se genera sola, salvo en un egreso de una categoría de comisiones (is_commission en list_expense_categories) o con skip_commission: true (para comisiones que ya cobró la cuenta u otros débitos que no llevan comisión). Mandá siempre un request_key único por movimiento: si reintentás con la misma clave, devuelve el ya cargado en vez de duplicarlo. Para deshacer una carga equivocada, delete_cash_movement (solo lo que cargó este token, dentro de ${AGENT_DELETE_WINDOW_HOURS} h); no se puede editar desde acá.`,
   input: z.object({
     type: z.enum(["income", "expense"]),
     amount: z.number().positive().max(1_000_000_000).describe("Monto, positivo"),
@@ -41,6 +41,10 @@ const createCashMovement = defineTool({
     booking_id: z.number().int().positive().optional().describe("Vincular a una reserva de auto por su N° de la web"),
     room_booking_id: z.string().optional().describe("Vincular a una estadía de Habitaciones"),
     is_guarantee: z.boolean().default(false).describe("Garantía/depósito del cliente (se devuelve, no es un cobro)"),
+    skip_commission: z
+      .boolean()
+      .default(false)
+      .describe("Solo egreso: no generar la comisión automática del medio de pago"),
     needs_invoice: z.boolean().default(false).describe("Solo ingreso: hay que facturarlo"),
     invoicing_name: z.string().trim().max(200).optional().describe("Nombre o razón social, si needs_invoice"),
     invoicing_cuit: z.string().trim().max(20).optional().describe("CUIT, si needs_invoice"),
@@ -51,6 +55,7 @@ const createCashMovement = defineTool({
       throw new ToolInputError("Destino y categoría son solo para egresos.");
     }
     if (args.type === "expense" && args.needs_invoice) throw new ToolInputError("Solo un ingreso se marca para facturar.");
+    if (args.type === "income" && args.skip_commission) throw new ToolInputError("skip_commission es solo para egresos.");
     if ([args.rental_id, args.booking_id, args.room_booking_id].filter((v) => v != null).length > 1) {
       throw new ToolInputError("Vinculá a una sola reserva: rental_id, booking_id o room_booking_id.");
     }
@@ -81,6 +86,7 @@ const createCashMovement = defineTool({
           invoicingName: args.invoicing_name,
           invoicingCuit: args.invoicing_cuit,
           dateKey: args.date,
+          skipCommission: args.skip_commission,
         },
         {
           id: actor.userId,

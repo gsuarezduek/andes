@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin, getSessionUser } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
+import { getExpenseCategoryOptions } from "@/lib/commissions-sync";
 import { ButtonLink } from "@/components/ui/button";
 import {
   getBitcoinAccountBalances,
@@ -113,11 +114,7 @@ export default async function AccountLedgerPage({
       orderBy: { ordering: "asc" },
       select: { id: true, name: true, requiresNote: true, ownership: true, parentId: true },
     }),
-    prisma.cashMovementCategory.findMany({
-      where: { active: true },
-      orderBy: { ordering: "asc" },
-      select: { id: true, name: true },
-    }),
+    getExpenseCategoryOptions(prisma),
     prisma.paymentMethod.findUnique({ where: { id }, select: { hasInvestmentFunds: true } }),
     getOwnAccountBalanceHistory(id, period, granularity),
     getRentalPickerOptions(),

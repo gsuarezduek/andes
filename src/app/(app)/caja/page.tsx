@@ -5,6 +5,7 @@ import { getLastChecksByAccount } from "@/lib/cash-count-queries";
 import { shortCountWhen } from "@/lib/cash-count";
 import type { AccountCheckLine } from "@/components/cash/account-card";
 import { prisma } from "@/lib/prisma";
+import { getExpenseCategoryOptions } from "@/lib/commissions-sync";
 import {
   currentMonth,
   getCashPeriodDetail,
@@ -83,11 +84,7 @@ export default async function CajaPage({
       orderBy: { ordering: "asc" },
       select: { id: true, name: true, requiresNote: true, ownership: true, parentId: true },
     }),
-    prisma.cashMovementCategory.findMany({
-      where: { active: true },
-      orderBy: { ordering: "asc" },
-      select: { id: true, name: true },
-    }),
+    getExpenseCategoryOptions(prisma),
     getRentalPickerOptions(),
     getRoomBookingPickerOptions(),
   ]);

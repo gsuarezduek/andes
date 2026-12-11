@@ -12,7 +12,7 @@ type PaymentMethodOption = {
   requiresNote: boolean;
   ownership: PaymentMethodOwnership;
 };
-type ExpenseCategoryOption = { id: string; name: string };
+type ExpenseCategoryOption = { id: string; name: string; isCommission?: boolean };
 type Action = "income" | "expense" | null;
 
 /**

@@ -40,6 +40,8 @@ export type CreateMovementInput = {
   invoicingCuit?: string;
   /** "YYYY-MM-DD" (v163); vacío = hoy. */
   dateKey?: string;
+  /** Solo egreso (v184): «Sin comisión automática». Se ignora en un ingreso. */
+  skipCommission?: boolean;
 };
 
 export type MovementCreator = {
@@ -145,6 +147,10 @@ export async function createMovement(input: CreateMovementInput, creator: Moveme
     if (!roomBooking) throw new MovementCreateError("La reserva de habitación no existe.");
   }
 
+  // «Sin comisión automática» (v184): solo en un egreso; los ingresos siguen
+  // igual. Se guarda para que una edición posterior tampoco la genere.
+  const skipCommission = type === "expense" && input.skipCommission === true;
+
   const actor = { id: creator.id, name: creator.name };
   let createdId: string;
   try {
@@ -166,6 +172,7 @@ export async function createMovement(input: CreateMovementInput, creator: Moveme
           rentalId: rentalId || null,
           roomBookingId: roomBooking?.id ?? null,
           isGuarantee,
+          skipCommission,
           needsInvoice,
           invoicingName: needsInvoice ? input.invoicingName! : null,
           invoicingCuit: needsInvoice ? input.invoicingCuit! : null,
@@ -179,7 +186,8 @@ export async function createMovement(input: CreateMovementInput, creator: Moveme
         },
       });
       // Comisión automática del medio de pago (no aplica a garantías; cada
-      // función resuelve sola si el medio tiene algo configurado). Atómica con
+      // función resuelve sola si el medio tiene algo configurado y si el
+      // egreso la excluye, v184). Atómica con
       // el movimiento. Cubre Movimientos +Ingreso/+Egreso, "+ Pago" a un
       // Proveedor, un egreso cargado a un Asociado y los agentes.
       if (!isGuarantee) {

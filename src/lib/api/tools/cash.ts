@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCashPeriodDetail, getGuarantees, getOwnAccountBalances, type CashMovementRow } from "@/lib/cash";
 import { expandAccountIds, filterCashMovements } from "@/lib/cash-movement-filter";
 import { financeOnlyAccountIds } from "@/lib/finance-only";
+import { getExpenseCategoryOptions } from "@/lib/commissions-sync";
 import { isGuaranteeInPeriod, summarizeGuarantees } from "@/lib/guarantee-filter";
 import { sumByCurrency } from "@/lib/currency";
 import { assertRange, dayKey, defineTool, ToolInputError, totalsView, when } from "@/lib/api/tool-kit";
@@ -205,15 +206,12 @@ const listGuarantees = defineTool({
 const listExpenseCategories = defineTool({
   name: "list_expense_categories",
   title: "Categorías de egreso",
-  description: "Categorías activas de los egresos de Caja (para filtrar list_cash_movements o elegir la categoría al cargar un egreso).",
+  description:
+    "Categorías activas de los egresos de Caja (para filtrar list_cash_movements o elegir la categoría al cargar un egreso). is_commission: es una categoría de comisiones; un egreso cargado en ella no genera comisión automática.",
   input: z.object({}),
   async run() {
-    const categories = await prisma.cashMovementCategory.findMany({
-      where: { active: true },
-      orderBy: { ordering: "asc" },
-      select: { id: true, name: true },
-    });
-    return { categories };
+    const categories = await getExpenseCategoryOptions(prisma);
+    return { categories: categories.map((c) => ({ id: c.id, name: c.name, is_commission: c.isCommission })) };
   },
 });
 

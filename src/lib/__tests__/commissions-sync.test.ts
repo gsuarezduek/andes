@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-import { syncCommission, deleteCommissionOf } from "@/lib/commissions-sync";
+import { syncCommission, syncExpenseCommission, deleteCommissionOf } from "@/lib/commissions-sync";
 
 const actor = { id: "u1", name: "Admin" };
 
@@ -134,5 +134,81 @@ describe("deleteCommissionOf", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await deleteCommissionOf(tx as any, "inc1", actor);
     expect(tx.cashMovement.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("syncExpenseCommission (v184)", () => {
+  // «SAS Mercado Pago»: 0,6% por egreso, a la categoría «Comisiones» (catCom).
+  const mp = {
+    id: "pmMP",
+    name: "SAS Mercado Pago",
+    expenseCommissionMode: "custom",
+    commissionPercent: null,
+    commissionFixed: null,
+    commissionCategory: null,
+    expenseCommissionPercent: 0.6,
+    expenseCommissionFixed: null,
+    expenseCommissionCategory: { id: "catCom", name: "Comisiones" },
+  };
+  function expense(overrides: Record<string, unknown> = {}) {
+    return {
+      id: "exp1",
+      type: "expense",
+      description: "Compra repuestos",
+      amount: 10_000,
+      currency: "ars",
+      createdAt: new Date("2026-12-10T15:00:00Z"),
+      deletedAt: null,
+      isGuarantee: false,
+      commissionSourceId: null,
+      skipCommission: false,
+      categoryId: "catOp",
+      paymentMethod: mp,
+      ...overrides,
+    };
+  }
+  function setupExpense(exp: unknown, existing: unknown = null) {
+    setup(exp, existing);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (tx as any).paymentMethod = {
+      findMany: vi.fn().mockResolvedValue([{ commissionCategoryId: null, expenseCommissionCategoryId: "catCom" }]),
+    };
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const runExpense = () => syncExpenseCommission(tx as any, "exp1", actor);
+
+  it("un egreso común (categoría Operativo) genera el 0,6%", async () => {
+    setupExpense(expense());
+    await runExpense();
+    expect(tx.cashMovement.create).toHaveBeenCalledOnce();
+    expect(tx.cashMovement.create.mock.calls[0][0].data).toMatchObject({
+      amount: 60,
+      categoryId: "catCom",
+      commissionSourceId: "exp1",
+    });
+  });
+
+  it("un egreso de la categoría de comisiones no genera comisión", async () => {
+    setupExpense(expense({ categoryId: "catCom", amount: 6_324.57 }));
+    await runExpense();
+    expect(tx.cashMovement.create).not.toHaveBeenCalled();
+  });
+
+  it("un egreso marcado «Sin comisión automática» no genera comisión", async () => {
+    setupExpense(expense({ skipCommission: true }));
+    await runExpense();
+    expect(tx.cashMovement.create).not.toHaveBeenCalled();
+  });
+
+  it("una comisión automática (commissionSourceId) no genera otra", async () => {
+    setupExpense(expense({ commissionSourceId: "inc1" }));
+    await runExpense();
+    expect(tx.cashMovement.create).not.toHaveBeenCalled();
+  });
+
+  it("si al editar un egreso marcado ya tenía comisión, la elimina", async () => {
+    setupExpense(expense({ skipCommission: true }), { ...existingCommission, paymentMethodId: "pmMP" });
+    await runExpense();
+    expect(tx.cashMovement.update.mock.calls[0][0].data.deletedAt).toBeInstanceOf(Date);
   });
 });

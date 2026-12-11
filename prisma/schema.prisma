@@ -1779,6 +1779,11 @@ model CashMovement {
   commissionSource   CashMovement?  @relation("CommissionDerivative", fields: [commissionSourceId], references: [id])
   commissionExpenses CashMovement[] @relation("CommissionDerivative")
 
+  // Solo egresos (v184): «Sin comisión automática» al cargarlo (o
+  // `skip_commission` por el MCP). Queda guardado para que una edición
+  // posterior (monto, cuenta) tampoco la genere. Ver `syncExpenseCommission`.
+  skipCommission Boolean @default(false) @map("skip_commission")
+
   guaranteeSourceId String?        @map("guarantee_source_id")
   guaranteeSource   CashMovement?  @relation("GuaranteeDerivative", fields: [guaranteeSourceId], references: [id])
   guaranteeDerived  CashMovement[] @relation("GuaranteeDerivative")

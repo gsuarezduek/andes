@@ -17,7 +17,8 @@ import { formatDateInput } from "@/lib/datetime";
 import { resolveMovementDate } from "@/lib/cash-movement-date";
 
 type PaymentMethodOption = { id: string; name: string; requiresNote: boolean; ownership: PaymentMethodOwnership };
-type ExpenseCategoryOption = { id: string; name: string };
+/** `isCommission` (v184): categoría de comisiones, tilda «Sin comisión automática» al elegirla. */
+type ExpenseCategoryOption = { id: string; name: string; isCommission?: boolean };
 
 /**
  * Formulario de alta de un ingreso o un egreso. `mode` lo fija el botón que
@@ -57,6 +58,10 @@ export function CashMovementForm({
   const [recipientPaymentMethodId, setRecipientPaymentMethodId] = useState("");
   const [currency, setCurrency] = useState<Currency>("ars");
   const [needsInvoice, setNeedsInvoice] = useState(false);
+  // Categoría y «Sin comisión automática» (v184): elegir una categoría de
+  // comisiones tilda la casilla (se puede destildar a mano).
+  const [categoryId, setCategoryId] = useState("");
+  const [skipCommission, setSkipCommission] = useState(false);
   // Fecha del movimiento (v163): arranca en hoy; si se carga otro día, se elige
   // la fecha en que pasó. Controlado para que sobreviva a un error del submit.
   const [todayKey] = useState(() => formatDateInput(new Date()));
@@ -92,6 +97,8 @@ export function CashMovementForm({
     setRecipientPaymentMethodId("");
     setCurrency("ars");
     setNeedsInvoice(false);
+    setCategoryId("");
+    setSkipCommission(false);
     setDate(todayKey);
     setError(undefined);
   }
@@ -199,7 +206,17 @@ export function CashMovementForm({
             />
           )}
           {expenseCategories.length > 0 && (
-            <SelectField id="categoryId" label="Categoría" hint="Opcional" defaultValue="">
+            <SelectField
+              id="categoryId"
+              label="Categoría"
+              hint="Opcional"
+              value={categoryId}
+              onChange={(e) => {
+                const next = e.target.value;
+                setCategoryId(next);
+                setSkipCommission(expenseCategories.some((c) => c.id === next && c.isCommission));
+              }}
+            >
               <option value="">Sin categoría</option>
               {expenseCategories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -208,6 +225,22 @@ export function CashMovementForm({
               ))}
             </SelectField>
           )}
+          <label className="flex items-start gap-2 text-sm text-foreground/70">
+            <input
+              type="checkbox"
+              name="skipCommission"
+              checked={skipCommission}
+              onChange={(e) => setSkipCommission(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-foreground/30"
+            />
+            <span>
+              Sin comisión automática
+              <span className="block text-xs text-foreground/50">
+                No se le suma la comisión del medio de pago. Para comisiones que ya cobró la cuenta u otros
+                débitos que no la llevan.
+              </span>
+            </span>
+          </label>
         </>
       )}
       {mode === "income" && (

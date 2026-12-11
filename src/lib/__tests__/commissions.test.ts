@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeCommission, resolveExpenseCommissionConfig, type ExpenseCommissionSource } from "@/lib/commissions";
+import {
+  computeCommission,
+  expenseSkipsCommission,
+  resolveExpenseCommissionConfig,
+  type ExpenseCommissionSource,
+} from "@/lib/commissions";
 
 describe("computeCommission", () => {
   it("porcentaje sobre el monto", () => {
@@ -65,5 +70,20 @@ describe("resolveExpenseCommissionConfig", () => {
         commissionCategory: null,
       }),
     ).toEqual({ percent: null, fixed: null, category: null });
+  });
+});
+
+describe("expenseSkipsCommission (v184)", () => {
+  const commissionCats = new Set(["catCom"]);
+  it("excluye un egreso de una categoría de comisiones (por id)", () => {
+    expect(expenseSkipsCommission({ skipCommission: false, categoryId: "catCom" }, commissionCats)).toBe(true);
+  });
+  it("excluye un egreso marcado «Sin comisión automática», sea cual sea la categoría", () => {
+    expect(expenseSkipsCommission({ skipCommission: true, categoryId: "catOp" }, commissionCats)).toBe(true);
+    expect(expenseSkipsCommission({ skipCommission: true, categoryId: null }, commissionCats)).toBe(true);
+  });
+  it("no excluye un egreso común (otra categoría o sin categoría)", () => {
+    expect(expenseSkipsCommission({ skipCommission: false, categoryId: "catOp" }, commissionCats)).toBe(false);
+    expect(expenseSkipsCommission({ skipCommission: false, categoryId: null }, commissionCats)).toBe(false);
   });
 });
