@@ -20,6 +20,7 @@ import { ConversationThread } from "@/components/whatsapp/conversation-thread";
 import { CustomerInfoForm } from "@/components/whatsapp/customer-info-form";
 import { BotToggle } from "@/components/whatsapp/bot-toggle";
 import { PinToggle } from "@/components/whatsapp/pin-toggle";
+import { MarkAnsweredButton } from "@/components/whatsapp/mark-answered-button";
 import { ChatRentalCard, OtherRentals, todayLabel } from "@/components/whatsapp/chat-rental-card";
 import { ChatLabelsPanel } from "@/components/whatsapp/chat-labels-panel";
 import { ChatNotes } from "@/components/whatsapp/chat-notes";
@@ -77,11 +78,12 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const nextPickup = chatRentals
     .filter((r) => r.status === "reserved" && r.startAt >= now)
     .sort((a, b) => a.startAt.getTime() - b.startAt.getTime())[0]?.startAt;
+  const owes = owesReply(conversation, now);
   const alerts = chatAlerts(conversation, {
     now,
     pickupAt: nextPickup ?? (inquiryOpen ? inquiryPickupAt(inquiry) : null),
     urgentHours: botConfig?.urgentHours ?? 12,
-    owesReply: owesReply(conversation, now),
+    owesReply: owes,
   });
 
   const inquirySection = inquiry ? (
@@ -170,7 +172,10 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           <h1 className="break-words text-xl font-bold tracking-tight">{conversation.customer?.name || conversation.phoneE164}</h1>
           <p className="text-sm text-foreground/60">{conversation.phoneE164}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          {owes && conversation.lastInboundAt ? (
+            <MarkAnsweredButton conversationId={conversation.id} lastInboundAt={conversation.lastInboundAt} />
+          ) : null}
           <PinToggle conversationId={conversation.id} pinned={conversation.pinnedAt != null} className="p-2" />
           <BotToggle
             conversationId={conversation.id}

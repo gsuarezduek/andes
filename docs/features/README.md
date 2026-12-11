@@ -218,3 +218,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v178 — VikRentCar: el margen de 2 h entre alquileres sigue para la web, pero no frena al equipo en el wp-admin | [sync-vikrentcar](sync-vikrentcar.md) |
 | v179 — WhatsApp: correcciones de v175 (comprobante en PDF con respuesta fija, vista previa de Cotizado en Probar, destinatario sin datos ≠ «no coincide», Sin tema, fuente y estado vuelven a automático, cabecera a 375 px) | [whatsapp](whatsapp.md) |
 | v180 — Galería de fotos de cada acta en la ficha de la reserva; el acta incluye hasta 40 fotos (antes 8) y avisa las que no entraron | [entrega-devolucion](entrega-devolucion.md) |
+| v181 — WhatsApp: «Marcar como respondido» en el chat, «Por responder» ignora los chats con la reserva vinculada Finalizada o Cancelada (salvo mensajes posteriores a la devolución) y tooltip de la pestaña | [whatsapp](whatsapp.md) |

@@ -280,16 +280,26 @@ export function inquiryPickupAt(i: { startDate: Date | null; pickupTime: string 
 /** Postulaciones: bandeja aparte, no suman a la comercial. `OR null`: un `not` solo descartaría los sin etiqueta. */
 const NOT_JOB = { OR: [{ category: null }, { category: { not: "job" as const } }] };
 
+/** Campos que necesita `owesReply` (incluida la reserva vinculada, v181). */
+const OWES_REPLY_SELECT = {
+  lastInboundAt: true,
+  lastOutboundAt: true,
+  handledAt: true,
+  archivedAt: true,
+  rental: { select: { status: true, endAt: true } },
+} as const;
+
 /**
- * Avisos para el Inicio: conversaciones que nos deben una respuesta (mismo
- * criterio que `owesReply`), y clientes que retiran o devuelven hoy,
+ * Avisos para el Inicio: conversaciones que nos deben una respuesta
+ * (`owesReply`, el mismo filtro que la pestaña "Por responder"), y clientes que retiran o devuelven hoy,
  * escribieron y todavía no tienen respuesta.
  */
 export async function getWhatsAppReminders() {
   const now = new Date();
   const lastInboundAt = prisma.whatsAppConversation.fields.lastInboundAt;
-  const [dueInquiries, waiting, todayEventOf] = await Promise.all([
-    prisma.whatsAppConversation.count({
+  const [candidates, waiting, todayEventOf] = await Promise.all([
+    // La regla de la reserva terminada compara contra otra tabla: se filtra con `owesReply`.
+    prisma.whatsAppConversation.findMany({
       where: {
         archivedAt: null,
         lastInboundAt: { gt: new Date(now.getTime() - INACTIVE_DAYS * 86_400_000) },
@@ -299,6 +309,7 @@ export async function getWhatsAppReminders() {
           { OR: [{ handledAt: null }, { handledAt: { lt: lastInboundAt } }] },
         ],
       },
+      select: OWES_REPLY_SELECT,
     }),
     prisma.whatsAppConversation.findMany({
       where: {
@@ -315,7 +326,7 @@ export async function getWhatsAppReminders() {
     todayEventFinder(now),
   ]);
   return {
-    dueInquiries,
+    dueInquiries: candidates.filter((c) => owesReply(c, now)).length,
     today: waiting.flatMap((c) => {
       const event = todayEventOf(c);
       return event ? [{ id: c.id, name: c.customer?.name || c.phoneE164, event }] : [];
@@ -402,6 +413,7 @@ export async function listConversations(
           },
         },
         inquiries: { where: OPEN_INQUIRY, take: 1 },
+        rental: { select: { status: true, endAt: true } },
       },
     }),
     inboundStats(),
@@ -570,6 +582,20 @@ export async function rentedBefore(phoneE164: string, before: Date): Promise<boo
     select: { id: true },
   });
   return rental != null;
+}
+
+/**
+ * "Marcar como respondido" (cabecera del chat, v181): sale de "Por responder"
+ * sin mandar nada hasta que el cliente vuelva a escribir. Solo escribe
+ * `handledAt`: no toca mensajes, leído, etiquetas ni alertas. Si llegó un
+ * mensaje después del que se veía en pantalla (`seenUntil`), no marca nada.
+ */
+export async function markConversationHandled(id: string, seenUntil: Date): Promise<boolean> {
+  const { count } = await prisma.whatsAppConversation.updateMany({
+    where: { id, lastInboundAt: { not: null, lte: seenUntil } },
+    data: { handledAt: seenUntil },
+  });
+  return count > 0;
 }
 
 export type BulkOp = "read" | "unread" | "archive" | "unarchive";

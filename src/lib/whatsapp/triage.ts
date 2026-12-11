@@ -106,21 +106,44 @@ export const INACTIVE_DAYS = 30;
 
 type LastMessages = { lastInboundAt: Date | null; lastOutboundAt: Date | null; handledAt: Date | null; archivedAt: Date | null };
 
+/** Reserva vinculada al chat (`rentalId`): solo hace falta el estado y la devolución. */
+type LinkedRental = { status: string; endAt: Date } | null;
+
 /** Lo último de la conversación lo escribió el cliente (las salidas cuentan equipo, bot y ecos del teléfono). */
 function clientWroteLast(c: LastMessages): boolean {
   return c.lastInboundAt != null && (c.lastOutboundAt == null || c.lastOutboundAt.getTime() < c.lastInboundAt.getTime());
 }
 
 /**
+ * La reserva vinculada ya terminó (Finalizada o Cancelada) y el cliente no
+ * escribió después de la devolución prevista (`endAt`): lo que quedó sin
+ * contestar es de esa reserva y ya no hace falta responderlo (v181).
+ */
+function closedRentalCovers(lastInboundAt: Date, rental: LinkedRental | undefined): boolean {
+  if (!rental || (rental.status !== "finished" && rental.status !== "cancelled")) return false;
+  return lastInboundAt.getTime() <= rental.endAt.getTime();
+}
+
+/** Texto del tooltip de la pestaña: tiene que decir lo mismo que `owesReply`. */
+export const OWES_REPLY_HELP =
+  `Lo último lo escribió el cliente hace menos de ${INACTIVE_DAYS} días y nadie contestó. ` +
+  "No cuentan las cerradas, las marcadas como respondidas o leídas a mano (hasta que el cliente vuelva a escribir) " +
+  "ni las que tienen la reserva vinculada Finalizada o Cancelada, salvo que el cliente haya escrito después de la fecha de devolución.";
+
+/**
  * "Por responder" (y el número del Inicio): no está cerrada, lo último lo
  * escribió el cliente hace menos de `INACTIVE_DAYS` y nadie la marcó como
- * leída a mano después ("Marcar leída" = no hace falta contestar, v147).
- * Mismo criterio que la consulta de `getWhatsAppReminders`.
+ * respondida o leída a mano después (`handledAt`: "Marcar como respondido" y
+ * "Marcar leída", v147/v181). Tampoco cuenta si la reserva vinculada terminó
+ * y el cliente no escribió después de la devolución (`closedRentalCovers`).
+ * La usan el listado, el chat y `getWhatsAppReminders`.
  */
-export function owesReply(c: LastMessages, now: Date): boolean {
+export function owesReply(c: LastMessages & { rental?: LinkedRental }, now: Date): boolean {
   if (c.archivedAt || !clientWroteLast(c)) return false;
-  if (c.handledAt && c.handledAt.getTime() >= c.lastInboundAt!.getTime()) return false;
-  return now.getTime() - c.lastInboundAt!.getTime() < INACTIVE_DAYS * DAY_MS;
+  const lastInboundAt = c.lastInboundAt!;
+  if (c.handledAt && c.handledAt.getTime() >= lastInboundAt.getTime()) return false;
+  if (closedRentalCovers(lastInboundAt, c.rental)) return false;
+  return now.getTime() - lastInboundAt.getTime() < INACTIVE_DAYS * DAY_MS;
 }
 
 /** "Esperando al cliente": no está cerrada y lo último lo escribimos nosotros (equipo o bot). */

@@ -29,6 +29,7 @@ import {
   setSourceAuto,
   setSourceManual,
   bulkUpdateConversations,
+  markConversationHandled,
   setCategories,
   type BulkOp,
 } from "@/lib/whatsapp/conversations";
@@ -131,6 +132,22 @@ export async function toggleConversationPinned(conversationId: string, pinned: b
   await setConversationPinned(conversationId, pinned);
   revalidatePath(`/whatsapp/${conversationId}`);
   revalidatePath("/whatsapp");
+}
+
+/** "Marcar como respondido": ver `markConversationHandled`. `seenUntil` = último entrante en pantalla. */
+export async function markConversationAnswered(conversationId: string, seenUntil: string): Promise<{ error?: string }> {
+  await requireUser();
+  const seen = new Date(seenUntil);
+  if (typeof conversationId !== "string" || Number.isNaN(seen.getTime())) return { error: "Conversación inválida." };
+  try {
+    const ok = await markConversationHandled(conversationId, seen);
+    revalidatePath("/whatsapp", "layout");
+    revalidatePath("/");
+    return ok ? {} : { error: "El cliente escribió de nuevo. Revisá el último mensaje." };
+  } catch (err) {
+    console.error("whatsapp mark answered failed", err);
+    return { error: "No se pudo marcar. Probá de nuevo." };
+  }
 }
 
 const BULK_OPS: BulkOp[] = ["read", "unread", "archive", "unarchive"];

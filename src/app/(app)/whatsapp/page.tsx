@@ -6,7 +6,7 @@ import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
 import { countInactiveConversations, listConversations, listJobAttachments } from "@/lib/whatsapp/conversations";
-import { INACTIVE_DAYS } from "@/lib/whatsapp/triage";
+import { OWES_REPLY_HELP } from "@/lib/whatsapp/triage";
 import {
   ALERTS,
   CATEGORIES,
@@ -42,10 +42,15 @@ export const metadata: Metadata = { title: "WhatsApp — Andes" };
 
 type FilterValue = "all" | "open" | "waiting" | "unread" | "jobs" | "archived";
 
-const FILTER_TABS: { value: FilterValue; label: string; activeClass: string }[] = [
+const FILTER_TABS: { value: FilterValue; label: string; activeClass: string; hint?: string }[] = [
   { value: "all", label: "Todas", activeClass: "bg-foreground/10 text-foreground" },
   // "open" sigue en la URL (el aviso del Inicio linkea a /whatsapp?filter=open).
-  { value: "open", label: "Por responder", activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
+  {
+    value: "open",
+    label: "Por responder",
+    activeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+    hint: OWES_REPLY_HELP,
+  },
   { value: "waiting", label: "Esperando al cliente", activeClass: "bg-foreground/10 text-foreground" },
   { value: "unread", label: "No leídas", activeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
   { value: "jobs", label: "Postulaciones", activeClass: "bg-orange-500/15 text-orange-700 dark:text-orange-400" },
@@ -152,6 +157,7 @@ function FilterTabs({
           <Link
             key={tab.value}
             href={listHref(tab.value, tab.value === "jobs" ? NO_FILTERS : labels)}
+            title={tab.hint}
             className={`${chip} ${active === tab.value ? tab.activeClass : "text-foreground/60 hover:bg-foreground/5"}`}
           >
             {tab.label} ({counts[tab.value]})
@@ -320,8 +326,7 @@ export default async function WhatsAppPage({
 
       {active === "open" ? (
         <p className="text-sm text-foreground/60">
-          El último mensaje es del cliente, de los últimos {INACTIVE_DAYS} días: le debemos una respuesta. Contestá, marcala
-          como leída si no hace falta responder, o cerrala.
+          {OWES_REPLY_HELP} Contestá, usá «Marcar como respondido» en el chat si no hace falta responder, o cerrala.
         </p>
       ) : active === "waiting" ? (
         <p className="text-sm text-foreground/60">

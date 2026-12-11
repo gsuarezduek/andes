@@ -337,6 +337,28 @@ describe("owesReply / awaitsClient", () => {
     expect(owesReply({ ...base, handledAt: d("2026-12-07T09:00:00Z") }, now)).toBe(true);
   });
 
+  it("reserva vinculada Finalizada o Cancelada: no cuenta, salvo que escriba después de la devolución", () => {
+    const client = { ...base, lastOutboundAt: null }; // último entrante: 07/12 10:00
+    const endsAfter = d("2026-12-07T12:00:00Z");
+    const endedBefore = d("2026-12-07T09:00:00Z");
+    expect(owesReply({ ...client, rental: { status: "finished", endAt: endsAfter } }, now)).toBe(false);
+    expect(owesReply({ ...client, rental: { status: "cancelled", endAt: endsAfter } }, now)).toBe(false);
+    // Justo a la hora de la devolución todavía es de esa reserva.
+    expect(owesReply({ ...client, rental: { status: "finished", endAt: client.lastInboundAt } }, now)).toBe(false);
+    expect(owesReply({ ...client, rental: { status: "finished", endAt: endedBefore } }, now)).toBe(true);
+    expect(owesReply({ ...client, rental: { status: "cancelled", endAt: endedBefore } }, now)).toBe(true);
+    // Reserva vigente o sin reserva: sigue la regla de siempre.
+    expect(owesReply({ ...client, rental: { status: "active", endAt: endsAfter } }, now)).toBe(true);
+    expect(owesReply({ ...client, rental: { status: "reserved", endAt: endsAfter } }, now)).toBe(true);
+    expect(owesReply({ ...client, rental: null }, now)).toBe(true);
+  });
+
+  it("marcado como respondido: sale hasta que el cliente vuelva a escribir", () => {
+    const answered = { ...base, handledAt: base.lastInboundAt };
+    expect(owesReply(answered, now)).toBe(false);
+    expect(owesReply({ ...answered, lastInboundAt: d("2026-12-08T09:00:00Z") }, now)).toBe(true);
+  });
+
   it("sin mensajes de nadie no está en ninguno de los dos", () => {
     const empty = { lastInboundAt: null, lastOutboundAt: null, handledAt: null, archivedAt: null };
     expect(owesReply(empty, now)).toBe(false);

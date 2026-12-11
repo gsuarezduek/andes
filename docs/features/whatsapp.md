@@ -336,3 +336,12 @@ Pedido del dueño: mandarle al cliente el PDF de la confirmación (v173) sin sal
 - **Chat de prueba restaurado en producción** (`cmtq1ifuz006fn70psuvgwu2i`): Nuevo automático, sin tema automático, Cliente repetido automático, sin alertas. Se cambiaron solo esos campos, verificados antes y después; los mensajes (18) quedaron intactos.
 - Verificado: tsc, lint, build y 1556 tests. En local, a 375 px y en escritorio: revertir el estado (Perdido a mano → Cotizado), Sin tema y fuente automática persisten al recargar, sin desborde horizontal. **Sin verificar contra la IA en local** (no hay clave).
 - **Desplegado** (sin migraciones; en vivo con el deploy de d9f2f08, que incluye este commit). Falta repetir en Probar, con la IA, el comprobante en PDF y la vista previa de Cotizado.
+
+## v181 — «Por responder»: marcar como respondido y reservas terminadas
+
+- Pedido del dueño: chats que quedaban en «Por responder» solo porque lo último era del cliente (ej. `cmxdvv8bc005rmz0powrp04qn`, comprobante del 08/12 con la reserva #3438 Finalizada).
+- **«✓ Marcar como respondido»** en la cabecera del chat, visible solo mientras cuenta como por responder: escribe `handledAt` = último entrante en pantalla (`markConversationHandled`) y nada más (no toca mensajes, leído, etiquetas, alertas ni reservas). Vuelve a contar cuando el cliente escribe. Si llegó un mensaje nuevo mientras tanto, no marca y avisa. Como «Marcar leída», también lo saca de «sin respuesta» en Métricas.
+- **Reserva vinculada (`rentalId`) Finalizada o Cancelada:** no cuenta, salvo que el último mensaje del cliente sea posterior a la devolución prevista (`endAt`). Va en `owesReply` (`triage.ts`), que ahora usan igual el listado, el chat y el aviso del Inicio (`getWhatsAppReminders` pasó de `count` a filtrar con `owesReply`). Solo mira la reserva vinculada, no las demás del teléfono.
+- **Tooltip** de la pestaña y texto de la vista: `OWES_REPLY_HELP`, el mismo texto en los dos lugares.
+- Sin migraciones. tsc, lint y 1559 tests (nuevos casos de `owesReply`). Probado en local a 375 px con chats de prueba (borrados después): Finalizada sin mensajes posteriores sale, Cancelada con mensaje posterior queda, el botón saca el chat y baja el contador de la pestaña y del Inicio, sin desborde.
+- **Sin verificar en producción** el chat del ejemplo ni cuánto baja el contador (41): no hubo acceso a la base desde esta sesión. **Sin desplegar.**
