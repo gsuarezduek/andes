@@ -223,3 +223,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v183 — Caja fuerte sin «Billetera»; arqueos/conciliaciones de cada cuenta con resumen de pérdidas y sobrantes por período y detalle desplegable | [caja-cuentas](caja-cuentas.md) |
 | v184 — Caja: la comisión automática por egreso no sale sobre egresos de una categoría de comisiones ni con «Sin comisión automática» (casilla en «+ Egreso» y `skip_commission` en el MCP) | [caja-cuentas](caja-cuentas.md) |
 | v185 — WhatsApp: interruptor «Bot a cargo» por chat (contesta siempre, aunque el bot esté apagado o fuera de horario), cabecera del chat fija y sin la fila de Fuente en la lista | [whatsapp](whatsapp.md) |
+| v186 — Arqueo (Home) y «Conciliar saldo» con color según hace cuánto se hicieron (verde/naranja/rojo) y botones plegados mientras están en verde | [caja-cuentas](caja-cuentas.md) |

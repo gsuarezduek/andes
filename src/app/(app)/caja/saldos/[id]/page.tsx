@@ -213,10 +213,12 @@ export default async function AccountLedgerPage({
             ? {
                 byName: lastCount.countedByName.split(" ")[0],
                 when: shortCountWhen(lastCount.createdAt, now),
+                at: lastCount.createdAt.toISOString(),
                 status: cashCountStatus(lastCount),
               }
             : null
         }
+        serverNow={now.getTime()}
       />
 
       <CashCountHistory items={cashCounts} isCash={isCashAccount} />

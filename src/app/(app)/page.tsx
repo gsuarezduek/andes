@@ -74,6 +74,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         // Primer nombre y fecha corta: la línea "Último: …" va en un renglón.
         countedByName: lastCashCount.countedByName.split(" ")[0],
         when: shortCountWhen(lastCashCount.createdAt, now),
+        at: lastCashCount.createdAt.toISOString(),
         result: isAdmin
           ? {
               matches: lastCashCount.matches,
@@ -115,7 +116,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
         {cashAccountHref && (
           <div className="md:col-start-2 md:row-span-2 md:row-start-1">
-            <CashCountCard balance={roundCents(cashBalance)} last={lastCashCountView} />
+            <CashCountCard balance={roundCents(cashBalance)} last={lastCashCountView} serverNow={now.getTime()} />
           </div>
         )}
         {/* Buscador + acceso rápido: la pantalla más usada del día no debería

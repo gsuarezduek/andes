@@ -15,18 +15,38 @@ import {
 } from "@/lib/cash-count";
 import { parseDecimal } from "@/lib/number-input";
 import { CURRENCIES, type CurrencyTotals } from "@/lib/currency";
+import { useNow } from "@/components/ui/use-now";
+import {
+  CASH_COUNT_FRESHNESS,
+  FRESHNESS_CARD_CLASS,
+  FRESHNESS_TEXT_CLASS,
+  RECONCILIATION_FRESHNESS,
+  checkAgeText,
+  checkFreshness,
+} from "@/lib/check-freshness";
 
 export type ReconcileLast = {
   byName: string;
   when: string;
+  /** Cuándo se hizo (ISO), para el color de la tarjeta (v186). */
+  at: string;
   status: CashCountStatus;
 };
 
 const STATUS_TEXT: Record<CashCountStatus, { text: string; className: string }> = {
-  ok: { text: "✓ coincidía", className: "text-emerald-700 dark:text-emerald-400" },
-  adjusted: { text: "ajustado", className: "text-amber-700 dark:text-amber-400" },
+  ok: {
+    text: "✓ coincidía",
+    className: "text-emerald-700 dark:text-emerald-400",
+  },
+  adjusted: {
+    text: "ajustado",
+    className: "text-amber-700 dark:text-amber-400",
+  },
   reviewed: { text: "revisado", className: "text-foreground/60" },
-  pending: { text: "✗ diferencia sin revisar", className: "font-medium text-red-700 dark:text-red-400" },
+  pending: {
+    text: "✗ diferencia sin revisar",
+    className: "font-medium text-red-700 dark:text-red-400",
+  },
 };
 
 function totalsText(t: CurrencyTotals, withUsd: boolean): string {
@@ -40,17 +60,25 @@ function totalsText(t: CurrencyTotals, withUsd: boolean): string {
  * queda como pérdida o sobrante (resta o suma en Reportes), así no se arrastra
  * al próximo control. Antes de ajustar se sugiere cargar el movimiento que
  * falte, si se sabe cuál es.
+ *
+ * Color según el último control (v186): verde (botones plegados detrás de
+ * «Hacer otra conciliación»), naranja y rojo. Una conciliación es verde hasta
+ * 3 días y roja desde 7; una cuenta de efectivo usa los tiempos del arqueo del
+ * Home (6 h / 24 h). Se recalcula cada minuto, sin recargar.
  */
 export function AccountReconcileCard({
   accountId,
   isCash,
   balance,
   last,
+  serverNow,
 }: {
   accountId: string;
   isCash: boolean;
   balance: CurrencyTotals;
   last: ReconcileLast | null;
+  /** Hora del servidor (ms): el primer render usa esta, después corre sola. */
+  serverNow: number;
 }) {
   const noun = reconciliationNoun(isCash);
   const [open, setOpen] = useState(false);
@@ -62,6 +90,13 @@ export function AccountReconcileCard({
   const [cardError, setCardError] = useState<string>();
   const [done, setDone] = useState<string>();
   const [pending, startTransition] = useTransition();
+  // En verde los botones quedan plegados; «Hacer otro arqueo/otra conciliación» los abre.
+  const [expanded, setExpanded] = useState(false);
+  const now = useNow(serverNow);
+  const lastAt = last ? new Date(last.at) : null;
+  const freshness = checkFreshness(lastAt, now, isCash ? CASH_COUNT_FRESHNESS : RECONCILIATION_FRESHNESS);
+  const showActions = freshness !== "fresh" || expanded;
+  const age = lastAt ? checkAgeText(lastAt, now) : "";
 
   const hasUsd = balance.usd !== 0;
   const showUsd = hasUsd || withUsd;
@@ -79,9 +114,16 @@ export function AccountReconcileCard({
     setCardError(undefined);
     setDone(undefined);
     startTransition(async () => {
-      const res = await submitAccountReconciliation({ accountId, seen: balance, counted: null });
+      const res = await submitAccountReconciliation({
+        accountId,
+        seen: balance,
+        counted: null,
+      });
       if (res.error) setCardError(res.error);
-      else setDone(`Listo: ${noun} registrado.`);
+      else {
+        setDone(`Listo: ${noun} registrad${isCash ? "o" : "a"}.`);
+        setExpanded(false);
+      }
     });
   }
 
@@ -107,7 +149,12 @@ export function AccountReconcileCard({
       return;
     }
     startTransition(async () => {
-      const res = await submitAccountReconciliation({ accountId, seen: balance, counted, note });
+      const res = await submitAccountReconciliation({
+        accountId,
+        seen: balance,
+        counted,
+        note,
+      });
       if (res.error) {
         if (res.stale) {
           setOpen(false);
@@ -116,6 +163,7 @@ export function AccountReconcileCard({
       } else {
         setOpen(false);
         setDone("Listo: el saldo quedó ajustado a lo real.");
+        setExpanded(false);
       }
     });
   }
@@ -127,7 +175,9 @@ export function AccountReconcileCard({
   );
 
   return (
-    <section className="flex flex-col gap-2 rounded-xl border border-foreground/10 p-3">
+    <section
+      className={`flex flex-col gap-2 rounded-xl border p-3 transition-colors ${FRESHNESS_CARD_CLASS[freshness]}`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-foreground/60">
@@ -139,36 +189,62 @@ export function AccountReconcileCard({
         </div>
         <p className="shrink-0 text-right text-sm font-semibold">{totalsText(balance, hasUsd)}</p>
       </div>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg bg-emerald-600 px-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-50"
-          onClick={confirmMatch}
-          disabled={pending}
-        >
-          ✓ Coincide
-        </button>
-        <button
-          type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg border border-foreground/15 px-2 text-sm font-semibold transition-colors hover:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50"
-          onClick={openMismatch}
-          disabled={pending}
-        >
-          ✗ No coincide
-        </button>
-      </div>
+      {showActions && (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg bg-emerald-600 px-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-50"
+            onClick={confirmMatch}
+            disabled={pending}
+          >
+            ✓ Coincide
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg border border-foreground/15 bg-background px-2 text-sm font-semibold transition-colors hover:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50"
+            onClick={openMismatch}
+            disabled={pending}
+          >
+            ✗ No coincide
+          </button>
+        </div>
+      )}
       {cardError && <FormError>{cardError}</FormError>}
-      {done && !cardError && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">{done}</p>}
-      {last && !done && (
-        <p className="flex gap-1 whitespace-nowrap text-xs text-foreground/50">
+      {done && !cardError && freshness === "fresh" ? (
+        <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">{done}</p>
+      ) : last ? (
+        <p className="flex gap-1 whitespace-nowrap text-xs text-foreground/50" title={`${last.byName} · ${last.when}`}>
           <span className="min-w-0 truncate">
-            Último: {last.byName} · {last.when}
+            {freshness === "fresh" ? "✓ Hecho" : "Último"}: {last.byName} ·{" "}
+            <span className={FRESHNESS_TEXT_CLASS[freshness]}>{age}</span>
           </span>
           <span className={`shrink-0 ${STATUS_TEXT[last.status].className}`}>· {STATUS_TEXT[last.status].text}</span>
         </p>
+      ) : (
+        <p className={`text-xs ${FRESHNESS_TEXT_CLASS.overdue}`}>
+          {isCash ? "Todavía no se hizo ningún arqueo." : "Todavía no se hizo ninguna conciliación."}
+        </p>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title={isCash ? "El efectivo no coincide" : "El saldo no coincide"}>
+      {/* En verde, los botones quedan detrás de este link (v186). */}
+      {!showActions && (
+        <button
+          type="button"
+          onClick={() => {
+            setDone(undefined);
+            setExpanded(true);
+          }}
+          className="self-start text-xs font-medium text-foreground/60 underline"
+        >
+          {isCash ? "Hacer otro arqueo" : "Hacer otra conciliación"}
+        </button>
+      )}
+
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={isCash ? "El efectivo no coincide" : "El saldo no coincide"}
+      >
         <div className="flex flex-col gap-4">
           <p className="text-sm text-foreground/70">
             Andes calcula {totalsText(balance, showUsd)}.{" "}
