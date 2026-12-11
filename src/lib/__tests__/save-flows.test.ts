@@ -33,6 +33,10 @@ vi.mock("@/lib/contract-version", () => ({
   resolveSignedContractVersionId: vi.fn(async (requested?: string | null) => (requested === undefined ? "cv-current" : requested)),
 }));
 
+// El historial de cambios de auto se prueba aparte; acá solo si se registra.
+const { logVehicleChangeMock } = vi.hoisted(() => ({ logVehicleChangeMock: vi.fn() }));
+vi.mock("@/lib/rental-vehicle-changes", () => ({ logVehicleChange: logVehicleChangeMock }));
+
 import { saveHandover } from "@/app/(app)/rentals/[id]/handover/actions";
 import { saveReturn } from "@/app/(app)/rentals/[id]/return/actions";
 
@@ -86,6 +90,18 @@ beforeEach(() => {
 });
 
 describe("saveHandover", () => {
+  it("registra en el historial cuando se entrega otro auto que el asignado (v187)", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue({ id: "r1", status: "reserved", inspections: [], vehicleId: "v9" });
+    prismaMock.vehicle.findUnique.mockResolvedValue({ id: "v1" });
+
+    await saveHandover(baseInput);
+
+    expect(logVehicleChangeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ rentalId: "r1", fromVehicleId: "v9", toVehicleId: "v1", source: "employee" }),
+      tx,
+    );
+  });
+
   it("crea la inspección de entrega, activa el alquiler y marca el auto alquilado", async () => {
     prismaMock.rental.findUnique.mockResolvedValue({ id: "r1", status: "reserved", inspections: [] });
     prismaMock.vehicle.findUnique.mockResolvedValue({ id: "v1" });

@@ -31,6 +31,7 @@ export async function deleteRental(id: string): Promise<void> {
 
   await prisma.$transaction([
     prisma.rentalNote.deleteMany({ where: { rentalId: id } }),
+    prisma.rentalVehicleChange.deleteMany({ where: { rentalId: id } }),
     prisma.signatureRequest.deleteMany({ where: { rentalId: id } }),
     prisma.rentalDocument.deleteMany({ where: { rentalId: id } }),
     prisma.rentalVerification.deleteMany({ where: { rentalId: id } }),

@@ -30,6 +30,7 @@ import {
 } from "@/lib/contract";
 import type { InspectionInput, SaveResult } from "@/lib/inspection-input";
 import { resolveSignedContractVersionId } from "@/lib/contract-version";
+import { logVehicleChange } from "@/lib/rental-vehicle-changes";
 
 const optNum = z.number().nonnegative().optional();
 const pricingSchema = z
@@ -278,6 +279,18 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
         where: { id: vehicle.id },
         data: { status: "rented", currentKm: data.km },
       });
+      // Se entregó otro auto que el asignado: queda en el historial (v187).
+      await logVehicleChange(
+        {
+          rentalId: rental.id,
+          fromVehicleId: rental.vehicleId,
+          toVehicleId: vehicle.id,
+          source: "employee",
+          reason: rental.vehicleId ? "Se entregó otro auto que el asignado." : "Auto elegido en la entrega.",
+          actor: { id: user.id, name: displayName(user) },
+        },
+        tx,
+      );
       await autoUnverifyRental(tx, rental.id, "Se registró la entrega (contrato y pagos).");
 
       // Cada pago anotado en "Condiciones" queda también como ingreso en Caja,

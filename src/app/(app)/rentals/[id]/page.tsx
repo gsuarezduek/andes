@@ -31,6 +31,7 @@ import { RentalExtensionsSection } from "@/components/rentals/rental-extensions-
 import { PendingExtensionBanner } from "@/components/rentals/pending-extension-banner";
 import { PendingTotalChangeBanner } from "@/components/rentals/pending-total-change-banner";
 import { RentalTotalChangesSection } from "@/components/rentals/rental-total-changes-section";
+import { RentalVehicleChangesSection } from "@/components/rentals/rental-vehicle-changes-section";
 import { AddServiceButton } from "@/components/rentals/add-service-button";
 import { ScheduleEditSection } from "@/components/rentals/schedule-edit-section";
 import { DocumentsSection } from "@/components/rentals/documents-section";
@@ -381,6 +382,7 @@ export default async function RentalDetailPage({
         datos={
           <>
             <ClientInfoSection rental={rental} canStartHandover={canStartHandover} editableVehicles={editableVehicles} />
+            <RentalVehicleChangesSection changes={rental.vehicleChanges} autoAssigned={rental.vehicleAutoAssigned} />
             <div className="flex flex-col gap-3">
               <SectionTitle>Datos de pago y retiro</SectionTitle>
               <DateInfoSection rental={rental} />

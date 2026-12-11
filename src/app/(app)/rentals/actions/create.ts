@@ -98,6 +98,9 @@ export async function createRental(
       clientDocNumber: parsed.data.clientDocNumber ?? null,
       clientAddress: parsed.data.clientAddress ?? null,
       vehicleId: parsed.data.vehicleId ?? null,
+      // El auto lo eligió el empleado: si la reserva después se fusiona con una
+      // orden de la web, el sync no lo cambia (v187).
+      vehicleEditedAt: parsed.data.vehicleId ? new Date() : null,
       startAt,
       endAt,
       // Los lugares solo se piden en autos de terceros; en los propios los

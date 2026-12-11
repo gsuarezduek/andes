@@ -14,9 +14,9 @@ export type BusySlot = {
   startAt: Date;
   endAt: Date;
   /**
-   * El sync puede sacarla de la unidad: una reserva que eligió él y que nadie
-   * tocó todavía (`reserved` + `vehicleAutoAssigned` + sin `clientEditedAt`).
-   * Mismo criterio que `relocateClashingAutoAssignments`.
+   * El sync puede sacarla de la unidad: una reserva que eligió él y cuyo auto
+   * ningún empleado cambió (`reserved` + `vehicleAutoAssigned` + sin
+   * `vehicleEditedAt`). Mismo criterio que `relocateClashingAutoAssignments`.
    */
   movable?: boolean;
 };
@@ -148,4 +148,41 @@ export function planWebUnit(
     : { rentalId: state.rentalId, vehicleId: null, autoAssigned: false };
   const change = planUnitAssignment(current, units, busy, range, now);
   return change ?? { vehicleId: current.vehicleId, autoAssigned: current.vehicleId != null };
+}
+
+/** Lo que el sync sabe al cambiar la unidad de una reserva, para el historial. */
+export type SyncReasonContext = {
+  /** Unidad que mandó la web (`carindex`), si mandó. */
+  webUnitId: string | null;
+  /** Nombre de esa unidad (solo se usa cuando no se la pudo tomar). */
+  webUnitLabel?: string | null;
+  previousVehicleId: string | null;
+  target: UnitTarget;
+};
+
+/** Motivo legible de un cambio de unidad del sync (`RentalVehicleChange.reason`, v187). */
+export function syncChangeReason(ctx: SyncReasonContext): string {
+  const { webUnitId, target } = ctx;
+  if (webUnitId != null && target.vehicleId === webUnitId) {
+    return ctx.previousVehicleId == null ? "Unidad elegida en la web." : "La web le asignó otra unidad a la orden.";
+  }
+  if (webUnitId != null) {
+    const web = ctx.webUnitLabel ? ` (${ctx.webUnitLabel})` : "";
+    return (
+      `La unidad que eligió la web${web} está ocupada en Andes por un alquiler, un service o una reserva fija: ` +
+      (target.vehicleId ? "se eligió otra libre del modelo." : "no queda otra libre del modelo en esas fechas.")
+    );
+  }
+  if (target.vehicleId == null) return "No queda ninguna unidad libre del modelo en esas fechas.";
+  if (ctx.previousVehicleId == null) return "Asignada automáticamente: primera unidad libre del modelo.";
+  return "La unidad automática dejó de estar libre (o cambiaron el modelo o las fechas en la web): se eligió otra libre.";
+}
+
+/** Motivo de una reserva automática que se movió porque la web le dio su unidad a otra orden. */
+export function relocationReason(ownerWpBookingId: number | null, movedTo: string | null): string {
+  const order = ownerWpBookingId != null ? `la orden ${ownerWpBookingId}` : "otra orden";
+  return (
+    `La web le dio esta unidad a ${order}: ` +
+    (movedTo ? "se pasó a otra libre del modelo." : "no queda otra libre del modelo en esas fechas.")
+  );
 }

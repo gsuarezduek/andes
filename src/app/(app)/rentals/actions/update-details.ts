@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap";
+import { displayName } from "@/lib/user-display";
+import { logVehicleChange } from "@/lib/rental-vehicle-changes";
 import { updateSchema, zodFieldErrors, type FormState } from "./schemas";
 
 /**
@@ -17,7 +19,7 @@ export async function updateRentalDetails(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
 
   const parsed = updateSchema.safeParse({
     rentalId: formData.get("rentalId"),
@@ -92,20 +94,38 @@ export async function updateRentalDetails(
     }
   }
 
-  await prisma.rental.update({
-    where: { id: rental.id },
-    data: {
-      clientName: parsed.data.clientName,
-      clientEmail: parsed.data.clientEmail ?? null,
-      clientPhone: parsed.data.clientPhone ?? null,
-      clientDocNumber: parsed.data.clientDocNumber ?? null,
-      clientAddress: parsed.data.clientAddress ?? null,
-      vehicleId: parsed.data.vehicleId ?? null,
-      // Desde acá el vehículo es elección del empleado, no del sync (v133).
-      vehicleAutoAssigned: false,
-      // A partir de esta edición, el sync no vuelve a pisar los datos del cliente.
-      clientEditedAt: new Date(),
-    },
+  // Solo si el empleado cambió el auto pasa a ser elección suya (el sync ya no
+  // lo toca). Corregir los datos del cliente no fija la unidad automática
+  // (v187: antes la dejaba fija y el sync no podía reubicarla).
+  const nextVehicleId = parsed.data.vehicleId ?? null;
+  const vehicleChanged = nextVehicleId !== rental.vehicleId;
+  await prisma.$transaction(async (tx) => {
+    await tx.rental.update({
+      where: { id: rental.id },
+      data: {
+        clientName: parsed.data.clientName,
+        clientEmail: parsed.data.clientEmail ?? null,
+        clientPhone: parsed.data.clientPhone ?? null,
+        clientDocNumber: parsed.data.clientDocNumber ?? null,
+        clientAddress: parsed.data.clientAddress ?? null,
+        ...(vehicleChanged ? { vehicleId: nextVehicleId, vehicleAutoAssigned: false, vehicleEditedAt: new Date() } : {}),
+        // A partir de esta edición, el sync no vuelve a pisar los datos del cliente.
+        clientEditedAt: new Date(),
+      },
+    });
+    if (vehicleChanged) {
+      await logVehicleChange(
+        {
+          rentalId: rental.id,
+          fromVehicleId: rental.vehicleId,
+          toVehicleId: nextVehicleId,
+          source: "employee",
+          reason: "Cambiado a mano en el detalle de la reserva.",
+          actor: { id: user.id, name: displayName(user) },
+        },
+        tx,
+      );
+    }
   });
 
   revalidatePath(`/rentals/${rental.id}`);

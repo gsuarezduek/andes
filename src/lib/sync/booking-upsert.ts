@@ -15,6 +15,8 @@ import { extensionExtraDays } from "@/lib/rental-extension";
 import { shouldTrackTotalChange, totalDifference } from "@/lib/rental-total-change";
 import { AUTO_IMPORT_CREATOR_LABEL } from "@/lib/cash";
 import { planAutoAssignment, relocateClashingAutoAssignments, resolveWebUnit } from "./unit-assignment";
+import { syncChangeReason, type UnitTarget } from "./unit-assignment-plan";
+import { logSyncVehicleChange, vehicleLabels } from "@/lib/rental-vehicle-changes";
 
 /** ¿Cambió un importe (Decimal de Prisma | null vs. número | null)? */
 function decimalChanged(prev: { toString(): string } | null, next: number | null): boolean {
@@ -82,6 +84,7 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
         ...booking,
       },
     });
+    await logSyncAssignment(rental.id, vehicleId, null, target);
     if (vehicleId != null && target.vehicleId === vehicleId) {
       await relocateClashingAutoAssignments(vehicleId, { startAt, endAt }, rental.id);
     }
@@ -190,9 +193,9 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
       : "skipped";
   }
 
-  // Si el empleado ya editó la reserva a mano, el sync no pisa los datos del
-  // cliente ni el vehículo asignado (VikRentCar deja de ser la verdad de esos
-  // campos para esta reserva).
+  // Si el empleado (o el cliente, desde la pantalla de firma) ya editó los
+  // datos del cliente, el sync no los pisa (VikRentCar deja de ser la verdad
+  // de esos campos para esta reserva). El vehículo va aparte, más abajo.
   const edited = existing.clientEditedAt != null;
   const clientData = edited
     ? {}
@@ -208,30 +211,22 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
   // se calculó arriba (se reusa también para la extensión en reservas `active`).
   const datesData = datesEdited ? {} : { startAt, endAt };
   const range = datesEdited ? { startAt: existing.startAt, endAt: existing.endAt } : { startAt, endAt };
-  // El vehículo tampoco se pisa si fue editado. Una unidad concreta de la web
-  // manda, salvo que en Andes ya esté ocupada por algo que no se puede mover
-  // (v158: ahí se elige otra libre). Sin unidad de la web, el sync elige una
-  // libre o revisa la que eligió antes (v133); nunca saca una asignación de la
-  // web ni de un empleado.
-  let vehicleData: { vehicleId?: string | null; vehicleAutoAssigned?: boolean } = {};
-  let takesWebUnit = false;
-  if (!edited && vehicleId != null) {
-    const target = await resolveWebUnit(
-      vehicleId,
-      b.idcar,
-      { rentalId: existing.id, vehicleId: existing.vehicleId, autoAssigned: existing.vehicleAutoAssigned },
-      range,
-    );
-    vehicleData = { vehicleId: target.vehicleId, vehicleAutoAssigned: target.autoAssigned };
-    takesWebUnit = target.vehicleId === vehicleId;
-  } else if (!edited) {
-    const auto = await planAutoAssignment(
-      { rentalId: existing.id, vehicleId: existing.vehicleId, autoAssigned: existing.vehicleAutoAssigned },
-      b.idcar,
-      range,
-    );
-    if (auto) vehicleData = { vehicleId: auto.vehicleId, vehicleAutoAssigned: auto.autoAssigned };
+  // El vehículo no se pisa si un empleado lo eligió a mano (`vehicleEditedAt`;
+  // v187: antes lo congelaba cualquier edición de los datos del cliente). Una
+  // unidad concreta de la web manda, salvo que en Andes ya esté ocupada por
+  // algo que no se puede mover (v158: ahí se elige otra libre). Sin unidad de
+  // la web, el sync elige una libre o revisa la que eligió antes (v133); nunca
+  // saca una asignación de la web ni de un empleado.
+  const vehicleLocked = existing.vehicleEditedAt != null;
+  const current = { rentalId: existing.id, vehicleId: existing.vehicleId, autoAssigned: existing.vehicleAutoAssigned };
+  let target: UnitTarget | null = null; // null = no tocar el vehículo
+  if (!vehicleLocked && vehicleId != null) {
+    target = await resolveWebUnit(vehicleId, b.idcar, current, range);
+  } else if (!vehicleLocked) {
+    target = await planAutoAssignment(current, b.idcar, range);
   }
+  const vehicleData = target ? { vehicleId: target.vehicleId, vehicleAutoAssigned: target.autoAssigned } : {};
+  const takesWebUnit = vehicleId != null && target?.vehicleId === vehicleId;
   const placesEdited = existing.placesEditedAt != null;
   const { bookingPickupPlace: _pickupPlace, bookingReturnPlace: _returnPlace, ...bookingRest } = booking;
   const placesData = placesEdited ? {} : { bookingPickupPlace: _pickupPlace, bookingReturnPlace: _returnPlace };
@@ -253,6 +248,7 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
       ...placesData,
     },
   });
+  if (target) await logSyncAssignment(existing.id, vehicleId, existing.vehicleId, target);
   if (takesWebUnit && vehicleId != null) await relocateClashingAutoAssignments(vehicleId, range, existing.id);
   // Si VikRentCar cambió el total o lo pagado, una verificación previa ya no
   // describe la reserva (ver `autoUnverifyRental`).
@@ -460,4 +456,28 @@ async function resolveVehicleId(
     select: { id: true },
   });
   return v?.id ?? null;
+}
+
+/**
+ * Deja en el historial de la reserva (v187) el cambio de unidad que hizo el
+ * sync, con el motivo. `webUnitId` es la unidad que mandó la web, si mandó.
+ */
+async function logSyncAssignment(
+  rentalId: string,
+  webUnitId: string | null,
+  previousVehicleId: string | null,
+  target: UnitTarget,
+): Promise<void> {
+  if (target.vehicleId === previousVehicleId) return;
+  const webUnitTaken = webUnitId != null && target.vehicleId === webUnitId;
+  const webUnitLabel =
+    webUnitId != null && !webUnitTaken
+      ? await vehicleLabels([webUnitId]).then((m) => m.get(webUnitId), () => null)
+      : null;
+  await logSyncVehicleChange({
+    rentalId,
+    fromVehicleId: previousVehicleId,
+    toVehicleId: target.vehicleId,
+    reason: syncChangeReason({ webUnitId, webUnitLabel, previousVehicleId, target }),
+  });
 }

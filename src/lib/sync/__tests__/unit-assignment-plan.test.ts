@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { pickFreeUnit, planUnitAssignment, planWebUnit, type BusySlot } from "@/lib/sync/unit-assignment-plan";
+import {
+  pickFreeUnit,
+  planUnitAssignment,
+  planWebUnit,
+  relocationReason,
+  syncChangeReason,
+  type BusySlot,
+} from "@/lib/sync/unit-assignment-plan";
 
 const d = (iso: string) => new Date(iso);
 const NOW = d("2026-12-02T12:00:00Z");
@@ -149,5 +156,46 @@ describe("planWebUnit (v158)", () => {
       vehicleId: "u1",
       autoAssigned: false,
     });
+  });
+});
+
+describe("syncChangeReason / relocationReason (v187)", () => {
+  const auto = (vehicleId: string | null) => ({ vehicleId, autoAssigned: vehicleId != null });
+
+  it("unidad de la web tomada", () => {
+    expect(syncChangeReason({ webUnitId: "u1", previousVehicleId: null, target: { vehicleId: "u1", autoAssigned: false } })).toBe(
+      "Unidad elegida en la web.",
+    );
+    expect(syncChangeReason({ webUnitId: "u1", previousVehicleId: "u2", target: { vehicleId: "u1", autoAssigned: false } })).toBe(
+      "La web le asignó otra unidad a la orden.",
+    );
+  });
+
+  it("unidad de la web ocupada: nombra la unidad y dice si hubo otra libre", () => {
+    expect(
+      syncChangeReason({ webUnitId: "u1", webUnitLabel: "KWID OE · AI594OE", previousVehicleId: null, target: auto("u2") }),
+    ).toBe(
+      "La unidad que eligió la web (KWID OE · AI594OE) está ocupada en Andes por un alquiler, un service o una reserva fija: se eligió otra libre del modelo.",
+    );
+    expect(syncChangeReason({ webUnitId: "u1", previousVehicleId: "u1", target: auto(null) })).toContain(
+      "no queda otra libre del modelo en esas fechas.",
+    );
+  });
+
+  it("asignación automática sin unidad de la web", () => {
+    expect(syncChangeReason({ webUnitId: null, previousVehicleId: null, target: auto("u1") })).toBe(
+      "Asignada automáticamente: primera unidad libre del modelo.",
+    );
+    expect(syncChangeReason({ webUnitId: null, previousVehicleId: "u1", target: auto("u2") })).toContain("dejó de estar libre");
+    expect(syncChangeReason({ webUnitId: null, previousVehicleId: "u1", target: auto(null) })).toBe(
+      "No queda ninguna unidad libre del modelo en esas fechas.",
+    );
+  });
+
+  it("reubicación por una orden de la web", () => {
+    expect(relocationReason(3433, "u2")).toBe("La web le dio esta unidad a la orden 3433: se pasó a otra libre del modelo.");
+    expect(relocationReason(null, null)).toBe(
+      "La web le dio esta unidad a otra orden: no queda otra libre del modelo en esas fechas.",
+    );
   });
 });

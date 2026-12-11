@@ -1,10 +1,12 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { logSyncVehicleChange } from "@/lib/rental-vehicle-changes";
 import {
   BLOCKING_RENTAL_STATUSES,
   pickFreeUnit,
   planUnitAssignment,
   planWebUnit,
+  relocationReason,
   type AssignmentChange,
   type AssignmentState,
   type BusySlot,
@@ -50,7 +52,7 @@ async function busySlots(vehicleIds: string[], range: DateRange): Promise<BusySl
       startAt: true,
       endAt: true,
       vehicleAutoAssigned: true,
-      clientEditedAt: true,
+      vehicleEditedAt: true,
     },
   });
   return rows.map((r) => ({
@@ -59,7 +61,7 @@ async function busySlots(vehicleIds: string[], range: DateRange): Promise<BusySl
     status: r.status,
     startAt: r.startAt,
     endAt: r.endAt,
-    movable: r.status === "reserved" && r.vehicleAutoAssigned && r.clientEditedAt == null,
+    movable: r.status === "reserved" && r.vehicleAutoAssigned && r.vehicleEditedAt == null,
   }));
 }
 
@@ -103,7 +105,7 @@ export async function resolveWebUnit(
  * La web mandó una unidad concreta para una reserva: si choca con reservas a
  * las que el sync les había elegido esa misma unidad, se las mueve a otra
  * libre (o quedan sin vehículo, con la alerta del Home). Nunca toca una
- * asignación de la web ni de un empleado (`clientEditedAt`).
+ * asignación de la web ni de un empleado (`vehicleEditedAt`).
  */
 export async function relocateClashingAutoAssignments(
   vehicleId: string,
@@ -114,7 +116,7 @@ export async function relocateClashingAutoAssignments(
     where: {
       vehicleId,
       vehicleAutoAssigned: true,
-      clientEditedAt: null,
+      vehicleEditedAt: null,
       status: "reserved",
       id: { not: ownerRentalId },
       startAt: { lt: range.endAt },
@@ -123,6 +125,8 @@ export async function relocateClashingAutoAssignments(
     select: { id: true, bookingWpCarId: true, startAt: true, endAt: true },
     orderBy: { startAt: "asc" },
   });
+  if (clashing.length === 0) return;
+  const owner = await prisma.rental.findUnique({ where: { id: ownerRentalId }, select: { wpBookingId: true } });
   for (const r of clashing) {
     const change = await planAutoAssignment(
       { rentalId: r.id, vehicleId, autoAssigned: true },
@@ -135,6 +139,12 @@ export async function relocateClashingAutoAssignments(
       await prisma.rental.update({
         where: { id: r.id },
         data: { vehicleId: next.vehicleId, vehicleAutoAssigned: next.autoAssigned },
+      });
+      await logSyncVehicleChange({
+        rentalId: r.id,
+        fromVehicleId: vehicleId,
+        toVehicleId: next.vehicleId,
+        reason: relocationReason(owner?.wpBookingId ?? null, next.vehicleId),
       });
     }
   }

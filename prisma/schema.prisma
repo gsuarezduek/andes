@@ -324,6 +324,7 @@ model User {
   createdRentalNotes             RentalNote[]                @relation("RentalNoteCreator")
   createdWhatsAppChatNotes       WhatsAppChatNote[]          @relation("WhatsAppChatNoteCreator")
   resolvedRentalNotes            RentalNote[]                @relation("RentalNoteResolver")
+  rentalVehicleChanges           RentalVehicleChange[]       @relation("RentalVehicleChangeActor")
   verifiedRentals                Rental[]                    @relation("RentalVerifier")
   createdRoomBookings            RoomBooking[]               @relation("RoomBookingCreator")
   verifiedRoomBookings           RoomBooking[]               @relation("RoomBookingVerifier")
@@ -697,6 +698,41 @@ model RentalNote {
 }
 
 /// Historial (solo se agrega, nunca se edita) de verificaciones de una reserva:
+/// Historial (solo se agrega) de los cambios de auto de una reserva (v187):
+/// quién lo cambió (el sync o un empleado), de qué unidad a cuál y por qué.
+/// Los nombres de los autos quedan congelados como texto: sobreviven a que se
+/// renombre o archive la unidad.
+model RentalVehicleChange {
+  id String @id @default(cuid())
+
+  rentalId String @map("rental_id")
+  rental   Rental @relation(fields: [rentalId], references: [id])
+
+  fromVehicleId   String? @map("from_vehicle_id")
+  fromVehicleName String? @map("from_vehicle_name")
+  toVehicleId     String? @map("to_vehicle_id")
+  toVehicleName   String? @map("to_vehicle_name")
+
+  source RentalVehicleChangeSource
+  reason String?                   @db.Text
+
+  // Nombre congelado (ver Inspection.userName). Sin usuario = el sync.
+  createdById   String? @map("created_by_id")
+  createdBy     User?   @relation("RentalVehicleChangeActor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String  @map("created_by_name")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([rentalId])
+  @@map("rental_vehicle_changes")
+}
+
+enum RentalVehicleChangeSource {
+  sync
+  employee
+}
+
+/// Historial (solo se agrega, nunca se edita) de verificaciones de una reserva:
 /// quién la verificó / le quitó la verificación y cuándo. `auto_unverified` lo
 /// genera el sistema cuando cambia algo de plata de una reserva ya verificada
 /// (`byName` = "Sistema", `reason` dice qué cambió).
@@ -865,8 +901,13 @@ model Rental {
   bookingWpCarId            Int?      @map("booking_wp_car_id")
   // La unidad la eligió el sync (no vino de la web ni la cargó un empleado):
   // solo estas se reubican si la web después ocupa esa unidad o cambian las
-  // fechas. Se apaga cuando la web manda una unidad concreta o se edita a mano.
+  // fechas. Se apaga cuando la web manda una unidad concreta o un empleado
+  // cambia el auto.
   vehicleAutoAssigned       Boolean   @default(false) @map("vehicle_auto_assigned")
+  // Un empleado eligió el auto a mano (v187): desde ahí el sync no lo toca. Va
+  // aparte de `clientEditedAt`, que solo congela los datos del cliente: antes,
+  // corregir el teléfono dejaba fija también la unidad.
+  vehicleEditedAt           DateTime? @map("vehicle_edited_at")
   bookingPickupPlace        String?   @map("booking_pickup_place") // idplace → places.name
   bookingReturnPlace        String?   @map("booking_return_place") // idreturnplace → places.name
   // Opcionales de VikRentCar (wp_vikrentcar_optionals). Los packs de km → accesorios
@@ -922,6 +963,7 @@ model Rental {
   documents             RentalDocument[]
   signatureRequests     SignatureRequest[]
   teamNotes             RentalNote[]
+  vehicleChanges        RentalVehicleChange[]
   cashMovements         CashMovement[]
   maintenanceLogs       MaintenanceLog[]
   whatsAppConversations WhatsAppConversation[]
@@ -2902,7 +2944,7 @@ model WhatsAppConversation {
 
   // El bot responde mientras esté true. Se apaga solo al escalar a un
   // humano (ver WhatsAppBotEscalation) o a mano desde el hilo.
-  botEnabled Boolean @default(true) @map("bot_enabled")
+  botEnabled     Boolean   @default(true) @map("bot_enabled")
   // Delegado al bot a mano desde el chat ("Bot a cargo", v185): el bot
   // contesta aunque esté apagado para toda la cuenta, fuera de horario y
   // aunque haya escrito una persona. Se corta al escalar o al tomar el control.
