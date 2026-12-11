@@ -235,3 +235,12 @@ Mejora 7 del spec de alertas. Migración `competitor_seasons`: `CompetitorSeason
 - **Pendiente del spec de alertas:** solo el digest por email y el webhook (5), que dependen de la casilla remitente en Resend.
 - **Desplegado** el 2026-12-02 (deploy de `0372138`).
 
+
+## v189 — Costo de un service: «Queda a deber» o «Ya se pagó» (desde qué cuenta y a quién)
+
+Pedido del dueño: al cerrar un service desde la reserva solo se podía cargar el costo como deuda a un proveedor/asociado (v95), sin poder decir que se pagó en el momento, ni desde qué cuenta, ni a una cuenta de gastos varios como «Otros».
+- El campo del costo (`MaintenanceCostField`, ex `MaintenanceDebtAccountField`) suma el selector **«¿Cómo se pagó?»**: **Queda a deber** (lo de v95, con «No cargar deuda») o **Ya se pagó**: Origen (cuenta propia, obligatorio), Destino opcional (proveedores, asociados o Varios) y Categoría opcional. Vale para el cierre de service de la reserva y para Mantenimiento en la ficha del auto.
+- «Ya se pagó» crea un **egreso de Caja**, con la comisión del medio de pago (`syncExpenseCommission`), igual que «+ Egreso». Si el Destino es un proveedor/asociado, además le anota la deuda: deuda + pago, y su cuenta corriente queda en cero.
+- Server: `prepareMaintenanceCost`/`writeMaintenanceCost`/`getMaintenanceCostOptions` en `src/lib/maintenance-debt.ts` (reemplazan `buildMaintenanceDebt`). El Origen excluye Bitcoin y las «Solo Finanzas» que no ve quien carga (`financeOnlyAccountIds`). Las dos acciones pasaron a transacción interactiva. El cierre de service ahora toma la reserva con `updateMany` condicionado a `out_of_service`, así un doble envío no carga el costo dos veces.
+- El egreso no se vincula a la reserva de service (igual que la deuda) y toma la fecha de carga, no la de vuelta del auto.
+- tsc, lint, 1606 tests (+6 en `maintenance-cost.test.ts`) y build en verde. Verificado con Playwright a 375px como empleado contra la base local: Efectivo → «Otros» con categoría, Efectivo → proveedor (deuda + egreso) y la ficha del auto sin destino (datos de prueba borrados). Sin migración. **Sin desplegar todavía.**

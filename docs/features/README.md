@@ -226,3 +226,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v186 — Arqueo (Home) y «Conciliar saldo» con color según hace cuánto se hicieron (verde/naranja/rojo) y botones plegados mientras están en verde | [caja-cuentas](caja-cuentas.md) |
 | v187 — Sync: editar los datos del cliente ya no fija la unidad automática (`vehicleEditedAt`) + «Historial del auto» de cada reserva (sync y empleados) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v188 — Reservas vencidas sin entregar: alerta en el Home y «Cancelar reserva» (admin) que conserva pagos y notas | [reservas](reservas.md) |
+| v189 — Costo de un service o mantenimiento: «Queda a deber» (deuda al proveedor) o «Ya se pagó» (egreso desde una cuenta propia a un proveedor, asociado u «Otros») | [vehiculos](vehiculos.md) |

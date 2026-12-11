@@ -53,6 +53,7 @@ import { getConversationForRental, isSessionWindowOpen } from "@/lib/whatsapp/co
 import { getQuickReplySetup, NO_QUICK_REPLIES } from "@/lib/whatsapp/quick-replies";
 import { ConversationThread } from "@/components/whatsapp/conversation-thread";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
 
 export const metadata: Metadata = { title: "Alquiler — Andes" };
 
@@ -181,16 +182,8 @@ export default async function RentalDetailPage({
     parentId: m.parentId,
   }));
   // Para "volver a poner en servicio": el costo queda como deuda del
-  // proveedor/asociado (cuenta corriente de Caja), nunca como egreso propio.
-  const serviceAccounts = rawPaymentMethods
-    .filter((m) => m.ownership === "provider" || m.ownership === "associate")
-    .map((m) => ({
-    id: m.id,
-    name: m.name,
-    requiresNote: m.requiresNote,
-    ownership: m.ownership,
-    parentId: m.parentId,
-  }));
+  // proveedor/asociado o, si ya se pagó, como egreso de una cuenta propia.
+  const serviceCostOptions = rental.status === "out_of_service" ? await getMaintenanceCostOptions(canSeeFinanceOnly) : null;
 
   // Pestaña "WhatsApp": solo si esta reserva tiene una conversación vinculada
   // (link manual, ver linkRental en /whatsapp/[id]) — la mayoría de las
@@ -236,7 +229,7 @@ export default async function RentalDetailPage({
               vehicleId={rental.vehicleId!}
               currentKm={rental.vehicle?.currentKm ?? null}
               mode="close"
-              accounts={serviceAccounts}
+              costOptions={serviceCostOptions ?? undefined}
             />
           )}
           {canAddPayment && <AddPaymentButton rentalId={rental.id} paymentMethods={paymentMethods} usdRate={usdRate} pendingBalance={balance} />}

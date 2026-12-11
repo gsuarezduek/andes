@@ -3,14 +3,15 @@
 import { useState } from "react";
 import { TextField, SelectField, TextareaField } from "@/components/ui/fields";
 import { formatDateInput } from "@/lib/datetime";
-import { MaintenanceDebtAccountField, type DebtAccountOption } from "./maintenance-debt-account-field";
+import { MaintenanceCostField } from "./maintenance-cost-field";
+import { EMPTY_MAINTENANCE_COST_OPTIONS, type MaintenanceCostOptions } from "@/lib/maintenance-cost";
 
 export type MaintenanceTypeOption = { value: string; label: string };
 
 /**
  * Campos del formulario de service/arreglo (tipo, fecha, km, costo, lugar,
- * descripción y, si hay costo, a qué proveedor se le debe — el costo queda
- * como deuda en su cuenta corriente, ver `buildMaintenanceDebt`) — antes copiado tres
+ * descripción y, si hay costo, si queda a deber o ya se pagó y desde qué
+ * cuenta — ver `prepareMaintenanceCost`) — antes copiado tres
  * veces (ficha del vehículo, acceso rápido del header de la reserva, y el
  * bloque que daba de baja el auto) con un className hecho a mano en cada
  * una. `types` deja elegir qué opciones ofrece el <select> (el acceso
@@ -22,14 +23,14 @@ export function MaintenanceFormFields({
   types,
   defaultType,
   currentKm,
-  debtAccounts = [],
+  costOptions = EMPTY_MAINTENANCE_COST_OPTIONS,
   showCost = true,
 }: {
   types: MaintenanceTypeOption[];
   defaultType?: string;
   currentKm?: number | null;
-  /** Proveedores/asociados a los que se les puede cargar la deuda del costo. */
-  debtAccounts?: DebtAccountOption[];
+  /** Cuentas y categorías para cargar el costo (deuda o pago en el momento). */
+  costOptions?: MaintenanceCostOptions;
   showCost?: boolean;
 }) {
   const [cost, setCost] = useState("");
@@ -61,7 +62,7 @@ export function MaintenanceFormFields({
       </div>
       <TextField id="place" label="Lugar / taller" placeholder="Opcional" />
       <TextareaField id="description" label="Descripción" required rows={2} placeholder="Ej. cambio de aceite y filtros" />
-      {hasCost && <MaintenanceDebtAccountField accounts={debtAccounts} />}
+      {hasCost && <MaintenanceCostField options={costOptions} />}
     </>
   );
 }

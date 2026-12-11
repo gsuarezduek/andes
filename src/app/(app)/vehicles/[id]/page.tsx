@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
-import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui/badge";
 import { SectionTitle } from "@/components/ui/section-title";
 import { KmChart } from "@/components/vehicle/km-chart";
@@ -23,6 +22,7 @@ import { OwnerContractsSection } from "@/components/owner-contract/owner-contrac
 import { SavedBanner } from "@/components/ui/saved-banner";
 import { ButtonLink } from "@/components/ui/button";
 import { currentOwnerContract } from "@/lib/owner-contract";
+import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
 
 export const metadata: Metadata = { title: "Vehículo — Andes" };
 
@@ -42,17 +42,8 @@ export default async function VehicleDetailPage({
   if (!vehicle) notFound();
 
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
-  // El costo de un mantenimiento queda como deuda del proveedor/asociado
-  // (cuenta corriente de Caja), nunca como egreso de una cuenta propia.
-  const debtAccounts = await prisma.paymentMethod.findMany({
-    where: {
-      active: true,
-      ownership: { in: ["provider", "associate"] },
-      ...(canSeeFinanceOnly ? {} : { financeOnly: false }),
-    },
-    orderBy: { ordering: "asc" },
-    select: { id: true, name: true, requiresNote: true, ownership: true, parentId: true },
-  });
+  // Costo de un mantenimiento: deuda al proveedor o pago en el momento.
+  const costOptions = await getMaintenanceCostOptions(canSeeFinanceOnly);
 
   const activeDamages = vehicle.damages.filter((d) => !d.repaired);
   const activeNotes = vehicle.teamNotes.filter((n) => !n.resolvedAt);
@@ -163,7 +154,7 @@ export default async function VehicleDetailPage({
             isAdmin={isAdmin}
             currentKm={vehicle.currentKm}
             logs={vehicle.maintenanceLogs}
-            debtAccounts={debtAccounts}
+            costOptions={costOptions}
           />
         }
         contrato={

@@ -10,7 +10,8 @@ import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { maintenanceTypeLabels } from "@/lib/labels";
 import { parseDecimal } from "@/lib/number-input";
 import { vehicleDisplayName } from "@/lib/vehicle-ui";
-import { buildMaintenanceDebt } from "@/lib/maintenance-debt";
+import { prepareMaintenanceCost, readMaintenanceCostForm, writeMaintenanceCost } from "@/lib/maintenance-debt";
+import { hasFinanceAccess } from "@/lib/user-permissions";
 
 const optNum = z.preprocess(
   (v) => (v === "" || v == null ? undefined : Number(v)),
@@ -103,8 +104,6 @@ const closeSchema = z.object({
   date: z.string().min(1),
   km: optNum,
   cost: optCost,
-  accountId: z.string().optional(),
-  accountNote: z.string().trim().max(300).optional(),
 });
 
 /**
@@ -112,9 +111,9 @@ const closeSchema = z.object({
  * `markVehicleService` en esta misma reserva. El auto vuelve a `available`
  * (con el service reprogramado si correspondía) y la reserva placeholder
  * pasa a `cancelled` con la fecha real de vuelta — sin importar si tardó más
- * o menos de lo estimado. El costo final (si lo hay) se carga como deuda
- * al proveedor/asociado (cuenta corriente de Caja) — el pago real se anota
- * después desde Caja, ver `buildMaintenanceDebt`.
+ * o menos de lo estimado. El costo final (si lo hay) queda como deuda al
+ * proveedor/asociado o, si ya se pagó, como egreso de una cuenta propia
+ * (v189) — ver `prepareMaintenanceCost`.
  */
 export async function returnVehicleFromService(
   rentalId: string,
@@ -127,8 +126,6 @@ export async function returnVehicleFromService(
     date: formData.get("date"),
     km: formData.get("km"),
     cost: formData.get("cost"),
-    accountId: formData.get("accountId") || undefined,
-    accountNote: formData.get("accountNote") || undefined,
   });
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0]?.message ?? "Datos inválidos.");
@@ -159,25 +156,32 @@ export async function returnVehicleFromService(
   });
   if (!log) throw new Error("No se encontró el registro de service/arreglo de esta reserva.");
 
-  // "No cargar deuda": el costo queda en el mantenimiento pero la deuda se
-  // registra aparte con una compensación (ver MaintenanceDebtAccountField).
-  const debt =
-    data.cost != null && data.cost > 0 && formData.get("skipDebt") !== "on"
-      ? await buildMaintenanceDebt({
-          accountId: data.accountId,
-          accountNote: data.accountNote,
+  // Deuda al proveedor, egreso de una cuenta propia o nada ("No cargar deuda").
+  const actor = { id: user.id, name: displayName(user) };
+  const cost =
+    data.cost != null
+      ? await prepareMaintenanceCost({
+          form: readMaintenanceCostForm(formData),
           amount: data.cost,
           description: `${maintenanceTypeLabels[log.type]} — ${vehicleDisplayName(vehicle)}: ${log.description}`,
-          user: { id: user.id, name: displayName(user) },
+          user: actor,
+          canSeeFinanceOnly: hasFinanceAccess(user.role, user.owner),
         })
       : null;
 
-  await prisma.$transaction([
-    prisma.maintenanceLog.update({
+  await prisma.$transaction(async (tx) => {
+    // Candado contra un doble envío: solo cierra (y carga el costo) quien
+    // encuentra la reserva todavía en service.
+    const closed = await tx.rental.updateMany({
+      where: { id: rentalId, status: "out_of_service" },
+      data: { status: "cancelled", endAt: mendozaWallTimeToUtc(`${data.date}T12:00`) },
+    });
+    if (closed.count === 0) throw new Error("Esta reserva ya no está en service.");
+    await tx.maintenanceLog.update({
       where: { id: log.id },
       data: { cost: data.cost ?? log.cost },
-    }),
-    prisma.vehicle.update({
+    });
+    await tx.vehicle.update({
       where: { id: vehicleId },
       data: {
         status: "available",
@@ -192,15 +196,9 @@ export async function returnVehicleFromService(
           ? { serviceSnoozedUntilKm: null, serviceSnoozedUntil: null, serviceSnoozedByName: null }
           : {}),
       },
-    }),
-    // La reserva placeholder ya cumplió su función: se cierra con la fecha
-    // real de vuelta (no la estimada al bloquear el auto en VikRentCar).
-    prisma.rental.update({
-      where: { id: rentalId },
-      data: { status: "cancelled", endAt: mendozaWallTimeToUtc(`${data.date}T12:00`) },
-    }),
-    ...(debt ? [prisma.cashMovement.create({ data: debt })] : []),
-  ]);
+    });
+    await writeMaintenanceCost(tx, cost, actor);
+  });
 
   revalidatePath(`/vehicles/${vehicleId}`);
   revalidatePath(`/rentals/${rentalId}`);

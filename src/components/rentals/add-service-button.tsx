@@ -9,7 +9,8 @@ import { ServiceIcon } from "@/components/ui/icons";
 import { formatDateInput } from "@/lib/datetime";
 import { markVehicleService, returnVehicleFromService } from "@/app/(app)/rentals/[id]/service-actions";
 import { MaintenanceFormFields } from "@/components/vehicle/maintenance-form-fields";
-import { MaintenanceDebtAccountField, type DebtAccountOption } from "@/components/vehicle/maintenance-debt-account-field";
+import { MaintenanceCostField } from "@/components/vehicle/maintenance-cost-field";
+import { EMPTY_MAINTENANCE_COST_OPTIONS, type MaintenanceCostOptions } from "@/lib/maintenance-cost";
 
 const SERVICE_TYPES = [
   { value: "service", label: "Service" },
@@ -24,8 +25,8 @@ const SERVICE_TYPES = [
  * - **open** (reserva `reserved`, sin entrega): registra el motivo y deja el
  *   auto y la reserva "en service" — sin costo todavía, se carga al cerrar.
  * - **close** (reserva `out_of_service`): el auto vuelve a estar disponible.
- *   El costo final, si lo hay, se carga como deuda al proveedor/asociado
- *   (cuenta corriente de Caja); el pago real se anota después desde Caja.
+ *   El costo final, si lo hay, queda como deuda al proveedor/asociado o, si
+ *   ya se pagó, como egreso de una cuenta propia (v189).
  *
  * El envío se maneja a mano (en vez de `<form action>` nativo): así el modal
  * se queda abierto mientras la acción corre y sólo se cierra si termina bien.
@@ -35,14 +36,14 @@ export function AddServiceButton({
   vehicleId,
   currentKm,
   mode,
-  accounts,
+  costOptions,
 }: {
   rentalId: string;
   vehicleId: string;
   currentKm: number | null;
   mode: "open" | "close";
-  /** Solo para `mode="close"`: proveedores/asociados a los que cargar la deuda. */
-  accounts?: DebtAccountOption[];
+  /** Solo para `mode="close"`: cuentas y categorías para cargar el costo. */
+  costOptions?: MaintenanceCostOptions;
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -167,7 +168,7 @@ export function AddServiceButton({
         ) : (
           <CloseServiceForm
             currentKm={currentKm}
-            accounts={accounts ?? []}
+            costOptions={costOptions ?? EMPTY_MAINTENANCE_COST_OPTIONS}
             error={error}
             pending={pending}
             onCancel={closeModal}
@@ -181,14 +182,14 @@ export function AddServiceButton({
 
 function CloseServiceForm({
   currentKm,
-  accounts,
+  costOptions,
   error,
   pending,
   onCancel,
   onSubmit,
 }: {
   currentKm: number | null;
-  accounts: DebtAccountOption[];
+  costOptions: MaintenanceCostOptions;
   error: string | undefined;
   pending: boolean;
   onCancel: () => void;
@@ -200,8 +201,8 @@ function CloseServiceForm({
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <p className="text-xs text-foreground/60">
-        El auto vuelve a estar <strong>disponible</strong>. Si hubo un costo final, queda como
-        deuda en la cuenta corriente del proveedor — el pago se anota después desde Caja.
+        El auto vuelve a estar <strong>disponible</strong>. Si hubo un costo final, indicá si
+        queda a deber al proveedor o si ya se pagó, y desde qué cuenta.
       </p>
       <div className="grid grid-cols-2 gap-3">
         <TextField id="date" label="Fecha de vuelta" type="date" required defaultValue={formatDateInput(new Date())} />
@@ -217,7 +218,7 @@ function CloseServiceForm({
         value={cost}
         onChange={(e) => setCost(e.target.value)}
       />
-      {hasCost && <MaintenanceDebtAccountField accounts={accounts} />}
+      {hasCost && <MaintenanceCostField options={costOptions} />}
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2">
         <Button type="button" variant="secondary" className="flex-1" onClick={onCancel} disabled={pending}>

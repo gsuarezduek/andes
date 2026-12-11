@@ -9,7 +9,8 @@ import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { maintenanceTypeLabels } from "@/lib/labels";
 import { parseDecimal } from "@/lib/number-input";
 import { vehicleDisplayName } from "@/lib/vehicle-ui";
-import { buildMaintenanceDebt } from "@/lib/maintenance-debt";
+import { prepareMaintenanceCost, readMaintenanceCostForm, writeMaintenanceCost } from "@/lib/maintenance-debt";
+import { hasFinanceAccess } from "@/lib/user-permissions";
 
 const optInt = z.preprocess(
   (v) => (v === "" || v == null ? undefined : Number(v)),
@@ -27,10 +28,8 @@ const schema = z.object({
   cost: optCost,
   place: z.string().trim().optional(),
   description: z.string().trim().min(1),
-  // Si hay costo, a qué proveedor/asociado se le debe: queda como deuda en su
-  // cuenta corriente de Caja (ver `buildMaintenanceDebt`), no como egreso.
-  accountId: z.string().optional(),
-  accountNote: z.string().trim().max(300).optional(),
+  // Si hay costo, deuda al proveedor o egreso de una cuenta propia: lo lee
+  // aparte `readMaintenanceCostForm`.
 });
 
 export async function createMaintenance(vehicleId: string, formData: FormData) {
@@ -42,8 +41,6 @@ export async function createMaintenance(vehicleId: string, formData: FormData) {
     cost: formData.get("cost"),
     place: formData.get("place"),
     description: formData.get("description"),
-    accountId: formData.get("accountId") || undefined,
-    accountNote: formData.get("accountNote") || undefined,
   });
   if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Datos inválidos.");
   const { cost } = parsed.data;
@@ -54,21 +51,21 @@ export async function createMaintenance(vehicleId: string, formData: FormData) {
   });
   if (!vehicle) throw new Error("El vehículo no existe.");
 
-  // "No cargar deuda": el costo queda en el mantenimiento pero la deuda se
-  // registra aparte con una compensación (ver MaintenanceDebtAccountField).
-  const debt =
-    cost != null && cost > 0 && formData.get("skipDebt") !== "on"
-      ? await buildMaintenanceDebt({
-          accountId: parsed.data.accountId,
-          accountNote: parsed.data.accountNote,
+  // Deuda al proveedor, egreso de una cuenta propia o nada ("No cargar deuda").
+  const actor = { id: user.id, name: displayName(user) };
+  const prepared =
+    cost != null
+      ? await prepareMaintenanceCost({
+          form: readMaintenanceCostForm(formData),
           amount: cost,
           description: `${maintenanceTypeLabels[parsed.data.type]} — ${vehicleDisplayName(vehicle)}: ${parsed.data.description}`,
-          user: { id: user.id, name: displayName(user) },
+          user: actor,
+          canSeeFinanceOnly: hasFinanceAccess(user.role, user.owner),
         })
       : null;
 
-  await prisma.$transaction([
-    prisma.maintenanceLog.create({
+  await prisma.$transaction(async (tx) => {
+    await tx.maintenanceLog.create({
       data: {
         vehicleId,
         type: parsed.data.type,
@@ -78,26 +75,24 @@ export async function createMaintenance(vehicleId: string, formData: FormData) {
         place: parsed.data.place || null,
         description: parsed.data.description,
       },
-    }),
+    });
     // Al registrar un service con km, reprogramar el próximo service según el
     // intervalo del vehículo y avanzar el km actual si corresponde.
-    ...(parsed.data.type === "service" && parsed.data.km != null
-      ? [
-          prisma.vehicle.update({
-            where: { id: vehicleId },
-            data: {
-              ...(vehicle.serviceIntervalKm ? { nextServiceKm: parsed.data.km + vehicle.serviceIntervalKm } : {}),
-              // Service hecho: la alerta pospuesta ya no aplica.
-              serviceSnoozedUntilKm: null,
-              serviceSnoozedUntil: null,
-              serviceSnoozedByName: null,
-              ...(parsed.data.km > vehicle.currentKm ? { currentKm: parsed.data.km } : {}),
-            },
-          }),
-        ]
-      : []),
-    ...(debt ? [prisma.cashMovement.create({ data: debt })] : []),
-  ]);
+    if (parsed.data.type === "service" && parsed.data.km != null) {
+      await tx.vehicle.update({
+        where: { id: vehicleId },
+        data: {
+          ...(vehicle.serviceIntervalKm ? { nextServiceKm: parsed.data.km + vehicle.serviceIntervalKm } : {}),
+          // Service hecho: la alerta pospuesta ya no aplica.
+          serviceSnoozedUntilKm: null,
+          serviceSnoozedUntil: null,
+          serviceSnoozedByName: null,
+          ...(parsed.data.km > vehicle.currentKm ? { currentKm: parsed.data.km } : {}),
+        },
+      });
+    }
+    await writeMaintenanceCost(tx, prepared, actor);
+  });
 
   revalidatePath(`/vehicles/${vehicleId}`);
   revalidatePath("/caja");
