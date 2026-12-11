@@ -100,4 +100,4 @@ Caso real: un huésped canceló en Booking y la estadía seguía confirmada, sin
 - **Botón «Marcar como cancelada»** en la ficha de las estadías importadas (solo admins; `CancelImportedBookingButton` + `setImportedBookingCancelled` en `rooms/actions.ts`). Confirma en un `<Modal>` y avisa si hay movimientos en Caja (cobros o garantías), que no se tocan. La ficha muestra «Cancelada a mano por X · fecha». «Restaurar estadía» deshace solo una cancelación hecha a mano; la que vino del calendario la sigue mandando el sync.
 - **El sync no la resucita:** con `cancelledManuallyAt` seteado, aunque el evento siga en el feed, queda cancelada (`syncRoomFeed`).
 - Migración `20261211162752_room_booking_manual_cancel` (`cancelled_manually_at`, `cancelled_manually_by_name`, nombre congelado sin relación, igual que `datesEditedByName`).
-- tsc/lint/tests en verde (+3 en `sync.test.ts`). Probado en el navegador a 375 px (cancelar y restaurar) con datos locales.
+- tsc/lint/tests en verde (+3 en `sync.test.ts`). Probado en el navegador a 375 px (cancelar y restaurar) con datos locales. **Desplegado en Railway (11/12/2026).**
