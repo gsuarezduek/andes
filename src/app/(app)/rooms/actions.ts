@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
+import { hasAdminAccess } from "@/lib/user-permissions";
 import { syncCommission } from "@/lib/commissions-sync";
 import { syncAutoInvoice } from "@/lib/auto-invoice";
 import { validateFeedUrl, FEED_SOURCES, roomSourceLabels } from "@/lib/rooms/feed-url";
@@ -291,6 +292,45 @@ export async function setManualBookingCancelled(bookingId: string, cancelled: bo
   revalidatePath(`/rooms/${b.roomId}`);
   revalidatePath(`/rooms/${b.roomId}/bookings/${bookingId}`);
   revalidatePath("/calendar");
+}
+
+/**
+ * Cancela / restaura a mano una estadía IMPORTADA (Airbnb/Booking). Para lo
+ * que el sync no detecta: desde el día de entrada la plataforma saca la
+ * estadía del iCal aunque el huésped esté alojado, así que una cancelación de
+ * último momento o un no-show quedaban como confirmados (v182). Solo admins.
+ * Restaurar solo deshace una cancelación hecha a mano: la que vino del
+ * calendario la sigue mandando el sync.
+ */
+export async function setImportedBookingCancelled(bookingId: string, cancelled: boolean): Promise<FormState> {
+  const user = await requireUser();
+  if (!hasAdminAccess(user.role)) return { error: "Solo un administrador puede cancelar una estadía de Airbnb/Booking." };
+  const b = await prisma.roomBooking.findUnique({ where: { id: bookingId } });
+  if (!b) return { error: "La reserva no existe." };
+  if (b.source === "manual") return { error: "Esta reserva se cancela con el botón de reservas manuales." };
+  if (cancelled) {
+    if (b.status === "cancelled") return { error: "La estadía ya está cancelada." };
+    await prisma.roomBooking.update({
+      where: { id: bookingId },
+      data: {
+        status: "cancelled",
+        cancelledAt: new Date(),
+        cancelledManuallyAt: new Date(),
+        cancelledManuallyByName: displayName(user),
+      },
+    });
+  } else {
+    if (!b.cancelledManuallyAt) return { error: "Esta cancelación vino del calendario; no se restaura desde acá." };
+    await prisma.roomBooking.update({
+      where: { id: bookingId },
+      data: { status: "confirmed", cancelledAt: null, cancelledManuallyAt: null, cancelledManuallyByName: null },
+    });
+  }
+  revalidatePath(`/rooms/${b.roomId}`);
+  revalidatePath(`/rooms/${b.roomId}/bookings/${bookingId}`);
+  revalidatePath("/calendar");
+  revalidatePath("/rooms");
+  return { ok: cancelled ? "Estadía cancelada." : "Estadía restaurada." };
 }
 
 // ---------------------------------------------------------------------------

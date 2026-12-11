@@ -92,3 +92,12 @@ Bug real (H.Priv 1): un huésped reservó 2→9/12 y después extendió con otra
 - El evento unido trae la entrada corrida (6 en vez de 9): se corrige en la ficha con "Corregir fechas" (v117) o se cargan los datos en la fila 9→28 desde la ficha de la habitación. Pendiente posible: que el sync no cree una fila nueva por día con la cascada de Booking (hoy queda oculta, pero suma filas).
 - tsc/lint/tests en verde (+5 en `mirrors.test.ts`). Sin migración. **Desplegado en Railway (09/12/2026).**
 
+
+## v182 — Cancelar a mano una estadía de Airbnb/Booking
+
+Caso real: un huésped canceló en Booking y la estadía seguía confirmada, sin forma de sacarla. El sync solo cancela las que desaparecen del iCal **antes** del día de entrada (`shouldCancelMissingBooking`): desde ese día la plataforma las saca aunque el huésped esté alojado, así que una cancelación de último momento o un no-show quedaban trabados.
+
+- **Botón «Marcar como cancelada»** en la ficha de las estadías importadas (solo admins; `CancelImportedBookingButton` + `setImportedBookingCancelled` en `rooms/actions.ts`). Confirma en un `<Modal>` y avisa si hay movimientos en Caja (cobros o garantías), que no se tocan. La ficha muestra «Cancelada a mano por X · fecha». «Restaurar estadía» deshace solo una cancelación hecha a mano; la que vino del calendario la sigue mandando el sync.
+- **El sync no la resucita:** con `cancelledManuallyAt` seteado, aunque el evento siga en el feed, queda cancelada (`syncRoomFeed`).
+- Migración `20261211162752_room_booking_manual_cancel` (`cancelled_manually_at`, `cancelled_manually_by_name`, nombre congelado sin relación, igual que `datesEditedByName`).
+- tsc/lint/tests en verde (+3 en `sync.test.ts`). Probado en el navegador a 375 px (cancelar y restaurar) con datos locales.

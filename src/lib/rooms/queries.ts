@@ -284,6 +284,9 @@ export async function getBookingDetail(roomId: string, bookingId: string) {
     verifiedAt: booking.verifiedAt,
     verifiedByName: booking.verifiedByName,
     verifications: booking.verifications,
+    cancelledManually: booking.cancelledManuallyAt
+      ? { at: booking.cancelledManuallyAt, byName: booking.cancelledManuallyByName }
+      : null,
     datesEdited: booking.datesEditedAt
       ? {
           at: booking.datesEditedAt,

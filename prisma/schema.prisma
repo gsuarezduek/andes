@@ -3608,6 +3608,14 @@ model RoomBooking {
   status      RoomBookingStatus @default(confirmed)
   cancelledAt DateTime?         @map("cancelled_at")
 
+  // Cancelada a mano por un admin en una importada (Airbnb/Booking): una
+  // cancelación de último momento o un no-show que el sync no detecta (desde
+  // el día de entrada la plataforma saca la estadía del iCal, ver
+  // `shouldCancelMissingBooking`). Con esto seteado, el sync ya no la vuelve a
+  // poner como confirmada aunque el evento siga en el feed.
+  cancelledManuallyAt     DateTime? @map("cancelled_manually_at")
+  cancelledManuallyByName String?   @map("cancelled_manually_by_name")
+
   notes String? @db.Text
 
   // Total pactado de la estadía (opcional; lo carga una persona, el sync nunca lo toca).

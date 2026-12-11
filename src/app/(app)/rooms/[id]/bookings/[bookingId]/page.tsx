@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { SavedBanner } from "@/components/ui/saved-banner";
 import { ResendCheckInButton } from "@/components/rooms/resend-check-in-button";
+import { CancelImportedBookingButton } from "@/components/rooms/cancel-imported-booking-button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { BookingForm } from "@/components/rooms/booking-form";
 import { RoomPaymentForm } from "@/components/rooms/room-payment-form";
@@ -40,7 +41,7 @@ export default async function RoomBookingPage({
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
   const detail = await getBookingDetail(id, bookingId);
   if (!detail) notFound();
-  const { booking: b, room, payments, guarantees, checkIn, mirrored, overlaps, verifiedAt, verifiedByName, verifications, datesEdited } = detail;
+  const { booking: b, room, payments, guarantees, checkIn, mirrored, overlaps, verifiedAt, verifiedByName, verifications, datesEdited, cancelledManually } = detail;
 
   const [rawPaymentMethods, usdRateInfo, usdHistory] = await Promise.all([
     prisma.paymentMethod.findMany({
@@ -106,8 +107,14 @@ export default async function RoomBookingPage({
         ) : null}
         {imported ? (
           <p className="text-xs text-foreground/50">
-            Viene del calendario de {roomSourceLabels[b.source]}. La cancelación se maneja desde ahí; acá podés anotar huésped, notas y
-            cobros. Las fechas las manda {roomSourceLabels[b.source]} hasta el día de entrada; desde ahí, si están mal, se corrigen abajo.
+            Viene del calendario de {roomSourceLabels[b.source]}. La cancelación se maneja desde ahí (si no se refleja acá, un admin
+            puede marcarla como cancelada abajo); acá podés anotar huésped, notas y cobros. Las fechas las manda{" "}
+            {roomSourceLabels[b.source]} hasta el día de entrada; desde ahí, si están mal, se corrigen abajo.
+          </p>
+        ) : null}
+        {cancelledManually ? (
+          <p className="text-xs text-foreground/50">
+            Cancelada a mano{cancelledManually.byName ? ` por ${cancelledManually.byName}` : ""} · {formatDateTime(cancelledManually.at)}
           </p>
         ) : null}
         {datesEdited ? (
@@ -201,6 +208,15 @@ export default async function RoomBookingPage({
               {b.status === "cancelled" ? "Restaurar reserva" : "Cancelar reserva"}
             </Button>
           </form>
+        ) : isAdmin && (b.status === "confirmed" || cancelledManually) ? (
+          <div>
+            <CancelImportedBookingButton
+              bookingId={bookingId}
+              sourceLabel={roomSourceLabels[b.source]}
+              cancelled={b.status === "cancelled"}
+              paymentsCount={payments.length + guarantees.length}
+            />
+          </div>
         ) : null}
         {detail.createdByName ? <p className="text-xs text-foreground/40">Cargada por {detail.createdByName}</p> : null}
       </section>

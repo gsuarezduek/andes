@@ -42,7 +42,8 @@ async function fetchIcal(url: string): Promise<string> {
  * desaparecieron del feed (solo las que todavía no empezaron — Airbnb y
  * Booking sacan del feed las estadías desde el día de entrada, y eso no es una
  * cancelación; ver `shouldCancelMissingBooking`).
- * Nunca pisa lo cargado por una persona (notas, total, cobros). Si el feed no
+ * Nunca pisa lo cargado por una persona (notas, total, cobros, fechas
+ * corregidas, cancelación a mano). Si el feed no
  * se pudo leer o no es un iCal válido, NO se cancela nada.
  */
 export async function syncRoomFeed(feedId: string): Promise<FeedSyncResult> {
@@ -77,9 +78,12 @@ export async function syncRoomFeed(feedId: string): Promise<FeedSyncResult> {
 
   for (const ev of parsed.events) {
     seen.add(ev.uid);
-    const status = ev.cancelled ? ("cancelled" as const) : ("confirmed" as const);
-    const isBlock = isBlockEvent(source, ev.summary);
     const current = byUid.get(ev.uid);
+    // Cancelada a mano por un admin (no-show, cancelación que el feed no
+    // refleja): el sync ya no la vuelve a confirmar.
+    const status =
+      ev.cancelled || current?.cancelledManuallyAt ? ("cancelled" as const) : ("confirmed" as const);
+    const isBlock = isBlockEvent(source, ev.summary);
     if (!current) {
       await prisma.roomBooking.create({
         data: {
