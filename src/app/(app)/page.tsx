@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/contract";
 import { getHomeTasks, isTaskOverdue, isTaskDueToday } from "@/lib/tasks";
 import { ButtonLink } from "@/components/ui/button";
 import { HomeSearch } from "@/components/home-search";
-import { formatDateTime, formatTime } from "@/lib/datetime";
+import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
 import { paymentBorderClass } from "@/lib/rental-ui";
 import { computeRentalPayments, paymentAccent } from "@/lib/rental-payments";
 import { vehicleDisplayName, vehicleLabelWithPlate } from "@/lib/vehicle-ui";
@@ -98,6 +98,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     alerts.overdueReturns.length > 0 ||
     alerts.upcomingServices.length > 0 ||
     alerts.unassigned.length > 0 ||
+    alerts.staleReservations.length > 0 ||
     alerts.unpaidFinished.length > 0 ||
     cashCountIssues.length > 0 ||
     whatsapp.today.length > 0 ||
@@ -212,6 +213,36 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   </span>
                 </Link>
               ),
+            )}
+            {/* Reservas vencidas sin entregar: agrupadas, para no llenar el
+                Home si se acumulan (v188). Se cancelan desde el detalle. */}
+            {alerts.staleReservations.length > 0 && (
+              <details className="rounded-lg border border-amber-500/30 bg-amber-500/5 text-sm">
+                <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+                  <span className="font-medium text-amber-700 dark:text-amber-400">Reservas vencidas sin entregar</span>
+                  <span className="text-right text-foreground/70">
+                    {alerts.staleReservations.length} · cancelalas o fusionalas desde el detalle
+                  </span>
+                </summary>
+                <ul className="flex flex-col border-t border-amber-500/20">
+                  {alerts.staleReservations.map((r) => (
+                    <li key={r.id}>
+                      <Link
+                        href={`/rentals/${r.id}`}
+                        className="flex flex-col gap-0.5 px-4 py-2 hover:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                      >
+                        <span className="min-w-0 truncate font-medium sm:font-normal">
+                          {r.clientName}
+                          {r.wpBookingId != null ? <span className="text-foreground/50"> · #{r.wpBookingId}</span> : null}
+                        </span>
+                        <span className="shrink-0 text-xs text-foreground/70 sm:text-right sm:text-sm">
+                          {r.vehicle ? `${vehicleDisplayName(r.vehicle)} · ` : ""}retiro {formatDate(r.startAt)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
           </div>
         </Section>

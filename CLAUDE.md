@@ -143,7 +143,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v187.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v189.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -159,6 +159,7 @@ Así este archivo no vuelve a crecer:
 - Cargar en Configuración → Medios de pago el ajuste de saldo de Stripe (v44, en `caja-cuentas.md`) y el de los 4 asociados (v70).
 - Prender el cierre automático de WhatsApp en Bot → Bandeja (OK dado, 919 a cerrar) y confirmar que «Marcar leída» saca un chat de «Por responder» (v161).
 - Borrar de Políticas del bot el tema «Tarifas de traslado (retiro/devolución en el aeropuerto)»: el monto ahora sale de la web (v162).
+- Revisar las 12 reservas vencidas sin entregar que lista el Home y cancelarlas, fusionarlas o borrarlas (v188).
 - Correr «Revisar montos fijos» en WhatsApp → Plantillas para pasar los montos escritos a mano a variables (v154).
 - WhatsApp v175: cargar en Configuración → Medios de pago, en la referencia de cada cuenta propia, CBU/CVU y alias (para comparar el destinatario de los comprobantes), y el % de seña en Bot → Etiquetas (vacío = no se compara contra la seña).
 - Varias secciones del historial dicen "sin desplegar todavía" y pueden estar desactualizadas: antes de asumir algo de producción, confirmarlo (por ejemplo, `npx prisma migrate status` contra Railway).

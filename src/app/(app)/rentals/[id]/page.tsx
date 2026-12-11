@@ -37,6 +37,7 @@ import { ScheduleEditSection } from "@/components/rentals/schedule-edit-section"
 import { DocumentsSection } from "@/components/rentals/documents-section";
 import { InspectionsSection } from "@/components/rentals/inspections-section";
 import { DangerZoneSection } from "@/components/rentals/danger-zone-section";
+import { CancelReservationSection } from "@/components/rentals/cancel-reservation-section";
 import { MergeDuplicateSection } from "@/components/rentals/merge-duplicate-section";
 import { BookingNoteSection } from "@/components/rentals/booking-note-section";
 import { BookingReceiptsSection } from "@/components/rentals/booking-receipts-section";
@@ -504,6 +505,17 @@ export default async function RentalDetailPage({
           confirmación) no entra cómodo en la mitad de una pantalla chica. */}
       {(canMergeDuplicate || (isAdmin && rental.inspections.length === 0)) && (
         <div className="flex flex-col gap-3 sm:flex-row">
+          {/* Cancelar (admin): una reserva que no se va a entregar queda
+              "Cancelado" con sus pagos y notas, sin borrarla (v188). */}
+          {isAdmin && rental.status === "reserved" && rental.inspections.length === 0 && (
+            <div className="sm:flex-1">
+              <CancelReservationSection
+                rentalId={rental.id}
+                clientName={rental.clientName}
+                fromVikRentCar={rental.origin === "vikrentcar"}
+              />
+            </div>
+          )}
           {/* ¿Es un duplicado? (admin): la reserva que se cargó en VikRentCar
               solo para bloquear el auto, mientras el alquiler real se entregó
               con otra carga en Andes. */}

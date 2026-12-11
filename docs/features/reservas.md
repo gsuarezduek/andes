@@ -88,3 +88,12 @@ Pedido del dueño, para que el detalle de la reserva arranque por lo importante.
 - **Comprobante de la reserva:** el PDF de v173 pasa del pie de "Datos de pago y retiro" al encabezado, como link chico debajo del estado (a la derecha, a la altura de "VikRentCar · orden #…"). Despliega Español / Português / English (el idioma de la reserva va marcado), cada uno descarga directo y el menú se cierra (`ConfirmationMenu`). No se muestra en los bloqueos de service.
 - **Verificación:** deja de ser la tarjeta de arriba de todo y pasa al pie de "Notas del equipo", debajo de "Agregar nota", en una línea ("✓ Verificada · nombre · fecha" con "Quitar", o "Sin verificar por un admin" con un botón chico). `VerificationSection` suma `variant="inline"`; habitaciones sigue con la tarjeta. `TeamNotesSection` suma `footer` opcional (las notas de vehículos no cambian). Mismas acciones, permisos e historial.
 - tsc/lint/1523 tests en verde. Probado a 375px en local como admin, claro y oscuro: menú, descarga en portugués, verificar y quitar. **Desplegado** en Railway el 10/12/2026.
+
+## v188 — Reservas vencidas sin entregar: alerta en el Home y «Cancelar reserva»
+
+En producción había 12 reservas "reservadas" con la fecha ya pasada, desde mayo (no-shows, duplicados de un alquiler que se cargó aparte, dos con pagos). No había forma de cerrarlas sin borrarlas.
+
+- **Home:** una alerta ámbar plegada, «Reservas vencidas sin entregar (N)», con cliente, orden, auto y retiro de cada una, que lleva al detalle (`staleReservations` en `getDashboardData`: `reserved` con `endAt` pasado). Las vencidas sin auto dejan de figurar como «Reserva sin vehículo».
+- **«Cancelar reserva»** (admin, `cancelRental` en `rentals/actions/cancel.ts`): en el pie del detalle, junto a «¿Es un duplicado?» y «Eliminar reserva», solo para reservas sin entregar. La deja «Cancelado» conservando pagos y notas, con un motivo opcional que queda como nota resuelta del equipo. Si es de la web, avisa que hay que cancelarla también en VikRentCar. El sync no la vuelve a "reservada". Revalida Reportes.
+- Sin migración. **Verificado:** tsc, lint, build y tests (`cancel-rental.test.ts`). En local a 375px con Playwright: alerta, cancelación con motivo y nota guardada. Datos de prueba borrados.
+- **Pendiente del dueño:** revisar las 12 de producción y cancelarlas, fusionarlas o borrarlas.

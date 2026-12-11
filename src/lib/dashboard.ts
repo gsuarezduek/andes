@@ -25,6 +25,7 @@ export async function getDashboardData() {
     overdueReturns,
     serviceCandidates,
     unassigned,
+    staleReservations,
     conditionSettings,
     unpaidFinished,
   ] = await Promise.all([
@@ -49,7 +50,16 @@ export async function getDashboardData() {
     prisma.rental.findMany({
       // Solo confirmadas: una standby sin confirmar es prematura para asignarle
       // unidad; se ve igual en el calendario/listado en naranja.
-      where: { status: "reserved", vehicleId: null, bookingConfirmed: true },
+      // Las vencidas van en "Reservas vencidas sin entregar" (v188), no acá.
+      where: { status: "reserved", vehicleId: null, bookingConfirmed: true, endAt: { gte: now } },
+      orderBy: { startAt: "asc" },
+    }),
+    // Reservas que siguen "reservadas" con la devolución ya pasada: nunca se
+    // entregaron ni se cancelaron (no-shows, duplicados). Un admin las cancela,
+    // las fusiona o las borra desde el detalle (v188).
+    prisma.rental.findMany({
+      where: { status: "reserved", endAt: { lt: now } },
+      include: { vehicle: true },
       orderBy: { startAt: "asc" },
     }),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { serviceOverdueRedPercent: true } }),
@@ -85,6 +95,6 @@ export async function getDashboardData() {
       outOfService,
       counts: { rented: rented.length, available: available.length, outOfService: outOfService.length },
     },
-    alerts: { overdueReturns, upcomingServices, unassigned: unassignedAlerts, unpaidFinished },
+    alerts: { overdueReturns, upcomingServices, unassigned: unassignedAlerts, staleReservations, unpaidFinished },
   };
 }
