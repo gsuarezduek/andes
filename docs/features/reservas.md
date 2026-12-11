@@ -96,4 +96,5 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - **Home:** una alerta ámbar plegada, «Reservas vencidas sin entregar (N)», con cliente, orden, auto y retiro de cada una, que lleva al detalle (`staleReservations` en `getDashboardData`: `reserved` con `endAt` pasado). Las vencidas sin auto dejan de figurar como «Reserva sin vehículo».
 - **«Cancelar reserva»** (admin, `cancelRental` en `rentals/actions/cancel.ts`): en el pie del detalle, junto a «¿Es un duplicado?» y «Eliminar reserva», solo para reservas sin entregar. La deja «Cancelado» conservando pagos y notas, con un motivo opcional que queda como nota resuelta del equipo. Si es de la web, avisa que hay que cancelarla también en VikRentCar. El sync no la vuelve a "reservada". Revalida Reportes.
 - Sin migración. **Verificado:** tsc, lint, build y tests (`cancel-rental.test.ts`). En local a 375px con Playwright: alerta, cancelación con motivo y nota guardada. Datos de prueba borrados.
+- **Desplegado en Railway el 11/12/2026** (deploy de `9e4b40a`).
 - **Pendiente del dueño:** revisar las 12 de producción y cancelarlas, fusionarlas o borrarlas.
