@@ -64,11 +64,21 @@ describe("buildConditionLines", () => {
       airportDelivery: { car: 27500, truck: 33000 },
     });
     expect(lines).toEqual([
-      "Pack de km adicional (200 km): $20000 en autos; $35000 en camionetas por pack.",
+      "Pack de km adicional (200 km c/u, de 1 a 20 packs por alquiler): $20000 en autos; $35000 en camionetas por pack.",
       "Hora extra: 10% de la tarifa diaria por cada hora.",
       "Recargo al pagar con tarjeta en la web: 0%.",
       "Entrega o retiro en un hotel de la Ciudad de Mendoza: $27500 en autos; $33000 en camionetas por tramo.",
       "Entrega o retiro en el aeropuerto de Mendoza: $27500 en autos; $33000 en camionetas por tramo (retiro y devolución se cobran por separado).",
     ]);
+  });
+
+  it("para el bot: nombra los modelos que pagan como camioneta si la franquicia no los nombró", () => {
+    const base = { kmPerDay: null, extraKmRate: null, deductibleReduced: null, kmPack: { car: 25000, truck: 35000 } };
+    const models = ["Chevrolet Spin", "VW Amarok"];
+    expect(
+      buildConditionLines({ ...base, deductible: 600000, truck: { deductible: 600000, deductibleReduced: null, models } }),
+    ).toContain("Cuentan como camioneta: Chevrolet Spin, VW Amarok.");
+    const named = buildConditionLines({ ...base, deductible: 600000, truck: { deductible: 900000, deductibleReduced: null, models } });
+    expect(named.filter((l) => l.includes("Chevrolet Spin"))).toHaveLength(1);
   });
 });

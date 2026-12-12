@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth-helpers";
+import { getTemplateContext } from "@/lib/whatsapp/template-values";
+import { KmPackWebAlert } from "@/components/settings/km-pack-web-alert";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
@@ -212,7 +214,7 @@ export default async function WhatsAppPage({
   // Bot de IA y entrenamiento: visible para cualquier empleado, no solo admin
   // — es entrenamiento en equipo, no una función administrativa.
   const botConfig = await prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
-  const [allConversations, botDocuments, botEscalations, inactiveCount] = await Promise.all([
+  const [allConversations, botDocuments, botEscalations, inactiveCount, templateContext] = await Promise.all([
     listConversations(botConfig, sort),
     prisma.whatsAppBotDocument.findMany({
       orderBy: { createdAt: "desc" },
@@ -226,6 +228,8 @@ export default async function WhatsAppPage({
       },
     }),
     countInactiveConversations(),
+    // Variables `{{…}}` de Políticas y Ejemplos con los valores de hoy (v194).
+    getTemplateContext(),
   ]);
   const archived = allConversations.filter((c) => c.archivedAt != null);
   // Los CV van en su propia bandeja, fuera de la comercial.
@@ -285,7 +289,13 @@ export default async function WhatsAppPage({
               bookingLinkMinutes={botConfig.bookingLinkMinutes}
             />
           }
-          policies={<PoliciesEditor policies={botConfig.policies as { topic: string; text: string }[]} />}
+          policies={
+            <PoliciesEditor
+              policies={botConfig.policies as { topic: string; text: string }[]}
+              context={templateContext}
+              notice={<KmPackWebAlert />}
+            />
+          }
           security={
             <SecurityForm
               blockedWords={botConfig.blockedWords as string[]}
@@ -305,7 +315,9 @@ export default async function WhatsAppPage({
               }}
             />
           }
-          examples={<ExamplesEditor examples={botConfig.examples as { question: string; answer: string }[]} />}
+          examples={
+            <ExamplesEditor examples={botConfig.examples as { question: string; answer: string }[]} context={templateContext} />
+          }
           inbox={
             <InboxSettingsPanel
               config={inboxSettings(botConfig)}

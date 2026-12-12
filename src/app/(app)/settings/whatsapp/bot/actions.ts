@@ -1,6 +1,8 @@
 "use server";
 
 import { getBotGeneralConditions } from "@/lib/whatsapp/bot/general-conditions";
+import { getTemplateContext } from "@/lib/whatsapp/template-values";
+import { fillBotTexts, logBotVariableMisses } from "@/lib/whatsapp/bot/variables";
 import { getBotPriceList } from "@/lib/whatsapp/bot/price-list";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth-helpers";
@@ -345,11 +347,12 @@ export async function testBotPlayground(
         }
       : { role: t.role, content: t.content },
   );
-  const [config, knowledgeBlock, conditions, priceList] = await Promise.all([
+  const [config, knowledgeBlock, conditions, priceList, templateContext] = await Promise.all([
     getOrCreateConfig(),
     buildKnowledgeBlock(),
     getBotGeneralConditions(),
     getBotPriceList(),
+    getTemplateContext(),
   ]);
 
   // `check_availability` es dato de negocio real, no sensible — se ejercita
@@ -372,7 +375,13 @@ export async function testBotPlayground(
   );
   if (receiptReply) return { reply: receiptReply, escalate: false, outcome: "none", direct: true, statusPreview: null };
 
-  const examples = config.examples as BotExample[];
+  // Mismas variables que el bot real (v194): `{{pack_km:auto}}`… con los valores de hoy.
+  const filled = fillBotTexts(
+    { policies: config.policies as { topic: string; text: string }[], examples: config.examples as BotExample[] },
+    templateContext,
+  );
+  logBotVariableMisses(filled.missing, "Probar");
+  const examples = filled.examples;
   const startedAt = Date.now();
   try {
     const result = await generateBotReply({
@@ -387,7 +396,7 @@ export async function testBotPlayground(
       knowledgeBlock,
       conditions,
       priceList,
-      policies: config.policies as { topic: string; text: string }[],
+      policies: filled.policies,
       contextLine: `Este es un mensaje de prueba desde el panel de Configuración — no es un cliente real. ${todayContextLine()}`,
       transcript,
       tools,

@@ -15,13 +15,15 @@ import { QualityPanel } from "@/components/whatsapp-bot/quality-panel";
 import { Playground } from "@/components/whatsapp-bot/playground";
 import { InboxSettingsPanel } from "@/components/whatsapp-bot/inbox-settings-panel";
 import { inboxSettings } from "@/lib/whatsapp/inbox-settings";
+import { getTemplateContext } from "@/lib/whatsapp/template-values";
+import { KmPackWebAlert } from "@/components/settings/km-pack-web-alert";
 
 export const metadata: Metadata = { title: "Bot de WhatsApp — Andes" };
 
 export default async function WhatsAppBotSettingsPage() {
   await requireAdmin();
 
-  const [config, documents, escalations, inactiveCount] = await Promise.all([
+  const [config, documents, escalations, inactiveCount, templateContext] = await Promise.all([
     prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} }),
     prisma.whatsAppBotDocument.findMany({
       orderBy: { createdAt: "desc" },
@@ -35,6 +37,8 @@ export default async function WhatsAppBotSettingsPage() {
       },
     }),
     countInactiveConversations(),
+    // Las mismas variables que las plantillas rápidas, con los valores de hoy (v194).
+    getTemplateContext(),
   ]);
 
   return (
@@ -58,7 +62,13 @@ export default async function WhatsAppBotSettingsPage() {
             bookingLinkMinutes={config.bookingLinkMinutes}
           />
         }
-        policies={<PoliciesEditor policies={config.policies as { topic: string; text: string }[]} />}
+        policies={
+          <PoliciesEditor
+            policies={config.policies as { topic: string; text: string }[]}
+            context={templateContext}
+            notice={<KmPackWebAlert />}
+          />
+        }
         security={
           <SecurityForm
             blockedWords={config.blockedWords as string[]}
@@ -76,7 +86,9 @@ export default async function WhatsAppBotSettingsPage() {
               followUpStaleDays: config.followUpStaleDays,
             }}
           />}
-        examples={<ExamplesEditor examples={config.examples as { question: string; answer: string }[]} />}
+        examples={
+          <ExamplesEditor examples={config.examples as { question: string; answer: string }[]} context={templateContext} />
+        }
         inbox={<InboxSettingsPanel config={inboxSettings(config)} inactiveCount={inactiveCount} canAutoClose />}
         documents={<DocumentsPanel documents={documents} maxDocuments={MAX_DOCUMENTS} />}
         quality={<QualityPanel escalations={escalations} />}

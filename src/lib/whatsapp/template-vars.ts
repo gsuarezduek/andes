@@ -86,6 +86,24 @@ export function unresolvedMarkers(text: string, ctx: TemplateContext): (Marker &
   return findMarkers(text).map((m) => ({ ...m, reason: missingMessage(m.key, ctx) }));
 }
 
+/**
+ * Lo que ve el modelo en lugar de un `{{dato}}` sin valor: el marcador nunca le
+ * llega (lo repetiría o inventaría un monto).
+ */
+export const MISSING_VALUE_FOR_MODEL =
+  "[dato no disponible: no lo informes ni lo inventes; si el cliente lo necesita, derivá a una persona]";
+
+/**
+ * Para los textos que van al prompt del bot (políticas y ejemplos): reemplaza
+ * cada variable con su valor y las que no tienen valor por un aviso, nunca por
+ * el marcador. Devuelve cuáles faltaron, para registrarlo.
+ */
+export function fillForModel(text: string, ctx: TemplateContext): { text: string; missing: { key: string; reason: string }[] } {
+  const filled = fillTemplate(text, ctx);
+  const missing = unresolvedMarkers(filled, ctx).map(({ key, reason }) => ({ key, reason }));
+  return { text: missing.length > 0 ? filled.replace(MARKER, MISSING_VALUE_FOR_MODEL) : filled, missing };
+}
+
 /** ¿Quedó algún `{{dato}}` sin reemplazar? Para el control del servidor, que no tiene el contexto. */
 export function hasUnresolvedMarker(text: string): boolean {
   return findMarkers(text).length > 0;

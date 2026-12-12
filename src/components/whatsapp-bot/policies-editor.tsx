@@ -1,15 +1,30 @@
 "use client";
 
-import { useState } from "react";
-import { TextField, TextareaField } from "@/components/ui/fields";
+import { useState, type ReactNode } from "react";
+import { TextField } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import { AutosaveStatus } from "@/components/whatsapp-bot/autosave-status";
 import { useAutosave } from "@/components/whatsapp-bot/use-autosave";
 import { updatePolicies } from "@/app/(app)/settings/whatsapp/bot/actions";
+import { fillTemplate, type TemplateContext } from "@/lib/whatsapp/template-vars";
+import { HandWrittenAmounts, MissingValues, TemplateTextarea, VariableText } from "@/components/whatsapp/template-text";
+
+/** Qué pasa en el bot con un `{{dato}}` sin valor (ver `fillForModel`). */
+export const BOT_MISSING_CONSEQUENCE = "El bot no recibe el dato: le llega «dato no disponible» y no lo informa.";
 
 type Policy = { topic: string; text: string };
 
-export function PoliciesEditor({ policies: initial }: { policies: Policy[] }) {
+export function PoliciesEditor({
+  policies: initial,
+  context,
+  notice,
+}: {
+  policies: Policy[];
+  /** Variables `{{…}}` con los valores de hoy (las mismas de las plantillas rápidas). */
+  context: TemplateContext;
+  /** Aviso arriba de la lista (ej. el pack de km no coincide con la web). */
+  notice?: ReactNode;
+}) {
   const { pending, saved, run } = useAutosave();
   const [policies, setPolicies] = useState<Policy[]>(initial);
   const [topic, setTopic] = useState("");
@@ -57,6 +72,11 @@ export function PoliciesEditor({ policies: initial }: { policies: Policy[] }) {
         </p>
         <AutosaveStatus pending={pending} saved={saved} />
       </div>
+      <p className="-mt-2 text-xs text-foreground/50">
+        Los precios y condiciones van con «Insertar dato» (por ejemplo {"{{pack_km:auto}}"}): el bot recibe siempre el
+        valor vigente de Configuración. En la lista se ven con el valor de hoy resaltado.
+      </p>
+      {notice}
 
       <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 p-3">
         <TextField
@@ -66,12 +86,13 @@ export function PoliciesEditor({ policies: initial }: { policies: Policy[] }) {
           onChange={(e) => setTopic(e.target.value)}
           placeholder="Ej: Cruce a Chile"
         />
-        <TextareaField
+        <TemplateTextarea
           id="new-text"
           label="Qué debe saber/responder el bot sobre esto"
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={3}
+          onChange={setText}
+          context={context}
+          missingConsequence={BOT_MISSING_CONSEQUENCE}
         />
         <div className="flex items-center gap-2">
           <Button type="button" variant="secondary" onClick={save} className="self-start">
@@ -94,9 +115,11 @@ export function PoliciesEditor({ policies: initial }: { policies: Policy[] }) {
                 editingIndex === i ? "bg-amber-500/10" : ""
               }`}
             >
-              <div>
+              <div className="flex min-w-0 flex-col gap-1">
                 <p className="font-medium">{p.topic}</p>
-                <p className="whitespace-pre-wrap text-foreground/60">{p.text}</p>
+                <VariableText text={p.text} context={context} className="text-foreground/60" />
+                <MissingValues text={fillTemplate(p.text, context)} context={context} consequence={BOT_MISSING_CONSEQUENCE} />
+                <HandWrittenAmounts text={p.text} context={context} />
               </div>
               <div className="flex shrink-0 items-center gap-3">
                 <button type="button" onClick={() => edit(i)} className="text-xs text-foreground/40 hover:text-foreground">

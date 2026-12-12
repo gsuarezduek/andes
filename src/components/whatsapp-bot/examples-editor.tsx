@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { TextareaField, TextField } from "@/components/ui/fields";
+import { TextField } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import { AutosaveStatus } from "@/components/whatsapp-bot/autosave-status";
 import { useAutosave } from "@/components/whatsapp-bot/use-autosave";
 import { updateExamples } from "@/app/(app)/settings/whatsapp/bot/actions";
 import { MAX_BOT_EXAMPLES, RELEVANT_EXAMPLES, type BotExample as Example } from "@/lib/whatsapp/bot/example-selection";
+import { fillTemplate, type TemplateContext } from "@/lib/whatsapp/template-vars";
+import { HandWrittenAmounts, MissingValues, TemplateTextarea, VariableText } from "@/components/whatsapp/template-text";
+import { BOT_MISSING_CONSEQUENCE } from "@/components/whatsapp-bot/policies-editor";
 
-export function ExamplesEditor({ examples: initial }: { examples: Example[] }) {
+export function ExamplesEditor({ examples: initial, context }: { examples: Example[]; context: TemplateContext }) {
   const { pending, saved, run } = useAutosave();
   const [examples, setExamples] = useState<Example[]>(initial);
   const [question, setQuestion] = useState("");
@@ -75,12 +78,20 @@ export function ExamplesEditor({ examples: initial }: { examples: Example[] }) {
       </div>
       <p className="-mt-2 text-xs text-foreground/50">
         {examples.length} de {MAX_BOT_EXAMPLES}. En cada respuesta el bot usa los {RELEVANT_EXAMPLES} más parecidos al
-        mensaje del cliente; si ninguno se parece, los primeros de la lista.
+        mensaje del cliente; si ninguno se parece, los primeros de la lista. Los montos van con «Insertar dato» para que
+        el bot use siempre el valor vigente.
       </p>
 
       <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 p-3">
         <TextField id="new-question" label="Pregunta del cliente" value={question} onChange={(e) => setQuestion(e.target.value)} />
-        <TextField id="new-answer" label="Cómo responderías" value={answer} onChange={(e) => setAnswer(e.target.value)} />
+        <TemplateTextarea
+          id="new-answer"
+          label="Cómo responderías"
+          value={answer}
+          onChange={setAnswer}
+          context={context}
+          missingConsequence={BOT_MISSING_CONSEQUENCE}
+        />
         <Button type="button" variant="secondary" onClick={add} disabled={full} className="self-start">
           + Agregar ejemplo
         </Button>
@@ -107,12 +118,13 @@ export function ExamplesEditor({ examples: initial }: { examples: Example[] }) {
                   value={editing.question}
                   onChange={(ev) => setEditing({ ...editing, question: ev.target.value })}
                 />
-                <TextareaField
+                <TemplateTextarea
                   id={`edit-answer-${i}`}
                   label="Cómo responderías"
-                  rows={3}
                   value={editing.answer}
-                  onChange={(ev) => setEditing({ ...editing, answer: ev.target.value })}
+                  onChange={(answer) => setEditing({ ...editing, answer })}
+                  context={context}
+                  missingConsequence={BOT_MISSING_CONSEQUENCE}
                 />
                 <div className="flex gap-2">
                   <Button type="button" onClick={saveEdit} disabled={!editing.question.trim() || !editing.answer.trim()}>
@@ -125,9 +137,11 @@ export function ExamplesEditor({ examples: initial }: { examples: Example[] }) {
               </li>
             ) : (
               <li key={`${e.question}-${i}`} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
-                <div className="min-w-0">
+                <div className="flex min-w-0 flex-col gap-1">
                   <p className="font-medium">{e.question}</p>
-                  <p className="whitespace-pre-line text-foreground/60">{e.answer}</p>
+                  <VariableText text={e.answer} context={context} className="text-foreground/60" />
+                  <MissingValues text={fillTemplate(e.answer, context)} context={context} consequence={BOT_MISSING_CONSEQUENCE} />
+                  <HandWrittenAmounts text={e.answer} context={context} />
                 </div>
                 <div className="flex shrink-0 gap-3">
                   <button

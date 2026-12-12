@@ -8,6 +8,8 @@ import { checkAvailability } from "@/lib/whatsapp/bot/availability";
 import { findMyReservations } from "@/lib/whatsapp/bot/my-reservations";
 import { getBotPriceList } from "@/lib/whatsapp/bot/price-list";
 import { createBookingLink } from "@/lib/booking-links/create";
+import { getTemplateContext } from "@/lib/whatsapp/template-values";
+import { fillBotTexts, logBotVariableMisses } from "@/lib/whatsapp/bot/variables";
 import type { generateBotReply, TranscriptTurn } from "@/lib/whatsapp/bot/reply";
 import { clientTurnText, type TurnMedia } from "@/lib/whatsapp/attachments/turn";
 
@@ -46,25 +48,36 @@ export async function buildReplyInput(
   /** El bot ofrece el link de reserva (v172); el borrador con IA no, porque el operador todavía no lo mandó. */
   options: { bookingLinks?: boolean } = {},
 ): Promise<Parameters<typeof generateBotReply>[0]> {
-  const [knowledgeBlock, rental, customer, conditions, priceList] = await Promise.all([
+  const [knowledgeBlock, rental, customer, conditions, priceList, templateContext] = await Promise.all([
     buildKnowledgeBlock(),
     findRentalContext(conversation.phoneE164),
     conversation.customerId ? prisma.customer.findUnique({ where: { id: conversation.customerId } }) : null,
     getBotGeneralConditions(),
     getBotPriceList(),
+    // Sin la conversación: los valores de hoy, iguales para todos los chats,
+    // así las políticas (bloque cacheado) no rompen el caché entre chats.
+    getTemplateContext(),
   ]);
+  const { policies, examples, missing } = fillBotTexts(
+    {
+      policies: config.policies as { topic: string; text: string }[],
+      examples: config.examples as { question: string; answer: string }[],
+    },
+    templateContext,
+  );
+  logBotVariableMisses(missing, `chat ${conversation.id}`);
   return {
     config: {
       prompt: config.prompt,
       blockedWords: config.blockedWords as string[],
       escalationWords: config.escalationWords as string[],
-      examples: config.examples as { question: string; answer: string }[],
+      examples,
       model: config.model,
     },
     knowledgeBlock,
     conditions,
     priceList,
-    policies: config.policies as { topic: string; text: string }[],
+    policies,
     contextLine: [
       customer?.name ? `El cliente se llama ${customer.name}.` : "Todavía no se sabe el nombre del cliente.",
       formatRentalContextLine(rental) ?? "No tiene ningún alquiler activo o reservado registrado en el sistema.",

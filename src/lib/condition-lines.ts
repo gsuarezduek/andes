@@ -6,6 +6,8 @@
  * a propósito, mismo criterio que `src/lib/quote-estimate.ts`.
  */
 
+import { KM_PACK_MAX, KM_PACK_SIZE } from "@/lib/contract";
+
 export type GeneralConditions = {
   kmPerDay: number | null;
   extraKmRate: number | null;
@@ -59,7 +61,9 @@ export function buildConditionLines(conditions: GeneralConditions | null): strin
     );
   }
   if (conditions.kmPack?.car != null) {
-    lines.push(`Pack de km adicional (200 km): ${carTruckText(conditions.kmPack.car, conditions.kmPack.truck)} por pack.`);
+    lines.push(
+      `Pack de km adicional (${KM_PACK_SIZE} km c/u, de 1 a ${KM_PACK_MAX} packs por alquiler): ${carTruckText(conditions.kmPack.car, conditions.kmPack.truck)} por pack.`,
+    );
   }
   if (conditions.extraHourPercent != null) {
     lines.push(`Hora extra: ${conditions.extraHourPercent}% de la tarifa diaria por cada hora.`);
@@ -74,6 +78,14 @@ export function buildConditionLines(conditions: GeneralConditions | null): strin
     lines.push(
       `Entrega o retiro en el aeropuerto de Mendoza: ${carTruckText(conditions.airportDelivery.car, conditions.airportDelivery.truck)} por tramo (retiro y devolución se cobran por separado).`,
     );
+  }
+  // Solo el bot pasa `truck`: qué modelos cobran el precio de camioneta (pack de km, traslados), si la
+  // franquicia no los nombró ya.
+  if (truck && truck.models.length > 0 && !lines.some((l) => l.includes(`(${truck.models.join(", ")})`))) {
+    const truckPriced = [conditions.kmPack, conditions.hotelDelivery, conditions.airportDelivery].some(
+      (p) => p?.car != null && p.truck != null && p.truck !== p.car,
+    );
+    if (truckPriced) lines.push(`Cuentan como camioneta: ${truck.models.join(", ")}.`);
   }
   return lines;
 }

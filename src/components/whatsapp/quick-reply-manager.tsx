@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, useTransition, type FormEvent } from "react";
-import { TextField, TextareaField, FormError } from "@/components/ui/fields";
+import { useState, useTransition, type FormEvent } from "react";
+import { TextField, FormError } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { ConfirmDeleteCard } from "@/components/ui/confirm-delete-card";
@@ -16,7 +16,7 @@ import {
 import type { QuickReplyOption } from "@/lib/whatsapp/quick-replies";
 import { BASE_QUICK_REPLIES } from "@/lib/whatsapp/quick-reply-base";
 import { fillTemplate, type TemplateContext } from "@/lib/whatsapp/template-vars";
-import { MarkedText, MissingValues, PriceDateNote, VariablePicker } from "@/components/whatsapp/template-text";
+import { MarkedText, PriceDateNote, TemplateTextarea } from "@/components/whatsapp/template-text";
 import { FixedAmountReview } from "@/components/whatsapp/quick-reply-review";
 
 /** Atajo + texto con "Insertar dato" en el cursor y la vista previa con los valores de hoy. */
@@ -35,43 +35,10 @@ function TemplateFields({
   context: TemplateContext;
   placeholder?: string;
 }) {
-  const textRef = useRef<HTMLTextAreaElement>(null);
-
-  function insert(marker: string) {
-    const el = textRef.current;
-    const start = el?.selectionStart ?? text.length;
-    const end = el?.selectionEnd ?? text.length;
-    onText(text.slice(0, start) + marker + text.slice(end));
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(start + marker.length, start + marker.length);
-    });
-  }
-
-  const preview = fillTemplate(text, context);
   return (
     <>
       <TextField id="shortcut" label="Atajo" prefix="/" value={shortcut} onChange={(e) => onShortcut(e.target.value)} placeholder="horario" required />
-      <TextareaField
-        ref={textRef}
-        id="text"
-        label="Texto"
-        value={text}
-        onChange={(e) => onText(e.target.value)}
-        placeholder={placeholder}
-        required
-        rows={3}
-      />
-      {context.variables.length > 0 ? <VariablePicker context={context} onInsert={insert} /> : null}
-      {text.includes("{") ? (
-        <div className="rounded-lg bg-foreground/5 p-2 text-sm">
-          <p className="mb-1 text-xs font-medium text-foreground/50">Vista previa</p>
-          <MarkedText text={preview} className="text-foreground/80" />
-          <div className="mt-1">
-            <MissingValues text={preview} context={context} />
-          </div>
-        </div>
-      ) : null}
+      <TemplateTextarea id="text" label="Texto" value={text} onChange={onText} context={context} placeholder={placeholder} required />
     </>
   );
 }
