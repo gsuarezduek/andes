@@ -30,7 +30,7 @@ Este archivo tiene solo lo que aplica a cualquier tarea. **El detalle de cada fu
 - Kilometraje siempre entero en km. Nivel de nafta como entero 0–8 (octavos de tanque).
 - Componentes de UI reutilizables entre entrega y devolución: son el mismo formulario con variantes, no duplicar.
 - Las inspecciones firmadas son **inmutables**: no exponer edición ni borrado; correcciones solo como notas de admin.
-- Contra la base de WordPress: **solo SELECT**. Jamás escribir, jamás importar el esquema de WP a Prisma. Única excepción (v198): los bloqueos de autos, que escribe el plugin andes-sync con su propio token.
+- Contra la base de WordPress: **solo SELECT**. Jamás escribir, jamás importar el esquema de WP a Prisma. Única excepción (v198, v201): los bloqueos de autos y la ocupación de las reservas manuales, que escribe el plugin andes-sync con su propio token.
 
 ## Notas sobre VikRentCar
 
@@ -82,6 +82,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Pagos de una reserva:** "Paga"/saldo suman el importe base (`RentalPayment.amount`, sin recargo del medio y sin garantías: `paidTotal` en `src/lib/contract.ts`); Caja registra lo cobrado real (`adjustedAmount`). Las garantías (`isGuarantee`) quedan fuera de Movimientos y Reportes.
 - **Pre-reservas de links del bot** (v172): todo control nuevo de "auto ocupado" suma las pre-reservas vigentes con `activeHoldWhere` (`src/lib/booking-links/web.ts`), que ya excluye las de prueba.
 - **Bloqueos de autos** (v198, `VehicleBlock`): todo control nuevo de "auto ocupado" suma también los bloqueos con `overlappingBlockWhere` (`src/lib/vehicle-blocks/core.ts`). Las órdenes de VikRentCar con `andesBlockId` nunca se importan como reservas.
+- **Reservas manuales en la web** (v201, `RentalWebHold`): un lugar nuevo que cambie fechas, auto o estado de una reserva llama a `scheduleRentalWebHold` (`src/lib/rental-web-hold/server.ts`); si no, la web recién se entera en el próximo sync.
 - **Auto de una reserva:** un lugar nuevo que se lo cambie registra el cambio con `logVehicleChange` (`src/lib/rental-vehicle-changes.ts`) y, si lo elige un empleado, marca `vehicleEditedAt` y apaga `vehicleAutoAssigned`. `clientEditedAt` solo congela los datos del cliente, no la unidad (v187).
 - **Sync de VikRentCar:** nunca pisa `Rental.pricing` (contrato del empleado) ni lo que el empleado corrigió (`clientEditedAt`, `placesEditedAt`, `bookingNoteEditedAt`); solo escribe los `booking_*`. Contra WordPress, solo `SELECT`.
 - **Habitaciones:** toda consulta de estadías que pase por `toBookingViews` lleva `include: BOOKING_PAYMENTS_COUNT`; "ocupada" = no `mirrored` y `countsAsOccupancy` (`src/lib/rooms/queries.ts`).
@@ -134,7 +135,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 - `calendario.md`: grilla de flota, barras, horarios y lugares, presupuestos, precios por forma de pago.
 - `vehiculos.md`: ficha, GPS, service, competencia, autos de terceros, contrato de cesión, permisos.
 - `reservas.md`: notas de equipo, estados, indicador de pago, verificación, menciones.
-- `sync-vikrentcar.md`: plugin andes-sync, tarifas/temporadas, opcionales, cupones, cambios post-entrega, bloqueos de autos publicados en la web (y `docs/wordpress-mapping.md` para el esquema).
+- `sync-vikrentcar.md`: plugin andes-sync, tarifas/temporadas, opcionales, cupones, cambios post-entrega, bloqueos de autos y reservas manuales publicados en la web (y `docs/wordpress-mapping.md` para el esquema).
 - `stripe-plugin.md`: pasarela Andes Pay Stripe para VikRentCar.
 - `usuarios-auth.md`: logins, contraseña, roles, propietario, inactividad, "Ver como…".
 - `api-mcp.md`: tokens de API, servidor MCP (`/api/mcp`) y REST (`/api/v1`) para agentes y rutinas.
@@ -144,7 +145,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v201.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v203.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -153,7 +154,7 @@ Así este archivo no vuelve a crecer:
 - Cantidad de empleados. Política de nafta (hoy solo se registra la diferencia, no se cobra).
 - Probar en un celular real: flujo offline de la entrega (modo avión), firma por QR y el flujo de entrega a 375px.
 - VikRentCar de MDZ (v177 comprobantes de transferencia + v178 sin margen de 2 h en el wp-admin): instalar `vikrentcar-mdz-20261210.zip` y andes-sync 1.12.0, subir `minuteslock` a 30 y cambiar el texto de los medios de pago que pide el comprobante por WhatsApp.
-- Bloqueos en la web (v198): instalar andes-sync 1.13.0, definir `ANDES_SYNC_WRITE_TOKEN` en `wp-config.php` y el mismo valor como `WP_REST_WRITE_TOKEN` en Railway.
+- Reservas manuales en la web (v201): instalar andes-sync 1.14.0 (opcional, la orden muestra el cliente en vez de BLOQUEO) y avisar al equipo que ya no las cargue en VikRentCar.
 - Programar el cron diario de `POST /api/daily-summary` en Railway (mismo mecanismo que `/api/sync`).
 - PROD-03: decidir cómo se arman las plantillas de condiciones por modelo/segmento (3 opciones en `docs/features/plataforma.md`, v12).
 - Completar las plantillas de WhatsApp `/licencia` y `/butaca`, y revisar las demás (v149).

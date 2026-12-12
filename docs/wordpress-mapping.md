@@ -12,8 +12,9 @@
 - **Verificación (Fase 0):** hecha con usuario **read-only** de Hostinger.
 - **Regla dura (CLAUDE.md):** contra WordPress, **solo `SELECT`**. Nunca escribir,
   nunca importar el esquema de WP a Prisma. **Única excepción (v198, autorizada
-  por el dueño):** los bloqueos de autos, que escribe andes-sync (no Andes) con
-  su propio token, solo sobre órdenes marcadas `andes-block:` en `adminnotes`.
+  por el dueño):** los bloqueos de autos y, desde v201, la ocupación de las
+  reservas manuales de Andes, que escribe andes-sync (no Andes) con su propio
+  token, solo sobre órdenes marcadas `andes-block:` en `adminnotes`.
 - ✅ **Resuelto en Fase 5 (Plan B REST):** se implementó el mu-plugin
   `wordpress-plugin/andes-sync.php`, que expone las órdenes por REST (HTTPS +
   token, solo lectura). Andes lo consume vía `WP_REST_URL`/`WP_REST_TOKEN`
