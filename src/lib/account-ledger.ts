@@ -100,3 +100,50 @@ export function accountLedgerTotals(entries: AccountLedgerEntry[]): { income: Cu
   }
   return { income, expense };
 }
+
+/**
+ * Resumen de la pestaña «Balances» de una cuenta (v193) para un período: lo
+ * que entró y salió por Caja (ingresos y egresos), los rendimientos (fondos o
+ * sobre el saldo, con signo), los traspasos netos y los ajustes de arqueo o
+ * conciliación (con signo). `balance` es la suma de todo: lo mismo que el
+ * "Balance del mes" del historial (`accountLedgerTotals`), pero desglosado.
+ * Pura y testeable.
+ */
+export type AccountBalanceSummary = {
+  income: CurrencyTotals;
+  expense: CurrencyTotals;
+  yields: CurrencyTotals;
+  transfers: CurrencyTotals;
+  adjustments: CurrencyTotals;
+  balance: CurrencyTotals;
+};
+
+export function accountBalanceSummary(entries: AccountLedgerEntry[]): AccountBalanceSummary {
+  const income = emptyCurrencyTotals();
+  const expense = emptyCurrencyTotals();
+  const yields = emptyCurrencyTotals();
+  const transfers = emptyCurrencyTotals();
+  const adjustments = emptyCurrencyTotals();
+  for (const e of entries) {
+    if (e.kind === "movement") {
+      if (e.movement.type === "income") income[e.movement.currency] += e.movement.amount;
+      else if (e.movement.type === "expense") expense[e.movement.currency] += e.movement.amount;
+    } else if (e.kind === "fundYield") {
+      yields[e.fundMovement.currency] += e.fundMovement.amount;
+    } else if (e.kind === "adjustment") {
+      adjustments[e.currency] += e.amount;
+    } else {
+      const t = e.transfer;
+      const currency = fiatCurrency(e.direction === "in" ? t.toCurrency : t.fromCurrency);
+      if (!currency) continue;
+      transfers[currency] += e.direction === "in" ? t.toAmount : -t.fromAmount;
+    }
+  }
+  const round = (n: number) => Math.round(n * 100) / 100 || 0;
+  const balance = emptyCurrencyTotals();
+  for (const c of CURRENCIES) {
+    for (const t of [income, expense, yields, transfers, adjustments]) t[c] = round(t[c]);
+    balance[c] = round(income[c] - expense[c] + yields[c] + transfers[c] + adjustments[c]);
+  }
+  return { income, expense, yields, transfers, adjustments, balance };
+}

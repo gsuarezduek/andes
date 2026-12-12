@@ -54,6 +54,7 @@ export function AccountLedgerMonths({
   fundMovements = null,
   isCash = false,
   yieldsOnBalance = false,
+  emptyText = "Sin movimientos todavía.",
 }: {
   groups: ProviderLedgerMonthGroup<AccountLedgerEntry>[];
   /** La cuenta y sus subcuentas: desde dónde se leen los traspasos ("Traspaso a X"). */
@@ -69,13 +70,14 @@ export function AccountLedgerMonths({
   isCash?: boolean;
   /** Rinde sobre el saldo, sin fondo (v191): sus rendimientos no hablan de "fondo". */
   yieldsOnBalance?: boolean;
+  emptyText?: string;
 }) {
   const [visibleMonths, setVisibleMonths] = useState(PAGE_SIZE_MONTHS);
 
   if (groups.length === 0) {
     return (
       <p className="rounded-lg border border-foreground/10 px-3 py-2 text-sm text-foreground/50">
-        Sin movimientos todavía.
+        {emptyText}
       </p>
     );
   }

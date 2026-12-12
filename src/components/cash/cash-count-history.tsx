@@ -8,7 +8,7 @@ import { TextareaField, FormError } from "@/components/ui/fields";
 import { SectionTitle } from "@/components/ui/section-title";
 import { reviewCashCount, voidCashCountAdjustment } from "@/app/(app)/cash-count-actions";
 import { formatMoney } from "@/lib/contract";
-import { formatDate, formatDateInput, formatDateTime } from "@/lib/datetime";
+import { formatDateInput, formatDateTime } from "@/lib/datetime";
 import {
   cashCountDiff,
   describeCashCountDiff,
@@ -19,8 +19,8 @@ import {
 import { CURRENCIES, type CurrencyTotals } from "@/lib/currency";
 import type { CashCountItem } from "@/lib/cash-count-queries";
 import {
-  invoicingMonthLabel,
   invoicingMonthOptions,
+  invoicingPeriodCaption,
   isInInvoicingPeriod,
   type InvoicingPeriod,
 } from "@/lib/invoicing-period";
@@ -53,16 +53,6 @@ function pluralNoun(isCash: boolean, n: number): string {
   return n === 1 ? "conciliación" : "conciliaciones";
 }
 
-function periodCaption(p: InvoicingPeriod): string {
-  if (p.kind === "all") return "Desde siempre";
-  if (p.kind === "month") return invoicingMonthLabel(p.month);
-  const day = (k: string) => formatDate(new Date(`${k}T12:00:00Z`));
-  if (p.from && p.to) return `Del ${day(p.from < p.to ? p.from : p.to)} al ${day(p.from < p.to ? p.to : p.from)}`;
-  if (p.from) return `Desde el ${day(p.from)}`;
-  if (p.to) return `Hasta el ${day(p.to)}`;
-  return "Desde siempre";
-}
-
 /**
  * Historial de arqueos/conciliaciones de una cuenta (ver `CashCount`), en su
  * página de Saldos — solo admins. Los del Home con diferencia se revisan acá:
@@ -74,8 +64,19 @@ function periodCaption(p: InvoicingPeriod): string {
  * pérdidas, sobrantes y cuántos coincidieron; el detalle se abre a pedido.
  * Las diferencias sin revisar se muestran siempre, sean del período que sean
  * (v183).
+ *
+ * `embedded`: va dentro de la pestaña «Conciliaciones» de la cuenta
+ * (`AccountActivityTabs`, v193), que ya pone el título y el ancla `#arqueos`.
  */
-export function CashCountHistory({ items, isCash }: { items: CashCountItem[]; isCash: boolean }) {
+export function CashCountHistory({
+  items,
+  isCash,
+  embedded = false,
+}: {
+  items: CashCountItem[];
+  isCash: boolean;
+  embedded?: boolean;
+}) {
   const noun = reconciliationNoun(isCash);
   const [period, setPeriod] = useState<InvoicingPeriod>(() => ({
     kind: "month",
@@ -137,8 +138,8 @@ export function CashCountHistory({ items, isCash }: { items: CashCountItem[]; is
   );
 
   return (
-    <section id="arqueos" className="flex scroll-mt-20 flex-col gap-2">
-      <SectionTitle>{isCash ? "Arqueos" : "Conciliaciones"}</SectionTitle>
+    <section id={embedded ? undefined : "arqueos"} className="flex scroll-mt-20 flex-col gap-2">
+      {!embedded && <SectionTitle>{isCash ? "Arqueos" : "Conciliaciones"}</SectionTitle>}
       {items.length === 0 ? (
         <p className="rounded-lg border border-foreground/10 px-4 py-3 text-sm text-foreground/50">
           Todavía no se hizo ningún {noun}.
@@ -162,7 +163,7 @@ export function CashCountHistory({ items, isCash }: { items: CashCountItem[]; is
           />
 
           <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 p-3">
-            <p className="text-xs text-foreground/50">{periodCaption(period)}</p>
+            <p className="text-xs text-foreground/50">{invoicingPeriodCaption(period)}</p>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="text-xs text-foreground/60">Pérdidas</p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountLedgerTotals, buildAccountLedgerEntries, isLedgerEntryIn } from "@/lib/account-ledger";
+import { accountBalanceSummary, accountLedgerTotals, buildAccountLedgerEntries, isLedgerEntryIn } from "@/lib/account-ledger";
 import type { CashMovementRow } from "@/lib/cash";
 import type { AccountTransferRow } from "@/lib/account-transfers-queries";
 import type { CashCountItem } from "@/lib/cash-count-queries";
@@ -143,5 +143,56 @@ describe("rendimientos de fondos en el historial (v159)", () => {
     expect(entries.map((e) => (e.kind === "fundYield" ? e.fundMovement.id : e.kind))).toEqual(["y2", "y1", "movement"]);
     expect(entries.filter(isLedgerEntryIn).map((e) => e.kind)).toEqual(["fundYield", "movement"]);
     expect(accountLedgerTotals(entries)).toEqual({ income: { ars: 1040, usd: 0 }, expense: { ars: 15, usd: 0 } });
+  });
+});
+
+describe("accountBalanceSummary (pestaña Balances)", () => {
+  it("separa ingresos, egresos, rendimientos, traspasos netos y ajustes; el balance da lo mismo que el mes", () => {
+    const yieldRow = (id: string, amount: number, createdAt: Date) => ({
+      id,
+      type: "yield" as const,
+      amount,
+      reportedBalance: null,
+      currency: "ars" as const,
+      note: null,
+      createdByName: "QA",
+      apiTokenName: null,
+      createdAt,
+    });
+    const entries = buildAccountLedgerEntries(
+      [movement("m1", "income", 1000, at("2026-11-01T12:00:00Z")), movement("m2", "expense", 200.1, at("2026-11-02T12:00:00Z"))],
+      [
+        transfer("t1", "a", "b", { fromAmount: 300, toAmount: 300 }, at("2026-11-03T12:00:00Z")),
+        transfer("t2", "b", "a", { fromAmount: 50, toAmount: 50 }, at("2026-11-04T12:00:00Z")),
+        transfer("t3", "btc", "a", { fromAmount: 0.1, fromCurrency: "btc", toAmount: 100, toCurrency: "usd" }, at("2026-11-05T12:00:00Z")),
+      ],
+      ["a"],
+      [count("c1", { ars: -10, usd: 0 }, at("2026-11-06T12:00:00Z"))],
+      [yieldRow("y1", 40.2, at("2026-11-07T12:00:00Z")), yieldRow("y2", -15, at("2026-11-08T12:00:00Z"))],
+    );
+    const s = accountBalanceSummary(entries);
+    expect(s).toEqual({
+      income: { ars: 1000, usd: 0 },
+      expense: { ars: 200.1, usd: 0 },
+      yields: { ars: 25.2, usd: 0 },
+      transfers: { ars: -250, usd: 100 },
+      adjustments: { ars: -10, usd: 0 },
+      balance: { ars: 565.1, usd: 100 },
+    });
+    const t = accountLedgerTotals(entries);
+    expect(s.balance.ars).toBeCloseTo(t.income.ars - t.expense.ars);
+    expect(s.balance.usd).toBeCloseTo(t.income.usd - t.expense.usd);
+  });
+
+  it("sin líneas, todo en cero", () => {
+    const zero = { ars: 0, usd: 0 };
+    expect(accountBalanceSummary([])).toEqual({
+      income: zero,
+      expense: zero,
+      yields: zero,
+      transfers: zero,
+      adjustments: zero,
+      balance: zero,
+    });
   });
 });

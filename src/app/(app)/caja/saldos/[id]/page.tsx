@@ -22,15 +22,13 @@ import { buildTransferOptions } from "@/lib/account-transfers";
 import { financeOnlyAccountIds } from "@/lib/finance-only";
 import { AccountQuickActions } from "@/components/cash/account-quick-actions";
 import { FinanceOnlyBadge } from "@/components/cash/finance-only-badge";
-import { formatDateInput } from "@/lib/datetime";
-import { groupProviderLedgerByMonth } from "@/lib/provider-ledger-grouping";
 import { CurrencyTotalsDisplay } from "@/components/cash/currency-totals-display";
 import { formatBtc, formatMoney } from "@/lib/contract";
 import { CURRENCIES, subtractCurrencyTotals } from "@/lib/currency";
 import { SectionTitle } from "@/components/ui/section-title";
 import { TransferList } from "@/components/cash/transfer-list";
 import { getAccountTransfers } from "@/lib/account-transfers-queries";
-import { AccountLedgerMonths } from "@/components/cash/account-ledger-months";
+import { AccountActivityTabs } from "@/components/cash/account-activity-tabs";
 import { buildAccountLedgerEntries } from "@/lib/account-ledger";
 import { CajaSectionNav } from "@/components/cash/caja-section-nav";
 import { FundsSection } from "@/components/cash/funds-section";
@@ -38,7 +36,6 @@ import { BalanceYieldsSection } from "@/components/cash/balance-yields-section";
 import { getFundMovements } from "@/lib/investment-funds-queries";
 import { fundBalance } from "@/lib/investment-funds";
 import { BalanceHistoryChart } from "@/components/cash/balance-history-chart";
-import { CashCountHistory } from "@/components/cash/cash-count-history";
 import { getAccountCashCounts } from "@/lib/cash-count-queries";
 import { AccountReconcileCard } from "@/components/cash/account-reconcile-card";
 import { cashCountStatus, shortCountWhen } from "@/lib/cash-count";
@@ -147,13 +144,10 @@ export default async function AccountLedgerPage({
   const isCashAccount =
     (await prisma.paymentMethod.count({ where: { isCash: true, id: { in: perspectiveAccountIds } } })) > 0;
   const cashCounts = await getAccountCashCounts(perspectiveAccountIds, { includeLegacyHome: isCashAccount });
-  // `getOwnAccountLedger` ya viene ordenado por `createdAt` desc (ver
-  // `findMovements`) — el agrupador solo junta consecutivos del mismo mes.
-  // Ingresos/egresos, traspasos, ajustes de arqueo y rendimientos de fondos juntos, por fecha (ver `AccountLedgerMonths`).
-  const groups = groupProviderLedgerByMonth(
-    buildAccountLedgerEntries(ledger, transfers, perspectiveAccountIds, cashCounts, allFundMovements),
-    new Date(),
-  );
+  // Ingresos/egresos, traspasos, ajustes de arqueo y rendimientos juntos, más
+  // reciente primero: la pestaña Balances los filtra por período y los agrupa
+  // por mes (ver `AccountBalancesPanel`).
+  const ledgerEntries = buildAccountLedgerEntries(ledger, transfers, perspectiveAccountIds, cashCounts, allFundMovements);
   const transferOptions = buildTransferOptions(accounts, safeBalance, bitcoinAccounts);
   const btcPrice = bitcoinAccounts.length > 0 ? await getBtcPrice() : null;
   const lastCount = cashCounts[0] ?? null;
@@ -238,18 +232,17 @@ export default async function AccountLedgerPage({
         reconcileCard
       )}
 
-      <CashCountHistory items={cashCounts} isCash={isCashAccount} />
-
       <BalanceHistorySection points={balanceHistory} period={period} granularity={granularity} />
 
       {fundMovements && (
         <FundsSection paymentMethodId={id} balance={fundBalance(fundMovements)} movements={fundMovements} />
       )}
 
-      <AccountLedgerMonths
-        groups={groups}
+      <AccountActivityTabs
+        entries={ledgerEntries}
+        cashCounts={cashCounts}
+        showYields={!!(pm?.hasInvestmentFunds || pm?.yieldsOnBalance)}
         perspectiveAccountIds={perspectiveAccountIds}
-        currentMonthKey={formatDateInput(new Date()).slice(0, 7)}
         paymentMethods={paymentMethods}
         expenseCategories={expenseCategories}
         fundMovements={fundMovements}

@@ -1,4 +1,4 @@
-import { formatDateInput } from "@/lib/datetime";
+import { formatDate, formatDateInput } from "@/lib/datetime";
 import { sumByCurrency, type Currency, type CurrencyTotals } from "@/lib/currency";
 
 /**
@@ -57,6 +57,17 @@ export function invoicingMonthLabel(key: string): string {
   const [y, m] = key.split("-").map(Number);
   const name = MONTH_FORMATTER.format(new Date(Date.UTC(y, m - 1, 15)));
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${y}`;
+}
+
+/** Leyenda del período elegido ("Diciembre de 2026", "Del 1/12 al 10/12", "Desde siempre"). */
+export function invoicingPeriodCaption(p: InvoicingPeriod): string {
+  if (p.kind === "all") return "Desde siempre";
+  if (p.kind === "month") return invoicingMonthLabel(p.month);
+  const day = (k: string) => formatDate(new Date(`${k}T12:00:00Z`));
+  if (p.from && p.to) return `Del ${day(p.from < p.to ? p.from : p.to)} al ${day(p.from < p.to ? p.to : p.from)}`;
+  if (p.from) return `Desde el ${day(p.from)}`;
+  if (p.to) return `Hasta el ${day(p.to)}`;
+  return "Desde siempre";
 }
 
 /**

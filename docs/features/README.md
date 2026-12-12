@@ -230,3 +230,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v190 — Agentes: `list_fund_yields`, `create_fund_yield`, `delete_fund_yield` y `update_cash_movement` (fecha, categoría, detalle); editar un movimiento ya no crea comisiones | [api-mcp](api-mcp.md) |
 | v191 — Cuentas que rinden sobre el saldo (Mercado Pago): «Cargar rendimiento» sin fondo, mismo modelo que los rendimientos de fondos; MCP las acepta | [caja-cuentas](caja-cuentas.md) |
 | v192 — Sync: un alquiler con la devolución vencida ocupa el auto solo las próximas 24 h (antes, sin fecha de fin: un atraso de minutos movía reservas de meses después) | [sync-vikrentcar](sync-vikrentcar.md) |
+| v193 — Página de una cuenta: pestañas «Balances» (ingresos, egresos, rendimientos y balance por período, con el detalle por mes) y «Conciliaciones» | [caja-cuentas](caja-cuentas.md) |
