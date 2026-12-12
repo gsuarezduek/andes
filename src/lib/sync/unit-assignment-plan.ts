@@ -27,13 +27,20 @@ export type DateRange = { startAt: Date; endAt: Date };
 export const BLOCKING_RENTAL_STATUSES = ["reserved", "active", "out_of_service"] as const;
 
 /**
- * ¿Ocupa la unidad en el rango? Un alquiler en curso con la devolución vencida
- * ocupa el auto sin fecha de fin: no se sabe cuándo vuelve.
+ * Cuánto se supone que sigue ocupado un auto con la devolución vencida, desde
+ * el momento de la corrida (v192). No se sabe cuándo vuelve: se protegen las
+ * reservas de las próximas 24 h, y el margen avanza con cada corrida mientras
+ * nadie registre la devolución. Antes lo ocupaba sin fecha de fin, y un atraso
+ * de minutos movía reservas de meses después.
  */
+export const OVERDUE_HOLD_MS = 24 * 60 * 60 * 1000;
+
+/** ¿Ocupa la unidad en el rango? */
 function overlaps(slot: BusySlot, range: DateRange, now: Date): boolean {
   if (slot.startAt >= range.endAt) return false;
-  if (slot.status === "active" && slot.endAt < now) return true;
-  return slot.endAt > range.startAt;
+  const overdue = slot.status === "active" && slot.endAt < now;
+  const endAt = overdue ? new Date(now.getTime() + OVERDUE_HOLD_MS) : slot.endAt;
+  return endAt > range.startAt;
 }
 
 export function isUnitFree(

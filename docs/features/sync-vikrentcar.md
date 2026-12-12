@@ -102,3 +102,12 @@ Seguimiento de v158, a partir de una revisión de producción (solo lectura): 5 
 - **Migración** `rental_vehicle_edits_and_changes`, con backfill conservador: las reservas ya editadas y las manuales con auto quedan con `vehicleEditedAt`, porque no se sabe en qué edición se cambió el auto.
 - **Verificado:** tsc, lint, build y 1594 tests (+20). En la base local, con órdenes simuladas: unidad de la web ocupada por un alquiler activo → otra libre, con el motivo que nombra la unidad; datos del cliente editados → el sync igual reubica; unidad liberada → vuelve. Historial revisado a 375px con Playwright. Datos de prueba borrados.
 - **Desplegado en Railway el 11/12/2026** (deploy de `9e4b40a`), con la migración aplicada en el Pre-Deploy.
+
+## v192 — Un alquiler con la devolución vencida ocupa el auto solo las próximas 24 h
+
+Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync de las 10:16 sacó del KWID OE tres reservas, la 3450 (13/12), la 3425 (10/01) y la 3456 (03/03). Desde v133, un alquiler activo con la devolución vencida ocupaba la unidad **sin fecha de fin**, y desde v158 eso también desplaza la unidad que eligió la web.
+
+- **Regla nueva** (decisión del dueño): para el sync, el auto vencido sigue ocupado hasta 24 h después de cada corrida (`OVERDUE_HOLD_MS` en `unit-assignment-plan.ts`). Se protegen las reservas de las próximas horas, y el margen avanza con cada corrida mientras no se registre la devolución. Con la regla nueva, en el caso real solo se habría movido la 3450.
+- **Aplica a** la asignación automática, a la unidad de la web ocupada (v158), a la reubicación y a la alerta «Reserva sin disponibilidad» del Home. No cambia el aviso de devolución vencida ni el chequeo al asignar a mano. El bot de WhatsApp ya tenía otro criterio: para él, un vencido no ocupa el auto pasada su fecha.
+- **Para un auto que no va a volver por mucho tiempo** (choque, robo): marcarlo fuera de servicio, y el sync deja de usarlo.
+- Sin migración. Verificado: tsc, lint y 1610 tests (con el caso KWID OE como test).

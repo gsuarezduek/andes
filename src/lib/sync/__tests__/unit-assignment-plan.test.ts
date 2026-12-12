@@ -41,11 +41,34 @@ describe("pickFreeUnit", () => {
     expect(pickFreeUnit(units, busy, range, NOW)).toBeNull();
   });
 
-  it("un alquiler con la devolución vencida ocupa el auto hasta que vuelva", () => {
-    const today = { startAt: d("2026-12-02T15:00:00Z"), endAt: d("2026-12-05T15:00:00Z") };
+  it("un alquiler con la devolución vencida ocupa el auto solo las próximas 24 h (v192)", () => {
+    // NOW = 02/12 12:00; la devolución venció el 01/12.
     const busy = [slot("u1", "2026-11-25T00:00:00Z", "2026-12-01T00:00:00Z", { status: "active" })];
+    const today = { startAt: d("2026-12-02T15:00:00Z"), endAt: d("2026-12-05T15:00:00Z") };
+    const tomorrowMorning = { startAt: d("2026-12-03T11:59:00Z"), endAt: d("2026-12-04T11:00:00Z") };
+    const afterTheMargin = { startAt: d("2026-12-03T12:00:00Z"), endAt: d("2026-12-04T12:00:00Z") };
     expect(pickFreeUnit(units, busy, today, NOW)).toBe("u2");
-    expect(pickFreeUnit(units, busy, range, NOW)).toBe("u2");
+    expect(pickFreeUnit(units, busy, tomorrowMorning, NOW)).toBe("u2");
+    expect(pickFreeUnit(units, busy, afterTheMargin, NOW)).toBe("u1");
+    // Una reserva de una semana después ya no se mueve por el atraso.
+    expect(pickFreeUnit(units, busy, range, NOW)).toBe("u1");
+  });
+
+  it("el margen avanza con cada corrida mientras no se registre la devolución", () => {
+    const busy = [slot("u1", "2026-11-25T00:00:00Z", "2026-12-01T00:00:00Z", { status: "active" })];
+    expect(pickFreeUnit(units, busy, range, d("2026-12-09T13:00:00Z"))).toBe("u2");
+  });
+
+  it("caso KWID OE: con un minuto de atraso no mueve las reservas de enero (v192)", () => {
+    const now = d("2026-12-12T13:16:00Z");
+    const clara = [slot("u1", "2026-12-06T14:00:00Z", "2026-12-12T13:15:00Z", { status: "active", rentalId: "3417" })];
+    const r3450 = { startAt: d("2026-12-13T12:30:00Z"), endAt: d("2026-12-14T12:30:00Z") };
+    const r3425 = { startAt: d("2027-01-10T19:30:00Z"), endAt: d("2027-01-12T18:00:00Z") };
+    expect(planWebUnit("u1", { vehicleId: null, autoAssigned: false }, units, clara, r3450, now).vehicleId).toBe("u2");
+    expect(planWebUnit("u1", { vehicleId: null, autoAssigned: false }, units, clara, r3425, now)).toEqual({
+      vehicleId: "u1",
+      autoAssigned: false,
+    });
   });
 
   it("ignora la propia reserva", () => {
