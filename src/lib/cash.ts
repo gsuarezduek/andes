@@ -14,6 +14,7 @@ import { vehicleDisplayName } from "@/lib/vehicle-ui";
 import { computeRentalPayments } from "@/lib/rental-payments";
 import { fundBalance } from "@/lib/investment-funds";
 import { getAdjustmentEvents } from "@/lib/cash-count-adjustments";
+import { BALANCE_MOVEMENT_WHERE } from "@/lib/guarantee-balance";
 import { bookingGuestLabel } from "@/lib/rooms/queries";
 import {
   buildBalanceHistory,
@@ -830,7 +831,8 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
   const [income, expense, transfers, monthIncomeRows, monthExpenseRows, fundRows, guaranteeRows, adjustments] = await Promise.all([
     prisma.cashMovement.groupBy({
       by: ["paymentMethodId", "currency"],
-      where: { type: "income", deletedAt: null, paymentMethodId: { in: memberIds } },
+      // Sin el ingreso de lo retenido de una garantía: ya está en toma − devolución (v199).
+      where: { type: "income", deletedAt: null, paymentMethodId: { in: memberIds }, ...BALANCE_MOVEMENT_WHERE },
       _sum: { amount: true },
     }),
     prisma.cashMovement.groupBy({
@@ -1063,7 +1065,13 @@ export async function getOwnAccountBalanceHistory(
 
   const [movements, transfersOut, transfersIn, adjustments] = await Promise.all([
     prisma.cashMovement.findMany({
-      where: { paymentMethodId: { in: memberIds }, deletedAt: null, type: { in: ["income", "expense"] }, createdAt: { lte: now } },
+      where: {
+        paymentMethodId: { in: memberIds },
+        deletedAt: null,
+        type: { in: ["income", "expense"] },
+        createdAt: { lte: now },
+        ...BALANCE_MOVEMENT_WHERE,
+      },
       select: { type: true, amount: true, currency: true, createdAt: true },
     }),
     prisma.accountTransfer.findMany({
@@ -1147,6 +1155,7 @@ export async function getTotalOwnBalanceHistory(
         deletedAt: null,
         type: { in: ["income", "expense"] },
         createdAt: { lte: now },
+        ...BALANCE_MOVEMENT_WHERE,
       },
       select: { type: true, amount: true, currency: true, createdAt: true },
     }),

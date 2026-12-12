@@ -300,3 +300,13 @@ Pedido del dueño, sobre v193. Sin migración.
 - Cálculos puros en `account-ledger.ts` (`accountCommissionSummary`, `accountYieldSummary`, `accountExpensesByCategory`, testeados); paneles en `account-tab-panels.tsx`.
 - tsc, lint, 1637 tests y `next build` en verde. **Verificado con Playwright contra la base local** a 375 y 1280 px (cuenta «SAS Mercado Pago QA», borrada después): diciembre con comisiones $ 10.200 (automática $ 9.000 + a mano $ 1.200 = 5,67 % de $ 180.000), rendimientos Total +$ 4.570,55 con el neto por mes, por categoría Operativo 71 % / Comisiones 20,4 % / Sin categoría 8,6 %, el período se mantiene al cambiar de pestaña, sin desborde horizontal. **Desplegado en Railway el 12/12/2026** (deploy de `787e716`, sin migración). No se probó en producción.
 
+
+## v199 — Saldos: lo retenido de una garantía ya no se cuenta dos veces
+
+Pedido del dueño, a partir de la conciliación de SAS Mercado Pago. Sin migración y sin tocar datos.
+
+- **El bug:** el saldo sumaba la toma completa de una garantía (ingreso `isGuarantee`) aunque estuviera resuelta, restaba la devolución y además sumaba el ingreso «Diferencia no devuelta de garantía» / «Garantía cobrada». JP Torres: +600.000 − 570.000 + 30.000 = 60.000, cuando quedaron 30.000.
+- **Fix:** el saldo deja afuera los ingresos derivados de una garantía (`type: income` con `guaranteeSourceId`), con `BALANCE_MOVEMENT_WHERE` (`src/lib/guarantee-balance.ts`, testeado). Lo aplican `getOwnAccountBalances` (tarjetas, «esperado» del arqueo, Caja fuerte, API), `getOwnAccountBalanceHistory` y `getTotalOwnBalanceHistory`. Una garantía activa suma completa; una resuelta aporta toma − devolución, cada parte en la cuenta por donde entró o salió la plata. «Cobrar» y «Devolver» no cambian. El historial mensual, Movimientos y Reportes no cambian: ya excluían la toma y la devolución y cuentan el retenido como ingreso.
+- **Impacto medido en producción (SQL de solo lectura, 12/12):** Santander Rio −700.500 (11 garantías, entre ellas la franquicia CRONOS cobrada completa, que sumaba 1.200.000), SAS Mercado Pago −36.000, Trans Internacional SWIFT −US$ 18,25. El retenido de esta última viene de una garantía tomada y devuelta en Efectivo USD (inactiva, no aparece en Saldos) y fue pasado a mano a SWIFT. SAS BBVA no cambia: el «Garantía cobrada» de la primera carga de Sofia Nicolai está borrado, pero la toma de 50.000 sigue sumando en BBVA. El dueño hace los reajustes a mano.
+- Las cuentas de proveedores/asociados (`getThirdPartyBalances`) no se tocaron.
+- tsc, lint y 1684 tests en verde; las tres funciones corridas contra la base local (sin retenidos ahí; el último punto del gráfico coincide con la tarjeta).
