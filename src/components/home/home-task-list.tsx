@@ -12,7 +12,7 @@ import type { TaskRow } from "@/lib/tasks";
 
 type Row = { task: TaskRow; overdue: boolean; dueToday: boolean };
 
-/** Mismo botón/lock que PendingTaskList (src/components/tasks) — evita que
+/** Lock compartido entre las filas (como tenía /tasks hasta v202) — evita que
  * un click que tarda termine completando la tarea de al lado. */
 function HechaButton({ locked }: { locked: boolean }) {
   const { pending } = useFormStatus();
@@ -31,7 +31,7 @@ function HechaButton({ locked }: { locked: boolean }) {
  * Tareas del Home: el texto lleva a esa tarea puntual en /tasks (ancla
  * `#task-{id}`, resaltada ahí con `:target`); "Hecha" la completa sin salir
  * del Home. El caller pasa una `key` que cambie con la lista (mismo motivo
- * que PendingTaskList: forzar remount para soltar el lock tras completar,
+ * que tenía /tasks hasta v202: forzar remount para soltar el lock tras completar,
  * sin un useEffect que dispare un re-render en cascada).
  */
 export function HomeTaskList({ tasks }: { tasks: Row[] }) {

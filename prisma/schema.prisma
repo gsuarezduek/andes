@@ -1471,9 +1471,10 @@ model Task {
   createdBy     User?   @relation("TaskCreator", fields: [createdById], references: [id])
   createdByName String  @map("created_by_name")
 
-  completedById String?   @map("completed_by_id")
-  completedBy   User?     @relation("TaskCompleter", fields: [completedById], references: [id])
-  completedAt   DateTime? @map("completed_at")
+  completedById   String?   @map("completed_by_id")
+  completedBy     User?     @relation("TaskCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  completedByName String?   @map("completed_by_name")
+  completedAt     DateTime? @map("completed_at")
 
   // Serie de la que esta tarea es una ocurrencia (v?? tareas recurrentes).
   // Null = tarea suelta, sin repetición.

@@ -238,3 +238,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v198 — Bloquear un auto sin reserva desde el Calendario; andes-sync 1.13.0 lo publica en la web (primera escritura, token aparte) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v199 — Saldos: lo retenido de una garantía resuelta ya no se cuenta dos veces (el saldo deja afuera el ingreso derivado; toma − devolución) | [caja-cuentas](caja-cuentas.md) |
 | v200 — Aplicar después el descuento en efectivo que no se marcó: botón en la reserva y lista «Descuento en efectivo sin marcar» en Caja con corrección en lote | [caja](caja.md) |
+| v202 — Tareas rediseñadas: círculo con «Deshacer», alta rápida de una línea, filtros que filtran al tocar, detalle en ventana, agrupar por persona/vehículo y «Hecha por» en el historial | [tareas-equipo](tareas-equipo.md) |

@@ -1,274 +1,134 @@
 "use client";
 
-import { useState } from "react";
-import { useFormStatus } from "react-dom";
-import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import { TextField, TextareaField, SelectField } from "@/components/ui/fields";
-import { SubmitButton } from "@/components/ui/submit-button";
-import { ConfirmDeleteCard } from "@/components/ui/confirm-delete-card";
-import { EditIcon } from "@/components/ui/icons";
-import { formatDate, formatDateTime, formatDateInput } from "@/lib/datetime";
-import { completeTask, updateTask, deleteTask } from "@/app/(app)/tasks/actions";
+import { Badge, toneClasses } from "@/components/ui/badge";
+import { CheckIcon, RepeatIcon } from "@/components/ui/icons";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
-import type { TaskRow as TaskRowData } from "@/lib/tasks";
 import { describeRecurrence } from "@/lib/task-recurrence";
-import { RentalPicker } from "@/components/cash/rental-picker";
-import type { RentalPickerOption } from "@/lib/cash";
-import {
-  RECURRENCE_INTERVAL_UNIT,
-  RECURRENCE_OPTIONS,
-  type RecurrenceFormFreq,
-} from "@/components/tasks/recurrence-options";
-import { ScheduledTimeField } from "@/components/tasks/scheduled-time-field";
+import { firstName, personInitials, personTone, relativeDueLabel } from "@/lib/task-display";
+import type { TaskRow as TaskRowData } from "@/lib/tasks";
 
-type UserOption = { id: string; name: string };
-type VehicleOption = { id: string; name: string | null; brand: string; model: string; plate: string };
+export type TaskRowState = "pending" | "done" | "undoing";
 
-/** Botón "Hecha": se deshabilita solo mientras SU form envía (useFormStatus,
- * no puede vivir en el mismo componente que declara el <form>) y también
- * cuando `locked` (otra fila de la misma lista está enviando la suya). */
-function HechaButton({ locked }: { locked: boolean }) {
-  const { pending } = useFormStatus();
+/** Círculo con las iniciales del asignado, con un color estable por persona. */
+export function PersonAvatar({ id, name, className = "size-5 text-[10px]" }: { id: string; name: string; className?: string }) {
   return (
-    <button
-      type="submit"
-      disabled={pending || locked}
-      className="text-xs font-medium text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+    <span
+      aria-hidden="true"
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${toneClasses[personTone(id)]} ${className}`}
     >
-      {pending ? "Marcando…" : "Hecha"}
-    </button>
+      {personInitials(name)}
+    </span>
   );
 }
 
 /**
- * Fila de una tarea pendiente en /tasks. Tres modos como MovementRow
- * (view/edit/confirmDelete). Cualquiera puede marcarla "Hecha"; solo
- * `canEdit` (creador o admin, calculado por el caller) ve el ícono de editar.
- * El caller debe pasar una `key` que cambie con los datos editables —
- * incluida la regla de recurrencia (freq/interval), no solo los campos
- * "de siempre" — mismo motivo que MovementRow: forzar remount tras guardar
- * en vez de quedar pegado al `defaultValue`/`value` con el que se abrió el
- * form (sin remount, un guardado que solo cambia la regla deja el form de
- * edición abierto con el select/radio visualmente reseteados por el reset
- * automático de `<form action>` de React 19 tras un submit exitoso).
+ * Fila de una tarea pendiente en /tasks (v202). Solo lectura: el círculo de
+ * la izquierda la marca hecha (44px de área táctil), tocar el resto abre el
+ * detalle (ver TaskDetail), donde se edita o se borra. La urgencia se marca
+ * una sola vez, en el color de la fecha (el grupo ya dice "Vencidas"/"Para hoy").
+ *
+ * Recién completada (`state="done"`) queda en su lugar, tachada y con
+ * "Deshacer", unos segundos: así la lista no se corre bajo el dedo (lo que
+ * antes hacía que un segundo toque cayera en otra tarea, v60).
  */
 export function TaskRow({
   task,
   overdue,
   dueToday,
-  canEdit,
-  users,
-  vehicles,
-  rentalOptions,
-  completionsLocked = false,
-  onCompleteSubmit,
+  now,
+  state,
+  onComplete,
+  onUndo,
+  onOpen,
 }: {
   task: TaskRowData;
   overdue: boolean;
   dueToday: boolean;
-  canEdit: boolean;
-  users: UserOption[];
-  vehicles: VehicleOption[];
-  rentalOptions: RentalPickerOption[];
-  /** true si otra fila de la lista ya está enviando su "Hecha". */
-  completionsLocked?: boolean;
-  onCompleteSubmit?: () => void;
+  now: Date;
+  state: TaskRowState;
+  onComplete: () => void;
+  onUndo: () => void;
+  onOpen: () => void;
 }) {
-  const [mode, setMode] = useState<"view" | "edit" | "confirmDelete">("view");
-  const [scope, setScope] = useState<"instance" | "series">("instance");
-  const [editFreq, setEditFreq] = useState<RecurrenceFormFreq>(task.recurrence?.freq ?? "daily");
-  const [scheduled, setScheduled] = useState(task.scheduledTime != null);
-
-  if (mode === "confirmDelete") {
-    return (
-      <ConfirmDeleteCard
-        message={<>¿Eliminar la tarea &quot;{task.text}&quot;?</>}
-        action={deleteTask.bind(null, task.id)}
-        onCancel={() => setMode("edit")}
-      >
-        {task.recurrenceId && (
-          <label className="flex items-center gap-2 text-xs text-foreground/70">
-            <input type="checkbox" name="stopSeries" className="h-4 w-4" />
-            Detener la repetición (no generar más ocurrencias)
-          </label>
-        )}
-      </ConfirmDeleteCard>
-    );
-  }
-
-  if (mode === "edit") {
-    return (
-      <li className="rounded-lg border border-foreground/15 px-3 py-3 text-sm">
-        <form action={updateTask.bind(null, task.id)} className="flex flex-col gap-2">
-          <input type="hidden" name="scope" value={scope} />
-          <TextareaField id="text" label="Tarea" defaultValue={task.text} required rows={2} />
-          <div className="grid grid-cols-2 gap-3">
-            <SelectField id="priority" label="Prioridad" defaultValue={task.priority}>
-              <option value="normal">Normal</option>
-              <option value="high">Alta</option>
-            </SelectField>
-            <TextField
-              id="dueDate"
-              label="Fecha"
-              type="date"
-              defaultValue={task.dueDate ? formatDateInput(task.dueDate) : ""}
-              required={scheduled}
-            />
-          </div>
-          <ScheduledTimeField checked={scheduled} onCheckedChange={setScheduled} defaultTime={task.scheduledTime} />
-          <div className="grid grid-cols-2 gap-3">
-            <SelectField id="assignedToId" label="Asignar a" defaultValue={task.assignedToId ?? ""}>
-              <option value="">Sin asignar</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField id="vehicleId" label="Vehículo" defaultValue={task.vehicleId ?? ""}>
-              <option value="">Sin vehículo</option>
-              {vehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {vehicleLabelWithPlate(v)}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-          <RentalPicker
-            options={rentalOptions}
-            initial={task.rental ? { id: task.rental.id, clientName: task.rental.clientName, bookingId: null, plate: null, vehicleName: null, label: task.rental.clientName } : null}
-          />
-          {task.recurrenceId && task.recurrence && (
-            <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 bg-foreground/[0.03] p-2.5">
-              <p className="text-xs font-medium text-foreground/70">{describeRecurrence(task.recurrence)}</p>
-              <fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    checked={scope === "instance"}
-                    onChange={() => setScope("instance")}
-                    className="h-4 w-4"
-                  />
-                  Esta tarea nada más
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    checked={scope === "series"}
-                    onChange={() => setScope("series")}
-                    className="h-4 w-4"
-                  />
-                  Esta y las futuras (toda la serie)
-                </label>
-              </fieldset>
-              {scope === "series" && (
-                <div className="grid grid-cols-2 gap-3">
-                  <SelectField
-                    id="recurrenceFreq"
-                    label="Repetir"
-                    value={editFreq}
-                    onChange={(e) => setEditFreq(e.target.value as RecurrenceFormFreq)}
-                  >
-                    {RECURRENCE_OPTIONS.filter((o) => o.value !== "none").map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <TextField
-                    id="recurrenceInterval"
-                    label={`Cada (${RECURRENCE_INTERVAL_UNIT(editFreq)})`}
-                    type="number"
-                    min={1}
-                    max={365}
-                    defaultValue={task.recurrence.interval}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-          <div className="mt-1 flex items-center gap-3">
-            <button type="button" onClick={() => setMode("view")} className="text-xs text-foreground/50">
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("confirmDelete")}
-              className="text-xs font-medium text-red-600 underline"
-            >
-              Eliminar
-            </button>
-            <SubmitButton pendingLabel="Guardando…" className="ml-auto">
-              Guardar
-            </SubmitButton>
-          </div>
-        </form>
-      </li>
-    );
-  }
+  const done = state === "done";
+  const dateTone = overdue ? "font-medium text-red-600 dark:text-red-400" : dueToday ? "font-medium text-amber-600 dark:text-amber-400" : "text-foreground/60";
 
   return (
     <li
       id={`task-${task.id}`}
-      className={`flex scroll-mt-4 items-start justify-between gap-3 px-3 py-2.5 text-sm [&:target]:ring-2 [&:target]:ring-inset [&:target]:ring-blue-500/50 ${
-        overdue ? "border-l-4 border-l-red-500 bg-red-500/5" : dueToday ? "border-l-4 border-l-amber-500 bg-amber-500/5" : ""
-      }`}
+      className="flex scroll-mt-4 items-start gap-1 pr-3 [&:target]:bg-blue-500/5 [&:target]:ring-2 [&:target]:ring-inset [&:target]:ring-blue-500/50"
     >
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2">
-          <span className="whitespace-pre-wrap">{task.text}</span>
-          {task.priority === "high" && <Badge tone="red">Alta</Badge>}
-          {task.dueDate && (
-            <Badge tone={overdue ? "red" : dueToday ? "amber" : "neutral"}>
-              {formatDate(task.dueDate)}
-              {task.scheduledTime ? ` · ${task.scheduledTime}` : ""}
-            </Badge>
+      <button
+        type="button"
+        onClick={onComplete}
+        disabled={state !== "pending"}
+        aria-label={done ? "Tarea hecha" : `Marcar como hecha: ${task.text}`}
+        aria-pressed={done}
+        className="group flex size-11 shrink-0 items-center justify-center disabled:cursor-default"
+      >
+        <span
+          className={`flex size-6 items-center justify-center rounded-full border-2 transition-colors ${
+            done
+              ? "border-emerald-500 bg-emerald-500 text-white"
+              : "border-foreground/25 text-transparent group-hover:border-emerald-500 group-hover:text-emerald-500/60 group-active:bg-emerald-500/15"
+          }`}
+        >
+          <CheckIcon className="size-3.5" />
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onOpen}
+        disabled={state !== "pending"}
+        className="min-w-0 flex-1 py-2.5 text-left disabled:cursor-default"
+      >
+        <span
+          className={`block whitespace-pre-wrap break-words text-[15px] font-medium leading-snug ${
+            done ? "text-foreground/60 line-through decoration-foreground/40" : ""
+          }`}
+        >
+          {task.text}
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-foreground/60">
+          {task.assignedToId && task.assignedToName ? (
+            <span className="inline-flex items-center gap-1" title={task.assignedToName}>
+              <PersonAvatar id={task.assignedToId} name={task.assignedToName} />
+              {firstName(task.assignedToName)}
+            </span>
+          ) : (
+            <span className="text-foreground/45">Sin asignar</span>
           )}
-          {task.recurrenceId && task.recurrence?.active && (
-            <span title={describeRecurrence(task.recurrence)} aria-label="Tarea recurrente">
-              🔁
+          {task.vehicle && (
+            <span className="rounded bg-foreground/[0.06] px-1.5 py-px font-mono text-[11px] tracking-wide" title={vehicleLabelWithPlate(task.vehicle)}>
+              {task.vehicle.plate}
             </span>
           )}
-        </p>
-        <p className="mt-0.5 text-xs text-foreground/50">
-          {task.assignedToName ?? "Sin asignar"}
-          {" · creada por "}
-          {task.createdByName}
-          {" el "}
-          {formatDateTime(task.createdAt)}
-          {task.vehicle ? (
-            <>
-              {" · "}
-              <Link href={`/vehicles/${task.vehicle.id}`} className="underline">
-                {vehicleLabelWithPlate(task.vehicle)}
-              </Link>
-            </>
-          ) : null}
-          {task.rental ? (
-            <>
-              {" · "}
-              <Link href={`/rentals/${task.rental.id}`} className="underline">
-                {task.rental.clientName}
-              </Link>
-            </>
-          ) : null}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-3">
-        <form action={completeTask.bind(null, task.id)} onSubmit={onCompleteSubmit}>
-          <HechaButton locked={completionsLocked} />
-        </form>
-        {canEdit && (
+          {task.rental && <span className="truncate">{task.rental.clientName}</span>}
+          {task.recurrenceId && task.recurrence?.active && (
+            <span title={describeRecurrence(task.recurrence)} aria-label={describeRecurrence(task.recurrence)}>
+              <RepeatIcon />
+            </span>
+          )}
+        </span>
+      </button>
+
+      <div className="flex shrink-0 flex-col items-end gap-1 py-2.5 text-xs">
+        {state === "pending" ? (
+          <>
+            {task.dueDate && <span className={dateTone}>{relativeDueLabel(task.dueDate, task.scheduledTime, now)}</span>}
+            {task.priority === "high" && <Badge tone="red">Alta</Badge>}
+          </>
+        ) : done ? (
           <button
             type="button"
-            onClick={() => setMode("edit")}
-            title="Editar"
-            aria-label="Editar"
-            className="text-foreground/50 hover:text-foreground/80"
+            onClick={onUndo}
+            className="-m-2 rounded-md p-2 text-sm font-semibold text-blue-600 dark:text-blue-400"
           >
-            <EditIcon />
+            Deshacer
           </button>
+        ) : (
+          <span className="text-foreground/50">Deshaciendo…</span>
         )}
       </div>
     </li>

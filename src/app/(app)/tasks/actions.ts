@@ -10,7 +10,35 @@ import { displayName } from "@/lib/user-display";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { ruleFromDueDate } from "@/lib/task-recurrence";
 import { isValidTime } from "@/lib/agenda";
-import { completeTaskTx, generateNextOccurrence } from "@/lib/task-completion";
+import { completeTaskTx, generateNextOccurrence, reopenTaskTx } from "@/lib/task-completion";
+
+export type TaskActionResult = { error?: string };
+
+/** Las acciones devuelven `{ error }` en vez de tirar (Next redacta el mensaje
+ *  de un throw en producción). Un error de validación de zod se muestra
+ *  genérico; los `Error` propios ya traen un mensaje para el usuario. */
+async function asResult(fn: () => Promise<void>): Promise<TaskActionResult> {
+  try {
+    await fn();
+    return {};
+  } catch (e) {
+    if (e instanceof z.ZodError) return { error: "Revisá los datos de la tarea." };
+    return { error: e instanceof Error ? e.message : "No se pudo guardar la tarea." };
+  }
+}
+
+function revalidateTaskViews(resolvedNoteRentalId: string | null) {
+  revalidatePath("/tasks");
+  revalidatePath("/");
+  // La tarea venía de una nota de equipo mencionada (@) — completarla (o
+  // deshacerlo) cambia esa nota también, así que hay que refrescar donde se
+  // muestra el contador de notas sin resolver (mismo criterio que resolveRentalNote).
+  if (resolvedNoteRentalId) {
+    revalidatePath(`/rentals/${resolvedNoteRentalId}`);
+    revalidatePath("/rentals");
+    revalidatePath("/calendar");
+  }
+}
 
 function emptyToNull(v: FormDataEntryValue | null): string | null {
   const s = typeof v === "string" ? v.trim() : "";
@@ -81,7 +109,11 @@ function parseRecurrenceRule(formData: FormData, dueDate: Date | null) {
   return ruleFromDueDate(parsed.freq as RecurrenceFreq, parsed.interval, dueDate);
 }
 
-export async function createTask(formData: FormData) {
+export async function createTask(formData: FormData): Promise<TaskActionResult> {
+  return asResult(() => createTaskInner(formData));
+}
+
+async function createTaskInner(formData: FormData) {
   const user = await requireUser();
   const data = await parseTaskForm(formData);
   const rule = parseRecurrenceRule(formData, data.dueDate);
@@ -112,18 +144,44 @@ export async function createTask(formData: FormData) {
   revalidatePath("/");
 }
 
+/** "Hecha" de un form (Home, Agenda). /tasks usa `completeTaskWithUndo`. */
 export async function completeTask(id: string) {
   const user = await requireUser();
   const { resolvedNoteRentalId } = await prisma.$transaction((tx) => completeTaskTx(tx, id, user));
-  revalidatePath("/tasks");
-  revalidatePath("/");
-  // La tarea venía de una nota de equipo mencionada (@) — completarla
-  // resolvió esa nota también, así que hay que refrescar donde se muestra
-  // el contador de notas sin resolver (mismo criterio que resolveRentalNote).
-  if (resolvedNoteRentalId) {
-    revalidatePath(`/rentals/${resolvedNoteRentalId}`);
-    revalidatePath("/rentals");
-    revalidatePath("/calendar");
+  revalidateTaskViews(resolvedNoteRentalId);
+}
+
+export type TaskUndoToken = { resolvedNoteId: string | null; nextOccurrenceId: string | null };
+
+/**
+ * "Hecha" de /tasks (v202): igual que `completeTask`, pero devuelve lo que
+ * hay que revertir si el usuario toca "Deshacer" (ver `reopenTask`).
+ */
+export async function completeTaskWithUndo(id: string): Promise<TaskActionResult & { undo?: TaskUndoToken }> {
+  try {
+    const user = await requireUser();
+    const result = await prisma.$transaction((tx) => completeTaskTx(tx, id, user));
+    revalidateTaskViews(result.resolvedNoteRentalId);
+    return { undo: { resolvedNoteId: result.resolvedNoteId, nextOccurrenceId: result.nextOccurrenceId } };
+  } catch {
+    return { error: "No se pudo marcar la tarea como hecha." };
+  }
+}
+
+export async function reopenTask(id: string, undo: TaskUndoToken): Promise<TaskActionResult> {
+  try {
+    const user = await requireUser();
+    const result = await prisma.$transaction((tx) =>
+      reopenTaskTx(tx, id, user, {
+        resolvedNoteId: typeof undo?.resolvedNoteId === "string" ? undo.resolvedNoteId : null,
+        nextOccurrenceId: typeof undo?.nextOccurrenceId === "string" ? undo.nextOccurrenceId : null,
+      }),
+    );
+    if (result.error) return { error: result.error };
+    revalidateTaskViews(result.resolvedNoteRentalId);
+    return {};
+  } catch {
+    return { error: "No se pudo deshacer." };
   }
 }
 
@@ -142,7 +200,11 @@ async function assertCanEditTask(taskId: string, user: { id: string; role: UserR
  * (default) solo toca esta fila, la serie sigue generando con los valores
  * de siempre.
  */
-export async function updateTask(id: string, formData: FormData) {
+export async function updateTask(id: string, formData: FormData): Promise<TaskActionResult> {
+  return asResult(() => updateTaskInner(id, formData));
+}
+
+async function updateTaskInner(id: string, formData: FormData) {
   const user = await requireUser();
   await assertCanEditTask(id, user);
   const data = await parseTaskForm(formData);
@@ -180,7 +242,11 @@ export async function updateTask(id: string, formData: FormData) {
  * se genera al completar o al borrar). Marcando el checkbox: borra esta fila
  * y detiene la serie (no se genera ninguna más).
  */
-export async function deleteTask(id: string, formData: FormData) {
+export async function deleteTask(id: string, formData: FormData): Promise<TaskActionResult> {
+  return asResult(() => deleteTaskInner(id, formData));
+}
+
+async function deleteTaskInner(id: string, formData: FormData) {
   const user = await requireUser();
   await assertCanEditTask(id, user);
   const task = await prisma.task.findUniqueOrThrow({ where: { id } });

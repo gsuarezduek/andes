@@ -1,4 +1,4 @@
-/** Opciones compartidas entre el alta (TaskForm) y la edición (TaskRow) de "Repetir". */
+/** Opciones de "Repetir" del formulario completo de una tarea (TaskEditor). */
 export const RECURRENCE_OPTIONS = [
   { value: "none", label: "Sin repetición" },
   { value: "daily", label: "Diaria" },
