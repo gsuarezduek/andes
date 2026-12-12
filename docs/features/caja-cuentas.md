@@ -287,3 +287,16 @@ Pedido del dueño (12/12/2026): en SAS Mercado Pago (0,6% por egreso) no generar
 - «Comisiones» sigue saliendo de la configuración de las cuentas, **por id** (`getCommissionCategoryIds`): la categoría `cmufr8j0f0019p80psw57qvhf` tiene que figurar como categoría de comisión de alguna cuenta (en SAS MP, la de su comisión por egreso). No se pudo confirmar en producción (sin acceso a la base desde acá).
 - Sin migración. No se tocaron movimientos ya cargados ni las demás categorías.
 - **Verificado contra la base local** con las funciones reales (cuenta «SAS Mercado Pago QA» 0,6%, borrada después): alta en Comisiones no genera; alta en Operativo genera $ 60 sobre $ 10.000; editar Operativo → Comisiones desde la pantalla y por la API elimina la comisión (antes del cambio quedaba); volver a Operativo no la recrea. tsc, lint y 1633 tests en verde. **Desplegado en Railway el 12/12/2026** (deploy de `cd7cf37`, sin migración). No se probó en producción.
+
+## v196 — Página de una cuenta: pestañas «Comisiones», «Rendimientos» y «Por categoría»
+
+Pedido del dueño, sobre v193. Sin migración.
+
+- **Orden:** Balances · Comisiones · Rendimientos · Por categoría · Conciliaciones. Comisiones aparece si la cuenta tiene comisión automática configurada (por ingreso o egreso) o tuvo alguna; Rendimientos, si tiene fondos o rinde sobre el saldo, o tuvo alguno.
+- **Período compartido:** el selector (Total / Por mes / Personalizado, arranca en el mes actual) pasó a `AccountActivityTabs` y vale para las cuatro primeras pestañas: cambiar de pestaña no lo pierde. Conciliaciones conserva el suyo.
+- **Comisiones:** total, automáticas (`isCommission`) y cargadas a mano en una categoría de comisiones (`getCommissionCategoryIds`, por id, igual que v184), el % sobre lo ingresado en pesos y la lista (se abren como cualquier movimiento).
+- **Rendimientos:** neto, ganancias y pérdidas (si hubo), cantidad, el neto por mes si el período abarca varios y la lista. Se cargan y eliminan desde el bloque de rendimientos o de fondos.
+- **Por categoría:** egresos de Caja del período por categoría (pesos y dólares aparte), de mayor a menor, con barra y %; cada categoría se abre con sus egresos. Nombre = el congelado del movimiento (`categoryName`), si falta el de la categoría actual.
+- Cálculos puros en `account-ledger.ts` (`accountCommissionSummary`, `accountYieldSummary`, `accountExpensesByCategory`, testeados); paneles en `account-tab-panels.tsx`.
+- tsc, lint, 1637 tests y `next build` en verde. **Verificado con Playwright contra la base local** a 375 y 1280 px (cuenta «SAS Mercado Pago QA», borrada después): diciembre con comisiones $ 10.200 (automática $ 9.000 + a mano $ 1.200 = 5,67 % de $ 180.000), rendimientos Total +$ 4.570,55 con el neto por mes, por categoría Operativo 71 % / Comisiones 20,4 % / Sin categoría 8,6 %, el período se mantiene al cambiar de pestaña, sin desborde horizontal.
+

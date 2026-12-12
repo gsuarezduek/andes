@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { accountBalanceSummary, accountLedgerTotals, buildAccountLedgerEntries, isLedgerEntryIn } from "@/lib/account-ledger";
+import {
+  accountBalanceSummary,
+  accountCommissionSummary,
+  accountExpensesByCategory,
+  accountLedgerTotals,
+  accountYieldSummary,
+  buildAccountLedgerEntries,
+  isLedgerEntryIn,
+} from "@/lib/account-ledger";
 import type { CashMovementRow } from "@/lib/cash";
 import type { AccountTransferRow } from "@/lib/account-transfers-queries";
 import type { CashCountItem } from "@/lib/cash-count-queries";
@@ -194,5 +202,77 @@ describe("accountBalanceSummary (pestaña Balances)", () => {
       adjustments: zero,
       balance: zero,
     });
+  });
+});
+
+describe("pestañas Comisiones, Rendimientos y Por categoría (v196)", () => {
+  const exp = (id: string, amount: number, extra: Partial<CashMovementRow>, iso: string): CashMovementRow =>
+    ({ ...movement(id, "expense", amount, at(iso)), categoryId: null, categoryName: null, isCommission: false, ...extra }) as CashMovementRow;
+  const yieldRow = (id: string, amount: number, iso: string) => ({
+    id,
+    type: "yield" as const,
+    amount,
+    reportedBalance: null,
+    currency: "ars" as const,
+    note: null,
+    createdByName: "QA",
+    apiTokenName: null,
+    createdAt: at(iso),
+  });
+
+  const entries = buildAccountLedgerEntries(
+    [
+      movement("i1", "income", 100000, at("2026-11-02T15:00:00Z")),
+      exp("c-auto", 600, { isCommission: true, categoryId: "com", categoryName: "Comisiones" }, "2026-11-03T15:00:00Z"),
+      exp("c-manual", 1500, { categoryId: "com", categoryName: "Comisiones" }, "2026-11-04T15:00:00Z"),
+      exp("e1", 20000, { categoryId: "ops", categoryName: "Operativo" }, "2026-11-05T15:00:00Z"),
+      exp("e2", 5000, { categoryId: "ops", categoryName: "Operativo" }, "2026-12-01T15:00:00Z"),
+      exp("e3", 700, {}, "2026-12-02T15:00:00Z"),
+      exp("e4", 30, { currency: "usd", categoryId: "ops", categoryName: "Operativo" }, "2026-12-03T15:00:00Z"),
+    ],
+    [],
+    ["a"],
+    [],
+    [yieldRow("y1", 3000.5, "2026-11-30T20:00:00Z"), yieldRow("y2", -200, "2026-12-10T20:00:00Z"), yieldRow("y3", 1000, "2026-12-11T20:00:00Z")],
+  );
+
+  it("comisiones: automáticas por la marca, a mano por categoría de comisiones (por id), y su peso sobre lo ingresado", () => {
+    const s = accountCommissionSummary(entries, ["com"]);
+    expect(s.automatic).toEqual({ ars: 600, usd: 0 });
+    expect(s.manual).toEqual({ ars: 1500, usd: 0 });
+    expect(s.total).toEqual({ ars: 2100, usd: 0 });
+    expect(s.incomeShare).toBeCloseTo(0.021);
+    expect(s.movements.map((m) => m.id).sort()).toEqual(["c-auto", "c-manual"]);
+    // Sin categorías de comisiones, solo las automáticas; sin ingresos, sin porcentaje.
+    expect(accountCommissionSummary(entries, []).total).toEqual({ ars: 600, usd: 0 });
+    expect(accountCommissionSummary(entries.filter((e) => e.kind !== "movement" || e.movement.type !== "income"), ["com"]).incomeShare).toBeNull();
+  });
+
+  it("rendimientos: ganancias, pérdidas en positivo, neto y neto por mes", () => {
+    const s = accountYieldSummary(entries);
+    expect(s.gains).toEqual({ ars: 4000.5, usd: 0 });
+    expect(s.losses).toEqual({ ars: 200, usd: 0 });
+    expect(s.net).toEqual({ ars: 3800.5, usd: 0 });
+    expect(s.byMonth).toEqual([
+      { key: "2026-12", net: { ars: 800, usd: 0 } },
+      { key: "2026-11", net: { ars: 3000.5, usd: 0 } },
+    ]);
+    expect(s.rows.map((r) => r.id)).toEqual(["y3", "y2", "y1"]);
+  });
+
+  it("por categoría: egresos agrupados, sin categoría aparte, por moneda y de mayor a menor", () => {
+    const s = accountExpensesByCategory(entries);
+    expect(s.ars.map((r) => [r.name, r.total, r.movements.length])).toEqual([
+      ["Operativo", 25000, 2],
+      ["Comisiones", 2100, 2],
+      ["Sin categoría", 700, 1],
+    ]);
+    expect(s.usd.map((r) => [r.name, r.total])).toEqual([["Operativo", 30]]);
+  });
+
+  it("por categoría: sin el nombre congelado, usa el de la categoría actual", () => {
+    const sinNombre = buildAccountLedgerEntries([exp("x", 10, { categoryId: "ops" }, "2026-12-01T15:00:00Z")], [], ["a"]);
+    expect(accountExpensesByCategory(sinNombre, new Map([["ops", "Operativo"]])).ars[0].name).toBe("Operativo");
+    expect(accountExpensesByCategory(sinNombre).ars[0].name).toBe("Categoría sin nombre");
   });
 });

@@ -1,5 +1,6 @@
 import { CURRENCIES, emptyCurrencyTotals, fiatCurrency, type Currency, type CurrencyTotals } from "@/lib/currency";
 import { isAdjustmentActive } from "@/lib/cash-count";
+import { formatDateInput } from "@/lib/datetime";
 import type { CashCountItem } from "@/lib/cash-count-queries";
 import type { CashMovementRow } from "@/lib/cash";
 import type { AccountTransferRow } from "@/lib/account-transfers-queries";
@@ -146,4 +147,120 @@ export function accountBalanceSummary(entries: AccountLedgerEntry[]): AccountBal
     balance[c] = round(income[c] - expense[c] + yields[c] + transfers[c] + adjustments[c]);
   }
   return { income, expense, yields, transfers, adjustments, balance };
+}
+
+/** Egresos de Caja de un conjunto de líneas (sin traspasos, ajustes ni rendimientos). */
+function expenseMovements(entries: AccountLedgerEntry[]): CashMovementRow[] {
+  return entries.flatMap((e) => (e.kind === "movement" && e.movement.type === "expense" ? [e.movement] : []));
+}
+
+/**
+ * Pestaña «Comisiones» (v196): las automáticas (`isCommission`, generadas por
+ * el medio de pago) y las cargadas a mano en una categoría de comisiones
+ * (`commissionCategoryIds`, por id). `incomeShare`: el total de comisiones en
+ * pesos sobre lo ingresado en pesos (null sin ingresos). Pura y testeable.
+ */
+export type AccountCommissionSummary = {
+  automatic: CurrencyTotals;
+  manual: CurrencyTotals;
+  total: CurrencyTotals;
+  incomeShare: number | null;
+  movements: CashMovementRow[];
+};
+
+export function accountCommissionSummary(
+  entries: AccountLedgerEntry[],
+  commissionCategoryIds: Iterable<string>,
+): AccountCommissionSummary {
+  const categories = new Set(commissionCategoryIds);
+  const automatic = emptyCurrencyTotals();
+  const manual = emptyCurrencyTotals();
+  const movements: CashMovementRow[] = [];
+  for (const m of expenseMovements(entries)) {
+    if (m.isCommission) automatic[m.currency] += m.amount;
+    else if (m.categoryId && categories.has(m.categoryId)) manual[m.currency] += m.amount;
+    else continue;
+    movements.push(m);
+  }
+  const total = emptyCurrencyTotals();
+  for (const c of CURRENCIES) {
+    automatic[c] = Math.round(automatic[c] * 100) / 100;
+    manual[c] = Math.round(manual[c] * 100) / 100;
+    total[c] = Math.round((automatic[c] + manual[c]) * 100) / 100;
+  }
+  const income = accountBalanceSummary(entries).income.ars;
+  return { automatic, manual, total, incomeShare: income > 0 ? total.ars / income : null, movements };
+}
+
+/**
+ * Pestaña «Rendimientos» (v196): ganancias y pérdidas (en positivo), el neto,
+ * y el neto de cada mes ("YYYY-MM", más nuevo primero). Pura y testeable.
+ */
+export type AccountYieldSummary = {
+  gains: CurrencyTotals;
+  losses: CurrencyTotals;
+  net: CurrencyTotals;
+  byMonth: { key: string; net: CurrencyTotals }[];
+  rows: FundMovementRow[];
+};
+
+export function accountYieldSummary(entries: AccountLedgerEntry[]): AccountYieldSummary {
+  const gains = emptyCurrencyTotals();
+  const losses = emptyCurrencyTotals();
+  const months = new Map<string, CurrencyTotals>();
+  const rows: FundMovementRow[] = [];
+  for (const e of entries) {
+    if (e.kind !== "fundYield") continue;
+    const { amount, currency, createdAt } = e.fundMovement;
+    if (amount > 0) gains[currency] += amount;
+    else losses[currency] -= amount;
+    const key = formatDateInput(createdAt).slice(0, 7);
+    const month = months.get(key) ?? emptyCurrencyTotals();
+    month[currency] += amount;
+    months.set(key, month);
+    rows.push(e.fundMovement);
+  }
+  const round = (t: CurrencyTotals) => {
+    for (const c of CURRENCIES) t[c] = Math.round(t[c] * 100) / 100 || 0;
+    return t;
+  };
+  const net = emptyCurrencyTotals();
+  for (const c of CURRENCIES) net[c] = gains[c] - losses[c];
+  return {
+    gains: round(gains),
+    losses: round(losses),
+    net: round(net),
+    byMonth: [...months.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).map(([key, t]) => ({ key, net: round(t) })),
+    rows,
+  };
+}
+
+/**
+ * Pestaña «Por categoría» (v196): los egresos de Caja agrupados por categoría
+ * (sin categoría = `id` null), una lista por moneda, de mayor a menor. El
+ * nombre es el congelado en el movimiento (`categoryName`); si falta, el de
+ * `names` (las categorías actuales). Pura y testeable.
+ */
+export type AccountCategoryRow = { id: string | null; name: string; total: number; movements: CashMovementRow[] };
+
+export function accountExpensesByCategory(
+  entries: AccountLedgerEntry[],
+  names: ReadonlyMap<string, string> = new Map(),
+): Record<Currency, AccountCategoryRow[]> {
+  const byCurrency = { ars: new Map<string, AccountCategoryRow>(), usd: new Map<string, AccountCategoryRow>() };
+  for (const m of expenseMovements(entries)) {
+    const key = m.categoryId ?? "";
+    const map = byCurrency[m.currency];
+    const fallback = m.categoryId ? (names.get(m.categoryId) ?? "Categoría sin nombre") : "Sin categoría";
+    const row = map.get(key) ?? { id: m.categoryId, name: m.categoryName ?? fallback, total: 0, movements: [] };
+    if (m.categoryName && row.name === fallback) row.name = m.categoryName;
+    row.total += m.amount;
+    row.movements.push(m);
+    map.set(key, row);
+  }
+  const sorted = (map: Map<string, AccountCategoryRow>) =>
+    [...map.values()]
+      .map((r) => ({ ...r, total: Math.round(r.total * 100) / 100 }))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  return { ars: sorted(byCurrency.ars), usd: sorted(byCurrency.usd) };
 }

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin, getSessionUser } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
-import { getExpenseCategoryOptions } from "@/lib/commissions-sync";
+import { getCommissionCategoryIds, getExpenseCategoryOptions } from "@/lib/commissions-sync";
 import { ButtonLink } from "@/components/ui/button";
 import {
   getBitcoinAccountBalances,
@@ -113,7 +113,16 @@ export default async function AccountLedgerPage({
       select: { id: true, name: true, requiresNote: true, ownership: true, parentId: true },
     }),
     getExpenseCategoryOptions(prisma),
-    prisma.paymentMethod.findUnique({ where: { id }, select: { hasInvestmentFunds: true, yieldsOnBalance: true } }),
+    prisma.paymentMethod.findUnique({
+      where: { id },
+      select: {
+        hasInvestmentFunds: true,
+        yieldsOnBalance: true,
+        commissionPercent: true,
+        commissionFixed: true,
+        expenseCommissionMode: true,
+      },
+    }),
     getOwnAccountBalanceHistory(id, period, granularity),
     getRentalPickerOptions(),
     getRoomBookingPickerOptions(),
@@ -143,7 +152,10 @@ export default async function AccountLedgerPage({
   // arqueos del Home anteriores a v157 (no guardaban la cuenta).
   const isCashAccount =
     (await prisma.paymentMethod.count({ where: { isCash: true, id: { in: perspectiveAccountIds } } })) > 0;
-  const cashCounts = await getAccountCashCounts(perspectiveAccountIds, { includeLegacyHome: isCashAccount });
+  const [cashCounts, commissionCategoryIds] = await Promise.all([
+    getAccountCashCounts(perspectiveAccountIds, { includeLegacyHome: isCashAccount }),
+    getCommissionCategoryIds(prisma),
+  ]);
   // Ingresos/egresos, traspasos, ajustes de arqueo y rendimientos juntos, más
   // reciente primero: la pestaña Balances los filtra por período y los agrupa
   // por mes (ver `AccountBalancesPanel`).
@@ -242,6 +254,8 @@ export default async function AccountLedgerPage({
         entries={ledgerEntries}
         cashCounts={cashCounts}
         showYields={!!(pm?.hasInvestmentFunds || pm?.yieldsOnBalance)}
+        showCommissions={!!(pm?.commissionPercent || pm?.commissionFixed || (pm && pm.expenseCommissionMode !== "none"))}
+        commissionCategoryIds={[...commissionCategoryIds]}
         perspectiveAccountIds={perspectiveAccountIds}
         paymentMethods={paymentMethods}
         expenseCategories={expenseCategories}
