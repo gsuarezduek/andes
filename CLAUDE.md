@@ -144,7 +144,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v199.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v201.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -157,7 +157,7 @@ Así este archivo no vuelve a crecer:
 - Programar el cron diario de `POST /api/daily-summary` en Railway (mismo mecanismo que `/api/sync`).
 - PROD-03: decidir cómo se arman las plantillas de condiciones por modelo/segmento (3 opciones en `docs/features/plataforma.md`, v12).
 - Completar las plantillas de WhatsApp `/licencia` y `/butaca`, y revisar las demás (v149).
-- Cargar en Configuración → Medios de pago el 10% de descuento opcional de la cuenta Efectivo (v145).
+- Cargar en Configuración → Medios de pago el 10% de descuento opcional de la cuenta Efectivo (v145) y después corregir las reservas viejas desde Caja → «Descuento en efectivo sin marcar» (v200).
 - Cargar en Configuración → Medios de pago el ajuste de saldo de Stripe (v44, en `caja-cuentas.md`) y el de los 4 asociados (v70).
 - Prender el cierre automático de WhatsApp en Bot → Bandeja (OK dado, 919 a cerrar) y confirmar que «Marcar leída» saca un chat de «Por responder» (v161).
 - Borrar de Políticas del bot el tema «Tarifas de traslado (retiro/devolución en el aeropuerto)»: el monto ahora sale de la web (v162).

@@ -122,6 +122,16 @@ export type RentalPayment = {
   // Informativo: ya está incluido en `adjustmentPercent` (negativo), que es
   // lo que separa `amount` (cancela el saldo) de `adjustedAmount` (cobrado).
   discountPercent?: number;
+  // El descuento se aplicó después de cargar el pago (v200): el empleado
+  // cobró con descuento pero cargó el pago sin marcar la casilla. Guarda la
+  // versión anterior de la línea para poder deshacerlo. `adjustedAmount` (lo
+  // que entró a Caja) no cambia.
+  discountAppliedLater?: {
+    byName: string;
+    at: string; // ISO
+    previousAmount: number;
+    previousAdjustmentPercent: number | null;
+  };
 };
 
 /** Cómo se formatea/edita cada campo de pricing. */

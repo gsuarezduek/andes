@@ -18,6 +18,7 @@ import { StatusBanners } from "@/components/rentals/status-banners";
 import { RentalDetailTabs } from "@/components/rentals/rental-detail-tabs";
 import { TeamNotesSection } from "@/components/team-notes-section";
 import { BalanceWriteOff } from "@/components/rentals/balance-write-off";
+import { CashDiscountFix, type CashDiscountAppliedLine, type CashDiscountFixOffer } from "@/components/rentals/cash-discount-fix";
 import { RentalVerificationSection } from "@/components/rentals/rental-verification-section";
 import { canVerifyRental, isRentalVerified } from "@/lib/rental-verification";
 import { addRentalNote, resolveRentalNote } from "./notes-actions";
@@ -48,6 +49,8 @@ import { getRentalDetail, getEditableVehicles, getMergeCandidates } from "@/lib/
 import { computeRentalFlags, isManualThirdPartyRental } from "@/lib/rental-flags";
 import { getBookingPaymentMethodOptions, getBookingPlaceOptions } from "@/lib/booking-options";
 import { computeRentalPayments, paymentAccent } from "@/lib/rental-payments";
+import { getCashDiscountAccount } from "@/lib/payment-discounts-server";
+import { planCashDiscountFix } from "@/lib/cash-discount-fix";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
 import { getConversationForRental, isSessionWindowOpen } from "@/lib/whatsapp/conversations";
 import { getQuickReplySetup, NO_QUICK_REPLIES } from "@/lib/whatsapp/quick-replies";
@@ -65,6 +68,10 @@ function TabEmpty({ children }: { children: React.ReactNode }) {
       {children}
     </p>
   );
+}
+
+function canAddPaymentStatus(status: string): boolean {
+  return status === "reserved" || status === "active" || status === "finished";
 }
 
 export default async function RentalDetailPage({
@@ -128,6 +135,40 @@ export default async function RentalDetailPage({
   const payments = computeRentalPayments(rental);
   const { hasContract, hasRealPaid, totalRef, paidSoFar, balance, writeOff, showPayments } = payments;
   const accent = paymentAccent(rental.status, rental.bookingConfirmed, payments);
+
+  // Descuento en efectivo que no se marcó al cargar el pago (v200): el admin
+  // lo aplica después. Lo ya aplicado lo ven todos.
+  const paymentLines = (rental.pricing as ContractPricing | null)?.payments ?? [];
+  const cashDiscountApplied: CashDiscountAppliedLine[] = paymentLines.flatMap((p, index) =>
+    p.discountAppliedLater
+      ? [
+          {
+            index,
+            methodName: p.methodName,
+            percent: p.discountPercent ?? 0,
+            charged: p.adjustedAmount,
+            amount: p.amount,
+            byName: p.discountAppliedLater.byName,
+            at: p.discountAppliedLater.at,
+          },
+        ]
+      : [],
+  );
+  let cashDiscountOffer: CashDiscountFixOffer | null = null;
+  if (isAdmin && canAddPaymentStatus(rental.status) && !writeOff && balance != null && balance > 0) {
+    const account = await getCashDiscountAccount();
+    const res = account ? planCashDiscountFix(paymentLines, balance, account) : null;
+    if (account && res && "plan" in res && res.plan.closesBalance) {
+      cashDiscountOffer = {
+        accountName: account.name,
+        percent: account.percent,
+        charged: res.plan.charged,
+        nextAmount: res.plan.nextAmount,
+        balanceBefore: res.plan.balanceBefore,
+        balanceAfter: res.plan.balanceAfter,
+      };
+    }
+  }
 
   // Extensiones: las detectadas por el sync (VikRentCar primero) quedan con
   // `amount` null hasta que alguien carga el cobro (ver PendingExtensionBanner).
@@ -299,7 +340,9 @@ export default async function RentalDetailPage({
       {accent === "pending" && (
         <p className="rounded-lg bg-red-500/10 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-400">
           Falta pagar {formatArs(balance)}.
-          {rental.status === "finished" &&
+          {cashDiscountOffer ? (
+            ` Si es el ${cashDiscountOffer.percent}% de descuento por pagar en ${cashDiscountOffer.accountName.toLowerCase()}, aplicalo más abajo.`
+          ) : rental.status === "finished" &&
             (isAdmin
               ? " Cargá el pago con el botón $ de arriba, o aceptá la pérdida más abajo."
               : " Cargá el pago con el botón $ de arriba.")}
@@ -332,6 +375,7 @@ export default async function RentalDetailPage({
         canWriteOff={rental.status === "finished"}
         isAdmin={isAdmin}
       />
+      <CashDiscountFix rentalId={rental.id} offer={cashDiscountOffer} applied={cashDiscountApplied} isAdmin={isAdmin} />
 
       {/* Notas del equipo: mensajes internos entre compañeros sobre esta
           reserva. Mientras no se resuelven, alertan en el listado de

@@ -36,6 +36,9 @@ import { IncomesBoard } from "@/components/cash/incomes-board";
 import { CashOwnList } from "@/components/cash/cash-own-list";
 import { ChangeRequestsSection } from "@/components/cash/change-requests-section";
 import { UnpaidFinishedRentalsSection } from "@/components/cash/unpaid-finished-rentals-section";
+import { MissedCashDiscountBanner } from "@/components/cash/missed-cash-discount-banner";
+import { getCashDiscountAccount } from "@/lib/payment-discounts-server";
+import { findMissedCashDiscountRentals } from "@/lib/cash-discount-fix-server";
 import { UnconfirmedIncomesSection } from "@/components/cash/unconfirmed-incomes-section";
 import { ProvidersSection } from "@/components/cash/providers-section";
 import { AssociatesSection } from "@/components/cash/associates-section";
@@ -250,6 +253,8 @@ export default async function CajaPage({
 
       <UnpaidFinishedRentalsSection rentals={await getUnpaidFinishedRentals()} />
 
+      {isAdmin && <MissedCashDiscountBanner count={await countMissedCashDiscounts()} />}
+
       <CajaTabs
         movimientos={movimientos}
         asociados={asociados}
@@ -269,4 +274,10 @@ async function getLastCheckLines(): Promise<Record<string, AccountCheckLine>> {
   return Object.fromEntries(
     Object.entries(checks).map(([id, c]) => [id, { when: shortCountWhen(c.createdAt, now), status: c.status }]),
   );
+}
+
+/** Reservas con el descuento en efectivo sin marcar (v200); 0 si no hay % configurado. */
+async function countMissedCashDiscounts(): Promise<number> {
+  const account = await getCashDiscountAccount();
+  return account ? (await findMissedCashDiscountRentals(account)).length : 0;
 }
