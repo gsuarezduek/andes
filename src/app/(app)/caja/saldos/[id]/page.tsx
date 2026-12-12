@@ -158,6 +158,24 @@ export default async function AccountLedgerPage({
   const btcPrice = bitcoinAccounts.length > 0 ? await getBtcPrice() : null;
   const lastCount = cashCounts[0] ?? null;
   const now = new Date();
+  const reconcileCard = (
+    <AccountReconcileCard
+      accountId={account.id}
+      isCash={isCashAccount}
+      balance={account.balance}
+      last={
+        lastCount
+          ? {
+              byName: lastCount.countedByName.split(" ")[0],
+              when: shortCountWhen(lastCount.createdAt, now),
+              at: lastCount.createdAt.toISOString(),
+              status: cashCountStatus(lastCount),
+            }
+          : null
+      }
+      serverNow={now.getTime()}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -209,22 +227,16 @@ export default async function AccountLedgerPage({
         btcUsdPrice={btcPrice?.usd ?? null}
       />
 
-      <AccountReconcileCard
-        accountId={account.id}
-        isCash={isCashAccount}
-        balance={account.balance}
-        last={
-          lastCount
-            ? {
-                byName: lastCount.countedByName.split(" ")[0],
-                when: shortCountWhen(lastCount.createdAt, now),
-                at: lastCount.createdAt.toISOString(),
-                status: cashCountStatus(lastCount),
-              }
-            : null
-        }
-        serverNow={now.getTime()}
-      />
+      {balanceYields ? (
+        // Rinde sobre el saldo (v191): «Rendimientos» al lado de «Conciliar
+        // saldo» en pantallas anchas; en el celular, una debajo de la otra.
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          {reconcileCard}
+          <BalanceYieldsSection paymentMethodId={id} total={fundBalance(balanceYields)} yields={balanceYields} />
+        </div>
+      ) : (
+        reconcileCard
+      )}
 
       <CashCountHistory items={cashCounts} isCash={isCashAccount} />
 
@@ -232,10 +244,6 @@ export default async function AccountLedgerPage({
 
       {fundMovements && (
         <FundsSection paymentMethodId={id} balance={fundBalance(fundMovements)} movements={fundMovements} />
-      )}
-
-      {balanceYields && (
-        <BalanceYieldsSection paymentMethodId={id} total={fundBalance(balanceYields)} yields={balanceYields} />
       )}
 
       <AccountLedgerMonths

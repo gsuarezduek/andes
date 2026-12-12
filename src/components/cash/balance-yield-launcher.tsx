@@ -22,9 +22,11 @@ type Kind = "gain" | "loss";
 export function BalanceYieldLauncher({
   paymentMethodId,
   onDone,
+  buttonClassName = "",
 }: {
   paymentMethodId: string;
   onDone?: (message: string) => void;
+  buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("gain");
@@ -80,7 +82,7 @@ export function BalanceYieldLauncher({
 
   return (
     <>
-      <Button type="button" onClick={openModal}>
+      <Button type="button" onClick={openModal} className={buttonClassName}>
         Cargar rendimiento
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Cargar rendimiento" className="max-w-md">
