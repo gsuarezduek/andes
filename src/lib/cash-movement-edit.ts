@@ -6,7 +6,12 @@ import { diffDescriptionAndAmount } from "@/lib/movement-audit";
 import { currencyLabels } from "@/lib/currency";
 import { computeBalance, formatMoney, paidTotal, roundMoney, type ContractPricing } from "@/lib/contract";
 import { guaranteeSideOf, rebalanceGuarantee, type CounterpartAction } from "@/lib/guarantee-rebalance";
-import { syncCommission, syncExpenseCommission, deleteCommissionOf } from "@/lib/commissions-sync";
+import {
+  syncCommission,
+  syncExpenseCommission,
+  deleteCommissionOf,
+  removeSkippedExpenseCommission,
+} from "@/lib/commissions-sync";
 import { syncAutoInvoice } from "@/lib/auto-invoice";
 import { invoicedChangeError } from "@/lib/invoicing-rules";
 import { BITCOIN_ACCOUNT_ERROR } from "@/lib/account-transfers";
@@ -267,6 +272,11 @@ export async function applyMovementEdit(
     if (existing.type === "income") await syncCommission(tx, existing.id, commissionActor, onlyExisting);
     else if (existing.type === "expense") await syncExpenseCommission(tx, existing.id, commissionActor, onlyExisting);
   }
+  // Un egreso que pasa a una categoría de comisiones pierde su comisión
+  // automática, aunque no haya cambiado nada más (v195).
+  if (existing.type === "expense" && (resolved.data.categoryId ?? null) !== (existing.categoryId ?? null)) {
+    await removeSkippedExpenseCommission(tx, existing.id, { id: actor.id, name: actor.name });
+  }
   // Solo si cambió la cuenta: entra o sale de Facturación según la nueva.
   if (resolved.accountChanged) await syncAutoInvoice(tx, existing.id);
   if (resolved.guarantee) await applyGuaranteeAdjustment(tx, resolved.guarantee, editor, approver);
@@ -415,7 +425,8 @@ export async function applyMovementDelete(
 /**
  * Corrección de fecha, categoría y/o detalle de un movimiento (v190, la usa
  * `update_cash_movement` para conciliar). Nunca toca monto, cuenta ni tipo,
- * así que no recalcula ni crea comisiones ni pasa por Facturación. Si cambia
+ * así que no recalcula ni crea comisiones ni pasa por Facturación; solo, si el
+ * egreso pasa a una categoría de comisiones, elimina la que tenía (v195). Si cambia
  * la fecha, la comisión automática vinculada se mueve al mismo momento (las
  * dos caen en el mismo día en Caja y Reportes, como al cargarlas). `recordedAt`
  * conserva cuándo se cargó de verdad. Todo queda en el historial con el
@@ -467,6 +478,11 @@ export async function applyMovementDetailsEdit(
 
   await tx.cashMovement.update({ where: { id: existing.id }, data });
   await log(existing.id, changes);
+
+  // Pasar a una categoría de comisiones elimina la comisión automática (v195).
+  if (data.categoryId != null) {
+    await removeSkippedExpenseCommission(tx, existing.id, { id: editor.id, name: editor.name });
+  }
 
   if (dateChanged) {
     const commission = await tx.cashMovement.findFirst({ where: { commissionSourceId: existing.id, deletedAt: null } });

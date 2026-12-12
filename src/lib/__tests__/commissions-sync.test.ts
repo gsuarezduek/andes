@@ -1,6 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-import { syncCommission, syncExpenseCommission, deleteCommissionOf } from "@/lib/commissions-sync";
+import {
+  syncCommission,
+  syncExpenseCommission,
+  deleteCommissionOf,
+  removeSkippedExpenseCommission,
+} from "@/lib/commissions-sync";
 
 const actor = { id: "u1", name: "Admin" };
 
@@ -242,5 +247,45 @@ describe("syncExpenseCommission (v184)", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await syncExpenseCommission(tx as any, "exp1", actor, { createIfMissing: false });
     expect(tx.cashMovement.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("removeSkippedExpenseCommission (v195)", () => {
+  function setupEdited(exp: unknown, existing: unknown = { id: "com1" }) {
+    setup(exp, existing);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (tx as any).paymentMethod = {
+      findMany: vi.fn().mockResolvedValue([{ commissionCategoryId: null, expenseCommissionCategoryId: "catCom" }]),
+    };
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const runRemove = () => removeSkippedExpenseCommission(tx as any, "exp1", actor);
+
+  it("un egreso que pasa a Comisiones pierde su comisión automática", async () => {
+    setupEdited({ type: "expense", skipCommission: false, categoryId: "catCom" });
+    await runRemove();
+    expect(tx.cashMovement.update).toHaveBeenCalledOnce();
+    expect(tx.cashMovement.update.mock.calls[0][0].where).toEqual({ id: "com1" });
+    expect(tx.cashMovement.update.mock.calls[0][0].data.deletedAt).toBeInstanceOf(Date);
+    expect(tx.cashMovementEdit.create.mock.calls[0][0].data.action).toBe("deleted");
+  });
+
+  it("pasar a otra categoría cualquiera no toca la comisión", async () => {
+    setupEdited({ type: "expense", skipCommission: false, categoryId: "catTaller" });
+    await runRemove();
+    expect(tx.cashMovement.update).not.toHaveBeenCalled();
+    expect(tx.cashMovement.create).not.toHaveBeenCalled();
+  });
+
+  it("sin comisión previa no hace nada", async () => {
+    setupEdited({ type: "expense", skipCommission: false, categoryId: "catCom" }, null);
+    await runRemove();
+    expect(tx.cashMovement.update).not.toHaveBeenCalled();
+  });
+
+  it("no aplica a ingresos", async () => {
+    setupEdited({ type: "income", skipCommission: false, categoryId: "catCom" });
+    await runRemove();
+    expect(tx.cashMovement.update).not.toHaveBeenCalled();
   });
 });

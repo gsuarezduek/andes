@@ -272,6 +272,24 @@ export async function syncExpenseCommission(
 }
 
 /**
+ * Al cambiarle la categoría a un egreso (v195): si ahora no lleva comisión
+ * (categoría de comisiones o «Sin comisión automática», `expenseSkipsCommission`),
+ * elimina la comisión automática que ya tenía. Nunca crea ni recalcula: pasar
+ * a otra categoría cualquiera no toca nada, así una corrección de categoría no
+ * le cambia la comisión a un movimiento viejo.
+ */
+export async function removeSkippedExpenseCommission(tx: Tx, expenseId: string, actor: CommissionActor): Promise<void> {
+  const expense = await tx.cashMovement.findUnique({
+    where: { id: expenseId },
+    select: { type: true, skipCommission: true, categoryId: true },
+  });
+  if (!expense || expense.type !== "expense") return;
+  if (!expenseSkipsCommission(expense, await getCommissionCategoryIds(tx))) return;
+  const existing = await tx.cashMovement.findFirst({ where: { commissionSourceId: expenseId, deletedAt: null } });
+  if (existing) await softDelete(tx, existing.id, actor, "El egreso que la originó pasó a una categoría de comisiones");
+}
+
+/**
  * Elimina (soft delete) el egreso de comisión derivado de un movimiento (de
  * ingreso o de egreso) que se está borrando — la comisión no tiene sentido
  * sin el movimiento que la originó.
