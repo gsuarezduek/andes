@@ -277,3 +277,13 @@ Pedido del dueño: juntar la vista por mes y «Conciliaciones» en una sección 
 - **Conciliaciones**: el historial de v183 tal cual (`CashCountHistory` con `embedded`). `invoicingPeriodCaption` pasó a `invoicing-period.ts` para compartirlo.
 - tsc, lint y 1614 tests en verde (verificado aparte en un worktree: otra sesión tenía cambios de WhatsApp a medias). **Verificado con Playwright contra la base local** a 375 y 1280 px (cuenta «SAS Mercado Pago QA» con movimientos en noviembre y diciembre, un rendimiento por mes y una conciliación sin revisar; borrada después): diciembre +$ 145.950,1, noviembre +$ 213.120,45, Total +$ 359.070,55, `#arqueos` abre Conciliaciones, sin desborde horizontal. **Desplegado en Railway el 12/12/2026** (deploy de `c1969b9`, sin migración). No se probó en producción.
 
+
+## v195 — Comisión por egreso: pasar un egreso a Comisiones elimina su comisión automática
+
+Pedido del dueño (12/12/2026): en SAS Mercado Pago (0,6% por egreso) no generar comisión sobre un egreso de la categoría «Comisiones» ni sobre una comisión, en la pantalla y en la API; y si un egreso ya cargado se edita a Comisiones, borrar la comisión que tenía.
+
+- El alta ya estaba cubierta desde v184 (`expenseSkipsCommission` y `commissionSourceId`). Faltaba la edición: la comisión solo se recalculaba si cambiaban el monto, la moneda o la cuenta, y `update_cash_movement` (v190) no tocaba comisiones.
+- **`removeSkippedExpenseCommission`** (`commissions-sync.ts`): al cambiar la categoría de un egreso, si ahora lleva «Sin comisión automática» o es de una categoría de comisiones, elimina (soft delete, con motivo en el historial) su comisión automática. Nunca crea ni recalcula: volver a Operativo no la regenera (como en v190), y pasar a otra categoría no toca nada. La llaman `applyMovementEdit` (pantalla y pedidos de cambio aprobados) y `applyMovementDetailsEdit` (`update_cash_movement`).
+- «Comisiones» sigue saliendo de la configuración de las cuentas, **por id** (`getCommissionCategoryIds`): la categoría `cmufr8j0f0019p80psw57qvhf` tiene que figurar como categoría de comisión de alguna cuenta (en SAS MP, la de su comisión por egreso). No se pudo confirmar en producción (sin acceso a la base desde acá).
+- Sin migración. No se tocaron movimientos ya cargados ni las demás categorías.
+- **Verificado contra la base local** con las funciones reales (cuenta «SAS Mercado Pago QA» 0,6%, borrada después): alta en Comisiones no genera; alta en Operativo genera $ 60 sobre $ 10.000; editar Operativo → Comisiones desde la pantalla y por la API elimina la comisión (antes del cambio quedaba); volver a Operativo no la recrea. tsc, lint y 1633 tests en verde.
