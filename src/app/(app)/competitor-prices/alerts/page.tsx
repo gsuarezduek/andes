@@ -119,7 +119,9 @@ export default async function CompetitorAlertsPage({
       >
         <span className="font-medium">Calidad de la carga: </span>
         {missing === 0 ? (
-          <span className="text-emerald-700 dark:text-emerald-400">todo cotizado en Hoy, +30 y +60 ✓</span>
+          <span className="text-emerald-700 dark:text-emerald-400">
+            todo cotizado en {quality.views.map((v) => rangeLabel(v.offsetDays)).join(" y ")} ✓
+          </span>
         ) : (
           <span>
             {quality.views

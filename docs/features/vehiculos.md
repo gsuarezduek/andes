@@ -244,3 +244,12 @@ Pedido del dueño: al cerrar un service desde la reserva solo se podía cargar e
 - Server: `prepareMaintenanceCost`/`writeMaintenanceCost`/`getMaintenanceCostOptions` en `src/lib/maintenance-debt.ts` (reemplazan `buildMaintenanceDebt`). El Origen excluye Bitcoin y las «Solo Finanzas» que no ve quien carga (`financeOnlyAccountIds`). Las dos acciones pasaron a transacción interactiva. El cierre de service ahora toma la reserva con `updateMany` condicionado a `out_of_service`, así un doble envío no carga el costo dos veces.
 - El egreso no se vincula a la reserva de service (igual que la deuda) y toma la fecha de carga, no la de vuelta del auto.
 - tsc, lint, 1606 tests (+6 en `maintenance-cost.test.ts`) y build en verde. Verificado con Playwright a 375px como empleado contra la base local: Efectivo → «Otros» con categoría, Efectivo → proveedor (deuda + egreso) y la ficha del auto sin destino (datos de prueba borrados). Sin migración. **Desplegado en Railway el 11/12/2026** (deploy de `9e4b40a`); no se probó en producción.
+
+## v197 — Competencia: sin la vista +60 días
+
+Pedido del dueño: la competencia queda con dos vistas, **Hoy y +30**. Desaparece +60 de la Comparación, de Calidad de la carga (Cargar precios y Alertas), del Panorama (columna del heatmap y botón de la tendencia), de la evaluación de alertas, del filtro "Vista" y de los umbrales por categoría en Configurar alertas. La actualización automática tampoco busca más a +60.
+
+- **Cómo:** `activeOffsets` (`src/lib/competitor-prices/settings.ts`) descarta los offsets mayores a `MAX_OFFSET_DAYS` (30). La fila `competitor_price_settings.offsets_days` sigue diciendo `[0, 30, 60]`: no se tocó la base. `DEFAULT_OFFSETS_DAYS` pasó a `[0, 30]`.
+- **Datos:** sin migración y sin borrar nada. Las cotizaciones con retiro a +60 quedan como historial. Las alertas abiertas a +60 se resuelven solas en la próxima evaluación ("La condición ya no se cumple"). Guardar Configurar alertas ya no borra los umbrales de +60: solo reescribe los de las vistas activas.
+- El texto "todo cotizado en Hoy, +30 y +60 ✓" de Alertas ahora se arma con las vistas activas. `?offset=60` en la Comparación cae en Hoy.
+- tsc, lint, 1640 tests (+3 en `settings.test.ts`) y build en verde. Contra la base local, Calidad de la carga y Panorama dan los mismos números de Hoy y +30 antes y después (la base local no tiene precios cargados a mano: todo figura faltante). Verificado con Playwright a 375px: `/competitor-prices`, `/load`, `/alerts`, `/alerts/settings` y `/overview` sin "+60" y sin errores en consola.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveOffsetsToWindows } from "../settings";
+import { activeOffsets, resolveOffsetsToWindows } from "../settings";
 
 const at = (iso: string) => new Date(`${iso}T15:00:00Z`); // 12:00 Mendoza, evita bordes de medianoche
 
@@ -34,5 +34,21 @@ describe("resolveOffsetsToWindows", () => {
     const morning = resolveOffsetsToWindows([0], 3, new Date("2026-08-27T11:30:00Z")); // 08:30 Mendoza
     const evening = resolveOffsetsToWindows([0], 3, new Date("2026-08-27T23:30:00Z")); // 20:30 Mendoza
     expect(morning[0].pickupDate.toISOString()).toBe(evening[0].pickupDate.toISOString());
+  });
+});
+
+describe("activeOffsets (v197: sin +60)", () => {
+  it("la fila guardada [0, 30, 60] queda en Hoy y +30", () => {
+    expect(activeOffsets([0, 30, 60])).toEqual([0, 30]);
+  });
+
+  it("sin fila o vacía → defaults Hoy y +30", () => {
+    expect(activeOffsets(undefined)).toEqual([0, 30]);
+    expect(activeOffsets(null)).toEqual([0, 30]);
+    expect(activeOffsets([])).toEqual([0, 30]);
+  });
+
+  it("solo horizontes viejos → defaults, nunca vacío", () => {
+    expect(activeOffsets([60, 90])).toEqual([0, 30]);
   });
 });

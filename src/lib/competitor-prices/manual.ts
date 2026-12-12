@@ -105,7 +105,7 @@ export function dailyFromTotal(total: number, days: number): number {
 }
 
 /**
- * Qué precio de un auto entra en una vista (Hoy, +30, +60…): el de retiro
+ * Qué precio de un auto entra en una vista (Hoy, +30): el de retiro
  * más cercano a la fecha objetivo, dentro de ± `toleranceDays`; a igual
  * distancia, el cotizado más recientemente. Los precios viejos sin fechas
  * solo valen para Hoy (`offsetDays` 0), y solo si no hay uno con fechas que

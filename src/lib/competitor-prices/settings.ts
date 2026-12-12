@@ -3,7 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import type { PriceCheckWindow } from "./types";
 
-export const DEFAULT_OFFSETS_DAYS = [0, 30, 60];
+/**
+ * Vistas de la competencia: Hoy y +30 (v197 sacó +60). La columna
+ * `offsets_days` de la base sigue diciendo [0, 30, 60]; lo que pase de
+ * `MAX_OFFSET_DAYS` se ignora (los datos viejos a +60 quedan como historial).
+ */
+export const DEFAULT_OFFSETS_DAYS = [0, 30];
+export const MAX_OFFSET_DAYS = 30;
 export const DEFAULT_RENTAL_DURATION_DAYS = 3;
 export const DEFAULT_CONNECTOR_TIMEOUT_SECONDS = 60;
 export const DEFAULT_CONNECTOR_RETRIES = 1;
@@ -17,7 +23,7 @@ export type CompetitorPriceSettingsValue = {
   connectorTimeoutSeconds: number;
   /** Reintentos ante fallo, timeout o "sin resultados". */
   connectorRetries: number;
-  /** Hoy/+30/+60 toman el precio cuyo retiro cae a ± estos días de la fecha objetivo. */
+  /** Hoy/+30 toman el precio cuyo retiro cae a ± estos días de la fecha objetivo. */
   dateToleranceDays: number;
   /** Un precio cotizado hace más que esto se marca viejo. */
   stalePriceDays: number;
@@ -27,7 +33,7 @@ export type CompetitorPriceSettingsValue = {
 export async function getCompetitorPriceSettings(): Promise<CompetitorPriceSettingsValue> {
   const row = await prisma.competitorPriceSettings.findUnique({ where: { id: 1 } });
   return {
-    offsetsDays: row?.offsetsDays?.length ? row.offsetsDays : DEFAULT_OFFSETS_DAYS,
+    offsetsDays: activeOffsets(row?.offsetsDays),
     rentalDurationDays: row?.rentalDurationDays ?? DEFAULT_RENTAL_DURATION_DAYS,
     connectorTimeoutSeconds: row?.connectorTimeoutSeconds ?? DEFAULT_CONNECTOR_TIMEOUT_SECONDS,
     connectorRetries: row?.connectorRetries ?? DEFAULT_CONNECTOR_RETRIES,
@@ -36,10 +42,16 @@ export async function getCompetitorPriceSettings(): Promise<CompetitorPriceSetti
   };
 }
 
+/** Offsets guardados → vistas activas (≤ `MAX_OFFSET_DAYS`); vacío = defaults. */
+export function activeOffsets(stored: number[] | null | undefined): number[] {
+  const active = (stored ?? []).filter((o) => o <= MAX_OFFSET_DAYS);
+  return active.length ? active : DEFAULT_OFFSETS_DAYS;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Traduce offsets (días desde "hoy", ej. [0,30,60]) a ventanas de fecha
+ * Traduce offsets (días desde "hoy", ej. [0,30]) a ventanas de fecha
  * concretas en hora de Mendoza. Pura y testeable — separada de
  * `getCompetitorPriceSettings` (que además pega a la DB).
  */

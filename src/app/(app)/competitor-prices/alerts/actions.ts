@@ -81,7 +81,8 @@ export async function saveCompetitorAlertSettings(_prev: AlertFormState, formDat
       create: { id: 1, stalePriceDays: staleDays },
       update: { stalePriceDays: staleDays },
     }),
-    prisma.competitorAlertOverride.deleteMany({}),
+    // Solo las vistas activas: los umbrales de una vista retirada (+60, v197) quedan guardados.
+    prisma.competitorAlertOverride.deleteMany({ where: { offsetDays: { in: priceSettings.offsetsDays } } }),
     prisma.competitorAlertOverride.createMany({ data: overrides }),
   ]);
   await refreshCompetitorAlerts();

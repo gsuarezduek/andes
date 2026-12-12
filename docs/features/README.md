@@ -234,3 +234,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v194 — Bot de WhatsApp: variables `{{pack_km:auto}}`… en Políticas y Ejemplos (misma fuente que las plantillas); aviso si el pack de km de la web no coincide | [whatsapp](whatsapp.md) |
 | v195 — Comisión por egreso: editar un egreso a una categoría de comisiones (pantalla o `update_cash_movement`) elimina su comisión automática | [caja-cuentas](caja-cuentas.md) |
 | v196 — Página de una cuenta: pestañas «Comisiones», «Rendimientos» y «Por categoría», con el período compartido | [caja-cuentas](caja-cuentas.md) |
+| v197 — Competencia: sin la vista +60 días (Comparación, Calidad de la carga, Panorama y alertas quedan en Hoy y +30; los datos a +60 quedan como historial) | [vehiculos](vehiculos.md) |

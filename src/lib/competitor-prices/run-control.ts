@@ -71,7 +71,7 @@ export type CompetitorCheckResult = {
 };
 
 /**
- * Estado final de un competidor según sus búsquedas (una por ventana Hoy/+30/+60):
+ * Estado final de un competidor según sus búsquedas (una por ventana Hoy/+30):
  * `ok` si al menos una trajo precios (lo que falló queda anotado en `error`);
  * si ninguna trajo nada, `timeout` si alguna se colgó y `error` si no.
  */
