@@ -13,6 +13,8 @@ export type FundMovementRow = {
   currency: Currency;
   note: string | null;
   createdByName: string;
+  /** Nombre del token si lo cargó un agente (v190). */
+  apiTokenName: string | null;
   createdAt: Date;
 };
 
@@ -35,6 +37,7 @@ export async function getFundMovements(paymentMethodId: string): Promise<FundMov
     currency: r.currency,
     note: r.note,
     createdByName: r.createdByName,
+    apiTokenName: r.apiTokenName,
     createdAt: r.createdAt,
   }));
 }

@@ -72,6 +72,7 @@ function FundMovementItem({ movement: m }: { movement: FundMovementRow }) {
         )}
         <p className="mt-0.5 text-xs text-foreground/50">
           {formatDateTime(m.createdAt)} · {m.createdByName}
+          {m.apiTokenName ? ` · vía agente «${m.apiTokenName}»` : ""}
         </p>
       </div>
       <div className="shrink-0 text-right">

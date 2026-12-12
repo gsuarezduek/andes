@@ -124,6 +124,7 @@ describe("rendimientos de fondos en el historial (v159)", () => {
     currency: "ars" as const,
     note: null,
     createdByName: "QA",
+    apiTokenName: null,
     createdAt,
   });
 

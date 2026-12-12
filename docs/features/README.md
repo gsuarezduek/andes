@@ -227,3 +227,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v187 — Sync: editar los datos del cliente ya no fija la unidad automática (`vehicleEditedAt`) + «Historial del auto» de cada reserva (sync y empleados) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v188 — Reservas vencidas sin entregar: alerta en el Home y «Cancelar reserva» (admin) que conserva pagos y notas | [reservas](reservas.md) |
 | v189 — Costo de un service o mantenimiento: «Queda a deber» (deuda al proveedor) o «Ya se pagó» (egreso desde una cuenta propia a un proveedor, asociado u «Otros») | [vehiculos](vehiculos.md) |
+| v190 — Agentes: `list_fund_yields`, `create_fund_yield`, `delete_fund_yield` y `update_cash_movement` (fecha, categoría, detalle); editar un movimiento ya no crea comisiones | [api-mcp](api-mcp.md) |

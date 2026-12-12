@@ -73,10 +73,11 @@ export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
           className="mt-0.5 h-4 w-4 rounded border-foreground/30"
         />
         <span>
-          Puede cargar ingresos y egresos en Caja
+          Puede cargar ingresos, egresos y rendimientos en Caja
           <span className="block text-xs text-foreground/50">
             Quedan a tu nombre y marcados «vía agente» con el nombre del token. Puede borrar lo que cargó él mismo en
-            las últimas 24 h; no edita. Sin tildar, el token solo consulta.
+            las últimas 24 h y corregir fecha, categoría y detalle de cualquier movimiento (nunca monto ni cuenta). Sin
+            tildar, el token solo consulta.
           </span>
         </span>
       </label>

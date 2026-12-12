@@ -119,6 +119,31 @@ describe("syncCommission", () => {
     expect(tx.cashMovement.update.mock.calls[0][0].data.deletedAt).toBeInstanceOf(Date);
     expect(tx.cashMovementEdit.create.mock.calls[0][0].data.action).toBe("deleted");
   });
+
+  describe("desde una edición (createIfMissing: false, v190)", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const runEdit = () => syncCommission(tx as any, "inc1", actor, { createIfMissing: false });
+
+    it("no crea una comisión nueva si el ingreso no tenía (p. ej. se borró a mano)", async () => {
+      setup(income({ amount: 20_000 }));
+      await runEdit();
+      expect(tx.cashMovement.create).not.toHaveBeenCalled();
+      expect(tx.cashMovement.update).not.toHaveBeenCalled();
+    });
+
+    it("sí recalcula la que ya existe", async () => {
+      setup(income({ amount: 20_000 }), existingCommission);
+      await runEdit();
+      expect(tx.cashMovement.create).not.toHaveBeenCalled();
+      expect(tx.cashMovement.update.mock.calls[0][0].data).toMatchObject({ amount: 600 });
+    });
+
+    it("sí elimina la que ya no corresponde", async () => {
+      setup(income({ paymentMethod: { ...method, commissionPercent: null } }), existingCommission);
+      await runEdit();
+      expect(tx.cashMovement.update.mock.calls[0][0].data.deletedAt).toBeInstanceOf(Date);
+    });
+  });
 });
 
 describe("deleteCommissionOf", () => {
@@ -210,5 +235,12 @@ describe("syncExpenseCommission (v184)", () => {
     setupExpense(expense({ skipCommission: true }), { ...existingCommission, paymentMethodId: "pmMP" });
     await runExpense();
     expect(tx.cashMovement.update.mock.calls[0][0].data.deletedAt).toBeInstanceOf(Date);
+  });
+
+  it("al editar (createIfMissing: false) un egreso sin comisión no se la crea", async () => {
+    setupExpense(expense({ amount: 20_000 }));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await syncExpenseCommission(tx as any, "exp1", actor, { createIfMissing: false });
+    expect(tx.cashMovement.create).not.toHaveBeenCalled();
   });
 });

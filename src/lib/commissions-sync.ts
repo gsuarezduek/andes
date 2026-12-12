@@ -56,6 +56,15 @@ const DESCRIPTION_MAX = 500;
 type CommissionSource = { description: string; amount: number; currency: Currency; createdAt: Date };
 
 /**
+ * `createIfMissing: false` (v190): desde una edición, la comisión que ya
+ * existe se recalcula o se elimina, pero **nunca se crea una nueva**. Si el
+ * movimiento no tenía comisión (porque se borró a mano, como la de un
+ * rendimiento cargado como ingreso, o porque la cuenta no tenía), editarlo no
+ * se la agrega.
+ */
+export type CommissionSyncOptions = { createIfMissing?: boolean };
+
+/**
  * Deja el egreso derivado de una comisión en el estado que corresponde hoy:
  * lo crea si el origen es elegible y todavía no existe, lo recalcula si
  * cambió (monto, moneda, cuenta o categoría) y lo elimina si ya no
@@ -74,6 +83,7 @@ async function applyCommission(
   method: { id: string; name: string } | null,
   actor: CommissionActor,
   notApplicableReason: string,
+  options: CommissionSyncOptions,
 ): Promise<void> {
   const existing = await tx.cashMovement.findFirst({ where: { commissionSourceId: sourceId, deletedAt: null } });
 
@@ -89,6 +99,7 @@ async function applyCommission(
 
   const category = config.category;
   if (!existing) {
+    if (options.createIfMissing === false) return;
     await tx.cashMovement.create({
       data: {
         type: "expense",
@@ -155,7 +166,12 @@ async function applyCommission(
  * que recibió el ingreso, sin reserva vinculada, y apunta al ingreso vía
  * `commissionSourceId`.
  */
-export async function syncCommission(tx: Tx, incomeId: string, actor: CommissionActor): Promise<void> {
+export async function syncCommission(
+  tx: Tx,
+  incomeId: string,
+  actor: CommissionActor,
+  options: CommissionSyncOptions = {},
+): Promise<void> {
   const income = await tx.cashMovement.findUnique({
     where: { id: incomeId },
     include: { paymentMethod: { include: { commissionCategory: { select: { id: true, name: true } } } } },
@@ -186,6 +202,7 @@ export async function syncCommission(tx: Tx, incomeId: string, actor: Commission
     method,
     actor,
     "Ya no corresponde comisión para el ingreso que la originó",
+    options,
   );
 }
 
@@ -202,7 +219,12 @@ export async function syncCommission(tx: Tx, incomeId: string, actor: Commission
  * (v184, `expenseSkipsCommission`). Los rendimientos de fondos no pasan por
  * acá: son `FundMovement`, no movimientos de Caja.
  */
-export async function syncExpenseCommission(tx: Tx, expenseId: string, actor: CommissionActor): Promise<void> {
+export async function syncExpenseCommission(
+  tx: Tx,
+  expenseId: string,
+  actor: CommissionActor,
+  options: CommissionSyncOptions = {},
+): Promise<void> {
   const expense = await tx.cashMovement.findUnique({
     where: { id: expenseId },
     include: {
@@ -245,6 +267,7 @@ export async function syncExpenseCommission(tx: Tx, expenseId: string, actor: Co
     method,
     actor,
     "Ya no corresponde comisión para el egreso que la originó",
+    options,
   );
 }
 

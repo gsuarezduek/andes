@@ -1971,6 +1971,10 @@ model CashMovementEdit {
   // `CashMovementChangeRequest`): `editedBy*` es quien lo pidió y acá queda
   // quien lo aprobó. Nulo = lo hizo directo un admin.
   approvedByName String? @map("approved_by_name")
+  // Edición hecha por un agente con `update_cash_movement` (v190): el token,
+  // sin FK (el nombre ya queda en `editedByName`). Sirve para que una edición
+  // del mismo agente no cuente como "la editó alguien del equipo" al borrar.
+  apiTokenId     String? @map("api_token_id")
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -3449,12 +3453,27 @@ model FundMovement {
   reportedBalance Decimal? @map("reported_balance") @db.Decimal(14, 2)
 
   createdByName String   @map("created_by_name")
-  createdAt     DateTime @default(now()) @map("created_at")
+  /// Fecha del movimiento (la que usan saldos y Reportes). Un rendimiento
+  /// cargado por un agente puede llevar un día anterior (v190); en ese caso
+  /// `recordedAt` guarda cuándo se cargó de verdad (mismo criterio que
+  /// `CashMovement.recordedAt`).
+  createdAt     DateTime  @default(now()) @map("created_at")
+  recordedAt    DateTime? @map("recorded_at")
+
+  /// Cargado por un agente con un token de API (v190), igual que
+  /// `CashMovement.apiToken*`: `createdByName` es el dueño del token,
+  /// `apiTokenName` el nombre congelado del token y `apiRequestKey` la clave
+  /// que hace que reintentar no lo cargue dos veces (única por token).
+  apiTokenId    String?   @map("api_token_id")
+  apiToken      ApiToken? @relation(fields: [apiTokenId], references: [id], onDelete: SetNull)
+  apiTokenName  String?   @map("api_token_name")
+  apiRequestKey String?   @map("api_request_key")
 
   deletedAt     DateTime? @map("deleted_at")
   deletedByName String?   @map("deleted_by_name")
   deleteNote    String?   @map("delete_note") @db.Text
 
+  @@unique([apiTokenId, apiRequestKey])
   @@index([paymentMethodId])
   @@index([createdAt])
   @@map("fund_movements")
@@ -4063,6 +4082,7 @@ model ApiToken {
   revokedByName String?   @map("revoked_by_name")
 
   cashMovements CashMovement[]
+  fundMovements FundMovement[]
 
   @@index([userId])
   @@map("api_tokens")

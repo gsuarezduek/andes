@@ -1,13 +1,20 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCashMovementRow } from "@/lib/cash";
 import { financeOnlyAccountIds } from "@/lib/finance-only";
 import { MovementCreateError, createMovement } from "@/lib/cash-movement-create";
-import { MovementEditError, applyMovementDelete, assertMovementDeletable } from "@/lib/cash-movement-edit";
+import {
+  MovementEditError,
+  applyMovementDelete,
+  applyMovementDetailsEdit,
+  assertMovementDeletable,
+  type MovementDetailsEdit,
+} from "@/lib/cash-movement-edit";
 import { agentDeleteBlocker, AGENT_DELETE_WINDOW_HOURS } from "@/lib/api/agent-delete";
-import { MOVEMENT_DATE_MAX_DAYS_BACK } from "@/lib/cash-movement-date";
+import { MOVEMENT_DATE_MAX_DAYS_BACK, resolveMovementRedate } from "@/lib/cash-movement-date";
+import type { ApiActor } from "@/lib/api/auth";
 import { API_SCOPES } from "@/lib/api/token-format";
 import { appUrl, dayKey, defineTool, ToolInputError, when } from "@/lib/api/tool-kit";
 import { movementView } from "@/lib/api/tools/cash";
@@ -18,14 +25,20 @@ import { movementView } from "@/lib/api/tools/cash";
  * medio de pago, facturación automática y desverificación de la reserva
  * incluidas. Queda a nombre del dueño del token y marcada con el token.
  * Con el mismo alcance, el agente puede borrar lo que cargó ese token en las
- * últimas horas (v168), con el mismo borrado que Caja.
+ * últimas horas (v168), con el mismo borrado que Caja, y corregir fecha,
+ * categoría y detalle de cualquier movimiento (v190, para conciliar).
  */
+
+/** Nombre congelado de lo que hace un agente: el dueño del token y el token. */
+function agentEditor(actor: ApiActor) {
+  return { id: actor.userId, name: `${actor.userName} · vía agente «${actor.tokenName}»` };
+}
 
 const createCashMovement = defineTool({
   name: "create_cash_movement",
   title: "Cargar un ingreso o egreso de Caja",
   scope: API_SCOPES.cashWrite,
-  description: `Carga un ingreso (income) o egreso (expense) en Caja, igual que «+ Ingreso / + Egreso». Las cuentas salen de list_accounts y las categorías de list_expense_categories. En un egreso, account_id es el Origen y recipient_account_id el Destino opcional (una cuenta ajena: proveedor, asociado o gastos varios). Si la cuenta tiene requires_note, mandá account_note. date: un día anterior para algo que pasó otro día (hasta ${MOVEMENT_DATE_MAX_DAYS_BACK} días atrás, nunca futuro); vacío = ahora. Si el medio de pago tiene comisión, se genera sola, salvo en un egreso de una categoría de comisiones (is_commission en list_expense_categories) o con skip_commission: true (para comisiones que ya cobró la cuenta u otros débitos que no llevan comisión). Mandá siempre un request_key único por movimiento: si reintentás con la misma clave, devuelve el ya cargado en vez de duplicarlo. Para deshacer una carga equivocada, delete_cash_movement (solo lo que cargó este token, dentro de ${AGENT_DELETE_WINDOW_HOURS} h); no se puede editar desde acá.`,
+  description: `Carga un ingreso (income) o egreso (expense) en Caja, igual que «+ Ingreso / + Egreso». Las cuentas salen de list_accounts y las categorías de list_expense_categories. En un egreso, account_id es el Origen y recipient_account_id el Destino opcional (una cuenta ajena: proveedor, asociado o gastos varios). Si la cuenta tiene requires_note, mandá account_note. date: un día anterior para algo que pasó otro día (hasta ${MOVEMENT_DATE_MAX_DAYS_BACK} días atrás, nunca futuro); vacío = ahora. Si el medio de pago tiene comisión, se genera sola, salvo en un egreso de una categoría de comisiones (is_commission en list_expense_categories) o con skip_commission: true (para comisiones que ya cobró la cuenta u otros débitos que no llevan comisión). Mandá siempre un request_key único por movimiento: si reintentás con la misma clave, devuelve el ya cargado en vez de duplicarlo. Para deshacer una carga equivocada, delete_cash_movement (solo lo que cargó este token, dentro de ${AGENT_DELETE_WINDOW_HOURS} h); para corregir fecha, categoría o detalle, update_cash_movement (monto, cuenta y tipo no se editan desde acá). Un rendimiento de fondos no es un ingreso: va con create_fund_yield.`,
   input: z.object({
     type: z.enum(["income", "expense"]),
     amount: z.number().positive().max(1_000_000_000).describe("Monto, positivo"),
@@ -128,7 +141,15 @@ const deleteCashMovement = defineTool({
   async run(args, actor) {
     const existing = await prisma.cashMovement.findUnique({
       where: { id: args.id },
-      include: { _count: { select: { edits: { where: { action: "updated" } } } } },
+      // Ediciones de personas (o de otro token): las de este mismo agente con
+      // update_cash_movement (v190) no lo frenan.
+      include: {
+        _count: {
+          select: {
+            edits: { where: { action: "updated", OR: [{ apiTokenId: null }, { apiTokenId: { not: actor.tokenId } }] } },
+          },
+        },
+      },
     });
     if (!existing || existing.commissionSourceId) throw new ToolInputError("No hay ningún movimiento con ese id que hayas cargado vos.");
     const blocker = agentDeleteBlocker(
@@ -148,7 +169,7 @@ const deleteCashMovement = defineTool({
       select: { id: true },
     });
     // Nombre congelado del borrado y del historial: quién es dueño del token y que fue el agente.
-    const editor = { id: actor.userId, name: `${actor.userName} · vía agente «${actor.tokenName}»` };
+    const editor = agentEditor(actor);
     try {
       assertMovementDeletable(existing);
       await prisma.$transaction((tx) => applyMovementDelete(tx, existing, args.reason, editor));
@@ -168,4 +189,84 @@ const deleteCashMovement = defineTool({
   },
 });
 
-export const CASH_WRITE_TOOLS = [createCashMovement, deleteCashMovement];
+const NOT_FOUND = "No hay ningún movimiento con ese id.";
+
+const updateCashMovement = defineTool({
+  name: "update_cash_movement",
+  title: "Corregir fecha, categoría o detalle de un movimiento",
+  scope: API_SCOPES.cashWrite,
+  description: `Corrige la fecha, la categoría (solo egresos, ids de list_expense_categories) y/o el detalle de un ingreso o egreso de Caja, aunque lo haya cargado una persona: es para conciliar. Nunca cambia el monto, la cuenta ni el tipo. date: el día correcto (hasta ${MOVEMENT_DATE_MAX_DAYS_BACK} días atrás, nunca futuro); conserva la hora del movimiento. Si el movimiento tiene comisión automática, al cambiar la fecha la comisión se mueve al mismo día; editar nunca crea una comisión nueva. Queda en el historial del movimiento con el motivo y «vía agente». No se usa con garantías ni para cambiar la fecha de una comisión automática suelta (sigue a la del movimiento que la originó). Confirmá con el usuario antes de editar.`,
+  input: z.object({
+    id: z.string().min(1).describe("Id del movimiento (de list_cash_movements)"),
+    date: dayKey("Fecha correcta del movimiento").optional(),
+    category_id: z.string().min(1).optional().describe("Solo egreso: categoría correcta"),
+    description: z.string().trim().min(1).max(500).optional().describe("Detalle correcto, como se vería en Caja"),
+    reason: z.string().trim().min(1).max(300).describe("Motivo, queda en el historial del movimiento"),
+  })
+    // Monto, cuenta o tipo no se editan: mandarlos es un error, no se ignoran en silencio.
+    .strict(),
+  async run(args, actor) {
+    if (args.date == null && args.category_id == null && args.description == null) {
+      throw new ToolInputError("Mandá al menos uno de date, category_id o description.");
+    }
+    const existing = await prisma.cashMovement.findUnique({ where: { id: args.id } });
+    const hidden = await financeOnlyAccountIds(actor.canSeeFinanceOnly);
+    if (
+      !existing ||
+      (existing.type !== "income" && existing.type !== "expense") ||
+      [existing.paymentMethodId, existing.recipientPaymentMethodId].some((id) => id != null && hidden.includes(id))
+    ) {
+      throw new ToolInputError(NOT_FOUND);
+    }
+    if (existing.deletedAt) throw new ToolInputError("Ese movimiento está eliminado.");
+    if (existing.isGuarantee || existing.guaranteeSourceId) {
+      throw new ToolInputError("Las garantías y lo que sale de resolverlas se corrigen desde Caja → Garantías.");
+    }
+
+    const edit: MovementDetailsEdit = {};
+    if (args.date != null) {
+      if (existing.commissionSourceId) {
+        throw new ToolInputError(
+          "La fecha de una comisión automática sigue a la del movimiento que la originó: cambiá la fecha de ese movimiento.",
+        );
+      }
+      const date = resolveMovementRedate(args.date, existing.createdAt);
+      if (!date.ok) throw new ToolInputError(date.error);
+      if (date.changed) edit.createdAt = date.createdAt;
+    }
+    if (args.category_id != null) {
+      if (existing.type !== "expense") throw new ToolInputError("La categoría es solo para egresos.");
+      const category = await prisma.cashMovementCategory.findUnique({
+        where: { id: args.category_id },
+        select: { id: true, name: true, active: true },
+      });
+      if (!category || !category.active) throw new ToolInputError("Categoría inválida: usá una de list_expense_categories.");
+      edit.category = { id: category.id, name: category.name };
+    }
+    if (args.description != null) edit.description = args.description;
+
+    const changes = await prisma.$transaction((tx) =>
+      applyMovementDetailsEdit(tx, existing, edit, args.reason, { ...agentEditor(actor), apiTokenId: actor.tokenId }),
+    );
+    if (changes.length > 0) {
+      revalidatePath("/caja");
+      revalidatePath("/caja/saldos/[id]", "page");
+      revalidateTag("reports", "max");
+    }
+
+    const [row, commission] = await Promise.all([
+      getCashMovementRow(existing.id),
+      prisma.cashMovement.findFirst({ where: { commissionSourceId: existing.id, deletedAt: null }, select: { id: true } }),
+    ]);
+    const commissionRow = commission ? await getCashMovementRow(commission.id) : null;
+    return {
+      // false = ya tenía esos valores: no se cambió nada ni quedó en el historial.
+      updated: changes.length > 0,
+      changes: changes.map((c) => ({ field: c.field, from: c.from, to: c.to })),
+      movement: row ? movementView(row) : { id: existing.id },
+      commission: commissionRow ? movementView(commissionRow) : null,
+    };
+  },
+});
+
+export const CASH_WRITE_TOOLS = [createCashMovement, updateCashMovement, deleteCashMovement];

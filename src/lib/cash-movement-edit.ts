@@ -13,6 +13,7 @@ import { BITCOIN_ACCOUNT_ERROR } from "@/lib/account-transfers";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { autoUnverifyRoomBooking } from "@/lib/room-booking-verification-server";
 import type { MovementEditInput, MovementEditSnapshot } from "@/lib/cash-change-request";
+import { formatDateTime } from "@/lib/datetime";
 
 /**
  * Edición y borrado de un ingreso/egreso de Caja, compartidos entre el camino
@@ -256,11 +257,15 @@ export async function applyMovementEdit(
     },
   });
   // Lo que sale de resolver una garantía no lleva comisión (decisión del
-  // dueño, ver caja-cuentas.md).
+  // dueño, ver caja-cuentas.md). Editar recalcula o elimina la comisión que
+  // ya tenía, pero nunca crea una nueva (v190): un rendimiento cargado como
+  // ingreso al que se le borró la comisión a mano la volvía a generar al
+  // corregirle el monto.
   if (resolved.commissionInputsChanged && actor.id && !existing.guaranteeSourceId) {
     const commissionActor = { id: actor.id, name: actor.name };
-    if (existing.type === "income") await syncCommission(tx, existing.id, commissionActor);
-    else if (existing.type === "expense") await syncExpenseCommission(tx, existing.id, commissionActor);
+    const onlyExisting = { createIfMissing: false };
+    if (existing.type === "income") await syncCommission(tx, existing.id, commissionActor, onlyExisting);
+    else if (existing.type === "expense") await syncExpenseCommission(tx, existing.id, commissionActor, onlyExisting);
   }
   // Solo si cambió la cuenta: entra o sale de Facturación según la nueva.
   if (resolved.accountChanged) await syncAutoInvoice(tx, existing.id);
@@ -405,4 +410,78 @@ export async function applyMovementDelete(
   if (existing.roomBookingId) {
     await autoUnverifyRoomBooking(tx, existing.roomBookingId, "Se eliminó un movimiento de Caja de la reserva.");
   }
+}
+
+/**
+ * Corrección de fecha, categoría y/o detalle de un movimiento (v190, la usa
+ * `update_cash_movement` para conciliar). Nunca toca monto, cuenta ni tipo,
+ * así que no recalcula ni crea comisiones ni pasa por Facturación. Si cambia
+ * la fecha, la comisión automática vinculada se mueve al mismo momento (las
+ * dos caen en el mismo día en Caja y Reportes, como al cargarlas). `recordedAt`
+ * conserva cuándo se cargó de verdad. Todo queda en el historial con el
+ * motivo. Devuelve los cambios (vacío = no había nada que cambiar).
+ */
+export type MovementDetailsEdit = {
+  createdAt?: Date;
+  category?: { id: string; name: string };
+  description?: string;
+};
+
+export async function applyMovementDetailsEdit(
+  tx: Tx,
+  existing: CashMovement,
+  edit: MovementDetailsEdit,
+  reason: string,
+  editor: Actor & { apiTokenId?: string | null },
+): Promise<CashMovementFieldChange[]> {
+  const changes: CashMovementFieldChange[] = [];
+  const data: Prisma.CashMovementUncheckedUpdateInput = {};
+  const dateChanged = edit.createdAt != null && edit.createdAt.getTime() !== existing.createdAt.getTime();
+  if (dateChanged) {
+    changes.push({ field: "Fecha", from: formatDateTime(existing.createdAt), to: formatDateTime(edit.createdAt!) });
+    data.createdAt = edit.createdAt;
+    data.recordedAt = existing.recordedAt ?? existing.createdAt;
+  }
+  if (edit.category && edit.category.id !== existing.categoryId) {
+    changes.push({ field: "Categoría", from: existing.categoryName ?? "—", to: edit.category.name });
+    data.categoryId = edit.category.id;
+    data.categoryName = edit.category.name;
+  }
+  if (edit.description != null && edit.description !== existing.description) {
+    changes.push({ field: "Detalle", from: existing.description, to: edit.description });
+    data.description = edit.description;
+  }
+  if (changes.length === 0) return changes;
+
+  const log = (cashMovementId: string, rows: CashMovementFieldChange[]) =>
+    tx.cashMovementEdit.create({
+      data: {
+        cashMovementId,
+        action: "updated",
+        changes: [...rows, { field: "Motivo", from: "—", to: reason }],
+        editedById: editor.id,
+        editedByName: editor.name,
+        apiTokenId: editor.apiTokenId ?? null,
+      },
+    });
+
+  await tx.cashMovement.update({ where: { id: existing.id }, data });
+  await log(existing.id, changes);
+
+  if (dateChanged) {
+    const commission = await tx.cashMovement.findFirst({ where: { commissionSourceId: existing.id, deletedAt: null } });
+    if (commission && commission.createdAt.getTime() !== edit.createdAt!.getTime()) {
+      // Una comisión nace con la fecha de su origen y sin `recordedAt`: si el
+      // origen se cargó con fecha anterior, se cargó de verdad cuando él.
+      const commissionLoadedAt = commission.recordedAt ?? existing.recordedAt ?? commission.createdAt;
+      await tx.cashMovement.update({
+        where: { id: commission.id },
+        data: { createdAt: edit.createdAt, recordedAt: commissionLoadedAt },
+      });
+      await log(commission.id, [
+        { field: "Fecha", from: formatDateTime(commission.createdAt), to: formatDateTime(edit.createdAt!) },
+      ]);
+    }
+  }
+  return changes;
 }

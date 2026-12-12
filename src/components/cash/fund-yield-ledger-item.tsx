@@ -19,7 +19,8 @@ export function FundYieldLedgerItem({ movement: m }: { movement: FundMovementRow
         </p>
         <p className="mt-0.5 truncate text-xs text-foreground/50">
           {m.reportedBalance != null ? `Saldo real ${formatMoney(m.reportedBalance, m.currency)} · ` : ""}
-          {m.createdByName} · {formatDateTime(m.createdAt)}
+          {m.createdByName}
+          {m.apiTokenName ? ` · vía agente «${m.apiTokenName}»` : ""} · {formatDateTime(m.createdAt)}
         </p>
         {m.note && <p className="mt-0.5 truncate text-xs italic text-foreground/60">“{m.note}”</p>}
       </div>

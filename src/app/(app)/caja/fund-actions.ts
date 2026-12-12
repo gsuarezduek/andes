@@ -1,12 +1,13 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { hasFinanceAccess } from "@/lib/user-permissions";
 import { fundBalance, fundYield } from "@/lib/investment-funds";
+import { FundYieldError, createFundYield, deleteFundMovementRecord, getYieldAccount } from "@/lib/fund-yield";
 
 const createSchema = z.object({
   paymentMethodId: z.string().min(1),
@@ -72,6 +73,7 @@ const yieldSchema = z.object({
  * negativo = pérdida). A diferencia de depositar/retirar, sí cambia el saldo
  * de la cuenta y entra en el Neto de Reportes (ver `getAdjustmentEvents`).
  * No es un `CashMovement`: no dispara comisiones ni facturación automática.
+ * El alta es la misma que usan los agentes (`createFundYield`, v190).
  */
 export async function recordFundYield(input: z.input<typeof yieldSchema>): Promise<FundMovementResult> {
   const user = await requireAdmin();
@@ -79,12 +81,11 @@ export async function recordFundYield(input: z.input<typeof yieldSchema>): Promi
   if (!parsed.success) return { error: "Revisá el saldo real: tiene que ser un número, cero o más." };
   const d = parsed.data;
 
-  const account = await prisma.paymentMethod.findUnique({ where: { id: d.paymentMethodId } });
-  if (!account || account.ownership !== "own" || !account.hasInvestmentFunds) {
-    return { error: "Esta cuenta no tiene fondos de inversión habilitados." };
-  }
-  if (account.financeOnly && !hasFinanceAccess(user.role, user.owner)) {
-    return { error: "No tenés acceso a esta cuenta." };
+  try {
+    await getYieldAccount(d.paymentMethodId, { canSeeFinanceOnly: hasFinanceAccess(user.role, user.owner) });
+  } catch (e) {
+    if (e instanceof FundYieldError) return { error: e.message };
+    throw e;
   }
 
   const movements = await prisma.fundMovement.findMany({
@@ -98,27 +99,17 @@ export async function recordFundYield(input: z.input<typeof yieldSchema>): Promi
   const amount = fundYield(recorded, d.realBalance);
   if (amount === 0) return { error: "El saldo real es igual al registrado: no hay rendimiento para cargar." };
 
-  await prisma.fundMovement.create({
-    data: {
+  await createFundYield(
+    {
       paymentMethodId: d.paymentMethodId,
-      type: "yield",
       amount,
       currency: d.currency,
       reportedBalance: d.realBalance,
-      note: d.note || null,
-      createdByName: displayName(user),
+      note: d.note,
     },
-  });
-
-  revalidateYield();
+    { name: displayName(user) },
+  );
   return { ok: true };
-}
-
-/** Un rendimiento cambia saldos y el Neto de Reportes (cacheado). */
-function revalidateYield() {
-  revalidatePath("/caja");
-  revalidatePath("/caja/saldos/[id]", "page");
-  revalidateTag("reports", "max");
 }
 
 /**
@@ -133,11 +124,5 @@ export async function deleteFundMovement(id: string, formData: FormData) {
   const existing = await prisma.fundMovement.findUnique({ where: { id } });
   if (!existing || existing.deletedAt) throw new Error("Movimiento no encontrado");
 
-  await prisma.fundMovement.update({
-    where: { id },
-    data: { deletedAt: new Date(), deletedByName: displayName(user), deleteNote: note },
-  });
-
-  if (existing.type === "yield") revalidateYield();
-  else revalidatePath("/caja/saldos/[id]", "page");
+  await deleteFundMovementRecord(id, note, displayName(user));
 }
