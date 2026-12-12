@@ -168,7 +168,9 @@ No es un caso borde: hay que diseñar el flujo asumiéndolo.
   (importe = `cost × (perday?días:1) × cantidad`). Precargan las condiciones de la
   entrega; el sync nunca pisa `pricing`. El transporte expone `/optionals` (catálogo
   crudo) y `optionals` por reserva; el cálculo vive solo en JS. **`extracosts` está
-  muerto** (0 filas) → ignorado.
+  muerto** (0 filas) → ignorado. Desde v194 el catálogo se copia en cada sync a
+  `wp_optionals` (Andes), para avisar si el pack de km de la web no coincide con
+  Configuración → Condiciones.
 - **`customers`** (857 filas) es rico: `first_name`, `last_name`, `email`, `phone`,
   `country`, `address`, `city`, `zip`, **`doctype`**, **`docnum`** (tipo y nº de
   documento → alimenta el nro. de documento opcional de `rentals`), `company`,

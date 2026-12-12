@@ -231,3 +231,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v191 — Cuentas que rinden sobre el saldo (Mercado Pago): «Cargar rendimiento» sin fondo, mismo modelo que los rendimientos de fondos; MCP las acepta | [caja-cuentas](caja-cuentas.md) |
 | v192 — Sync: un alquiler con la devolución vencida ocupa el auto solo las próximas 24 h (antes, sin fecha de fin: un atraso de minutos movía reservas de meses después) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v193 — Página de una cuenta: pestañas «Balances» (ingresos, egresos, rendimientos y balance por período, con el detalle por mes) y «Conciliaciones» | [caja-cuentas](caja-cuentas.md) |
+| v194 — Bot de WhatsApp: variables `{{pack_km:auto}}`… en Políticas y Ejemplos (misma fuente que las plantillas); aviso si el pack de km de la web no coincide | [whatsapp](whatsapp.md) |
