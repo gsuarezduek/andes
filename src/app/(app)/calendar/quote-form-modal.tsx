@@ -65,6 +65,7 @@ export function QuoteFormModal({
   longRentalTiers,
   locationCatalog,
   initial,
+  onBlockInstead,
   onClose,
 }: {
   vehicleId: string;
@@ -81,6 +82,8 @@ export function QuoteFormModal({
   /** Lugares y costos de traslado de VikRentCar (ver `quoteDeliveryFee`). */
   locationCatalog: LocationCatalog;
   initial?: InitialQuote | null;
+  /** "Bloquear auto" (v198): cambia a un bloqueo con los mismos días. */
+  onBlockInstead?: () => void;
   onClose: () => void;
 }) {
   const days = endIndex - startIndex + 1;
@@ -130,6 +133,9 @@ export function QuoteFormModal({
     ...row.quotes
       .filter((q) => q.startIndex <= endIndex && q.startIndex + q.span - 1 >= startIndex)
       .map((q) => `Presupuesto: ${q.clientName ?? "sin nombre"}`),
+    ...row.blocks
+      .filter((b) => b.startIndex <= endIndex && b.startIndex + b.span - 1 >= startIndex)
+      .map((b) => `Bloqueo: ${b.reason}`),
   ];
 
   // El total sigue al sugerido mientras el usuario no lo haya editado a
@@ -207,6 +213,15 @@ export function QuoteFormModal({
               ? `${fmtShortDate(startKey)} · 1 día`
               : `${fmtShortDate(startKey)} al ${fmtShortDate(endKey)} · ${days} días`}
           </p>
+          {onBlockInstead && !initial ? (
+            <button
+              type="button"
+              onClick={onBlockInstead}
+              className="mt-2 text-xs font-semibold text-slate-700 underline underline-offset-2 dark:text-slate-300"
+            >
+              🔒 No es un presupuesto: bloquear el auto en estos días
+            </button>
+          ) : null}
         </div>
 
         <div className="rounded-lg border border-foreground/10 p-3 text-sm">

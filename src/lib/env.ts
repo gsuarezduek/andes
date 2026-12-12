@@ -75,6 +75,16 @@ export const env = {
     return Boolean(optional("WP_REST_URL"));
   },
 
+  /**
+   * Token de escritura de andes-sync (v198, `ANDES_SYNC_WRITE_TOKEN` en el
+   * wp-config): solo lo usan los bloqueos de autos que Andes publica en la
+   * web. Distinto del de lectura, así una filtración del sync no deja
+   * escribir. Sin él, los bloqueos quedan solo en Andes ("sin publicar").
+   */
+  get wpRestWriteToken(): string | undefined {
+    return optional("WP_REST_WRITE_TOKEN");
+  },
+
   /** Host público del WordPress (para armar links al admin de VikRentCar). Deriva del host de WP_REST_URL; ausente si no está configurado. */
   get wpSiteUrl(): string | undefined {
     const url = optional("WP_REST_URL");

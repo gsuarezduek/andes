@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CalendarBar, CalendarColumn, CalendarNote, CalendarQuoteBar, CalendarRow } from "@/lib/calendar";
+import type { CalendarBar, CalendarBlockBar, CalendarColumn, CalendarNote, CalendarQuoteBar, CalendarRow } from "@/lib/calendar";
 import { formatTime } from "@/lib/datetime";
 import { formatArs } from "@/lib/contract";
 import { VerifiedIcon } from "@/components/ui/icons";
@@ -143,6 +143,8 @@ export function Row({
   onCellClick,
   onQuoteEnter,
   onQuoteClick,
+  onBlockEnter,
+  onBlockClick,
 }: {
   row: CalendarRow;
   columns: CalendarColumn[];
@@ -167,6 +169,8 @@ export function Row({
   onCellClick: (vehicleId: string, dayIndex: number) => void;
   onQuoteEnter: (quote: CalendarQuoteBar, e: React.MouseEvent) => void;
   onQuoteClick: (quote: CalendarQuoteBar) => void;
+  onBlockEnter: (block: CalendarBlockBar, e: React.MouseEvent) => void;
+  onBlockClick: (block: CalendarBlockBar) => void;
 }) {
   const hasNotes = row.activeNotes.length > 0;
   // Un carril por cada barra que se superpone en fechas (assignLanes en
@@ -421,6 +425,45 @@ export function Row({
               </span>
             )}
           </Link>
+          );
+        })}
+
+        {/* Bloqueos del auto (v198): en los carriles de las reservas, gris
+            rayado. Botón: el primer toque muestra el tooltip, el segundo abre
+            el bloqueo (fechas, motivo, liberar). */}
+        {row.blocks.map((b) => {
+          const isBlockActive = activeKey === `block:${b.blockId}`;
+          const failed = b.webStatus === "failed";
+          return (
+            <button
+              key={b.blockId}
+              type="button"
+              onMouseEnter={(e) => onBlockEnter(b, e)}
+              onMouseMove={onMove}
+              onMouseLeave={onLeave}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!isBlockActive) {
+                  onBlockEnter(b, e);
+                  return;
+                }
+                onBlockClick(b);
+              }}
+              className={`absolute flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-left text-[11px] font-medium text-white shadow-sm transition-shadow hover:ring-2 hover:ring-slate-300 bg-[repeating-linear-gradient(135deg,rgb(71_85_105)_0_6px,rgb(100_116_139)_6px_12px)] ${
+                failed ? "ring-2 ring-red-500" : ""
+              }`}
+              style={{
+                left: b.startIndex * colW + 2,
+                width: b.span * colW - 4,
+                top: b.lane * barRowH + 6,
+                height: barRowH - 12,
+              }}
+            >
+              <span aria-hidden className="shrink-0">
+                🔒
+              </span>
+              <span className="truncate">{b.reason}</span>
+            </button>
           );
         })}
 

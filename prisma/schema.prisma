@@ -40,6 +40,14 @@ enum VehicleStatus {
   out_of_service
 }
 
+/// Estado del bloqueo de un auto en la web (VikRentCar), v198. Ver VehicleBlock.
+enum VehicleBlockWebStatus {
+  pending // falta publicar el último cambio (alta, fechas o liberación)
+  synced // la web tiene lo mismo que Andes
+  failed // el último intento falló; se reintenta en cada sync
+  skipped // el auto no está en la web (tercero o sin unidad mapeada) o el bloqueo ya pasó
+}
+
 /// Propio (flota real de MDZ Rent a Car) vs. de un tercero (otro dueño, pero
 /// se alquila/entrega/devuelve con el mismo flujo). Ver `Vehicle.ownership`.
 enum VehicleOwnership {
@@ -366,6 +374,8 @@ model User {
   sentWhatsappMessages           WhatsAppMessage[]
   resolvedWhatsappBotEscalations WhatsAppBotEscalation[]     @relation("WhatsAppBotEscalationResolver")
   rentalQuotes                   RentalQuote[]
+  vehicleBlocksCreated           VehicleBlock[]              @relation("VehicleBlockCreatedBy")
+  vehicleBlocksReleased          VehicleBlock[]              @relation("VehicleBlockReleasedBy")
   createdQuickReplies            WhatsAppQuickReply[]
   createdAccessCredentials       AccessCredential[]          @relation("AccessCredentialCreator")
   updatedAccessCredentials       AccessCredential[]          @relation("AccessCredentialUpdater")
@@ -535,6 +545,7 @@ model Vehicle {
   taskRecurrences TaskRecurrence[]
   gpsDevices      GpsDevice[]
   rentalQuotes    RentalQuote[]
+  blocks          VehicleBlock[]
 
   @@unique([wpCarId, wpCarIndex])
   @@map("vehicles")
@@ -3476,7 +3487,7 @@ model FundMovement {
   /// es este menos el saldo registrado en ese momento).
   reportedBalance Decimal? @map("reported_balance") @db.Decimal(14, 2)
 
-  createdByName String   @map("created_by_name")
+  createdByName String    @map("created_by_name")
   /// Fecha del movimiento (la que usan saldos y Reportes). Un rendimiento
   /// cargado por un agente puede llevar un día anterior (v190); en ese caso
   /// `recordedAt` guarda cuándo se cargó de verdad (mismo criterio que
@@ -4110,4 +4121,51 @@ model ApiToken {
 
   @@index([userId])
   @@map("api_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Bloqueo de un auto sin reserva (v198): service, uso propio, préstamo… Sin
+// cliente ni pago. Ocupa el auto en Andes (mostrador, bot, links, asignación
+// de unidad del sync, competencia: ver `activeBlockWhere`) y Andes lo publica
+// en la web por andes-sync como una orden confirmada sin cliente atada a la
+// unidad (un "cierre" nativo de VikRentCar cerraría todas las unidades del
+// modelo). Excepción a "contra WordPress solo SELECT" autorizada por el dueño.
+// Modelo aparte (como RentalQuote) para no ensuciar Reservas, Reportes, la
+// agenda ni Caja. Liberar no borra: deja `releasedAt` (historial).
+// ---------------------------------------------------------------------------
+model VehicleBlock {
+  id String @id @default(cuid())
+
+  vehicleId String  @map("vehicle_id")
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  // Mismo criterio que RentalQuote: sin horario, medianoche Mendoza del primer
+  // día y del día siguiente al último (fin exclusivo). Ver `buildQuoteRange`.
+  startAt DateTime @map("start_at")
+  endAt   DateTime @map("end_at")
+  reason  String   @db.Text
+
+  createdById   String? @map("created_by_id")
+  createdBy     User?   @relation("VehicleBlockCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String? @map("created_by_name")
+
+  releasedAt     DateTime? @map("released_at")
+  releasedById   String?   @map("released_by_id")
+  releasedBy     User?     @relation("VehicleBlockReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+  releasedByName String?   @map("released_by_name")
+
+  // Web: id de la orden de VikRentCar que creó andes-sync (null = todavía no
+  // existe en la web). `webStatus` dice si la web tiene lo último de Andes.
+  wpOrderId   Int?                  @unique @map("wp_order_id")
+  webStatus   VehicleBlockWebStatus @default(pending) @map("web_status")
+  webError    String?               @map("web_error") @db.Text
+  webSyncedAt DateTime?             @map("web_synced_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([vehicleId, startAt])
+  @@index([endAt])
+  @@index([webStatus])
+  @@map("vehicle_blocks")
 }

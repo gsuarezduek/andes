@@ -51,6 +51,12 @@ export type RawBooking = {
    * lo guardado. `[]` = ninguno.
    */
   receipts?: RawReceipt[] | null;
+  /**
+   * Bloqueo de un auto cargado desde Andes (v198, andes-sync ≥ 1.13.0): id
+   * del `VehicleBlock`, sacado de la marca en `orders.adminnotes`. Esas
+   * órdenes nunca se importan como reservas. `null`/ausente = orden normal.
+   */
+  andesBlockId?: string | null;
 };
 
 /** Un comprobante de pago subido en la web. `ts` es Unix real (UTC), no la hora de pared de VRC. */

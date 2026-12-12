@@ -1,0 +1,102 @@
+import "server-only";
+import { env } from "@/lib/env";
+import { utcToVikRentCarUnix } from "@/lib/datetime";
+// Mismo transporte que el sync (fuerza IPv4 primero, ver rest-source.ts).
+import "@/lib/sync/rest-source";
+
+/**
+ * Escritura en la web por andes-sync (v198, plugin ≥ 1.13.0): la única que
+ * hace Andes, y solo para bloqueos de autos. Usa `WP_REST_WRITE_TOKEN`, que
+ * es otro token que el del sync. Nunca tira: devuelve el motivo para guardarlo
+ * en el bloqueo y reintentar en el próximo sync.
+ */
+
+export type WebBlockPayload = {
+  /** Id del bloqueo en Andes: va como marca en la orden y hace idempotente el alta. */
+  ref: string;
+  startAt: Date;
+  endAt: Date;
+  note: string;
+  author: string | null;
+};
+
+export type WebBlockResult =
+  | { ok: true; orderId: number }
+  | {
+      ok: false;
+      /**
+       * - `unavailable`: la web tiene esa unidad ocupada (409). Reintentar no sirve hasta que cambie algo.
+       * - `gone`: la orden ya no está vigente en la web (cancelada a mano, 404/410): hay que volver a crearla.
+       * - `config`: falta configurar la escritura (Andes o WordPress) o el plugin es viejo.
+       * - `error`: red, timeout o error de WordPress: se reintenta.
+       */
+      kind: "unavailable" | "gone" | "config" | "error";
+      message: string;
+    };
+
+function vrcRange(startAt: Date, endAt: Date) {
+  return { startUnix: utcToVikRentCarUnix(startAt), endUnix: utcToVikRentCarUnix(endAt) };
+}
+
+async function call(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<WebBlockResult> {
+  const token = env.wpRestWriteToken;
+  if (!env.hasWpRest || !token) {
+    return { ok: false, kind: "config", message: "La escritura en la web no está configurada (falta WP_REST_WRITE_TOKEN en Andes)." };
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${env.wpRest.url.replace(/\/$/, "")}/${path}`, {
+      method,
+      headers: {
+        "X-Andes-Token": token,
+        Accept: "application/json",
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return { ok: false, kind: "error", message: `No se pudo conectar con la web (${msg}).` };
+  }
+  const data = (await res.json().catch(() => null)) as { orderId?: unknown; code?: unknown; message?: unknown } | null;
+  const message = typeof data?.message === "string" ? data.message : `La web respondió ${res.status}.`;
+  if (res.ok && typeof data?.orderId === "number") return { ok: true, orderId: data.orderId };
+  if (res.status === 409) return { ok: false, kind: "unavailable", message };
+  if (res.status === 404 && data?.code === "rest_no_route") {
+    return { ok: false, kind: "config", message: "El plugin andes-sync de la web es viejo: hace falta la versión 1.13.0 o posterior." };
+  }
+  if (res.status === 404 || res.status === 410) return { ok: false, kind: "gone", message };
+  if (res.status === 401 || (res.status === 503 && data?.code === "andes_no_write_token")) {
+    return { ok: false, kind: "config", message: `La web no acepta la escritura: ${message}` };
+  }
+  return { ok: false, kind: "error", message };
+}
+
+export function createWebBlock(
+  input: WebBlockPayload & { idcar: number; carindex: number | null },
+): Promise<WebBlockResult> {
+  return call("POST", "blocks", {
+    ref: input.ref,
+    idcar: input.idcar,
+    carindex: input.carindex,
+    ...vrcRange(input.startAt, input.endAt),
+    note: input.note,
+    author: input.author ?? "",
+  });
+}
+
+export function updateWebBlock(orderId: number, input: WebBlockPayload): Promise<WebBlockResult> {
+  return call("PUT", `blocks/${orderId}`, {
+    ref: input.ref,
+    ...vrcRange(input.startAt, input.endAt),
+    note: input.note,
+    author: input.author ?? "",
+  });
+}
+
+export function releaseWebBlock(orderId: number, ref: string, author: string | null): Promise<WebBlockResult> {
+  const qs = new URLSearchParams({ ref, ...(author ? { author } : {}) });
+  return call("DELETE", `blocks/${orderId}?${qs.toString()}`);
+}

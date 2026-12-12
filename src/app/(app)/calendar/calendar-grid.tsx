@@ -4,6 +4,7 @@ import type { LocationCatalog } from "@/lib/location-fees";
 import { useEffect, useRef, useState } from "react";
 import type {
   CalendarBar,
+  CalendarBlockBar,
   CalendarColumn,
   CalendarNote,
   CalendarQuoteBar,
@@ -19,6 +20,7 @@ import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import type { LongRentalTier } from "@/lib/long-rental-discount";
 import { QuoteFormModal, type InitialQuote } from "./quote-form-modal";
 import { QuoteDetailModal } from "./quote-detail-modal";
+import { BlockFormModal } from "./block-form-modal";
 import type { ConversationPickerOption } from "@/lib/rental-quotes";
 import { AutoRefresh } from "@/components/auto-refresh";
 
@@ -70,6 +72,11 @@ export function CalendarGrid({
   );
   const [prefill, setPrefill] = useState(initialQuote);
   const [quoteDetail, setQuoteDetail] = useState<CalendarQuoteBar | null>(null);
+  // Bloqueos (v198): alta con los días elegidos para el presupuesto, y
+  // detalle por id (se relee de `rows` en cada refresco, así el estado en la
+  // web se actualiza con el modal abierto).
+  const [blockDraft, setBlockDraft] = useState<{ vehicleId: string; startIndex: number; endIndex: number } | null>(null);
+  const [blockDetailId, setBlockDetailId] = useState<string | null>(null);
   // Auto resaltado con un click en su etiqueta: el resto queda con sombra
   // (misma `RowShade` que al presupuestar). Otro click, Escape o un click
   // fuera de las filas lo suelta. Mientras se presupuesta, manda la
@@ -131,6 +138,12 @@ export function CalendarGrid({
     setHover({ type: "season", seasons, x: e.clientX, y: e.clientY });
   const showQuote = (quote: CalendarQuoteBar, e: React.MouseEvent) =>
     setHover({ type: "quote", quote, x: e.clientX, y: e.clientY });
+  const showBlock = (block: CalendarBlockBar, e: React.MouseEvent) =>
+    setHover({ type: "block", block, x: e.clientX, y: e.clientY });
+  const openBlock = (block: CalendarBlockBar) => {
+    setHover(null);
+    setBlockDetailId(block.blockId);
+  };
   const showRoom = (room: RoomCalendarBar, e: React.MouseEvent) => {
     const r = roomRows.find((x) => x.id === room.roomId);
     setHover({
@@ -154,6 +167,8 @@ export function CalendarGrid({
         ? `notes:${hover.title}`
         : hover?.type === "quote"
           ? `quote:${hover.quote.quoteId}`
+          : hover?.type === "block"
+            ? `block:${hover.block.blockId}`
           : hover?.type === "room"
             ? `room:${hover.room.bookingId}`
             : null;
@@ -184,6 +199,19 @@ export function CalendarGrid({
     ? rows.find((r) => r.id === draftRange.vehicleId) ?? thirdPartyRows.find((r) => r.id === draftRange.vehicleId)
     : null;
   const canEditQuoteDetail = quoteDetail ? isAdmin || quoteDetail.createdById === userId : false;
+
+  // Fila de un auto (propio o de tercero) y si está en la web: un auto de
+  // tercero o sin modelo de VikRentCar se bloquea solo en Andes.
+  const vehicleRow = (id: string) => {
+    const own = rows.find((r) => r.id === id);
+    const row = own ?? thirdPartyRows.find((r) => r.id === id) ?? null;
+    return row ? { row, label: row.name ?? row.plate ?? row.label, inWeb: own != null && row.wpCarId != null } : null;
+  };
+  const blockDraftRow = blockDraft ? vehicleRow(blockDraft.vehicleId) : null;
+  const blockDetail = blockDetailId
+    ? ([...rows, ...thirdPartyRows].flatMap((r) => r.blocks).find((b) => b.blockId === blockDetailId) ?? null)
+    : null;
+  const blockDetailRow = blockDetail ? vehicleRow(blockDetail.vehicleId) : null;
 
   // El header (fechas) y el cuerpo (filas) son dos contenedores con scroll
   // horizontal propio, sincronizados a mano: un único contenedor con
@@ -225,7 +253,7 @@ export function CalendarGrid({
       {pick ? (
         <div className="pointer-events-none fixed inset-x-0 top-2 z-50 flex justify-center">
           <p className="rounded-full bg-orange-600 px-4 py-1.5 text-xs font-medium text-white shadow-lg">
-            Presupuestando: tocá el día de fin (el mismo día = 1 día) · tocá afuera para cancelar
+            Presupuesto o bloqueo: tocá el día de fin (el mismo día = 1 día) · tocá afuera para cancelar
           </p>
         </div>
       ) : null}
@@ -338,6 +366,8 @@ export function CalendarGrid({
               onCellClick={onCellClick}
               onQuoteEnter={showQuote}
               onQuoteClick={setQuoteDetail}
+              onBlockEnter={showBlock}
+              onBlockClick={openBlock}
             />
           ))}
 
@@ -382,6 +412,8 @@ export function CalendarGrid({
                   onCellClick={onCellClick}
                   onQuoteEnter={showQuote}
                   onQuoteClick={setQuoteDetail}
+                  onBlockEnter={showBlock}
+                  onBlockClick={openBlock}
                 />
               ))}
             </>
@@ -455,6 +487,8 @@ export function CalendarGrid({
                   onCellClick={noCellClick}
                   onQuoteEnter={showQuote}
                   onQuoteClick={setQuoteDetail}
+                  onBlockEnter={showBlock}
+                  onBlockClick={openBlock}
                 />
               ))}
             </>
@@ -467,7 +501,7 @@ export function CalendarGrid({
       {/* Pausado mientras hay un presupuesto en selección/edición — un
           refresco a mitad de camino podía tirar abajo el modal abierto
           (perdiendo lo tipeado) antes de que el empleado llegara a guardar. */}
-      {!pick && !draftRange && !quoteDetail ? <AutoRefresh intervalMs={30_000} /> : null}
+      {!pick && !draftRange && !quoteDetail && !blockDraft && !blockDetailId ? <AutoRefresh intervalMs={30_000} /> : null}
 
       {draftRange && draftRow ? (
         <QuoteFormModal
@@ -482,6 +516,10 @@ export function CalendarGrid({
           longRentalTiers={longRentalTiers}
           locationCatalog={locationCatalog}
           initial={prefill}
+          onBlockInstead={() => {
+            setBlockDraft(draftRange);
+            setDraftRange(null);
+          }}
           onClose={() => {
             setDraftRange(null);
             if (!prefill) return;
@@ -489,6 +527,30 @@ export function CalendarGrid({
             setPrefill(null);
             window.history.replaceState(null, "", `/calendar?from=${prefill.startKey}`);
           }}
+        />
+      ) : null}
+
+      {blockDraft && blockDraftRow ? (
+        <BlockFormModal
+          target={{
+            kind: "new",
+            vehicleId: blockDraft.vehicleId,
+            startKey: columns[blockDraft.startIndex]!.key,
+            endKey: columns[blockDraft.endIndex]!.key,
+          }}
+          vehicleLabel={blockDraftRow.label}
+          inWeb={blockDraftRow.inWeb}
+          onClose={() => setBlockDraft(null)}
+        />
+      ) : null}
+
+      {blockDetail && blockDetailRow ? (
+        <BlockFormModal
+          key={blockDetail.blockId}
+          target={{ kind: "edit", block: blockDetail }}
+          vehicleLabel={blockDetailRow.label}
+          inWeb={blockDetailRow.inWeb}
+          onClose={() => setBlockDetailId(null)}
         />
       ) : null}
 

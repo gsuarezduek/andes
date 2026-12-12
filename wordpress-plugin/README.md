@@ -69,7 +69,38 @@ VikRentCar no está activo, vuelve a **Ajustes → Andes Sync**. La URL vieja
 | GET | `/wp-json/andes/v1/receipts/<id>` | (v1.12.0) El archivo de un comprobante de pago (JPG, PNG, WEBP o PDF) que el cliente subió en la página de la orden. Lo sirve el módulo MDZ-RECEIPTS del VikRentCar de MDZ; sin ese módulo, 404. Además, cada orden de `/bookings` trae `receipts: [{ id, ts, mime, locked }]`. Grupo Económico |
 | GET | `/wp-json/andes/v1/places` | `{ places, fees, carPlaces }` (v1.10.0): lugares de retiro/devolución, costos por lugar (`locfees`: par retiro→devolución, `daily`, `invert`, `anyOneway`, `losOverride` por cantidad de días, `taxPercent` = IVA que la web suma encima) y lugares habilitados por modelo (`cars.idplace/idretplace`, lista vacía = todos). Grupo "Tarifa y temporadas"; apagado → `places: null`. Andes lo usa para el traslado del presupuestador |
 
-Todos requieren el header `X-Andes-Token` (o `?token=`). `from`/`to` son la
+### Escritura: bloqueos de autos (v1.13.0)
+
+La única escritura del plugin. La usa Andes cuando alguien bloquea un auto
+(service, uso propio, préstamo…) desde el Calendario.
+
+| Método | Ruta | Hace |
+|---|---|---|
+| POST | `/wp-json/andes/v1/blocks` | Cuerpo `{ ref, idcar, carindex, startUnix, endUnix, note, author }`. Crea una orden **confirmada sin cliente** atada a la unidad (`carindex`), con su fila en `busy` (`stop_sales = 0`), como cuando el equipo carga una reserva a mano para bloquear. No usa el "cierre" de VikRentCar (`stop_sales = 1`), que cierra **todas** las unidades del modelo. Idempotente por `ref`. Responde `201 { orderId }`, o `409` si la web tiene la unidad ocupada, el modelo cerrado o sin unidades libres (incluye los pagos en curso de `tmplock`) |
+| PUT | `/wp-json/andes/v1/blocks/<id>` | Cuerpo `{ ref, startUnix, endUnix, note, author }`. Cambia las fechas (orden + `busy`). `409` si choca, `410` si la orden ya está cancelada (Andes la vuelve a crear) |
+| DELETE | `/wp-json/andes/v1/blocks/<id>?ref=…` | Libera la unidad igual que cancelar en el panel: borra la fila de `busy` y deja la orden `cancelled` |
+
+- Solo tocan órdenes con la marca `andes-block:<ref>` en `adminnotes`: una
+  reserva real no se puede cambiar ni cancelar por acá (404).
+- Cada cambio queda en el historial de la orden (`orderhistory`: NB, MB, CB).
+- El choque se mide contra la devolución real (`consegna`), sin el margen de
+  `hoursmorecaravail`, igual que el equipo en el wp-admin; la fila de `busy`
+  sí guarda el margen en `realback`, así la web lo respeta después.
+- `/bookings` trae `andesBlockId` (estructural) en esas órdenes: el sync de
+  Andes nunca las importa como reservas.
+
+**Requiere otro token**, solo para escribir, en `wp-config.php`:
+
+```php
+define('ANDES_SYNC_WRITE_TOKEN', 'otro-secreto-largo-y-aleatorio');
+```
+
+Y en Andes (Railway) `WP_REST_WRITE_TOKEN` con el mismo valor. Solo se acepta
+por el header `X-Andes-Token`, nunca por `?token=`. Sin la constante, la
+escritura responde 503 y los bloqueos quedan solo en Andes ("No se pudo
+bloquear en la web"), sin romper nada.
+
+Todos los de lectura requieren el header `X-Andes-Token` (o `?token=`). `from`/`to` son la
 ventana en Unix segundos; Andes la calcula sola (hoy−2d … hoy+60d por defecto).
 
 **v1.1.0** agrega la tarifa por día del auto: `/cars` trae `baseDailyRate`
@@ -102,7 +133,10 @@ nulos; si apagás **Cliente**, usa el placeholder "Sin nombre" para el contrato.
 
 ## Seguridad
 
-- **Solo lectura:** el plugin únicamente hace `SELECT` sobre `wp_vikrentcar_*`.
+- **Lectura:** los endpoints `GET` solo hacen `SELECT` sobre `wp_vikrentcar_*`.
+- **Escritura (v1.13.0):** solo los bloqueos de autos, con su propio token
+  (`ANDES_SYNC_WRITE_TOKEN`) y solo sobre órdenes marcadas como bloqueo de
+  Andes. Excepción a "solo lectura" autorizada por el dueño (v198).
 - **Token:** compara con `hash_equals` (tiempo constante). Sin token definido no
   expone nada (503).
 - Serví siempre por HTTPS. Rotá el token cambiándolo en los dos lados a la vez.

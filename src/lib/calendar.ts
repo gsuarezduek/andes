@@ -139,6 +139,25 @@ export type CalendarQuoteBar = {
   lane: number;
 };
 
+/** Bloqueo del auto (v198: service, uso propio…) recortado a la ventana.
+ *  Ocupa el auto como una reserva: comparte los carriles de las barras. */
+export type CalendarBlockBar = {
+  blockId: string;
+  vehicleId: string;
+  startIndex: number;
+  span: number;
+  /** Fechas reales (sin recortar), para el formulario de edición. */
+  startAt: Date;
+  endAt: Date;
+  reason: string;
+  createdByName: string | null;
+  createdAt: Date;
+  webStatus: "pending" | "synced" | "failed" | "skipped";
+  webError: string | null;
+  wpOrderId: number | null;
+  lane: number;
+};
+
 export type CalendarRow = {
   id: string;
   plate: string | null;
@@ -162,6 +181,8 @@ export type CalendarRow = {
   /** Auto en service / fuera de servicio → fila resaltada en rosa claro. */
   outOfService: boolean;
   bars: CalendarBar[];
+  /** Bloqueos del auto (v198), en los mismos carriles que `bars`. */
+  blocks: CalendarBlockBar[];
   /** Cantidad de carriles que necesita esta fila (>1 = tiene alquileres
    *  solapados en fechas, casi siempre para revisar). La fila se dibuja
    *  `laneCount` veces más alta para que ninguna barra tape a otra. */
@@ -469,6 +490,59 @@ function toQuoteBar(q: QuoteRow, windowStart: Date, days: number): CalendarQuote
   };
 }
 
+type BlockRow = {
+  id: string;
+  vehicleId: string;
+  startAt: Date;
+  endAt: Date;
+  reason: string;
+  createdByName: string | null;
+  createdAt: Date;
+  webStatus: CalendarBlockBar["webStatus"];
+  webError: string | null;
+  wpOrderId: number | null;
+};
+
+/** Barra de un bloqueo recortada a la ventana (mismo recorte que `toQuoteBar`). */
+function toBlockBar(b: BlockRow, windowStart: Date, days: number): CalendarBlockBar | null {
+  const relStart = (b.startAt.getTime() - windowStart.getTime()) / DAY_MS;
+  const relEnd = (b.endAt.getTime() - windowStart.getTime()) / DAY_MS;
+  const startIndex = Math.max(0, Math.floor(relStart));
+  const endIndex = Math.min(days - 1, Math.ceil(relEnd) - 1);
+  if (endIndex < startIndex) return null;
+  return {
+    blockId: b.id,
+    vehicleId: b.vehicleId,
+    startIndex,
+    span: endIndex - startIndex + 1,
+    startAt: b.startAt,
+    endAt: b.endAt,
+    reason: b.reason,
+    createdByName: b.createdByName,
+    createdAt: b.createdAt,
+    webStatus: b.webStatus,
+    webError: b.webError,
+    wpOrderId: b.wpOrderId,
+    lane: 0,
+  };
+}
+
+/** Reservas y bloqueos de un auto comparten carriles: un bloqueo encimado a
+ *  una reserva tiene que verse aparte, no tapado. */
+function laneBarsAndBlocks(bars: CalendarBar[], blocks: CalendarBlockBar[]) {
+  type Item = { startIndex: number; span: number; bar?: CalendarBar; block?: CalendarBlockBar };
+  const items: Item[] = [
+    ...bars.map((bar) => ({ startIndex: bar.startIndex, span: bar.span, bar })),
+    ...blocks.map((block) => ({ startIndex: block.startIndex, span: block.span, block })),
+  ];
+  const { bars: laned, laneCount } = assignLanes(items);
+  return {
+    bars: laned.filter((i) => i.bar).map((i) => ({ ...i.bar!, lane: i.lane })),
+    blocks: laned.filter((i) => i.block).map((i) => ({ ...i.block!, lane: i.lane })),
+    laneCount,
+  };
+}
+
 /**
  * Asigna un carril a cada barra de un mismo auto: si dos se solapan en
  * columnas (mismo día ocupado por ambas), la segunda pasa al siguiente
@@ -580,7 +654,7 @@ export async function getCalendarData(opts?: {
   const windowStartKey = formatDateInput(windowStart);
   const windowEndKey = addDaysToKey(windowStartKey, days);
 
-  const [vehicles, notes, rentals, seasonRates, quotes, rooms, specialDates] = await Promise.all([
+  const [vehicles, notes, rentals, seasonRates, quotes, rooms, specialDates, blocks] = await Promise.all([
     prisma.vehicle.findMany({
       where: { archivedAt: null },
       // asc pone NULLS LAST en Postgres → los sin orden quedan al final.
@@ -701,6 +775,22 @@ export async function getCalendarData(opts?: {
       },
     }),
     getSpecialDatesMap(windowStartKey, windowEndKey),
+    prisma.vehicleBlock.findMany({
+      where: { releasedAt: null, startAt: { lt: windowEnd }, endAt: { gt: windowStart } },
+      select: {
+        id: true,
+        vehicleId: true,
+        startAt: true,
+        endAt: true,
+        reason: true,
+        createdByName: true,
+        createdAt: true,
+        webStatus: true,
+        webError: true,
+        wpOrderId: true,
+      },
+      orderBy: { startAt: "asc" },
+    }),
   ]);
   const seasonRows: SeasonRateRow[] = seasonRates.map((s) => ({
     fromSeconds: s.fromSeconds,
@@ -764,6 +854,7 @@ export async function getCalendarData(opts?: {
         label: bar.bookingModel ? `${bar.bookingModel} · sin unidad` : "Sin unidad asignada",
         outOfService: false,
         bars: [bar],
+        blocks: [],
         laneCount: 1,
         activeNotes: [],
         quotes: [],
@@ -784,6 +875,15 @@ export async function getCalendarData(opts?: {
     quotesByVehicle.set(q.vehicleId, list);
   }
 
+  const blocksByVehicle = new Map<string, CalendarBlockBar[]>();
+  for (const b of blocks) {
+    const blockBar = toBlockBar(b, windowStart, days);
+    if (!blockBar) continue;
+    const list = blocksByVehicle.get(b.vehicleId) ?? [];
+    list.push(blockBar);
+    blocksByVehicle.set(b.vehicleId, list);
+  }
+
   // Filas de autos: propios y de terceros son ambos `Vehicle`/`Rental` desde
   // v78 (mismo contrato, acta y firma) — se construyen igual y recién al
   // final se separan por `ownership` en dos grupos del Calendario (propios
@@ -791,7 +891,10 @@ export async function getCalendarData(opts?: {
   const rows: CalendarRow[] = [];
   const thirdPartyRows: CalendarRow[] = [];
   for (const v of vehicles) {
-    const { bars, laneCount } = assignLanes(barsByVehicle.get(v.id) ?? []);
+    const { bars, blocks: blockBars, laneCount } = laneBarsAndBlocks(
+      barsByVehicle.get(v.id) ?? [],
+      blocksByVehicle.get(v.id) ?? [],
+    );
     const { bars: quoteBars, laneCount: quoteLaneCount } = assignLanes(quotesByVehicle.get(v.id) ?? []);
     const seasonsByDay = columns.map((c) =>
       seasonsForDayAndCar(seasonRows, mendozaWallTimeToUtc(`${c.key}T00:00`), v.wpCarId),
@@ -807,6 +910,7 @@ export async function getCalendarData(opts?: {
       label: `${v.brand} ${v.model}`,
       outOfService: v.status === "out_of_service",
       bars,
+      blocks: blockBars,
       laneCount,
       activeNotes: notesByVehicle.get(v.id) ?? [],
       quotes: quoteBars,

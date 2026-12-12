@@ -1,5 +1,6 @@
 import { deliveryFeeToQuote } from "@/lib/location-fees";
-import type { CalendarBar, CalendarColumnSeason, CalendarNote, CalendarQuoteBar, RoomCalendarBar } from "@/lib/calendar";
+import type { CalendarBar, CalendarBlockBar, CalendarColumnSeason, CalendarNote, CalendarQuoteBar, RoomCalendarBar } from "@/lib/calendar";
+import { formatBlockRange, webBlockStatusLabel } from "@/lib/vehicle-blocks/core";
 import { formatDateTime } from "@/lib/datetime";
 import { formatArs, formatMoney } from "@/lib/contract";
 import { roomSourceLabels } from "@/lib/rooms/feed-url";
@@ -10,6 +11,7 @@ export type HoverContent =
   | { type: "notes"; title: string; notes: CalendarNote[] }
   | { type: "season"; seasons: CalendarColumnSeason[] }
   | { type: "quote"; quote: CalendarQuoteBar }
+  | { type: "block"; block: CalendarBlockBar }
   | { type: "room"; room: RoomCalendarBar; checkIn: string; checkOut: string };
 export type Hover = (HoverContent & { x: number; y: number }) | null;
 
@@ -32,12 +34,40 @@ export function Tooltip({ hover }: { hover: NonNullable<Hover> }) {
         <SeasonTooltipBody seasons={hover.seasons} />
       ) : hover.type === "quote" ? (
         <QuoteTooltipBody quote={hover.quote} />
+      ) : hover.type === "block" ? (
+        <BlockTooltipBody block={hover.block} />
       ) : hover.type === "room" ? (
         <RoomTooltipBody room={hover.room} checkIn={hover.checkIn} checkOut={hover.checkOut} />
       ) : (
         <BarTooltipBody bar={hover.bar} />
       )}
     </div>
+  );
+}
+
+function BlockTooltipBody({ block }: { block: CalendarBlockBar }) {
+  return (
+    <>
+      <p className="flex items-center gap-2 text-sm font-semibold">
+        <span className="truncate">🔒 {block.reason}</span>
+        <span className="shrink-0 rounded-full bg-slate-600 px-2 py-0.5 text-[10px] font-medium text-white">Bloqueo</span>
+      </p>
+      <p className="mt-1 text-foreground/70">Bloqueado {formatBlockRange(block.startAt, block.endAt)}</p>
+      <p
+        className={`mt-1 font-medium ${
+          block.webStatus === "failed"
+            ? "text-red-600"
+            : block.webStatus === "synced"
+              ? "text-emerald-700 dark:text-emerald-400"
+              : "text-foreground/60"
+        }`}
+      >
+        {webBlockStatusLabel(block.webStatus, false)}
+      </p>
+      {block.webError ? <p className="mt-0.5 text-foreground/60">{block.webError}</p> : null}
+      <p className="mt-1 text-foreground/60">Cargado por {block.createdByName ?? "un compañero"}</p>
+      <p className="mt-1 text-[11px] text-foreground/40">Tocá de nuevo para cambiarlo o liberarlo.</p>
+    </>
   );
 }
 

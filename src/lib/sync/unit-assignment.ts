@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { overlappingBlockWhere } from "@/lib/vehicle-blocks/core";
 import { logSyncVehicleChange } from "@/lib/rental-vehicle-changes";
 import {
   BLOCKING_RENTAL_STATUSES,
@@ -55,14 +56,29 @@ async function busySlots(vehicleIds: string[], range: DateRange): Promise<BusySl
       vehicleEditedAt: true,
     },
   });
-  return rows.map((r) => ({
-    rentalId: r.id,
-    vehicleId: r.vehicleId!,
-    status: r.status,
-    startAt: r.startAt,
-    endAt: r.endAt,
-    movable: r.status === "reserved" && r.vehicleAutoAssigned && r.vehicleEditedAt == null,
-  }));
+  // Bloqueos del auto (v198): ocupan la unidad y el sync nunca los mueve.
+  const blocks = await prisma.vehicleBlock.findMany({
+    where: { vehicleId: { in: vehicleIds }, ...overlappingBlockWhere(range.startAt, range.endAt) },
+    select: { id: true, vehicleId: true, startAt: true, endAt: true },
+  });
+  return [
+    ...rows.map((r) => ({
+      rentalId: r.id,
+      vehicleId: r.vehicleId!,
+      status: r.status,
+      startAt: r.startAt,
+      endAt: r.endAt,
+      movable: r.status === "reserved" && r.vehicleAutoAssigned && r.vehicleEditedAt == null,
+    })),
+    ...blocks.map((b) => ({
+      rentalId: `block:${b.id}`,
+      vehicleId: b.vehicleId,
+      status: "blocked",
+      startAt: b.startAt,
+      endAt: b.endAt,
+      movable: false,
+    })),
+  ];
 }
 
 /** Qué vehículo le corresponde a una reserva sin unidad de la web (`null` = no tocar). */

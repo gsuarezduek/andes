@@ -1,6 +1,7 @@
 import "server-only";
 import type { Currency, CompetitorPriceStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { overlappingBlockWhere } from "@/lib/vehicle-blocks/core";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { BLOCKING_RENTAL_STATUSES } from "@/lib/sync/unit-assignment-plan";
 import { fleetOccupancy, rateForDays, windowDayKeys, type Occupancy, type SeasonRow } from "./fleet";
@@ -181,11 +182,22 @@ export async function loadComparisonSource(range: {
     },
     select: { vehicleId: true, startAt: true, endAt: true },
   });
+  // Un auto bloqueado (v198) tampoco está libre para alquilar.
+  const blocks = await prisma.vehicleBlock.findMany({
+    where: {
+      vehicleId: { in: fleet.map((v) => v.id) },
+      ...overlappingBlockWhere(
+        mendozaWallTimeToUtc(`${range.fromKey}T00:00`),
+        mendozaWallTimeToUtc(`${addDaysToKey(range.rentalsToKey, 1)}T00:00`),
+      ),
+    },
+    select: { vehicleId: true, startAt: true, endAt: true },
+  });
   return {
     competitors,
     categories,
     fleet,
-    rentals,
+    rentals: [...rentals, ...blocks],
     manualCars,
     stockouts,
     seasonRates: seasonRates.map((r) => ({

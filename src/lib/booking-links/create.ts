@@ -29,6 +29,7 @@ import {
   type BotQuotePrice,
 } from "@/lib/whatsapp/bot/availability";
 import { activeHoldWhere, webBookingDays, webBookingUrl } from "@/lib/booking-links/web";
+import { overlappingBlockWhere } from "@/lib/vehicle-blocks/core";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Candado de la base para que dos links simultáneos no tomen la misma unidad. */
@@ -213,7 +214,7 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
       data: { holdUntil: now },
     });
     // Revisar de nuevo con el candado tomado: otra reserva o pre-reserva pudo entrar recién.
-    const [rentalClash, holdClash] = await Promise.all([
+    const [rentalClash, holdClash, blockClash] = await Promise.all([
       tx.rental.findFirst({
         where: {
           vehicleId: vehicle.id,
@@ -227,8 +228,13 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
         where: { vehicleId: vehicle.id, startAt: { lt: endAt }, endAt: { gt: startAt }, ...activeHoldWhere(now) },
         select: { id: true },
       }),
+      // Bloqueo del auto (v198): service, uso propio…
+      tx.vehicleBlock.findFirst({
+        where: { vehicleId: vehicle.id, ...overlappingBlockWhere(startAt, endAt) },
+        select: { id: true },
+      }),
     ]);
-    if (rentalClash || holdClash) return null;
+    if (rentalClash || holdClash || blockClash) return null;
     return tx.rentalQuote.create({
       data: {
         vehicleId: vehicle.id,

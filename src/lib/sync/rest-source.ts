@@ -64,6 +64,8 @@ export class RestBookingSource implements BookingSource {
       couponCode: b.couponCode ?? null,
       // Compat con plugins < v1.12.0 que no devuelven `receipts`.
       receipts: Array.isArray(b.receipts) ? b.receipts : null,
+      // Compat con plugins < v1.13.0 (sin bloqueos de Andes).
+      andesBlockId: typeof b.andesBlockId === "string" ? b.andesBlockId : null,
     }));
   }
 

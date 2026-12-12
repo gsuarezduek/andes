@@ -7,6 +7,8 @@ const { prismaMock, requireUserMock, actaMock, autoUnverifyMock } = vi.hoisted((
   prismaMock: {
     rental: { findUnique: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn() },
+    // Bloqueos del auto (v198): la entrega también los mira; sin ninguno acá.
+    vehicleBlock: { findFirst: vi.fn(async () => null) },
     inspection: { create: vi.fn() },
     $transaction: vi.fn(),
   },

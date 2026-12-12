@@ -19,6 +19,7 @@ import { getLongRentalTiers } from "@/lib/long-rental-settings";
 import { botPaymentDiscounts, webPaymentDiscounts, type BotPaymentDiscount } from "@/lib/payment-discounts";
 import { getCashDiscount } from "@/lib/payment-discounts-server";
 import { activeHoldWhere } from "@/lib/booking-links/web";
+import { activeBlockWhere } from "@/lib/vehicle-blocks/core";
 
 /** Como máximo, cuántos días de rango puede pedir una consulta. */
 export const MAX_AVAILABILITY_RANGE_DAYS = 60;
@@ -315,7 +316,7 @@ export async function findAvailableVehicles(
   if (vehicles.length === 0) return [];
 
   const vehicleIds = vehicles.map((v) => v.id);
-  const [rentals, holds, seasonRates, priceAdjustments, longRentalTiers] = await Promise.all([
+  const [rentals, holds, blocks, seasonRates, priceAdjustments, longRentalTiers] = await Promise.all([
     prisma.rental.findMany({
       where: { vehicleId: { in: vehicleIds }, status: { in: [...BLOCKING_STATUSES] } },
       select: { vehicleId: true, startAt: true, endAt: true },
@@ -331,6 +332,11 @@ export async function findAvailableVehicles(
       },
       select: { vehicleId: true, startAt: true, endAt: true },
     }),
+    // Bloqueos del auto (v198): service, uso propio…
+    prisma.vehicleBlock.findMany({
+      where: { vehicleId: { in: vehicleIds }, ...activeBlockWhere() },
+      select: { vehicleId: true, startAt: true, endAt: true },
+    }),
     prisma.seasonRate.findMany({
       select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true },
     }),
@@ -341,7 +347,7 @@ export async function findAvailableVehicles(
 
   return filterAvailableVehicles(
     vehicles.map((v) => ({ ...v, dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null })),
-    [...rentals, ...holds],
+    [...rentals, ...holds, ...blocks],
     input.range,
   )
     .map((v) => ({

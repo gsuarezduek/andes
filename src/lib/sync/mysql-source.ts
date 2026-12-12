@@ -1,4 +1,5 @@
 import "server-only";
+import { parseAndesBlockRef } from "@/lib/vehicle-blocks/core";
 import mysql from "mysql2/promise";
 import { env } from "@/lib/env";
 import type {
@@ -27,6 +28,7 @@ const PREFIX = "wp_vikrentcar_";
 
 type OrderRow = {
   id: number;
+  adminnotes?: string | null;
   status: string | null;
   idcar: number | null;
   carindex: number | null;
@@ -142,7 +144,7 @@ export class MysqlBookingSource implements BookingSource {
       SELECT o.id, o.status, o.idcar, o.carindex, o.ritiro, o.consegna, o.ts,
              o.days, o.lang, o.nominative, o.custmail, o.phone,
              o.custdata, o.country, o.order_total, o.totpaid, o.car_cost, o.optionals,
-             o.idpayment, o.coupon,
+             o.idpayment, o.coupon, o.adminnotes,
              car.name AS car_name, pp.name AS pickup_place, rp.name AS return_place,
              c.first_name AS c_first, c.last_name AS c_last,
              c.email AS c_email, c.phone AS c_phone, c.docnum AS c_docnum
@@ -384,6 +386,7 @@ function normalizeOrder(r: OrderRow): RawBooking {
     carindex: r.carindex ?? null,
     startUnix: r.ritiro ?? 0,
     endUnix: r.consegna ?? 0,
+    andesBlockId: parseAndesBlockRef(r.adminnotes),
     createdUnix: r.ts ?? null,
     days: r.days ?? null,
     lang: clean(r.lang),

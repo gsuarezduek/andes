@@ -42,6 +42,12 @@ export function CalendarLegend({ showRooms }: { showRooms: boolean }) {
         />
         <Item
           swatch={
+            <span className="inline-block h-3 w-3 rounded bg-[repeating-linear-gradient(135deg,rgb(71_85_105)_0_3px,rgb(100_116_139)_3px_6px)]" />
+          }
+          label="Auto bloqueado (sin reserva)"
+        />
+        <Item
+          swatch={
             <span className="inline-flex size-4 items-center justify-center rounded-full bg-white text-emerald-700 ring-1 ring-emerald-700/40">
               <VerifiedIcon className="size-2.5" />
             </span>
@@ -57,7 +63,7 @@ export function CalendarLegend({ showRooms }: { showRooms: boolean }) {
         {showRooms ? (
           <>
             <Item swatch={<span className="inline-block h-3 w-3 rounded bg-teal-600" />} label="Habitación (Airbnb/Booking/directa)" />
-            <Item swatch={<span className="inline-block h-3 w-3 rounded bg-slate-500/70" />} label="Bloqueo" />
+            <Item swatch={<span className="inline-block h-3 w-3 rounded bg-slate-500/70" />} label="Habitación bloqueada" />
           </>
         ) : null}
         <span className="text-foreground/50">

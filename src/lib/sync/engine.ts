@@ -8,6 +8,7 @@ import { syncWpPaymentGateways } from "./payment-gateways-sync";
 import { syncLocationCatalog } from "./location-catalog-sync";
 import { syncOptionalsCatalog } from "./optionals-catalog-sync";
 import { attachBookingLinks } from "@/lib/booking-links/attach";
+import { reconcileWebBlockOrders, retryPendingVehicleBlocks } from "@/lib/vehicle-blocks/server";
 import { recordLog, buildMessage, errMsg, type SyncSummary } from "./log";
 
 export type { SyncSummary };
@@ -58,6 +59,10 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
     optionals = [];
   }
 
+  // Bloqueos de autos cargados desde Andes (v198): nunca son reservas.
+  const blockOrders = bookings.filter((b) => b.andesBlockId);
+  bookings = bookings.filter((b) => !b.andesBlockId);
+
   try {
     // Primero las que traen unidad de la web y después las que no, por fecha de
     // retiro: así la asignación automática (v133) elige sobre las unidades ya
@@ -76,6 +81,15 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
         errors++;
         problems.push(`orden #${b.wpBookingId}: ${errMsg(e)}`);
       }
+    }
+    // Bloqueos de autos (v198): acomodar Andes con lo que vio la web y
+    // publicar los cambios pendientes o fallidos (best-effort).
+    try {
+      await reconcileWebBlockOrders(blockOrders);
+      const retried = await retryPendingVehicleBlocks();
+      if (retried.failed > 0) problems.push(`bloqueos: ${retried.failed} sin publicar en la web`);
+    } catch (e) {
+      problems.push(`bloqueos: ${errMsg(e)}`);
     }
     // Links de reserva del bot (v172): vincular las órdenes que salieron de un
     // link y liberar su bloqueo (best-effort).
