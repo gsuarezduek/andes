@@ -9,6 +9,8 @@ const { prismaMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+// Publicación en la web de las reservas manuales (v201): se prueba aparte.
+vi.mock("@/lib/rental-web-hold/server", () => ({ scheduleRentalWebHold: vi.fn(), scheduleWebHoldById: vi.fn() }));
 vi.mock("@/lib/auth-helpers", () => ({ requireAdmin: vi.fn(async () => ({ id: "admin1", name: "Gastón", role: "admin" })) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 

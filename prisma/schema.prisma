@@ -980,6 +980,8 @@ model Rental {
   whatsAppConversations WhatsAppConversation[]
   // Link de reserva del bot del que salió esta reserva de la web (v172).
   bookingLinkQuote      RentalQuote?           @relation("BookingLinkRental")
+  // Su ocupación publicada en la web (v201, solo reservas manuales).
+  webHold               RentalWebHold?
   whatsAppInquiries     WhatsAppInquiry[]
   tasks                 Task[]
   permits               Permit[]
@@ -4169,4 +4171,32 @@ model VehicleBlock {
   @@index([endAt])
   @@index([webStatus])
   @@map("vehicle_blocks")
+}
+
+/// Reserva manual publicada en la web (v201): andes-sync crea en VikRentCar
+/// una orden que ocupa la unidad, para que la web no la venda, y Andes la
+/// mantiene igual a la reserva (fechas, auto, cancelación). Andes manda.
+/// `rentalId` queda en null si se borra la reserva: la próxima publicación
+/// libera la orden. El estado publicado (`published*`) es lo que tiene hoy la
+/// web, para saber si hay que actualizar o mover la orden a otro auto.
+model RentalWebHold {
+  id String @id @default(cuid())
+
+  rentalId String? @unique @map("rental_id")
+  rental   Rental? @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+
+  wpOrderId         Int?                  @unique @map("wp_order_id")
+  publishedCarId    Int?                  @map("published_car_id")
+  publishedCarIndex Int?                  @map("published_car_index")
+  publishedStartAt  DateTime?             @map("published_start_at")
+  publishedEndAt    DateTime?             @map("published_end_at")
+  webStatus         VehicleBlockWebStatus @default(pending) @map("web_status")
+  webError          String?               @map("web_error") @db.Text
+  webSyncedAt       DateTime?             @map("web_synced_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([webStatus])
+  @@map("rental_web_holds")
 }

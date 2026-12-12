@@ -9,6 +9,7 @@ import { syncLocationCatalog } from "./location-catalog-sync";
 import { syncOptionalsCatalog } from "./optionals-catalog-sync";
 import { attachBookingLinks } from "@/lib/booking-links/attach";
 import { reconcileWebBlockOrders, retryPendingVehicleBlocks } from "@/lib/vehicle-blocks/server";
+import { reconcileRentalHoldOrders, syncRentalWebHolds } from "@/lib/rental-web-hold/server";
 import { recordLog, buildMessage, errMsg, type SyncSummary } from "./log";
 
 export type { SyncSummary };
@@ -90,6 +91,14 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
       if (retried.failed > 0) problems.push(`bloqueos: ${retried.failed} sin publicar en la web`);
     } catch (e) {
       problems.push(`bloqueos: ${errMsg(e)}`);
+    }
+    // Reservas manuales en la web (v201): mismo criterio que los bloqueos.
+    try {
+      await reconcileRentalHoldOrders(blockOrders);
+      const held = await syncRentalWebHolds();
+      if (held.failed > 0) problems.push(`reservas manuales: ${held.failed} sin bloquear en la web`);
+    } catch (e) {
+      problems.push(`reservas manuales en la web: ${errMsg(e)}`);
     }
     // Links de reserva del bot (v172): vincular las órdenes que salieron de un
     // link y liberar su bloqueo (best-effort).

@@ -2,9 +2,13 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.13.0
+ * Version: 1.14.0
  * Author: MDZ Rent a Car
  *
+ * v1.14.0: las reservas manuales de Andes ocupan su auto en la web por el
+ *          mismo /blocks, con `kind: "rental"` y `name` (el cliente): la
+ *          orden lleva el nombre del cliente en vez de BLOQUEO. Sin esos
+ *          campos, todo sigue igual que en 1.13.0.
  * v1.13.0: bloqueos de autos desde Andes (única escritura del plugin, con su
  *          propio token ANDES_SYNC_WRITE_TOKEN). POST /blocks crea una orden
  *          confirmada sin cliente atada a la unidad (no un "cierre" de
@@ -950,6 +954,12 @@ function andes_sync_block_input(WP_REST_Request $request, $full)
         'second' => $second,
         'note'   => function_exists('mb_substr') ? mb_substr($note, 0, 500) : substr($note, 0, 500),
         'author' => isset($b['author']) ? sanitize_text_field((string) $b['author']) : '',
+        // Reserva manual de Andes (v1.14.0): la orden lleva el nombre del cliente.
+        'rental' => isset($b['kind']) && $b['kind'] === 'rental',
+        // Corto: va en `orders.nominative`.
+        'name'   => isset($b['name'])
+            ? (function_exists('mb_substr') ? mb_substr(sanitize_text_field((string) $b['name']), 0, 60) : substr(sanitize_text_field((string) $b['name']), 0, 60))
+            : '',
     ];
     if ($full) {
         $idcar = isset($b['idcar']) ? (int) $b['idcar'] : 0;
@@ -1082,14 +1092,33 @@ function andes_sync_block_days($first, $second)
 
 function andes_sync_block_custdata($in)
 {
-    $lines = ['BLOQUEO desde Andes (sin cliente)'];
-    if ($in['note'] !== '') {
-        $lines[] = 'Motivo: ' . $in['note'];
+    if ($in['rental']) {
+        $lines = ['Reserva cargada en Andes: se cambia o se cancela desde Andes, no acá.'];
+        if ($in['name'] !== '') {
+            $lines[] = 'Cliente: ' . $in['name'];
+        }
+    } else {
+        $lines = ['BLOQUEO desde Andes (sin cliente)'];
+        if ($in['note'] !== '') {
+            $lines[] = 'Motivo: ' . $in['note'];
+        }
     }
     if ($in['author'] !== '') {
         $lines[] = 'Cargado por: ' . $in['author'];
     }
     return implode("\n", $lines);
+}
+
+/** Nombre de la orden en el panel: el cliente de una reserva de Andes, o BLOQUEO. */
+function andes_sync_block_nominative($in)
+{
+    return $in['rental'] && $in['name'] !== '' ? $in['name'] : 'BLOQUEO';
+}
+
+/** "Bloqueo creado" / "Reserva creada": textos del panel según qué es. */
+function andes_sync_block_said($in, $verb)
+{
+    return $in['rental'] ? "Reserva {$verb}a" : "Bloqueo {$verb}o";
 }
 
 /** Línea del historial de la orden (lo que muestra el panel de VikRentCar). */
@@ -1153,8 +1182,8 @@ function andes_sync_block_create(WP_REST_Request $request)
             'consegna'   => $in['second'],
             'custmail'   => '',
             'sid'        => wp_generate_password(16, false, false),
-            'nominative' => 'BLOQUEO',
-            'adminnotes' => "Bloqueo cargado desde Andes: se cambia o se libera desde Andes, no acá.\n" . ANDES_SYNC_BLOCK_MARK . $in['ref'],
+            'nominative' => andes_sync_block_nominative($in),
+            'adminnotes' => andes_sync_block_said($in, 'cargad') . " desde Andes: se cambia o se libera desde Andes, no acá.\n" . ANDES_SYNC_BLOCK_MARK . $in['ref'],
             'seen'       => 1,
         ];
         if ($in['carindex'] !== null) {
@@ -1165,7 +1194,7 @@ function andes_sync_block_create(WP_REST_Request $request)
             return andes_sync_block_error('andes_db', 'No se pudo guardar la orden en VikRentCar.', 500);
         }
         $idorder = (int) $wpdb->insert_id;
-        andes_sync_block_history($idorder, 'NB', 'Bloqueo creado desde Andes' . ($in['author'] !== '' ? ' por ' . $in['author'] : ''));
+        andes_sync_block_history($idorder, 'NB', andes_sync_block_said($in, 'cread') . ' desde Andes' . ($in['author'] !== '' ? ' por ' . $in['author'] : ''));
         return new WP_REST_Response(['orderId' => $idorder], 201);
     } finally {
         andes_sync_block_unlock($in['idcar']);
@@ -1216,8 +1245,9 @@ function andes_sync_block_update(WP_REST_Request $request)
             'consegna' => $in['second'],
             'days'     => andes_sync_block_days($in['first'], $in['second']),
             'custdata' => andes_sync_block_custdata($in),
+            'nominative' => andes_sync_block_nominative($in),
         ], ['id' => (int) $row['id']]);
-        andes_sync_block_history((int) $row['id'], 'MB', 'Bloqueo cambiado desde Andes' . ($in['author'] !== '' ? ' por ' . $in['author'] : ''));
+        andes_sync_block_history((int) $row['id'], 'MB', andes_sync_block_said($in, 'cambiad') . ' desde Andes' . ($in['author'] !== '' ? ' por ' . $in['author'] : ''));
         return new WP_REST_Response(['orderId' => (int) $row['id']], 200);
     } finally {
         andes_sync_block_unlock($idcar);

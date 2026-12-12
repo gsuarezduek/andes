@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
+import { displayName } from "@/lib/user-display";
+import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
@@ -30,7 +32,7 @@ export async function updateRentalSchedule(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
 
   const parsed = scheduleSchema.safeParse({
     rentalId: formData.get("rentalId"),
@@ -114,6 +116,9 @@ export async function updateRentalSchedule(
       await autoUnverifyRental(tx, rental.id, "Se corrigió el horario/lugar de retiro o devolución.");
     }
   });
+
+  // Reserva manual publicada en la web (v201): la orden toma las fechas nuevas.
+  if (datesChanged) scheduleRentalWebHold(rental.id, displayName(user));
 
   revalidatePath(`/rentals/${rental.id}`);
   revalidatePath("/rentals");

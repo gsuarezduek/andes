@@ -146,7 +146,11 @@ export function RentalForm({
         label="Vehículo"
         value={values.vehicleId}
         onChange={setField("vehicleId")}
-        hint="Se puede asignar más tarde"
+        hint={
+          isThirdParty
+            ? "Se puede asignar más tarde"
+            : "Se puede asignar más tarde. Andes lo bloquea solo en la web: no hace falta cargarla en VikRentCar"
+        }
         error={fieldErrors.vehicleId}
       >
         <option value="">Sin asignar</option>

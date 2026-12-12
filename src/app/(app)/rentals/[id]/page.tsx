@@ -40,6 +40,8 @@ import { InspectionsSection } from "@/components/rentals/inspections-section";
 import { DangerZoneSection } from "@/components/rentals/danger-zone-section";
 import { CancelReservationSection } from "@/components/rentals/cancel-reservation-section";
 import { MergeDuplicateSection } from "@/components/rentals/merge-duplicate-section";
+import { RentalWebHoldSection } from "@/components/rentals/rental-web-hold-section";
+import { webHoldVisibility } from "@/lib/rental-web-hold/core";
 import { BookingNoteSection } from "@/components/rentals/booking-note-section";
 import { BookingReceiptsSection } from "@/components/rentals/booking-receipts-section";
 import { parseBookingReceipts } from "@/lib/booking-receipts";
@@ -131,6 +133,9 @@ export default async function RentalDetailPage({
   const canMergeDuplicate =
     isAdmin && rental.status === "reserved" && rental.wpBookingId != null && rental.inspections.length === 0;
   const mergeCandidates = canMergeDuplicate ? await getMergeCandidates(rental.id) : [];
+
+  // Reserva manual en la web (v201): si su auto está ocupado en VikRentCar.
+  const webHoldView = webHoldVisibility(rental, rental.webHold != null);
 
   const payments = computeRentalPayments(rental);
   const { hasContract, hasRealPaid, totalRef, paidSoFar, balance, writeOff, showPayments } = payments;
@@ -421,6 +426,7 @@ export default async function RentalDetailPage({
           <>
             <ClientInfoSection rental={rental} canStartHandover={canStartHandover} editableVehicles={editableVehicles} />
             <RentalVehicleChangesSection changes={rental.vehicleChanges} autoAssigned={rental.vehicleAutoAssigned} />
+            {webHoldView !== "hidden" && <RentalWebHoldSection rentalId={rental.id} hold={rental.webHold} />}
             <div className="flex flex-col gap-3">
               <SectionTitle>Datos de pago y retiro</SectionTitle>
               <DateInfoSection rental={rental} />

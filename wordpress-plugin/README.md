@@ -88,6 +88,12 @@ La única escritura del plugin. La usa Andes cuando alguien bloquea un auto
   sí guarda el margen en `realback`, así la web lo respeta después.
 - `/bookings` trae `andesBlockId` (estructural) en esas órdenes: el sync de
   Andes nunca las importa como reservas.
+- **Reservas manuales de Andes (v1.14.0):** las mismas rutas ocupan el auto
+  de una reserva cargada en Andes, para que no haya que cargarla también en
+  VikRentCar. El cuerpo agrega `kind: "rental"` y `name` (el cliente): la
+  orden lleva ese nombre en vez de BLOQUEO y el texto «Reserva cargada en
+  Andes». Si cambia el auto, Andes cancela la orden y crea otra. Con 1.13.0
+  funciona igual, solo que la orden se ve como BLOQUEO.
 
 **Requiere otro token**, solo para escribir, en `wp-config.php`:
 

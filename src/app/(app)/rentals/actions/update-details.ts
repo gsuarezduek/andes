@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap";
 import { displayName } from "@/lib/user-display";
+import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { logVehicleChange } from "@/lib/rental-vehicle-changes";
 import { updateSchema, zodFieldErrors, type FormState } from "./schemas";
 
@@ -127,6 +128,9 @@ export async function updateRentalDetails(
       );
     }
   });
+
+  // Reserva manual publicada en la web (v201): la orden pasa al auto nuevo.
+  if (vehicleChanged) scheduleRentalWebHold(rental.id, displayName(user));
 
   revalidatePath(`/rentals/${rental.id}`);
   revalidatePath("/rentals");

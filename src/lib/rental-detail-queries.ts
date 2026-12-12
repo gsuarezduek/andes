@@ -8,6 +8,7 @@ export async function getRentalDetail(id: string) {
     where: { id },
     include: {
       vehicle: true,
+      webHold: { select: { webStatus: true, webError: true, wpOrderId: true } },
       inspections: {
         orderBy: { createdAt: "asc" },
         // Galería de fotos/videos de cada acta (`InspectionsSection`).

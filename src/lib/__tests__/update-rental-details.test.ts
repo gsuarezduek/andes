@@ -15,6 +15,8 @@ const { prismaMock, tx, logVehicleChangeMock, findOverlapMock } = vi.hoisted(() 
 });
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+// Publicación en la web de las reservas manuales (v201): se prueba aparte.
+vi.mock("@/lib/rental-web-hold/server", () => ({ scheduleRentalWebHold: vi.fn(), scheduleWebHoldById: vi.fn() }));
 vi.mock("@/lib/auth-helpers", () => ({ requireUser: vi.fn(async () => ({ id: "user1", name: "Ana", role: "empleado" })) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));

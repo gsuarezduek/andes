@@ -31,6 +31,7 @@ import {
 import type { InspectionInput, SaveResult } from "@/lib/inspection-input";
 import { resolveSignedContractVersionId } from "@/lib/contract-version";
 import { logVehicleChange } from "@/lib/rental-vehicle-changes";
+import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 
 const optNum = z.number().nonnegative().optional();
 const pricingSchema = z
@@ -336,6 +337,10 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
     }
     throw e;
   }
+
+  // Se entregó otro auto: si la reserva estaba publicada en la web (v201),
+  // la orden pasa a ese auto.
+  if (rental.vehicleId !== vehicle.id) scheduleRentalWebHold(rental.id, displayName(user));
 
   // Post-guardado asíncrono: PDF + emails, sin bloquear la confirmación. Si
   // quedó evidencia pendiente de subir ("avanzar sin señal"), el acta se

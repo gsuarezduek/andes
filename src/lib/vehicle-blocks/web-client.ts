@@ -6,7 +6,7 @@ import "@/lib/sync/rest-source";
 
 /**
  * Escritura en la web por andes-sync (v198, plugin ≥ 1.13.0): la única que
- * hace Andes, y solo para bloqueos de autos. Usa `WP_REST_WRITE_TOKEN`, que
+ * hace Andes: bloqueos de autos y la ocupación de las reservas manuales (v201). Usa `WP_REST_WRITE_TOKEN`, que
  * es otro token que el del sync. Nunca tira: devuelve el motivo para guardarlo
  * en el bloqueo y reintentar en el próximo sync.
  */
@@ -18,6 +18,12 @@ export type WebBlockPayload = {
   endAt: Date;
   note: string;
   author: string | null;
+  /**
+   * Reserva manual de Andes (v201) en vez de un bloqueo: con andes-sync ≥
+   * 1.14.0 la orden lleva el nombre del cliente; uno anterior lo ignora y la
+   * muestra como BLOQUEO, con `note` como motivo.
+   */
+  rental?: { clientName: string };
 };
 
 export type WebBlockResult =
@@ -36,6 +42,10 @@ export type WebBlockResult =
 
 function vrcRange(startAt: Date, endAt: Date) {
   return { startUnix: utcToVikRentCarUnix(startAt), endUnix: utcToVikRentCarUnix(endAt) };
+}
+
+function kindFields(input: WebBlockPayload) {
+  return input.rental ? { kind: "rental", name: input.rental.clientName } : {};
 }
 
 async function call(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<WebBlockResult> {
@@ -84,6 +94,7 @@ export function createWebBlock(
     ...vrcRange(input.startAt, input.endAt),
     note: input.note,
     author: input.author ?? "",
+    ...kindFields(input),
   });
 }
 
@@ -93,6 +104,7 @@ export function updateWebBlock(orderId: number, input: WebBlockPayload): Promise
     ...vrcRange(input.startAt, input.endAt),
     note: input.note,
     author: input.author ?? "",
+    ...kindFields(input),
   });
 }
 

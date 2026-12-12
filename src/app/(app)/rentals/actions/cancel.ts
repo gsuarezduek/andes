@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
+import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 
 /**
  * Cancela una reserva que nunca se entregó (solo admin, v188). Pensado para
@@ -46,6 +47,9 @@ export async function cancelRental(id: string, reason: string): Promise<{ error?
       },
     }),
   ]);
+
+  // Reserva manual publicada en la web (v201): se libera el auto.
+  scheduleRentalWebHold(id, by);
 
   revalidateTag("reports", "max");
   revalidatePath(`/rentals/${id}`);

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
+import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { maintenanceTypeLabels } from "@/lib/labels";
 import { parseDecimal } from "@/lib/number-input";
@@ -205,5 +206,7 @@ export async function returnVehicleFromService(
   revalidatePath("/rentals");
   revalidatePath("/calendar");
   revalidatePath("/caja");
+  // La reserva placeholder pasa a cancelada: si estaba en la web, se libera (v201).
+  scheduleRentalWebHold(rentalId, actor.name);
   redirect(`/vehicles/${vehicleId}`);
 }

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
+import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { addToContractTotal, type ContractPricing } from "@/lib/contract";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
@@ -66,6 +67,8 @@ export async function extendRental(rentalId: string, input: unknown): Promise<{ 
     });
     await autoUnverifyRental(tx, rentalId, "Se extendió el alquiler.");
   });
+  // Reserva manual publicada en la web (v201): la orden toma la devolución nueva.
+  scheduleRentalWebHold(rentalId, name);
 
   revalidatePath(`/rentals/${rentalId}`);
   revalidatePath("/rentals");

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
+import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { setConversationRental } from "@/lib/whatsapp/conversations";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap";
@@ -110,6 +111,9 @@ export async function createRental(
       language: parsed.data.language,
       origin: "manual",
       status: "reserved",
+      // Se publica en la web (v201): andes-sync ocupa el auto en VikRentCar
+      // para que la web no lo venda, sin cargarla también allá.
+      webHold: { create: {} },
       ...(teamNote
         ? { teamNotes: { create: { text: teamNote, createdById: user.id, createdByName: displayName(user) } } }
         : {}),
@@ -122,6 +126,8 @@ export async function createRental(
     await setConversationRental(conversationId, rental.id).catch((err) => console.error("link rental to chat failed", err));
     revalidatePath("/whatsapp", "layout");
   }
+
+  scheduleRentalWebHold(rental.id, displayName(user));
 
   revalidatePath("/rentals");
   redirect(`/rentals/${rental.id}`);

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
+import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 
 /**
@@ -85,6 +86,9 @@ export async function mergeDuplicateRental(duplicateId: string, targetId: string
     }),
   ]);
   await autoUnverifyRental(prisma, target.id, "Se fusionó con una reserva de VikRentCar (cambian los datos de plata).");
+  // Si el destino estaba publicado en la web (v201), ahora tiene su propia
+  // orden: se libera la que había creado Andes.
+  scheduleRentalWebHold(target.id, displayName(admin));
 
   revalidatePath(`/rentals/${target.id}`);
   revalidatePath(`/rentals/${duplicate.id}`);

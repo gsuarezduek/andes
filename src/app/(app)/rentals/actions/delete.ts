@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
+import { displayName } from "@/lib/user-display";
+import { scheduleWebHoldById } from "@/lib/rental-web-hold/server";
 
 /**
  * Elimina una reserva (solo admin). Pensado para reservas huérfanas: órdenes que
@@ -16,11 +18,11 @@ import { requireAdmin } from "@/lib/auth-helpers";
  * borrarlas la base rechaza el borrado — dentro de una transacción.
  */
 export async function deleteRental(id: string): Promise<void> {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   const rental = await prisma.rental.findUnique({
     where: { id },
-    include: { inspections: { select: { id: true }, take: 1 } },
+    include: { inspections: { select: { id: true }, take: 1 }, webHold: { select: { id: true } } },
   });
   if (!rental) redirect("/rentals");
   if (rental.inspections.length > 0) {
@@ -39,6 +41,9 @@ export async function deleteRental(id: string): Promise<void> {
     prisma.permit.deleteMany({ where: { rentalId: id } }),
     prisma.rental.delete({ where: { id } }),
   ]);
+  // Reserva manual publicada en la web (v201): la publicación sobrevive al
+  // borrado (sin reserva) y libera el auto en la web.
+  scheduleWebHoldById(rental.webHold?.id, displayName(admin));
 
   revalidatePath("/rentals");
   redirect("/rentals");
