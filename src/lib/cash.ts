@@ -785,6 +785,12 @@ export type OwnAccountBalance = {
    */
   investedBalance: CurrencyTotals | null;
   /**
+   * Todo el saldo rinde, sin un fondo aparte (ver
+   * `PaymentMethod.yieldsOnBalance`, v191): sus rendimientos suman a
+   * `balance` como los de un fondo, pero no hay `investedBalance`.
+   */
+  yieldsOnBalance: boolean;
+  /**
    * Garantías activas tomadas en esta cuenta (ver `RentalPayment.isGuarantee`)
    * — plata real sentada en la cuenta, todavía sin devolver/cobrar. `balance`
    * ya la incluye (es la misma fila de ingreso que cualquier otra); esto es
@@ -950,6 +956,7 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
     monthIncome: monthIncome.get(p.id)!,
     monthExpense: monthExpense.get(p.id)!,
     investedBalance: p.hasInvestmentFunds ? fundBalance(fundMovementsByAccount.get(p.id) ?? []) : null,
+    yieldsOnBalance: p.yieldsOnBalance,
     guaranteeBalance: guaranteeBalances.get(p.id)!,
     financeOnly: p.financeOnly,
   }));

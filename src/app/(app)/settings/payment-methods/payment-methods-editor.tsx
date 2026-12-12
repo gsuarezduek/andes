@@ -62,6 +62,7 @@ type Draft = {
   isCash: boolean;
   isBitcoin: boolean;
   hasInvestmentFunds: boolean;
+  yieldsOnBalance: boolean;
   autoInvoice: boolean;
   financeOnly: boolean;
   parentId: string | null;
@@ -105,6 +106,7 @@ function draftFrom(it: PlainPaymentMethod): Draft {
     isCash: it.isCash,
     isBitcoin: it.isBitcoin,
     hasInvestmentFunds: it.hasInvestmentFunds,
+    yieldsOnBalance: it.yieldsOnBalance,
     autoInvoice: it.autoInvoice,
     financeOnly: it.financeOnly,
     parentId: it.parentId,
@@ -134,6 +136,7 @@ function draftsEqual(a: Draft, b: Draft): boolean {
     a.isCash === b.isCash &&
     a.isBitcoin === b.isBitcoin &&
     a.hasInvestmentFunds === b.hasInvestmentFunds &&
+    a.yieldsOnBalance === b.yieldsOnBalance &&
     a.autoInvoice === b.autoInvoice &&
     a.financeOnly === b.financeOnly &&
     a.parentId === b.parentId &&
@@ -447,6 +450,7 @@ function PaymentMethodRow({
         {draft.isCash && <Badge tone="emerald">Billetera</Badge>}
         {draft.ownership === "own" && draft.isBitcoin && <Badge tone="orange">Bitcoin</Badge>}
         {draft.hasInvestmentFunds && <Badge tone="violet">Fondos</Badge>}
+        {draft.ownership === "own" && !draft.isBitcoin && draft.yieldsOnBalance && <Badge tone="violet">Rinde</Badge>}
         {draft.ownership === "own" && draft.autoInvoice && <Badge tone="blue">Factura</Badge>}
         {draft.financeOnly && <Badge tone="orange">Solo Finanzas</Badge>}
         {draft.requiresNote && <Badge tone="orange">Requiere aclaración</Badge>}
@@ -837,6 +841,23 @@ function PaymentMethodRow({
                   className="h-4 w-4"
                 />
                 Tiene fondos de inversión
+              </label>
+            )}
+            {draft.ownership === "own" && !draft.isBitcoin && (
+              <label className="flex items-start gap-2 text-sm text-foreground/80">
+                <input
+                  type="checkbox"
+                  checked={draft.yieldsOnBalance}
+                  onChange={(e) => setField(item.id, "yieldsOnBalance", e.target.checked)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>
+                  Rinde sobre el saldo
+                  <span className="block text-xs text-foreground/60">
+                    Todo el saldo disponible genera rendimientos, sin un fondo aparte (ej. Mercado Pago). Habilita
+                    «Cargar rendimiento» en Caja → Saldos: suma al saldo y al Neto de Reportes, no es un ingreso.
+                  </span>
+                </span>
               </label>
             )}
             {draft.ownership === "own" && !draft.isBitcoin && (

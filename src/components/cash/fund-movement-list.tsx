@@ -13,29 +13,40 @@ import type { FundMovementRow } from "@/lib/investment-funds-queries";
  * saldo del fondo — y, si es un rendimiento, también del saldo de la cuenta
  * y de Reportes (no se edita: se elimina y se vuelve a cargar, mismo criterio
  * que Traspasos).
+ *
+ * `onBalance`: cuenta que rinde sobre el saldo (v191), sin fondo — solo
+ * rendimientos, y sin hablar de "fondo".
  */
-export function FundMovementList({ movements }: { movements: FundMovementRow[] }) {
+export function FundMovementList({ movements, onBalance = false }: { movements: FundMovementRow[]; onBalance?: boolean }) {
   if (movements.length === 0) {
     return (
       <p className="rounded-lg border border-foreground/10 px-3 py-2 text-sm text-foreground/50">
-        Todavía no hay movimientos de fondos.
+        {onBalance ? "Todavía no hay rendimientos." : "Todavía no hay movimientos de fondos."}
       </p>
     );
   }
   return (
     <ul className="flex flex-col gap-2">
       {movements.map((m) => (
-        <FundMovementItem key={m.id} movement={m} />
+        <FundMovementItem key={m.id} movement={m} onBalance={onBalance} />
       ))}
     </ul>
   );
 }
 
-function FundMovementItem({ movement: m }: { movement: FundMovementRow }) {
+function FundMovementItem({ movement: m, onBalance }: { movement: FundMovementRow; onBalance: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const isYield = m.type === "yield";
   const adds = m.type === "deposit" || (isYield && m.amount > 0);
-  const label = isYield ? (m.amount > 0 ? "Rendimiento" : "Pérdida del fondo") : m.type === "deposit" ? "Depósito" : "Retiro";
+  const label = isYield
+    ? m.amount > 0
+      ? "Rendimiento"
+      : onBalance
+        ? "Pérdida"
+        : "Pérdida del fondo"
+    : m.type === "deposit"
+      ? "Depósito"
+      : "Retiro";
   const amountText = formatMoney(Math.abs(m.amount), m.currency);
 
   if (confirming) {
@@ -45,7 +56,9 @@ function FundMovementItem({ movement: m }: { movement: FundMovementRow }) {
           <>
             ¿Eliminar {isYield ? "esta línea" : `este ${label.toLowerCase()}`} de {amountText}?{" "}
             {isYield
-              ? "Deja de contar en el saldo del fondo, en el de la cuenta y en Reportes."
+              ? onBalance
+                ? "Deja de contar en el saldo de la cuenta y en Reportes."
+                : "Deja de contar en el saldo del fondo, en el de la cuenta y en Reportes."
               : "Deja de contar en el saldo del fondo."}
           </>
         }

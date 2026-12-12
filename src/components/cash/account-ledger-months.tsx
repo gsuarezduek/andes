@@ -53,6 +53,7 @@ export function AccountLedgerMonths({
   expenseCategories,
   fundMovements = null,
   isCash = false,
+  yieldsOnBalance = false,
 }: {
   groups: ProviderLedgerMonthGroup<AccountLedgerEntry>[];
   /** La cuenta y sus subcuentas: desde dónde se leen los traspasos ("Traspaso a X"). */
@@ -66,6 +67,8 @@ export function AccountLedgerMonths({
   fundMovements?: FundMovementRow[] | null;
   /** Cuenta de efectivo: sus ajustes se llaman "arqueo"; el resto, "conciliación". */
   isCash?: boolean;
+  /** Rinde sobre el saldo, sin fondo (v191): sus rendimientos no hablan de "fondo". */
+  yieldsOnBalance?: boolean;
 }) {
   const [visibleMonths, setVisibleMonths] = useState(PAGE_SIZE_MONTHS);
 
@@ -119,7 +122,7 @@ export function AccountLedgerMonths({
                   <ul className="flex flex-col gap-2">
                     {incomes.map((e) =>
                       e.kind === "fundYield" ? (
-                        <FundYieldLedgerItem key={`fund:${e.fundMovement.id}`} movement={e.fundMovement} />
+                        <FundYieldLedgerItem key={`fund:${e.fundMovement.id}`} movement={e.fundMovement} onBalance={yieldsOnBalance} />
                       ) : e.kind === "adjustment" ? (
                         <AdjustmentLedgerItem
                           key={`adjustment:${e.count.id}:${e.currency}`}
@@ -157,7 +160,7 @@ export function AccountLedgerMonths({
                   <ul className="flex flex-col gap-2">
                     {expenses.map((e) =>
                       e.kind === "fundYield" ? (
-                        <FundYieldLedgerItem key={`fund:${e.fundMovement.id}`} movement={e.fundMovement} />
+                        <FundYieldLedgerItem key={`fund:${e.fundMovement.id}`} movement={e.fundMovement} onBalance={yieldsOnBalance} />
                       ) : e.kind === "adjustment" ? (
                         <AdjustmentLedgerItem
                           key={`adjustment:${e.count.id}:${e.currency}`}

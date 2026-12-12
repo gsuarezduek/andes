@@ -1660,6 +1660,14 @@ model PaymentMethod {
   // solo lleva un registro aparte de cuánto de esa plata está invertida.
   hasInvestmentFunds Boolean @default(false) @map("has_investment_funds")
 
+  // Todo el saldo disponible de la cuenta rinde, sin un fondo aparte (ej.
+  // Mercado Pago, v191). Habilita «Cargar rendimiento» en su página de Saldos:
+  // el rendimiento es un `FundMovement` `yield` igual que el de un fondo
+  // (suma al saldo y al Neto de Reportes, nunca es ingreso ni genera
+  // comisión), pero sin saldo de fondo ni depósitos/retiros. Solo cuentas
+  // propias, no Bitcoin.
+  yieldsOnBalance Boolean @default(false) @map("yields_on_balance")
+
   transfersOut  AccountTransfer[] @relation("AccountTransferFrom")
   transfersIn   AccountTransfer[] @relation("AccountTransferTo")
   fundMovements FundMovement[]

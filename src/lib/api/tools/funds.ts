@@ -14,7 +14,8 @@ import { appUrl, assertRange, dayKey, dayRangeUtc, defineTool, ToolInputError, t
 /**
  * Rendimientos de fondos de inversión para agentes (v190): listar (lectura) y
  * cargar/borrar (alcance `cash:write`, el mismo de create_cash_movement). Son
- * `FundMovement` `yield`, igual que «Cargar saldo real» en Caja → Saldos:
+ * `FundMovement` `yield`, igual que «Cargar saldo real» en Caja → Saldos (o
+ * «Cargar rendimiento» en una cuenta que rinde sobre el saldo, v191):
  * suman al saldo y al Neto de Reportes como rendimiento, nunca como ingreso,
  * y nunca generan comisión.
  */
@@ -44,9 +45,9 @@ const withAccount = { paymentMethod: { select: { name: true } } } as const;
 
 const listFundYields = defineTool({
   name: "list_fund_yields",
-  title: "Rendimientos de fondos",
+  title: "Rendimientos (fondos y cuentas que rinden)",
   description:
-    "Rendimientos de fondos de inversión entre dos fechas (los de «Cargar saldo real» en Caja → Saldos y los que cargan los agentes), con fecha, cuenta y monto (negativo = pérdida). No son ingresos de Caja: no aparecen en list_cash_movements, pero suman al saldo de la cuenta (get_account_balances) y al Neto de Reportes. Devuelve el total por moneda (pesos y dólares nunca se suman) y la lista, del más nuevo al más viejo.",
+    "Rendimientos entre dos fechas: los de fondos de inversión («Cargar saldo real» en Caja → Saldos), los de cuentas que rinden sobre el saldo («Cargar rendimiento», yields_on_balance en get_account_balances) y los que cargan los agentes, con fecha, cuenta y monto (negativo = pérdida). No son ingresos de Caja: no aparecen en list_cash_movements, pero suman al saldo de la cuenta (get_account_balances) y al Neto de Reportes. Devuelve el total por moneda (pesos y dólares nunca se suman) y la lista, del más nuevo al más viejo.",
   input: z.object({
     from: dayKey("Desde"),
     to: dayKey("Hasta"),
@@ -90,9 +91,12 @@ const createFundYieldTool = defineTool({
   name: "create_fund_yield",
   title: "Cargar un rendimiento de fondos",
   scope: API_SCOPES.cashWrite,
-  description: `Carga un rendimiento de fondos de inversión en una cuenta propia, igual que «Cargar saldo real» en Caja → Saldos, pero con el monto del rendimiento directo (negativo = pérdida del fondo). Suma al saldo de la cuenta y al Neto de Reportes como rendimiento, no como ingreso: no aparece en Movimientos ni genera comisión automática ni facturación. La cuenta tiene que tener fondos de inversión habilitados (in_investment_funds no nulo en get_account_balances). date: el día del rendimiento (hasta ${MOVEMENT_DATE_MAX_DAYS_BACK} días atrás, nunca futuro). Mandá siempre un request_key único por rendimiento: si reintentás con la misma clave, devuelve el ya cargado en vez de duplicarlo. Para deshacer una carga equivocada, delete_fund_yield (solo lo que cargó este token, dentro de ${AGENT_DELETE_WINDOW_HOURS} h). Confirmá con el usuario antes de cargar.`,
+  description: `Carga un rendimiento en una cuenta propia, igual que «Cargar rendimiento» (o «Cargar saldo real» de un fondo) en Caja → Saldos, con el monto del rendimiento directo (negativo = pérdida). Suma al saldo de la cuenta y al Neto de Reportes como rendimiento, no como ingreso: no aparece en Movimientos ni genera comisión automática ni facturación. La cuenta tiene que tener fondos de inversión (in_investment_funds no nulo en get_account_balances) o rendir sobre el saldo (yields_on_balance: true, ej. Mercado Pago). date: el día del rendimiento (hasta ${MOVEMENT_DATE_MAX_DAYS_BACK} días atrás, nunca futuro). Mandá siempre un request_key único por rendimiento: si reintentás con la misma clave, devuelve el ya cargado en vez de duplicarlo. Para deshacer una carga equivocada, delete_fund_yield (solo lo que cargó este token, dentro de ${AGENT_DELETE_WINDOW_HOURS} h). Confirmá con el usuario antes de cargar.`,
   input: z.object({
-    account_id: z.string().min(1).describe("Cuenta propia con fondos de inversión (id de list_accounts)"),
+    account_id: z
+      .string()
+      .min(1)
+      .describe("Cuenta propia con fondos de inversión o que rinde sobre el saldo (id de list_accounts o get_account_balances)"),
     amount: z
       .number()
       .min(-1_000_000_000)
@@ -137,7 +141,7 @@ const deleteFundYield = defineTool({
   title: "Borrar un rendimiento que cargó este agente",
   scope: API_SCOPES.cashWrite,
   destructive: true,
-  description: `Borra un rendimiento de fondos que cargó este mismo token con create_fund_yield, igual que «Eliminar» en el historial del fondo: deja de contar en el saldo de la cuenta y en Reportes, y queda en el historial con el motivo. Solo dentro de las ${AGENT_DELETE_WINDOW_HOURS} h desde que se cargó. Lo cargado por personas o por otro token no se puede borrar desde acá. Confirmá con el usuario antes de borrar.`,
+  description: `Borra un rendimiento que cargó este mismo token con create_fund_yield (de un fondo o de una cuenta que rinde sobre el saldo), igual que «Eliminar» en el historial de rendimientos de la cuenta: deja de contar en el saldo de la cuenta y en Reportes, y queda en el historial con el motivo. Solo dentro de las ${AGENT_DELETE_WINDOW_HOURS} h desde que se cargó. Lo cargado por personas o por otro token no se puede borrar desde acá. Confirmá con el usuario antes de borrar.`,
   input: z.object({
     id: z.string().min(1).describe("Id del rendimiento (lo devolvió create_fund_yield, o list_fund_yields con only_this_agent)"),
     reason: z.string().trim().min(1).max(300).describe("Motivo, queda en el historial"),

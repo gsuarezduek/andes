@@ -131,16 +131,16 @@ export default async function ReportsPage({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {fundYields.gains > 0 && (
               <div className="rounded-xl border-2 border-violet-500/50 bg-violet-500/5 p-3">
-                <p className="text-xs font-medium text-violet-700 dark:text-violet-400">Rendimientos de fondos</p>
+                <p className="text-xs font-medium text-violet-700 dark:text-violet-400">Rendimientos</p>
                 <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600">+{formatArs(fundYields.gains)}</p>
-                <p className="mt-0.5 text-xs text-foreground/50">lo que ganó la plata invertida</p>
+                <p className="mt-0.5 text-xs text-foreground/50">lo que rindieron fondos y cuentas</p>
               </div>
             )}
             {fundYields.losses > 0 && (
               <div className="rounded-xl border-2 border-red-500/50 bg-red-500/5 p-3">
-                <p className="text-xs font-medium text-red-700 dark:text-red-400">⚠ Pérdidas de fondos</p>
+                <p className="text-xs font-medium text-red-700 dark:text-red-400">⚠ Pérdidas de rendimientos</p>
                 <p className="mt-1 text-lg font-bold tabular-nums text-red-600">−{formatArs(fundYields.losses)}</p>
-                <p className="mt-0.5 text-xs text-foreground/50">lo que perdió la plata invertida</p>
+                <p className="mt-0.5 text-xs text-foreground/50">lo que perdieron fondos y cuentas</p>
               </div>
             )}
             {reconciliation.losses > 0 && (

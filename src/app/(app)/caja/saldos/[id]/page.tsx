@@ -34,6 +34,7 @@ import { AccountLedgerMonths } from "@/components/cash/account-ledger-months";
 import { buildAccountLedgerEntries } from "@/lib/account-ledger";
 import { CajaSectionNav } from "@/components/cash/caja-section-nav";
 import { FundsSection } from "@/components/cash/funds-section";
+import { BalanceYieldsSection } from "@/components/cash/balance-yields-section";
 import { getFundMovements } from "@/lib/investment-funds-queries";
 import { fundBalance } from "@/lib/investment-funds";
 import { BalanceHistoryChart } from "@/components/cash/balance-history-chart";
@@ -115,7 +116,7 @@ export default async function AccountLedgerPage({
       select: { id: true, name: true, requiresNote: true, ownership: true, parentId: true },
     }),
     getExpenseCategoryOptions(prisma),
-    prisma.paymentMethod.findUnique({ where: { id }, select: { hasInvestmentFunds: true } }),
+    prisma.paymentMethod.findUnique({ where: { id }, select: { hasInvestmentFunds: true, yieldsOnBalance: true } }),
     getOwnAccountBalanceHistory(id, period, granularity),
     getRentalPickerOptions(),
     getRoomBookingPickerOptions(),
@@ -131,6 +132,10 @@ export default async function AccountLedgerPage({
   // flag de fondos: siguen sumando al saldo (ver `getAdjustmentEvents`).
   const allFundMovements = await getFundMovements(id);
   const fundMovements = pm?.hasInvestmentFunds ? allFundMovements : null;
+  // Rinde sobre el saldo (v191): solo rendimientos, sin saldo de fondo. Si
+  // además tiene fondos, sus rendimientos ya se ven en "Fondos de inversión".
+  const balanceYields =
+    pm?.yieldsOnBalance && !pm.hasInvestmentFunds ? allFundMovements.filter((m) => m.type === "yield") : null;
   const liquidBalance = account.investedBalance
     ? subtractCurrencyTotals(account.balance, account.investedBalance)
     : null;
@@ -229,6 +234,10 @@ export default async function AccountLedgerPage({
         <FundsSection paymentMethodId={id} balance={fundBalance(fundMovements)} movements={fundMovements} />
       )}
 
+      {balanceYields && (
+        <BalanceYieldsSection paymentMethodId={id} total={fundBalance(balanceYields)} yields={balanceYields} />
+      )}
+
       <AccountLedgerMonths
         groups={groups}
         perspectiveAccountIds={perspectiveAccountIds}
@@ -237,6 +246,7 @@ export default async function AccountLedgerPage({
         expenseCategories={expenseCategories}
         fundMovements={fundMovements}
         isCash={isCashAccount}
+        yieldsOnBalance={balanceYields != null}
       />
 
       <ButtonLink href="/caja" variant="secondary">

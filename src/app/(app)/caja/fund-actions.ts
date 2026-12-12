@@ -112,6 +112,43 @@ export async function recordFundYield(input: z.input<typeof yieldSchema>): Promi
   return { ok: true };
 }
 
+const balanceYieldSchema = z.object({
+  paymentMethodId: z.string().min(1),
+  /** Con signo: negativo = pérdida. Nunca cero. */
+  amount: z.number().min(-1_000_000_000).max(1_000_000_000),
+  currency: z.enum(["ars", "usd"]),
+  /** "YYYY-MM-DD" en hora de Mendoza; vacío = hoy. */
+  dateKey: z.string().trim().max(10).default(""),
+  note: z.string().trim().max(500).default(""),
+});
+
+/**
+ * «Cargar rendimiento» de una cuenta que rinde sobre el saldo
+ * (`PaymentMethod.yieldsOnBalance`, v191: ej. Mercado Pago). Se carga el monto
+ * directo (con signo) — no hay saldo de fondo contra el cual calcularlo. Es el
+ * mismo `FundMovement` `yield` que «Cargar saldo real» y que los agentes
+ * (`createFundYield`): suma al saldo y al Neto de Reportes como rendimiento,
+ * nunca es ingreso, ni comisión, ni facturación.
+ */
+export async function recordBalanceYield(input: z.input<typeof balanceYieldSchema>): Promise<FundMovementResult> {
+  const user = await requireAdmin();
+  const parsed = balanceYieldSchema.safeParse(input);
+  if (!parsed.success) return { error: "Revisá el monto." };
+  const d = parsed.data;
+
+  try {
+    await getYieldAccount(d.paymentMethodId, { canSeeFinanceOnly: hasFinanceAccess(user.role, user.owner) });
+    await createFundYield(
+      { paymentMethodId: d.paymentMethodId, amount: d.amount, currency: d.currency, note: d.note, dateKey: d.dateKey },
+      { name: displayName(user) },
+    );
+  } catch (e) {
+    if (e instanceof FundYieldError) return { error: e.message };
+    throw e;
+  }
+  return { ok: true };
+}
+
 /**
  * Elimina un movimiento de fondos mal cargado (soft delete, motivo
  * obligatorio) — no se edita: se elimina y se vuelve a cargar, mismo criterio

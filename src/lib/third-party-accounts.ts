@@ -91,6 +91,8 @@ export async function resolveToPrincipal(
     // Fondos de inversión (solo tiene sentido en `own`, ver comentario en el
     // schema) — false en cualquier otra cuenta.
     hasInvestmentFunds: boolean;
+    // Todo el saldo rinde (v191, solo `own`) — false en cualquier otra cuenta.
+    yieldsOnBalance: boolean;
     // Visible solo para Finanzas/Socio/propietario (solo tiene sentido
     // en `own`, ver comentario en el schema) — false en cualquier otra cuenta.
     financeOnly: boolean;
@@ -120,6 +122,7 @@ export async function resolveToPrincipal(
       balanceAdjustmentArs: true,
       balanceAdjustmentUsd: true,
       hasInvestmentFunds: true,
+      yieldsOnBalance: true,
       financeOnly: true,
       isBitcoin: true,
       balanceAdjustmentBtc: true,
@@ -141,6 +144,7 @@ export async function resolveToPrincipal(
       reference: p.reference,
       balanceAdjustment: { ars: Number(p.balanceAdjustmentArs), usd: Number(p.balanceAdjustmentUsd) },
       hasInvestmentFunds: p.hasInvestmentFunds,
+      yieldsOnBalance: p.yieldsOnBalance,
       financeOnly: p.financeOnly,
       isBitcoin: p.isBitcoin,
       balanceAdjustmentBtc: Number(p.balanceAdjustmentBtc),

@@ -71,7 +71,7 @@ const getAccountBalances = defineTool({
   name: "get_account_balances",
   title: "Saldos de las cuentas propias",
   description:
-    "Saldo actual de cada cuenta propia, igual que Caja → Saldos (movimientos + traspasos + ajustes + arqueos + rendimientos de fondos). Pesos y dólares van separados, nunca sumados. Incluye cuánto está en fondos de inversión y en garantías activas (ambos ya están dentro del saldo) y los ingresos/egresos del mes en curso.",
+    "Saldo actual de cada cuenta propia, igual que Caja → Saldos (movimientos + traspasos + ajustes + arqueos + rendimientos de fondos). Pesos y dólares van separados, nunca sumados. Incluye cuánto está en fondos de inversión y en garantías activas (ambos ya están dentro del saldo) y los ingresos/egresos del mes en curso. yields_on_balance: true = todo el saldo de la cuenta rinde, sin fondo aparte (ej. Mercado Pago): in_investment_funds viene null, pero acepta create_fund_yield.",
   input: z.object({}),
   async run(_args, actor) {
     const accounts = await getOwnAccountBalances(actor.canSeeFinanceOnly);
@@ -82,6 +82,8 @@ const getAccountBalances = defineTool({
         name: a.name,
         balance: totalsView(a.balance),
         in_investment_funds: a.investedBalance ? totalsView(a.investedBalance) : null,
+        // Todo el saldo rinde, sin fondo aparte (v191): acepta create_fund_yield.
+        yields_on_balance: a.yieldsOnBalance,
         in_active_guarantees: totalsView(a.guaranteeBalance),
         month_income: totalsView(a.monthIncome),
         month_expense: totalsView(a.monthExpense),

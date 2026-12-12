@@ -254,3 +254,15 @@ Pedido del dueño: el arqueo del Home y «Conciliar saldo» de cada cuenta se pu
 - El color se recalcula cada minuto sin recargar (`useNow`, `src/components/ui/use-now.ts`, arranca con la hora del servidor para no romper la hidratación).
 - Las tarjetas de la lista de Saldos ("✓ Controlada hoy 14:03") no cambiaron. Sin migración.
 - tsc, lint y tests en verde; **verificado con Playwright a 375px contra la base local** (cuentas «Efectivo V186» y «Banco V186», borradas después): nunca/2 h/10 h/30 h en el Home, 24 h/4 días/9 días en un banco, «Hacer otro arqueo» despliega y «Coincide» desde naranja la deja verde y plegada. **Desplegado en Railway el 11/12/2026** (deploy de `9e4b40a`).
+
+## v191 — Rendimientos directos sobre el saldo de una cuenta (Mercado Pago)
+
+Pedido del dueño: en SAS Mercado Pago rinde todo el saldo disponible, sin un fondo aparte, y los rendimientos se estaban cargando como ingresos comunes. Migración `yields_on_balance`.
+
+- **`PaymentMethod.yieldsOnBalance`** («Rinde sobre el saldo» en Configuración → Medios de pago, solo cuentas propias no Bitcoin, badge «Rinde»). La migración lo prende en SAS Mercado Pago (`cmrz58ssv0003qi0p821znmlu`); BBVA y Santander siguen con su fondo.
+- **Mismo modelo que v159:** el rendimiento es un `FundMovement` `yield` (`createFundYield`), así que suma al saldo y al Neto de Reportes como rendimiento, nunca es ingreso, ni comisión, ni facturación. `getYieldAccount` acepta `hasInvestmentFunds || yieldsOnBalance`.
+- **`/caja/saldos/[id]`:** bloque «Rendimientos» (`BalanceYieldsSection`) con lo acumulado, «Cargar rendimiento» (Rendimiento/Pérdida, monto, fecha con las reglas de v163, detalle; `recordBalanceYield`) y el historial con Eliminar. Sin saldo de fondo: `investedBalance` sigue null, no aparece «En fondos». En el historial mensual la línea dice «Rendimiento» / «⚠ Pérdida», sin «del fondo». Si una cuenta tiene los dos tildes, manda el bloque de fondos.
+- **Reportes / email mensual:** las tarjetas pasan a «Rendimientos» / «⚠ Pérdidas de rendimientos» (incluyen fondos y cuentas).
+- **MCP/REST:** `create_fund_yield`, `list_fund_yields` y `delete_fund_yield` aceptan estas cuentas; `get_account_balances` suma `yields_on_balance` (con `in_investment_funds` null).
+- No se tocaron los rendimientos ya cargados como ingresos («Rendimientos mercado pago» 01/12, «Rendimiento MP» 09/12) ni sus comisiones: se corrigen aparte.
+- tsc, lint, 1608 tests en verde. **Verificado contra la base local** (no hay staging) con Playwright a 375px en la cuenta «SAS Mercado Pago QA» (comisión 5 %/0,6 % y facturación automática): $ 1 → saldo $ 100.000 → $ 100.001, ningún `CashMovement` nuevo (ni comisión ni factura), no aparece en Movimientos, Reportes «Rendimientos +$ 1»; eliminarlo vuelve a $ 100.000 y saca la tarjeta. Por la API: create/list/delete en esa cuenta y rechazo en una cuenta sin el tilde. Datos de prueba borrados. **Sin desplegar todavía.**

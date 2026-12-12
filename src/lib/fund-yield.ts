@@ -8,7 +8,8 @@ import { resolveMovementDate } from "@/lib/cash-movement-date";
 /**
  * Alta y baja de un rendimiento de fondos de inversión (`FundMovement` `yield`,
  * v159). Una sola implementación para la pantalla de Caja («Cargar saldo
- * real», `recordFundYield`) y los agentes (`create_fund_yield`, v190).
+ * real», `recordFundYield`; «Cargar rendimiento» en cuentas que rinden sobre
+ * el saldo, `recordBalanceYield`, v191) y los agentes (`create_fund_yield`, v190).
  *
  * Un rendimiento no es un `CashMovement`: suma (o resta) al saldo de la cuenta
  * y entra en el Neto de Reportes como rendimiento (ver `getAdjustmentEvents`),
@@ -19,10 +20,11 @@ import { resolveMovementDate } from "@/lib/cash-movement-date";
 /** Error de carga que se le muestra tal cual a quien cargó. */
 export class FundYieldError extends Error {}
 
-const NO_FUNDS = "Esta cuenta no tiene fondos de inversión habilitados.";
+const NO_FUNDS = "Esta cuenta no tiene fondos de inversión ni rinde sobre el saldo.";
 
 /**
- * La cuenta donde se carga un rendimiento: propia y con fondos habilitados.
+ * La cuenta donde se carga un rendimiento: propia y con fondos habilitados o
+ * que rinde sobre el saldo (`yieldsOnBalance`, v191: ej. Mercado Pago).
  * Una "Solo Finanzas" solo con acceso de Finanzas. `strict` (agentes):
  * además, ni inactivas ni Bitcoin, y una "Solo Finanzas" que no ve se trata
  * como inexistente.
@@ -36,7 +38,9 @@ export async function getYieldAccount(
   if (access.strict && (!account || hidden || !account.active || account.isBitcoin)) {
     throw new FundYieldError("La cuenta no existe o no está disponible.");
   }
-  if (!account || account.ownership !== "own" || !account.hasInvestmentFunds) throw new FundYieldError(NO_FUNDS);
+  if (!account || account.ownership !== "own" || !(account.hasInvestmentFunds || account.yieldsOnBalance)) {
+    throw new FundYieldError(NO_FUNDS);
+  }
   if (hidden) throw new FundYieldError("No tenés acceso a esta cuenta.");
   return account;
 }

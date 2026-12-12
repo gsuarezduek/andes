@@ -16,7 +16,7 @@ const INSTRUCTIONS =
   "Fechas de entrada YYYY-MM-DD en hora de Mendoza (America/Argentina/Mendoza); las de salida vienen en ISO (UTC) y en hora local. " +
   "Montos en la moneda indicada: pesos (ars) y dólares (usd) nunca se suman entre sí. " +
   "Si el token tiene permiso de escritura, create_cash_movement carga ingresos y egresos de Caja, update_cash_movement corrige su fecha, categoría o detalle, " +
-  "create_fund_yield carga rendimientos de fondos (no son ingresos) y delete_cash_movement / delete_fund_yield borran lo que cargó ese mismo token: " +
+  "create_fund_yield carga rendimientos de fondos o de cuentas que rinden sobre el saldo (no son ingresos) y delete_cash_movement / delete_fund_yield borran lo que cargó ese mismo token: " +
   "confirmá con el usuario antes de cargar, editar o borrar.";
 
 export type McpToolListing = {

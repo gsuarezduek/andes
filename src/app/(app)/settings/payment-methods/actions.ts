@@ -78,6 +78,9 @@ export type PaymentMethodUpdateInput = {
   // Solo cuentas propias — ver `PaymentMethod.hasInvestmentFunds` en el
   // schema. Habilita el bloque "Fondos de inversión" en su página de Saldos.
   hasInvestmentFunds: boolean;
+  // Solo cuentas propias, no Bitcoin — ver `PaymentMethod.yieldsOnBalance`
+  // en el schema. Habilita «Cargar rendimiento» en su página de Saldos.
+  yieldsOnBalance: boolean;
   // Solo cuentas propias — ver `PaymentMethod.autoInvoice` en el schema.
   autoInvoice: boolean;
   // Solo cuentas propias, y solo el propietario puede cambiarlo — ver
@@ -256,6 +259,7 @@ export async function updatePaymentMethods(updates: PaymentMethodUpdateInput[]) 
           isBitcoin,
           // Solo tiene sentido en cuentas propias — en las demás se guarda en false.
           hasInvestmentFunds: u.ownership === "own" && !isBitcoin ? u.hasInvestmentFunds : false,
+          yieldsOnBalance: u.ownership === "own" && !isBitcoin ? u.yieldsOnBalance : false,
           autoInvoice: u.ownership === "own" && !isBitcoin ? u.autoInvoice : false,
           // Solo cuentas propias y solo el propietario puede cambiarlo — un
           // no-propietario que mande otro valor es ignorado (se conserva el
