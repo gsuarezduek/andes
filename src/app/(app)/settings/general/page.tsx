@@ -9,6 +9,7 @@ import { SavedBanner } from "@/components/ui/saved-banner";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { SubsectionTitle } from "@/components/ui/subsection-title";
 import { LongRentalTiersField } from "@/components/settings/long-rental-tiers-field";
+import { KmPackWebAlert } from "@/components/settings/km-pack-web-alert";
 import { DEFAULT_LONG_RENTAL_TIERS, parseLongRentalTiers } from "@/lib/long-rental-discount";
 import { formatDateTime } from "@/lib/datetime";
 import type { FieldChange } from "@/lib/movement-audit";
@@ -150,6 +151,12 @@ export default async function GeneralSettingsPage({
                 defaultValue={conditions?.kmPackPriceTruck?.toString()}
               />
             </div>
+            <KmPackWebAlert />
+            <p className="text-xs text-foreground/50">
+              El bot de WhatsApp y las plantillas rápidas toman estos valores (km por día, km extra y pack de km) de acá:
+              en sus textos van como {"{{pack_km:auto}}"}, {"{{pack_km:camioneta}}"}, {"{{km_incluidos}}"} y{" "}
+              {"{{km_extra}}"}.
+            </p>
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">

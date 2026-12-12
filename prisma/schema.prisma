@@ -1693,6 +1693,22 @@ enum PriceAdjustmentUnit {
   fixed
 }
 
+/// Catálogo de opcionales de VikRentCar (`wp_vikrentcar_optionals`: "200km
+/// autos", "200km camionetas", "Mejora de Seguro"), copiado en cada sync (v194).
+/// Solo lectura: sirve para avisar en Andes si el precio del pack de km de la
+/// web no coincide con Configuración → Condiciones (`src/lib/km-pack-web.ts`).
+/// Andes nunca escribe estos precios en WordPress.
+model WpOptional {
+  wpId     Int      @id @map("wp_id")
+  name     String
+  cost     Decimal? @db.Decimal(12, 2)
+  perDay   Boolean  @default(false) @map("per_day")
+  hasMany  Boolean  @default(false) @map("has_many")
+  syncedAt DateTime @default(now()) @updatedAt @map("synced_at")
+
+  @@map("wp_optionals")
+}
+
 /// Catálogo de nombres de método de pago vistos en VikRentCar (`orders.idpayment`,
 /// ej. "Stripe", "Transferencia de Banco"). Se completa solo, a medida que el sync
 /// ve nombres reales en las reservas, y desde el plugin v1.8.0 también con la

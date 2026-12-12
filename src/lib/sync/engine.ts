@@ -6,6 +6,7 @@ import { upsertBooking } from "./booking-upsert";
 import { syncCarRates } from "./car-rates";
 import { syncWpPaymentGateways } from "./payment-gateways-sync";
 import { syncLocationCatalog } from "./location-catalog-sync";
+import { syncOptionalsCatalog } from "./optionals-catalog-sync";
 import { attachBookingLinks } from "@/lib/booking-links/attach";
 import { recordLog, buildMessage, errMsg, type SyncSummary } from "./log";
 
@@ -95,6 +96,12 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
       await syncWpPaymentGateways(src);
     } catch (e) {
       problems.push(`métodos de pago: ${errMsg(e)}`);
+    }
+    // Catálogo de opcionales (packs de km) para avisar si no coincide con Configuración (best-effort).
+    try {
+      await syncOptionalsCatalog(optionals);
+    } catch (e) {
+      problems.push(`opcionales: ${errMsg(e)}`);
     }
     // Lugares y costos de traslado para el presupuestador (best-effort).
     try {
