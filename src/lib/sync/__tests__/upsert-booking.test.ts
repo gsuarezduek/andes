@@ -521,6 +521,21 @@ describe("upsertBooking — asignación automática de unidad (v133)", () => {
     expect(logSyncVehicleChangeMock.mock.calls[0][0].reason).toContain("(Auto u1) está ocupada en Andes");
   });
 
+  it("al volver a la unidad de la web desde una del sync, el historial lo dice así", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(reservedRental({ vehicleId: "u2", vehicleAutoAssigned: true }));
+    prismaMock.vehicle.findFirst.mockResolvedValue({ id: "u1" });
+
+    await upsertBooking(baseBooking({ idcar: 21, carindex: 1 }));
+
+    expect(logSyncVehicleChangeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fromVehicleId: "u2",
+        toVehicleId: "u1",
+        reason: "Pasó a la unidad que eligió la web (está libre).",
+      }),
+    );
+  });
+
   it("si el sync no cambia la unidad, no deja nada en el historial", async () => {
     prismaMock.rental.findUnique.mockResolvedValue(reservedRental({ vehicleId: "u1", vehicleAutoAssigned: false }));
 

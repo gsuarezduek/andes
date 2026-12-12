@@ -164,6 +164,8 @@ export type SyncReasonContext = {
   /** Nombre de esa unidad (solo se usa cuando no se la pudo tomar). */
   webUnitLabel?: string | null;
   previousVehicleId: string | null;
+  /** La unidad anterior la había elegido el sync (no la web). */
+  previousAutoAssigned?: boolean;
   target: UnitTarget;
 };
 
@@ -171,7 +173,11 @@ export type SyncReasonContext = {
 export function syncChangeReason(ctx: SyncReasonContext): string {
   const { webUnitId, target } = ctx;
   if (webUnitId != null && target.vehicleId === webUnitId) {
-    return ctx.previousVehicleId == null ? "Unidad elegida en la web." : "La web le asignó otra unidad a la orden.";
+    if (ctx.previousVehicleId == null) return "Unidad elegida en la web.";
+    // Venía de una unidad del sync: o la de la web quedó libre (v158) o la
+    // web recién ahora eligió una. En los dos casos, esto es lo que pasó.
+    if (ctx.previousAutoAssigned) return "Pasó a la unidad que eligió la web (está libre).";
+    return "La web le asignó otra unidad a la orden.";
   }
   if (webUnitId != null) {
     const web = ctx.webUnitLabel ? ` (${ctx.webUnitLabel})` : "";

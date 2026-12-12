@@ -84,7 +84,7 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
         ...booking,
       },
     });
-    await logSyncAssignment(rental.id, vehicleId, null, target);
+    await logSyncAssignment(rental.id, vehicleId, { vehicleId: null, autoAssigned: false }, target);
     if (vehicleId != null && target.vehicleId === vehicleId) {
       await relocateClashingAutoAssignments(vehicleId, { startAt, endAt }, rental.id);
     }
@@ -248,7 +248,14 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
       ...placesData,
     },
   });
-  if (target) await logSyncAssignment(existing.id, vehicleId, existing.vehicleId, target);
+  if (target) {
+    await logSyncAssignment(
+      existing.id,
+      vehicleId,
+      { vehicleId: existing.vehicleId, autoAssigned: existing.vehicleAutoAssigned },
+      target,
+    );
+  }
   if (takesWebUnit && vehicleId != null) await relocateClashingAutoAssignments(vehicleId, range, existing.id);
   // Si VikRentCar cambió el total o lo pagado, una verificación previa ya no
   // describe la reserva (ver `autoUnverifyRental`).
@@ -465,9 +472,10 @@ async function resolveVehicleId(
 async function logSyncAssignment(
   rentalId: string,
   webUnitId: string | null,
-  previousVehicleId: string | null,
+  previous: { vehicleId: string | null; autoAssigned: boolean },
   target: UnitTarget,
 ): Promise<void> {
+  const previousVehicleId = previous.vehicleId;
   if (target.vehicleId === previousVehicleId) return;
   const webUnitTaken = webUnitId != null && target.vehicleId === webUnitId;
   const webUnitLabel =
@@ -478,6 +486,12 @@ async function logSyncAssignment(
     rentalId,
     fromVehicleId: previousVehicleId,
     toVehicleId: target.vehicleId,
-    reason: syncChangeReason({ webUnitId, webUnitLabel, previousVehicleId, target }),
+    reason: syncChangeReason({
+      webUnitId,
+      webUnitLabel,
+      previousVehicleId,
+      previousAutoAssigned: previous.autoAssigned,
+      target,
+    }),
   });
 }

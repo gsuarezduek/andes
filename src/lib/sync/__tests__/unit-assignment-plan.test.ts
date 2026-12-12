@@ -194,6 +194,17 @@ describe("syncChangeReason / relocationReason (v187)", () => {
     );
   });
 
+  it("vuelve a la unidad de la web desde una del sync: no dice que la web la cambió", () => {
+    expect(
+      syncChangeReason({
+        webUnitId: "u1",
+        previousVehicleId: "u2",
+        previousAutoAssigned: true,
+        target: { vehicleId: "u1", autoAssigned: false },
+      }),
+    ).toBe("Pasó a la unidad que eligió la web (está libre).");
+  });
+
   it("unidad de la web ocupada: nombra la unidad y dice si hubo otra libre", () => {
     expect(
       syncChangeReason({ webUnitId: "u1", webUnitLabel: "KWID OE · AI594OE", previousVehicleId: null, target: auto("u2") }),
