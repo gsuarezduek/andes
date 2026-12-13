@@ -1495,6 +1495,14 @@ model Task {
   sourceRentalNoteId String?     @unique @map("source_rental_note_id")
   sourceRentalNote   RentalNote? @relation(fields: [sourceRentalNoteId], references: [id])
 
+  // Aviso automático (v211, cheques que se debitan): `details` es el detalle
+  // que se ve al abrir la tarea, `linkHref` la pantalla a la que lleva y
+  // `alertKey` agrupa las copias del mismo aviso (una por admin, ver
+  // `TaskAlert`): marcar hecha una cierra las demás. Null = tarea común.
+  details  String? @db.Text
+  linkHref String? @map("link_href")
+  alertKey String? @map("alert_key")
+
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([status])
@@ -1503,7 +1511,18 @@ model Task {
   @@index([vehicleId])
   @@index([rentalId])
   @@index([recurrenceId])
+  @@index([alertKey])
   @@map("tasks")
+}
+
+// Avisos automáticos ya generados (v211): la clave ("checks:day:2027-01-08:std")
+// queda acá aunque después se borren sus tareas, así el job nunca crea el
+// mismo aviso dos veces.
+model TaskAlert {
+  key       String   @id
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("task_alerts")
 }
 
 /// Regla + plantilla de una tarea recurrente. No genera filas por sí sola: al

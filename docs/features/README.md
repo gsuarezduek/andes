@@ -248,4 +248,5 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v208 — Pestaña «Cheques» en la barra de Caja (al lado de Saldos, solo admin) | [caja-cuentas](caja-cuentas.md) |
 | v209 — Los packs de km de la reserva pasan a «Packs de KM» en la entrega (antes iban en accesorios) | [reservas](reservas.md) |
 | v210 — «+ Cargar cheque» en la página de Cheques (mismo formulario de egreso con el cheque fijo) | [caja-cuentas](caja-cuentas.md) |
+| v211 — Aviso automático de cheques: tarea urgente para cada admin el día de cobro (y el día hábil anterior y 2 días antes), se cierra sola al confirmarlos | [caja-cuentas](caja-cuentas.md) |
 | v212 — Caja → +Ingreso con reserva de auto se carga como pago de la reserva (baja el saldo) y ofrece el 10% en efectivo | [caja](caja.md) |

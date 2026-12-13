@@ -80,6 +80,16 @@ export async function completeTaskTx(
   if (result.count === 0) return { resolvedNoteRentalId: null, resolvedNoteId: null, nextOccurrenceId: null };
 
   const task = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
+
+  // Aviso automático con una copia por admin (v211, `alertKey`): marcar hecha
+  // una copia cierra las demás del mismo aviso.
+  if (task.alertKey) {
+    await tx.task.updateMany({
+      where: { alertKey: task.alertKey, status: "pending", id: { not: task.id } },
+      data: { status: "done", completedById: user.id, completedByName: displayName(user), completedAt: task.completedAt },
+    });
+  }
+
   let resolvedNoteRentalId: string | null = null;
   let resolvedNoteId: string | null = null;
   let nextOccurrenceId: string | null = null;
@@ -143,6 +153,14 @@ export async function reopenTaskTx(
     where: { id: taskId },
     data: { status: "pending", completedById: null, completedByName: null, completedAt: null },
   });
+
+  // Las otras copias del mismo aviso que se cerraron con esta (mismo instante y misma persona).
+  if (task.alertKey) {
+    await tx.task.updateMany({
+      where: { alertKey: task.alertKey, status: "done", completedById: user.id, completedAt: task.completedAt },
+      data: { status: "pending", completedById: null, completedByName: null, completedAt: null },
+    });
+  }
 
   if (undo.nextOccurrenceId && task.recurrenceId) {
     await tx.task.deleteMany({

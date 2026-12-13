@@ -4,6 +4,7 @@ import { runBookingSync } from "@/lib/sync/engine";
 import { runRoomSync, type RoomSyncSummary } from "@/lib/rooms/sync";
 import { isValidCronRequest } from "@/lib/cron-auth";
 import { maybeRunDailyCompetitorAlerts, type AlertRunSummary } from "@/lib/competitor-prices/alerts";
+import { runCheckDebitAlerts, type CheckAlertRunSummary } from "@/lib/check-alerts-server";
 import { classifyPending } from "@/lib/whatsapp/classify";
 import { closeWonInquiries, recordMissingWonInquiries } from "@/lib/whatsapp/inquiries";
 import { autoCloseInactiveConversations, syncConfirmedStatuses } from "@/lib/whatsapp/conversations";
@@ -46,6 +47,15 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     competitorAlerts = { error: e instanceof Error ? e.message : String(e) };
   }
+  // Aviso de cheques que se debitan (v211): desde las 07:00, idempotente.
+  // Best-effort, igual que rooms.
+  let checkAlerts: { created: number; skippedExisting: number; reconciled: CheckAlertRunSummary["reconciled"] } | { error: string } | null = null;
+  try {
+    const run = await runCheckDebitAlerts();
+    checkAlerts = run && { created: run.created.length, skippedExisting: run.skippedExisting.length, reconciled: run.reconciled };
+  } catch (e) {
+    checkAlerts = { error: e instanceof Error ? e.message : String(e) };
+  }
   // Chats de WhatsApp sin etiquetar (viejos, o que fallaron al llegar). Después
   // de responder: son llamadas a la IA y no tienen que demorar al cron.
   after(async () => {
@@ -60,5 +70,5 @@ export async function POST(req: NextRequest) {
     await autoCloseInactiveConversations().catch((err) => console.error("whatsapp close inactive failed", err));
   });
   const status = summary.result === "error" ? 502 : 200;
-  return NextResponse.json({ ...summary, rooms, competitorAlerts }, { status });
+  return NextResponse.json({ ...summary, rooms, competitorAlerts, checkAlerts }, { status });
 }

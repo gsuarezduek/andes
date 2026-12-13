@@ -104,6 +104,20 @@ export function TaskDetail({
             )}
           </div>
 
+          {task.details && (
+            <p className="whitespace-pre-wrap break-words rounded-lg bg-foreground/[0.04] p-3 text-sm leading-relaxed text-foreground/80">
+              {task.details}
+            </p>
+          )}
+          {task.linkHref && (
+            <Link
+              href={task.linkHref}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-foreground/15 px-4 text-sm font-medium hover:bg-foreground/[0.04]"
+            >
+              {task.linkHref.startsWith("/caja/cheques") ? "Ver cheques" : "Abrir"} →
+            </Link>
+          )}
+
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
             <DetailItem label="Fecha">
               {task.dueDate ? (

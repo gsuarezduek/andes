@@ -7,7 +7,7 @@ export default NextAuth(authConfig).auth;
 export const config = {
   // Protege todo menos assets estáticos, el endpoint de auth y archivos PWA.
   matcher: [
-    // `api/sync`, `api/daily-summary` y `api/competitor-prices` se excluyen
+    // `api/sync`, `api/daily-summary`, `api/check-alerts` y `api/competitor-prices` se excluyen
     // del proxy: los llama el cron sin sesión y se autentican con
     // CRON_SECRET dentro del route handler.
     // `sign` / `api/sign` también se excluyen: el cliente firma en su propio
@@ -25,6 +25,6 @@ export const config = {
     // `r/` (links de reserva del bot, v172) también: lo abre el cliente desde
     // WhatsApp, sin sesión; se valida por el código no adivinable + vencimiento.
     // Va con la barra para no excluir otras rutas que empiezan con "r".
-    "/((?!api/auth|api/sync|api/daily-summary|api/competitor-prices|api/webhooks/whatsapp|api/mcp|api/v1|r/|sign|api/sign|forgot-password|reset-password|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)",
+    "/((?!api/auth|api/sync|api/daily-summary|api/check-alerts|api/competitor-prices|api/webhooks/whatsapp|api/mcp|api/v1|r/|sign|api/sign|forgot-password|reset-password|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)",
   ],
 };
