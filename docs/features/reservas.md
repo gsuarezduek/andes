@@ -105,3 +105,4 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - La devolución sigue al retiro mientras el empleado no la toque. Una vez tocada, solo se corre si el retiro la pasa. Además lleva `min` = retiro.
 - Si queda igual al retiro, el alta la rechaza como antes («La devolución debe ser posterior al retiro»).
 - Sin migración. **Verificado:** tsc y lint. En local a 375px con Playwright: la devolución sigue al retiro, se respeta la editada y se corre cuando el retiro la pasa.
+- **Desplegado en Railway el 13/12/2026** (deploy de `fe51b05`).
