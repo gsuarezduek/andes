@@ -19,8 +19,28 @@ import type { CashMovementRow, RentalPickerOption, RoomBookingPickerOption } fro
 import type { Currency } from "@/lib/currency";
 import { formatDateInput } from "@/lib/datetime";
 import { resolveMovementDate } from "@/lib/cash-movement-date";
+import { formatMoney } from "@/lib/contract";
+import {
+  OptionalDiscountCheckbox,
+  PaymentAmountFields,
+  buildPayment,
+  discountPrefill,
+  effectiveAdjustmentPercent,
+  emptyPaymentAmount,
+  isPaymentAmountReady,
+  type PaymentAmountState,
+} from "@/components/cash/payment-amount-fields";
 
-type PaymentMethodOption = { id: string; name: string; requiresNote: boolean; ownership: PaymentMethodOwnership };
+type PaymentMethodOption = {
+  id: string;
+  name: string;
+  requiresNote: boolean;
+  ownership: PaymentMethodOwnership;
+  /** Recargo/descuento fijo de la cuenta: se aplica en un pago de reserva (v212). */
+  adjustmentPercent?: number;
+  /** Descuento opcional (ej. 10% en efectivo, v145): casilla en un pago de reserva. */
+  optionalDiscountPercent?: number;
+};
 /** `isCommission` (v184): categoría de comisiones, tilda «Sin comisión automática» al elegirla. */
 type ExpenseCategoryOption = { id: string; name: string; isCommission?: boolean };
 
@@ -32,6 +52,11 @@ type ExpenseCategoryOption = { id: string; name: string; isCommission?: boolean 
  * cuenta, obligatorio) y Destino (a quién se le paga, solo cuentas ajenas,
  * opcional). En un Ingreso sigue siendo un único "Medio de pago" con todas
  * las cuentas, como antes.
+ *
+ * Un Ingreso con una reserva de auto vinculada (v212) se carga como pago de
+ * la reserva, igual que «Agregar pago»: el importe cancela del saldo, se
+ * aplica el % de la cuenta y, si la cuenta lo ofrece, la casilla del
+ * descuento opcional (10% en efectivo) precarga el saldo pendiente.
  */
 export function CashMovementForm({
   mode,
@@ -43,6 +68,7 @@ export function CashMovementForm({
   accountIds,
   checkOnly = false,
   defaultAccountId,
+  usdRate = null,
 }: {
   mode: "income" | "expense";
   onCancel: () => void;
@@ -62,6 +88,8 @@ export function CashMovementForm({
   checkOnly?: boolean;
   /** Cuenta preelegida (no fija): la del filtro de la página de Cheques. */
   defaultAccountId?: string;
+  /** Valor de referencia del USD: precarga la cotización de un pago de reserva en dólares. */
+  usdRate?: number | null;
 }) {
   const fixedAccounts = accountIds
     ? accountIds.flatMap((id) => paymentMethods.filter((m) => m.id === id))
@@ -70,8 +98,19 @@ export function CashMovementForm({
     fixedAccounts?.[0]?.id ?? paymentMethods.find((m) => m.id === defaultAccountId)?.id ?? "";
   const [paymentMethodId, setPaymentMethodId] = useState(defaultPaymentMethodId);
   const [recipientPaymentMethodId, setRecipientPaymentMethodId] = useState("");
-  const [currency, setCurrency] = useState<Currency>("ars");
+  // Monto y moneda: controlados para que sobrevivan al cambiar entre un
+  // ingreso suelto y un pago de reserva (v212).
+  const [amountState, setAmountState] = useState<PaymentAmountState>(() => emptyPaymentAmount(usdRate));
+  const currency = amountState.currency;
+  const setCurrency = (next: Currency) => setAmountState((s) => ({ ...s, currency: next }));
   const [needsInvoice, setNeedsInvoice] = useState(false);
+  const [invoicingName, setInvoicingName] = useState("");
+  const [invoicingCuit, setInvoicingCuit] = useState("");
+  const [isGuarantee, setIsGuarantee] = useState(false);
+  const [methodNote, setMethodNote] = useState("");
+  // Reserva de auto vinculada (v212): el ingreso pasa a ser un pago de la reserva.
+  const [rentalId, setRentalId] = useState<string | null>(null);
+  const [applyDiscount, setApplyDiscount] = useState(false);
   // Categoría y «Sin comisión automática» (v184): elegir una categoría de
   // comisiones tilda la casilla (se puede destildar a mano).
   const [categoryId, setCategoryId] = useState("");
@@ -98,11 +137,28 @@ export function CashMovementForm({
   const [createdChecks, setCreatedChecks] = useState<number | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const selectedMethod = paymentMethods.find((m) => m.id === paymentMethodId);
+  const linkedRental = mode === "income" && rentalId ? rentalOptions.find((r) => r.id === rentalId) : undefined;
+  const rentalPayment = linkedRental != null;
+  const discountOn = rentalPayment && applyDiscount && !isGuarantee;
   const selectedRecipient = paymentMethods.find((m) => m.id === recipientPaymentMethodId);
 
   const thirdPartyMethods = paymentMethods.filter((m) => m.ownership !== "own");
   // Un cheque sale de una cuenta propia (el banco que lo debita).
   const originOptions = isCheck ? paymentMethods.filter((m) => m.ownership === "own") : paymentMethods;
+
+  function selectMethod(id: string) {
+    setPaymentMethodId(id);
+    setApplyDiscount(false);
+  }
+  function selectRental(id: string | null) {
+    setRentalId(id);
+    setApplyDiscount(false);
+  }
+  function toggleDiscount(checked: boolean) {
+    setApplyDiscount(checked);
+    const prefill = checked ? discountPrefill(amountState, linkedRental?.balance) : null;
+    if (prefill) setAmountState(prefill);
+  }
 
   function toggleCheck(next: boolean) {
     setIsCheck(next);
@@ -121,6 +177,23 @@ export function CashMovementForm({
       else setCreatedChecks(result.count ?? 0);
       return;
     }
+    if (rentalPayment) {
+      const payment = selectedMethod
+        ? buildPayment(selectedMethod, amountState, {
+            note: methodNote,
+            isGuarantee,
+            needsInvoice,
+            invoicingName,
+            invoicingCuit,
+            applyDiscount: discountOn,
+          })
+        : null;
+      if (!payment) {
+        setError("Revisá el importe, el medio de pago y los datos de factura.");
+        return;
+      }
+      formData.set("rentalPayment", JSON.stringify(payment));
+    }
     try {
       const row = await createCashMovement(mode, formData);
       setCreated(row);
@@ -137,8 +210,14 @@ export function CashMovementForm({
     setDetailOpen(false);
     setPaymentMethodId(defaultPaymentMethodId);
     setRecipientPaymentMethodId("");
-    setCurrency("ars");
+    setAmountState(emptyPaymentAmount(usdRate));
     setNeedsInvoice(false);
+    setInvoicingName("");
+    setInvoicingCuit("");
+    setIsGuarantee(false);
+    setMethodNote("");
+    setRentalId(null);
+    setApplyDiscount(false);
     setCategoryId("");
     setSkipCommission(false);
     setDate(todayKey);
@@ -223,14 +302,48 @@ export function CashMovementForm({
         rows={2}
         placeholder="Ej: seña reserva Juan Pérez"
       />
-      <div className="grid grid-cols-[7fr_3fr] gap-2">
-        {batch ? (
-          <p className="self-end pb-2 text-sm text-foreground/60">Monto: el de cada cheque, abajo.</p>
-        ) : (
-          <TextField id="amount" label="Monto" type="number" step="0.01" min="0" prefix="$" required />
-        )}
-        <CurrencyToggle value={currency} onChange={setCurrency} />
-      </div>
+      {mode === "income" && (
+        <>
+          <RentalPicker options={rentalOptions} roomBookingOptions={roomBookingOptions} onChange={selectRental} />
+          {linkedRental && (
+            <p className="-mt-1 text-xs text-foreground/60">
+              Se carga como pago de la reserva: descuenta del saldo
+              {linkedRental.balance != null && linkedRental.balance > 0
+                ? ` (pendiente: ${formatMoney(linkedRental.balance, "ars")})`
+                : ""}
+              .
+            </p>
+          )}
+        </>
+      )}
+      {rentalPayment ? (
+        <PaymentAmountFields
+          idPrefix="cash_rental_payment"
+          value={amountState}
+          onChange={setAmountState}
+          adjustmentPercent={effectiveAdjustmentPercent(selectedMethod, discountOn)}
+          amountLabel={discountOn ? "Importe que cancela del saldo" : "Monto"}
+        />
+      ) : (
+        <div className="grid grid-cols-[7fr_3fr] gap-2">
+          {batch ? (
+            <p className="self-end pb-2 text-sm text-foreground/60">Monto: el de cada cheque, abajo.</p>
+          ) : (
+            <TextField
+              id="amount"
+              label="Monto"
+              type="number"
+              step="0.01"
+              min="0"
+              prefix="$"
+              required
+              value={amountState.amount}
+              onChange={(e) => setAmountState((s) => ({ ...s, amount: e.target.value }))}
+            />
+          )}
+          <CurrencyToggle value={currency} onChange={setCurrency} />
+        </div>
+      )}
       <DateField
         id="movementDate"
         label={isCheck ? "Fecha de emisión" : "Fecha"}
@@ -289,7 +402,7 @@ export function CashMovementForm({
           label={mode === "expense" ? "Origen" : "Cuenta"}
           options={fixedAccounts}
           value={paymentMethodId}
-          onChange={setPaymentMethodId}
+          onChange={selectMethod}
         />
       ) : (
         <PaymentMethodPicker
@@ -298,8 +411,16 @@ export function CashMovementForm({
           hint={isCheck ? "La cuenta del banco que debita el cheque" : undefined}
           options={originOptions}
           value={paymentMethodId}
-          onChange={setPaymentMethodId}
+          onChange={selectMethod}
           placeholder={mode === "expense" ? "Elegí de dónde sale la plata" : "Buscar medio de pago…"}
+        />
+      )}
+      {rentalPayment && !isGuarantee && (
+        <OptionalDiscountCheckbox
+          idPrefix="cash_rental_payment"
+          percent={selectedMethod?.optionalDiscountPercent}
+          checked={applyDiscount}
+          onChange={toggleDiscount}
         />
       )}
       {selectedMethod?.requiresNote && (
@@ -308,6 +429,8 @@ export function CashMovementForm({
           label="¿A dónde fue?"
           hint="Obligatorio para este medio de pago"
           required
+          value={methodNote}
+          onChange={(e) => setMethodNote(e.target.value)}
         />
       )}
       {mode === "expense" && (
@@ -369,9 +492,14 @@ export function CashMovementForm({
       )}
       {mode === "income" && (
         <>
-          <RentalPicker options={rentalOptions} roomBookingOptions={roomBookingOptions} />
           <label className="flex items-start gap-2 text-sm text-foreground/70">
-            <input type="checkbox" name="isGuarantee" className="mt-0.5 h-4 w-4 rounded border-foreground/30" />
+            <input
+              type="checkbox"
+              name="isGuarantee"
+              checked={isGuarantee}
+              onChange={(e) => setIsGuarantee(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-foreground/30"
+            />
             <span>
               Es una garantía
               <span className="block text-xs text-foreground/50">
@@ -398,15 +526,33 @@ export function CashMovementForm({
           </label>
           {needsInvoice && (
             <div className="grid grid-cols-1 gap-2 pl-6 sm:grid-cols-2">
-              <TextField id="invoicingName" label="Nombre y Apellido o Razón Social" required />
-              <TextField id="invoicingCuit" label="CUIT" placeholder="20-12345678-9" required />
+              <TextField
+                id="invoicingName"
+                label="Nombre y Apellido o Razón Social"
+                required
+                value={invoicingName}
+                onChange={(e) => setInvoicingName(e.target.value)}
+              />
+              <TextField
+                id="invoicingCuit"
+                label="CUIT"
+                placeholder="20-12345678-9"
+                required
+                value={invoicingCuit}
+                onChange={(e) => setInvoicingCuit(e.target.value)}
+              />
             </div>
           )}
         </>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       {checkError && batch && checkRows.length > 0 && <p className="text-sm text-amber-700 dark:text-amber-400">{checkError}</p>}
-      <SubmitButton pendingLabel="Guardando…" disabled={!paymentMethodId || !dateCheck.ok || checkError != null}>
+      <SubmitButton
+        pendingLabel="Guardando…"
+        disabled={
+          !paymentMethodId || !dateCheck.ok || checkError != null || (rentalPayment && !isPaymentAmountReady(amountState))
+        }
+      >
         {mode === "income" ? "Agregar ingreso" : batch ? (checkRows.length ? `Agregar ${checkRows.length} cheques` : "Agregar cheques") : checkOnly ? "Agregar cheque" : "Agregar egreso"}
       </SubmitButton>
     </form>

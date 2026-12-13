@@ -80,6 +80,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Un lugar nuevo que cree un ingreso de Caja** llama a `syncCommission` (`src/lib/commissions-sync.ts`) y a `syncAutoInvoice` (`src/lib/auto-invoice.ts`). Un lugar que **edite** un movimiento pasa `{ createIfMissing: false }`: recalcula o borra la comisión que ya tiene, nunca crea una (v190). Los rendimientos de fondos y de cuentas que rinden sobre el saldo (`yieldsOnBalance`, v191) son `FundMovement` (alta en `createFundYield`, `src/lib/fund-yield.ts`), nunca un ingreso.
 - **Un lugar nuevo que cambie la plata de una reserva** llama a `autoUnverifyRental` (`src/lib/rental-verification-server.ts`).
 - **Pagos de una reserva:** "Paga"/saldo suman el importe base (`RentalPayment.amount`, sin recargo del medio y sin garantías: `paidTotal` en `src/lib/contract.ts`); Caja registra lo cobrado real (`adjustedAmount`). Las garantías (`isGuarantee`) quedan fuera de Movimientos y Reportes.
+- **Cargar un pago de una reserva de auto** fuera del wizard: `createRentalPayment` (`src/lib/rental-payment-create.ts`), que lo usan «Agregar pago» y Caja → +Ingreso con reserva (v212). Escribe la línea, el ingreso con su `cashMovementId`, la comisión, la factura automática y desverifica.
 - **Pre-reservas de links del bot** (v172): todo control nuevo de "auto ocupado" suma las pre-reservas vigentes con `activeHoldWhere` (`src/lib/booking-links/web.ts`), que ya excluye las de prueba.
 - **Bloqueos de autos** (v198, `VehicleBlock`): todo control nuevo de "auto ocupado" suma también los bloqueos con `overlappingBlockWhere` (`src/lib/vehicle-blocks/core.ts`). Las órdenes de VikRentCar con `andesBlockId` nunca se importan como reservas.
 - **Reservas manuales en la web** (v201, `RentalWebHold`): un lugar nuevo que cambie fechas, auto o estado de una reserva llama a `scheduleRentalWebHold` (`src/lib/rental-web-hold/server.ts`); si no, la web recién se entera en el próximo sync.
@@ -145,7 +146,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v211.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v213** (v211 la tomó otra sesión: avisos de cheques).
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

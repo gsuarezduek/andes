@@ -13,6 +13,8 @@ type PaymentMethodOption = {
   name: string;
   requiresNote: boolean;
   ownership: PaymentMethodOwnership;
+  adjustmentPercent?: number;
+  optionalDiscountPercent?: number;
   parentId: string | null;
 };
 
@@ -80,6 +82,7 @@ export function AccountQuickActions({
           rentalOptions={rentalOptions}
           roomBookingOptions={roomBookingOptions}
           expenseCategories={expenseCategories}
+          usdRate={usdRate}
         />
       )}
     </div>

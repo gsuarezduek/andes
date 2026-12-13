@@ -15,6 +15,7 @@ import {
 } from "@/lib/cash";
 import { getSafeBalance } from "@/lib/safe";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
+import { toCashFormMethod } from "@/lib/cash-form-methods";
 import { getBtcPrice } from "@/lib/btc-price";
 import { TransferLauncher } from "@/components/cash/transfer-launcher";
 import { netContributedText } from "@/components/cash/bitcoin-account-card";
@@ -112,8 +113,16 @@ export default async function AccountLedgerPage({
       // Una cuenta Bitcoin no recibe ingresos ni egresos (solo traspasos en BTC).
       where: { active: true, isBitcoin: false, ...(canSeeFinanceOnly ? {} : { financeOnly: false }) },
       orderBy: { ordering: "asc" },
-      select: { id: true, name: true, requiresNote: true, ownership: true, parentId: true },
-    }),
+      select: {
+        id: true,
+        name: true,
+        requiresNote: true,
+        ownership: true,
+        parentId: true,
+        adjustmentPercent: true,
+        optionalDiscountPercent: true,
+      },
+    }).then((methods) => methods.map(toCashFormMethod)),
     getExpenseCategoryOptions(prisma),
     prisma.paymentMethod.findUnique({
       where: { id },

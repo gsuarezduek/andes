@@ -602,6 +602,12 @@ export type RentalPickerOption = {
   /** Apodo del vehículo (si tiene) — se puede buscar por él, igual que por patente. */
   vehicleName: string | null;
   label: string;
+  /**
+   * Saldo pendiente (`computeRentalPayments`): Caja → +Ingreso lo precarga al
+   * marcar el descuento opcional en efectivo (v212). Opcional: los otros
+   * usos del buscador no lo necesitan.
+   */
+  balance?: number | null;
 };
 
 const RETURNED_VISIBILITY_DAYS = 5;
@@ -632,6 +638,9 @@ export async function getRentalPickerOptions(): Promise<RentalPickerOption[]> {
       clientName: true,
       startAt: true,
       wpBookingId: true,
+      pricing: true,
+      bookingTotal: true,
+      bookingPaid: true,
       vehicle: { select: { plate: true, name: true, brand: true, model: true } },
     },
   });
@@ -644,6 +653,7 @@ export async function getRentalPickerOptions(): Promise<RentalPickerOption[]> {
       bookingId,
       plate: r.vehicle?.plate ?? null,
       vehicleName: r.vehicle?.name ?? null,
+      balance: computeRentalPayments(r).balance,
       label: `${r.clientName} — ${r.vehicle ? vehicleDisplayName(r.vehicle) : "sin unidad"} (${formatDateInput(r.startAt)})${
         bookingId ? ` · #${bookingId}` : ""
       }`,

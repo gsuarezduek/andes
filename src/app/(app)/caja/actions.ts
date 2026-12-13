@@ -22,6 +22,9 @@ import { syncAutoInvoice } from "@/lib/auto-invoice";
 import { BITCOIN_ACCOUNT_ERROR } from "@/lib/account-transfers";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { MovementCreateError, createMovement } from "@/lib/cash-movement-create";
+import { RentalPaymentError, createRentalPayment, resolveCajaRentalPayment } from "@/lib/rental-payment-create";
+import { paymentSchema } from "@/lib/payment-schema";
+import { resolveMovementDate } from "@/lib/cash-movement-date";
 
 const createMovementSchema = z.object({
   description: z.string().trim().min(1).max(500),
@@ -48,6 +51,13 @@ const createMovementSchema = z.object({
 // el medio puede ser cualquiera, como hasta ahora.
 export async function createCashMovement(type: "income" | "expense", formData: FormData): Promise<CashMovementRow> {
   const user = await requireUser();
+  // Ingreso con una reserva de auto vinculada (v212): se carga como pago de
+  // la reserva, igual que «Agregar pago» (baja el saldo, admite el descuento
+  // opcional en efectivo). El formulario arma la línea (`rentalPayment`).
+  const rentalPaymentJson = formData.get("rentalPayment")?.toString();
+  if (type === "income" && rentalPaymentJson) {
+    return createCajaRentalPayment(user, rentalPaymentJson, formData);
+  }
   const {
     description,
     amount,
@@ -122,6 +132,52 @@ export async function createCashMovement(type: "income" | "expense", formData: F
   // una) para que el formulario pueda confirmar el alta y mostrar su detalle
   // sin tener que re-listar — ver `CashMovementForm`.
   const row = await getCashMovementRow(createdId);
+  if (!row) throw new Error("No se pudo recuperar el movimiento recién creado.");
+  return row;
+}
+
+async function createCajaRentalPayment(
+  user: Awaited<ReturnType<typeof requireUser>>,
+  rentalPaymentJson: string,
+  formData: FormData,
+): Promise<CashMovementRow> {
+  const parsed = z
+    .object({
+      description: z.string().trim().min(1).max(500),
+      paymentMethodId: z.string().min(1),
+      rentalId: z.string().min(1),
+    })
+    .safeParse({
+      description: formData.get("description"),
+      paymentMethodId: formData.get("paymentMethodId"),
+      rentalId: formData.get("rentalId"),
+    });
+  if (!parsed.success) throw new Error("Revisá los datos: falta el detalle, el medio de pago o la reserva.");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(rentalPaymentJson);
+  } catch {
+    throw new Error("No se pudo leer el pago.");
+  }
+  const line = paymentSchema.safeParse(raw);
+  if (!line.success) throw new Error("Revisá el importe del pago.");
+  const date = resolveMovementDate(formData.get("date")?.toString());
+  if (!date.ok) throw new Error(date.error);
+
+  let cashMovementId: string;
+  try {
+    const payment = await resolveCajaRentalPayment(line.data, parsed.data.paymentMethodId);
+    ({ cashMovementId } = await createRentalPayment(parsed.data.rentalId, payment, {
+      actor: { id: user.id, name: displayName(user) },
+      description: parsed.data.description,
+      createdAt: date.createdAt,
+      recordedAt: date.backdated ? new Date() : null,
+    }));
+  } catch (e) {
+    if (e instanceof RentalPaymentError) throw new Error(e.message);
+    throw e;
+  }
+  const row = await getCashMovementRow(cashMovementId);
   if (!row) throw new Error("No se pudo recuperar el movimiento recién creado.");
   return row;
 }

@@ -49,6 +49,7 @@ import { CajaTabs } from "@/components/cash/caja-tabs";
 import { UsdRateBadge } from "@/components/cash/usd-rate-badge";
 import { TransferLauncher } from "@/components/cash/transfer-launcher";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
+import { toCashFormMethod } from "@/lib/cash-form-methods";
 import { getBtcPrice } from "@/lib/btc-price";
 import { getAccountTransfers } from "@/lib/account-transfers-queries";
 import { buildTransferOptions } from "@/lib/account-transfers";
@@ -80,17 +81,29 @@ export default async function CajaPage({
   const balGranularity = resolveBalanceHistoryGranularity(balPeriod, parseBalanceHistoryGranularity(rawBalGranularity));
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
 
-  const [paymentMethods, expenseCategories, rentalOptions, roomBookingOptions] = await Promise.all([
+  const [rawPaymentMethods, expenseCategories, rentalOptions, roomBookingOptions, usdRate] = await Promise.all([
     prisma.paymentMethod.findMany({
       // Una cuenta Bitcoin no recibe ingresos ni egresos (solo traspasos en BTC).
       where: { active: true, isBitcoin: false, ...(canSeeFinanceOnly ? {} : { financeOnly: false }) },
       orderBy: { ordering: "asc" },
-      select: { id: true, name: true, requiresNote: true, ownership: true, parentId: true },
+      select: {
+        id: true,
+        name: true,
+        requiresNote: true,
+        ownership: true,
+        parentId: true,
+        adjustmentPercent: true,
+        optionalDiscountPercent: true,
+      },
     }),
     getExpenseCategoryOptions(prisma),
     getRentalPickerOptions(),
     getRoomBookingPickerOptions(),
+    getCurrentUsdRate(),
   ]);
+  // El % de la cuenta y el descuento opcional: Caja → +Ingreso con una
+  // reserva vinculada lo carga como pago de la reserva (v212).
+  const paymentMethods = rawPaymentMethods.map(toCashFormMethod);
 
   const isAdmin = hasAdminAccess(user.role);
   const periodDetail = await getCashPeriodDetail(period, canSeeFinanceOnly);
@@ -110,6 +123,7 @@ export default async function CajaPage({
       />
 
       <MovementLauncher
+        usdRate={usdRate?.rate ?? null}
         paymentMethods={paymentMethods}
         rentalOptions={rentalOptions}
         roomBookingOptions={roomBookingOptions}
@@ -171,7 +185,6 @@ export default async function CajaPage({
   // posición de plata real de la empresa, así que solo se calcula/pasa para
   // admin (ver comentario en `CajaTabs`). El historial de cada una vive en
   // `/caja/saldos/[id]` (o `/caja/saldos/caja-fuerte`).
-  const usdRate = await getCurrentUsdRate();
   const safeMonthActivity = isAdmin ? await getSafeMonthActivity() : null;
   const accounts = isAdmin ? await getOwnAccountBalances(canSeeFinanceOnly) : [];
   // Cuentas en bitcoins: van aparte en Saldos (no son plata disponible). El

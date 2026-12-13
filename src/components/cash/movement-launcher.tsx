@@ -11,6 +11,8 @@ type PaymentMethodOption = {
   name: string;
   requiresNote: boolean;
   ownership: PaymentMethodOwnership;
+  adjustmentPercent?: number;
+  optionalDiscountPercent?: number;
 };
 type ExpenseCategoryOption = { id: string; name: string; isCommission?: boolean };
 type Action = "income" | "expense" | null;
@@ -26,11 +28,14 @@ export function MovementLauncher({
   rentalOptions,
   roomBookingOptions,
   expenseCategories,
+  usdRate = null,
 }: {
   paymentMethods: PaymentMethodOption[];
   rentalOptions: RentalPickerOption[];
   roomBookingOptions: RoomBookingPickerOption[];
   expenseCategories: ExpenseCategoryOption[];
+  /** Cotización de referencia: un ingreso con reserva en dólares la precarga (v212). */
+  usdRate?: number | null;
 }) {
   const [action, setAction] = useState<Action>(null);
 
@@ -43,6 +48,7 @@ export function MovementLauncher({
         rentalOptions={rentalOptions}
         roomBookingOptions={roomBookingOptions}
         expenseCategories={expenseCategories}
+        usdRate={usdRate}
       />
     );
   }
