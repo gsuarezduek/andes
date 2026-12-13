@@ -141,3 +141,4 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - También: el detalle muestra «N packs de KM (+N km)» en «Extras»; la confirmación PDF antes de la entrega tiene una línea de packs; la fusión de duplicados copia los dos campos.
 - Las reservas de la web ya importadas se corrigen solas en el próximo sync. Las ya entregadas no cambian (su contrato está guardado).
 - Migración `booking_km_packs` (dos columnas nullable). **Verificado:** tsc, build y 1751 tests (`optionals`, `rental-price`, `booking-confirmation`). **Sin prueba en el navegador:** la base local quedó vacía por otro proceso (sin usuarios ni autos) y no se la volvió a cargar.
+- **Desplegado en Railway el 13/12/2026** (deploy de `73cab21`; la migración corre en el Pre-Deploy).
