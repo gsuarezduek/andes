@@ -90,7 +90,7 @@ export default async function ChecksPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <CajaSectionNav active="saldos" />
+      <CajaSectionNav active="cheques" />
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Cheques diferidos</h1>
         <p className="text-sm text-foreground/60">

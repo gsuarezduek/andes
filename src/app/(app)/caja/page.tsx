@@ -262,6 +262,7 @@ export default async function CajaPage({
         garantias={garantias}
         facturacion={facturacion}
         saldos={saldos}
+        showCheques={isAdmin}
       />
     </div>
   );

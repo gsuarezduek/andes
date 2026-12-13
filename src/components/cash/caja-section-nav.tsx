@@ -15,20 +15,21 @@ export function CajaSectionNav({
   showAsociados = true,
 }: {
   active: CajaSectionKey;
-  /** Saldos es admin-only — las páginas de detalle de proveedor/asociado la ocultan para un no-admin. */
+  /** Saldos (y Cheques) son admin-only — las páginas de detalle de proveedor/asociado las ocultan para un no-admin. */
   showSaldos?: boolean;
   /** Asociados es admin-only — la página de detalle de proveedor la oculta para un no-admin. */
   showAsociados?: boolean;
 }) {
   const sections = CAJA_SECTIONS.filter(
-    (s) => (s.key !== "saldos" || showSaldos) && (s.key !== "asociados" || showAsociados),
+    (s) =>
+      ((s.key !== "saldos" && s.key !== "cheques") || showSaldos) && (s.key !== "asociados" || showAsociados),
   );
   return (
     <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
       {sections.map((s) => (
         <Link
           key={s.key}
-          href={s.key === "movimientos" ? "/caja" : `/caja?tab=${s.key}`}
+          href={s.href ?? (s.key === "movimientos" ? "/caja" : `/caja?tab=${s.key}`)}
           aria-current={s.key === active ? "step" : undefined}
           className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
             s.key === active

@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { TabBar } from "@/components/ui/tabs";
 import { CAJA_SECTIONS, type CajaSectionKey } from "./caja-sections";
 
@@ -23,6 +23,9 @@ import { CAJA_SECTIONS, type CajaSectionKey } from "./caja-sections";
  * el server component; acá solo se elige cuál mostrar (mismo patrón que
  * RentalDetailTabs).
  *
+ * «Cheques» (v205, solo admin: `showCheques`) no es un panel: es la página
+ * `/caja/cheques`, y la pestaña navega ahí.
+ *
  * Pestaña inicial: lee `?tab=` (ver `CajaSectionNav`, usado en las páginas de
  * detalle de proveedor/asociado/cuenta) para poder volver directo a la
  * sección de la que se vino, en vez de siempre abrir en "Movimientos".
@@ -34,6 +37,7 @@ export function CajaTabs(props: {
   garantias?: ReactNode;
   facturacion?: ReactNode;
   saldos?: ReactNode;
+  showCheques?: boolean;
 }) {
   return (
     <Suspense fallback={<CajaTabsContent {...props} initialTab={null} />}>
@@ -49,6 +53,7 @@ function CajaTabsWithInitialTab(props: {
   garantias?: ReactNode;
   facturacion?: ReactNode;
   saldos?: ReactNode;
+  showCheques?: boolean;
 }) {
   const searchParams = useSearchParams();
   return <CajaTabsContent {...props} initialTab={searchParams.get("tab")} />;
@@ -61,6 +66,7 @@ function CajaTabsContent({
   garantias,
   facturacion,
   saldos,
+  showCheques = false,
   initialTab,
 }: {
   movimientos: ReactNode;
@@ -69,6 +75,7 @@ function CajaTabsContent({
   garantias?: ReactNode;
   facturacion?: ReactNode;
   saldos?: ReactNode;
+  showCheques?: boolean;
   initialTab: string | null;
 }) {
   const panels: Partial<Record<CajaSectionKey, ReactNode>> = {
@@ -79,7 +86,8 @@ function CajaTabsContent({
     facturacion,
     saldos,
   };
-  const entries = CAJA_SECTIONS.filter((s) => panels[s.key] !== undefined);
+  const router = useRouter();
+  const entries = CAJA_SECTIONS.filter((s) => (s.href ? s.key === "cheques" && showCheques : panels[s.key] !== undefined));
   const initialIndex = Math.max(
     0,
     entries.findIndex((e) => e.key === initialTab),
@@ -88,7 +96,15 @@ function CajaTabsContent({
 
   return (
     <div className="flex flex-col gap-4">
-      <TabBar sections={entries.map((e) => e.label)} active={section} onChange={setSection} />
+      <TabBar
+        sections={entries.map((e) => e.label)}
+        active={section}
+        onChange={(i) => {
+          const href = entries[i]?.href;
+          if (href) router.push(href);
+          else setSection(i);
+        }}
+      />
       {panels[entries[section]?.key ?? "movimientos"]}
     </div>
   );
