@@ -106,3 +106,20 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - Si queda igual al retiro, el alta la rechaza como antes («La devolución debe ser posterior al retiro»).
 - Sin migración. **Verificado:** tsc y lint. En local a 375px con Playwright: la devolución sigue al retiro, se respeta la editada y se corre cuando el retiro la pasa.
 - **Desplegado en Railway el 13/12/2026** (deploy de `fe51b05`).
+
+## v206 — Alta de reserva manual con precio, lugares y extras precargados
+
+- **Pedido del dueño:** al crear una reserva en Andes no se podía cargar el costo, los lugares ni los extras.
+- **Sección «Precio» nueva** en Reservas → Nueva (`rental-price-fields.tsx`):
+  - **Lugares y traslado:** los lugares de retiro y devolución del modelo, con el traslado calculado como la web (mismo `useQuotePlaces` del presupuestador).
+  - **Alquiler:** tarifa de la web por temporada, día + hora extra y descuento por alquiler largo (`estimateRent`, `src/lib/rental-price.ts`).
+  - **Extras:** los opcionales de VikRentCar (`WpOptional`) con su precio, cantidad y si van por día. Solo aparece el pack de km del tipo del vehículo.
+  - **Total:** suma de lo anterior. Debajo, cuánto queda con los descuentos por medio de pago.
+  - Todo es editable. El alquiler sigue a las fechas hasta que se lo escribe a mano.
+- **Decisiones del dueño:** extras tomados de la web; total de lista + alquiler largo + traslado; la seña no va en el alta (se carga con «Agregar pago»).
+- **Dónde se guarda:** en los mismos `booking_*` que una orden de la web (precio por día, días, total, accesorios, mejora de seguro como flag, lugares). La entrega los precarga igual.
+- **Detalle de la reserva:** «Datos de pago y retiro» muestra una fila «Extras» (también en las de la web). Las manuales dicen «Total de la reserva» en vez de «ref. VikRentCar».
+- **Cambio interno:** `seasonsForDayAndCar` pasó a `src/lib/season-days.ts` (sin `server-only`). `calendar.ts` la reexporta.
+- Sin migración. **Verificado:** tsc, lint, build y 1746 tests (14 nuevos en `rental-price.test.ts`). En local a 375px con Playwright y opcionales de prueba: alquiler 9 × $85.000 − 10 %, traslado al aeropuerto $27.500, extras por día y por cantidad, −5 % por transferencia, alquiler editado que no se pisa al cambiar fechas, rechazo por choque sin perder los lugares, alta sin auto, detalle y precarga de la entrega. Datos de prueba borrados.
+- **Sin probar con datos reales:** en local no hay opcionales sincronizados. Si la silla de bebé no está cargada como opcional en VikRentCar, no aparece.
+- Los packs de km se guardan como accesorio, igual que en las reservas de la web. La entrega no los pasa todavía al campo «Packs de KM» del contrato.

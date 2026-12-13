@@ -134,7 +134,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 - `whatsapp.md`: inbox (Chakra), webhook, ventana de 24 h, estados de triage, bot de IA con tools, adjuntos.
 - `calendario.md`: grilla de flota, barras, horarios y lugares, presupuestos, precios por forma de pago.
 - `vehiculos.md`: ficha, GPS, service, competencia, autos de terceros, contrato de cesión, permisos.
-- `reservas.md`: notas de equipo, estados, indicador de pago, verificación, menciones.
+- `reservas.md`: notas de equipo, estados, indicador de pago, verificación, menciones, alta manual con precio y extras.
 - `sync-vikrentcar.md`: plugin andes-sync, tarifas/temporadas, opcionales, cupones, cambios post-entrega, bloqueos de autos y reservas manuales publicados en la web (y `docs/wordpress-mapping.md` para el esquema).
 - `stripe-plugin.md`: pasarela Andes Pay Stripe para VikRentCar.
 - `usuarios-auth.md`: logins, contraseña, roles, propietario, inactividad, "Ver como…".
@@ -145,7 +145,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v206.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v207.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

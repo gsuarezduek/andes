@@ -441,7 +441,19 @@ export default async function RentalDetailPage({
               <RentalExtensionsSection extensions={resolvedExtensions} />
               <RentalTotalChangesSection changes={totalChanges.filter((c) => c.status !== "pending")} />
               {showPayments && (
-                <PaymentsSection hasContract={hasContract} hasRealPaid={hasRealPaid} totalRef={totalRef} paidSoFar={paidSoFar} balance={balance} />
+                <PaymentsSection
+                  hasContract={hasContract}
+                  hasRealPaid={hasRealPaid}
+                  totalRef={totalRef}
+                  paidSoFar={paidSoFar}
+                  balance={balance}
+                  fromWeb={rental.origin === "vikrentcar"}
+                  extras={
+                    [rental.bookingAccessories, rental.bookingInsuranceUpgrade ? "Mejora de seguro" : null]
+                      .filter(Boolean)
+                      .join(", ") || null
+                  }
+                />
               )}
             </div>
           </>

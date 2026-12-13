@@ -7,8 +7,9 @@ import { ButtonLink } from "@/components/ui/button";
 import { OptionOrTextField } from "@/components/ui/option-or-text-field";
 import { languageLabels } from "@/lib/labels";
 import type { FormState } from "./actions/schemas";
+import { RentalPriceFields, type PriceVehicle, type RentalPriceCatalog } from "./rental-price-fields";
 
-type VehicleOption = { id: string; label: string; thirdParty: boolean };
+type VehicleOption = { id: string; label: string } & PriceVehicle;
 
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
@@ -39,12 +40,15 @@ export function RentalForm({
   action,
   vehicles,
   placeOptions,
+  priceCatalog,
   initial,
 }: {
   action: Action;
   vehicles: VehicleOption[];
   /** Lugares de retiro/devolución de la web (ver `getBookingPlaceOptions`). */
   placeOptions: string[];
+  /** Tarifas, lugares y extras de la web para precargar el precio (v206). */
+  priceCatalog: RentalPriceCatalog;
   initial?: RentalFormInitial;
 }) {
   const [state, formAction] = useActionState(action, {});
@@ -83,7 +87,8 @@ export function RentalForm({
 
   // Un auto de tercero no pasa por VikRentCar, así que nadie más carga dónde
   // se retira y se devuelve: se pide acá (obligatorio).
-  const isThirdParty = vehicles.some((v) => v.id === values.vehicleId && v.thirdParty);
+  const selectedVehicle = vehicles.find((v) => v.id === values.vehicleId) ?? null;
+  const isThirdParty = selectedVehicle?.thirdParty ?? false;
 
   // Mismo criterio que EditDetailsForm: si el auto elegido se rechaza (ya
   // reservado en esas fechas, etc.), traer el <select> a la vista además de
@@ -236,6 +241,16 @@ export function RentalForm({
           />
         </div>
       )}
+
+      <RentalPriceFields
+        key={values.vehicleId || "none"}
+        vehicle={selectedVehicle}
+        startAt={values.startAt}
+        endAt={values.endAt}
+        catalog={priceCatalog}
+        initialPlaces={initial ? { pickup: values.pickupPlace, return: values.returnPlace } : undefined}
+        submitState={state}
+      />
 
       <SelectField
         id="language"

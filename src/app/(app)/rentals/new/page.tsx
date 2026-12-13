@@ -7,6 +7,7 @@ import { inquiryNote } from "@/lib/whatsapp/classification-parse";
 import { RentalForm, type RentalFormInitial } from "../rental-form";
 import { createRental } from "../actions/create";
 import { getBookingPlaceOptions } from "@/lib/booking-options";
+import { getRentalPriceCatalog } from "@/lib/rental-price-catalog";
 
 export const metadata: Metadata = { title: "Nuevo alquiler — Andes" };
 
@@ -21,14 +22,25 @@ export default async function NewRentalPage({
   await requireUser();
   const { chat, vehicle } = await searchParams;
 
-  const [vehicles, placeOptions, prefill] = await Promise.all([
+  const [vehicles, placeOptions, prefill, priceCatalog] = await Promise.all([
     prisma.vehicle.findMany({
       where: { archivedAt: null },
       orderBy: [{ brand: "asc" }, { model: "asc" }],
-      select: { id: true, plate: true, name: true, brand: true, model: true, ownership: true },
+      select: {
+        id: true,
+        plate: true,
+        name: true,
+        brand: true,
+        model: true,
+        ownership: true,
+        wpCarId: true,
+        dailyRate: true,
+        isTruck: true,
+      },
     }),
     getBookingPlaceOptions(),
     getChatPrefill(chat),
+    getRentalPriceCatalog(),
   ]);
   const asked = prefill?.inquiry;
   const initial: RentalFormInitial | undefined =
@@ -54,12 +66,15 @@ export default async function NewRentalPage({
     id: v.id,
     label: vehicleLabelWithPlate(v) + (v.ownership === "third_party" ? " (Tercero)" : ""),
     thirdParty: v.ownership === "third_party",
+    wpCarId: v.wpCarId,
+    dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null,
+    isTruck: v.isTruck,
   }));
 
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-5">
       <h1 className="text-2xl font-bold tracking-tight">Nuevo alquiler manual</h1>
-      <RentalForm action={createRental} vehicles={options} placeOptions={placeOptions} initial={initial} />
+      <RentalForm action={createRental} vehicles={options} placeOptions={placeOptions} priceCatalog={priceCatalog} initial={initial} />
     </div>
   );
 }

@@ -10,6 +10,10 @@ import { setConversationRental } from "@/lib/whatsapp/conversations";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap";
 import { rentalSchema, zodFieldErrors, type FormState } from "./schemas";
+import { parseAmount } from "@/lib/competitor-prices/quote-input";
+import { quoteBillableDays } from "@/lib/quote-estimate";
+import { parseExtraChoices, resolveExtras } from "@/lib/rental-price";
+import { getWebExtras } from "@/lib/rental-price-catalog";
 
 export async function createRental(
   _prev: FormState,
@@ -89,6 +93,11 @@ export async function createRental(
     }
   }
 
+  // Precio (v206): se guarda como el de una orden de la web (`booking_*`), así
+  // la entrega lo precarga igual. El total = alquiler + traslado + extras.
+  const price = await bookingPriceFromForm(formData, startAt, endAt, thirdParty);
+  if ("error" in price) return { error: price.error, fieldErrors: { [price.field]: price.error } };
+
   const conversationId = String(formData.get("conversationId") ?? "");
   const teamNote = String(formData.get("teamNote") ?? "").trim();
   const rental = await prisma.rental.create({
@@ -106,8 +115,10 @@ export async function createRental(
       endAt,
       // Los lugares solo se piden en autos de terceros; en los propios los
       // trae VikRentCar (o se corrigen después desde el detalle).
-      bookingPickupPlace: thirdParty ? parsed.data.pickupPlace ?? null : null,
-      bookingReturnPlace: thirdParty ? parsed.data.returnPlace ?? null : null,
+      // En los propios, los de la web que eligió en «Precio» (v206).
+      bookingPickupPlace: thirdParty ? parsed.data.pickupPlace ?? null : price.pickupPlace,
+      bookingReturnPlace: thirdParty ? parsed.data.returnPlace ?? null : price.returnPlace,
+      ...price.data,
       language: parsed.data.language,
       origin: "manual",
       status: "reserved",
@@ -131,4 +142,60 @@ export async function createRental(
 
   revalidatePath("/rentals");
   redirect(`/rentals/${rental.id}`);
+}
+
+type BookingPrice =
+  | {
+      pickupPlace: string | null;
+      returnPlace: string | null;
+      data: {
+        bookingDays?: number;
+        bookingPricePerDay?: number;
+        bookingTotal?: number;
+        bookingAccessories?: string | null;
+        bookingAccessoriesAmount?: number | null;
+        bookingInsuranceUpgrade?: boolean;
+      };
+    }
+  | { error: string; field: string };
+
+/** Lee la sección «Precio» del alta. Sin alquiler, traslado ni extras, no guarda precio. */
+async function bookingPriceFromForm(
+  formData: FormData,
+  startAt: Date,
+  endAt: Date,
+  thirdParty: boolean,
+): Promise<BookingPrice> {
+  const text = (key: string) => String(formData.get(key) ?? "").trim();
+  const money = (key: string): number | null | "invalid" => {
+    const raw = text(key);
+    if (!raw) return null;
+    const n = parseAmount(raw);
+    return n == null || n < 0 ? "invalid" : n;
+  };
+  const rent = money("rentAmount");
+  if (rent === "invalid") return { error: "Revisá el precio del alquiler.", field: "rentAmount" };
+  const fee = thirdParty ? null : money("deliveryFee");
+  if (fee === "invalid") return { error: "Revisá el costo del traslado.", field: "deliveryFee" };
+
+  const days = quoteBillableDays(startAt, endAt);
+  const choices = parseExtraChoices(formData.get("extras"));
+  const extras = choices.length > 0 ? resolveExtras(choices, await getWebExtras(), days) : null;
+  const pickupPlace = thirdParty ? null : text("pickupPlaceName") || null;
+  const returnPlace = thirdParty ? null : text("returnPlaceName") || null;
+
+  const total = Math.round((rent ?? 0) + (fee ?? 0) + (extras?.total ?? 0));
+  if (total <= 0 && !extras?.insuranceUpgrade) return { pickupPlace, returnPlace, data: {} };
+  return {
+    pickupPlace,
+    returnPlace,
+    data: {
+      bookingDays: days,
+      ...(rent != null && rent > 0 ? { bookingPricePerDay: Math.round((rent / days) * 100) / 100 } : {}),
+      bookingTotal: total,
+      bookingAccessories: extras?.accessoriesDesc ?? null,
+      bookingAccessoriesAmount: extras?.accessoriesAmount ?? null,
+      bookingInsuranceUpgrade: extras?.insuranceUpgrade ?? false,
+    },
+  };
 }
