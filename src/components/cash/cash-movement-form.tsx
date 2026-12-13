@@ -41,6 +41,8 @@ export function CashMovementForm({
   roomBookingOptions,
   expenseCategories,
   accountIds,
+  checkOnly = false,
+  defaultAccountId,
 }: {
   mode: "income" | "expense";
   onCancel: () => void;
@@ -53,11 +55,19 @@ export function CashMovementForm({
    * primero y después sus subcuentas. Sin esto, se elige entre todas.
    */
   accountIds?: string[];
+  /**
+   * Solo cheques diferidos (v209, página Cheques): egreso que arranca como
+   * cheque, sin la casilla para destildarlo.
+   */
+  checkOnly?: boolean;
+  /** Cuenta preelegida (no fija): la del filtro de la página de Cheques. */
+  defaultAccountId?: string;
 }) {
   const fixedAccounts = accountIds
     ? accountIds.flatMap((id) => paymentMethods.filter((m) => m.id === id))
     : null;
-  const defaultPaymentMethodId = fixedAccounts?.[0]?.id ?? "";
+  const defaultPaymentMethodId =
+    fixedAccounts?.[0]?.id ?? paymentMethods.find((m) => m.id === defaultAccountId)?.id ?? "";
   const [paymentMethodId, setPaymentMethodId] = useState(defaultPaymentMethodId);
   const [recipientPaymentMethodId, setRecipientPaymentMethodId] = useState("");
   const [currency, setCurrency] = useState<Currency>("ars");
@@ -75,7 +85,7 @@ export function CashMovementForm({
   const dateCheck = resolveMovementDate(date);
   // Pagado con cheque diferido (v205), solo en un egreso: la Fecha pasa a ser
   // la de emisión y se suma la de cobro (o varios cheques, en cuotas).
-  const [isCheck, setIsCheck] = useState(false);
+  const [isCheck, setIsCheck] = useState(checkOnly);
   const [checkMode, setCheckMode] = useState<CheckMode>("single");
   const [checkNumber, setCheckNumber] = useState("");
   const [debitDate, setDebitDate] = useState("");
@@ -132,7 +142,7 @@ export function CashMovementForm({
     setCategoryId("");
     setSkipCommission(false);
     setDate(todayKey);
-    setIsCheck(false);
+    setIsCheck(checkOnly);
     setCheckMode("single");
     setCheckNumber("");
     setDebitDate("");
@@ -148,7 +158,7 @@ export function CashMovementForm({
           {createdChecks} cheques agregados. Cada uno resta del saldo en su fecha de cobro.
         </p>
         <div className="flex gap-2">
-          {canApprove && (
+          {canApprove && !checkOnly && (
             <Link
               href="/caja/cheques"
               className="flex h-11 flex-1 items-center justify-center rounded-lg border border-foreground/15 text-sm font-medium"
@@ -171,7 +181,7 @@ export function CashMovementForm({
     return (
       <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
         <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-          {mode === "income" ? "Ingreso" : "Egreso"} agregado correctamente.
+          {checkOnly ? "Cheque" : mode === "income" ? "Ingreso" : "Egreso"} agregado correctamente.
         </p>
         <div className="flex gap-2">
           <Button type="button" variant="secondary" className="flex-1" onClick={() => setDetailOpen(true)}>
@@ -199,7 +209,9 @@ export function CashMovementForm({
   return (
     <form action={submit} className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">{mode === "income" ? "Nuevo ingreso" : "Nuevo egreso"}</h2>
+        <h2 className="text-sm font-semibold">
+          {checkOnly ? "Nuevo cheque diferido" : mode === "income" ? "Nuevo ingreso" : "Nuevo egreso"}
+        </h2>
         <button type="button" onClick={onCancel} className="text-xs text-foreground/50">
           Cancelar
         </button>
@@ -236,21 +248,25 @@ export function CashMovementForm({
       <input type="hidden" name="date" value={date} />
       {mode === "expense" && (
         <>
-          <label className="flex items-start gap-2 text-sm text-foreground/70">
-            <input
-              type="checkbox"
-              name="isCheck"
-              checked={isCheck}
-              onChange={(e) => toggleCheck(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-foreground/30"
-            />
-            <span>
-              Pagado con cheque diferido
-              <span className="block text-xs text-foreground/50">
-                Resta del saldo de la cuenta recién en la fecha de cobro. Hasta entonces queda pendiente de débito.
+          {checkOnly ? (
+            <input type="hidden" name="isCheck" value="on" />
+          ) : (
+            <label className="flex items-start gap-2 text-sm text-foreground/70">
+              <input
+                type="checkbox"
+                name="isCheck"
+                checked={isCheck}
+                onChange={(e) => toggleCheck(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-foreground/30"
+              />
+              <span>
+                Pagado con cheque diferido
+                <span className="block text-xs text-foreground/50">
+                  Resta del saldo de la cuenta recién en la fecha de cobro. Hasta entonces queda pendiente de débito.
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+          )}
           {isCheck && (
             <CheckPaymentFields
               mode={checkMode}
@@ -391,7 +407,7 @@ export function CashMovementForm({
       {error && <p className="text-sm text-red-600">{error}</p>}
       {checkError && batch && checkRows.length > 0 && <p className="text-sm text-amber-700 dark:text-amber-400">{checkError}</p>}
       <SubmitButton pendingLabel="Guardando…" disabled={!paymentMethodId || !dateCheck.ok || checkError != null}>
-        {mode === "income" ? "Agregar ingreso" : batch ? (checkRows.length ? `Agregar ${checkRows.length} cheques` : "Agregar cheques") : "Agregar egreso"}
+        {mode === "income" ? "Agregar ingreso" : batch ? (checkRows.length ? `Agregar ${checkRows.length} cheques` : "Agregar cheques") : checkOnly ? "Agregar cheque" : "Agregar egreso"}
       </SubmitButton>
     </form>
   );

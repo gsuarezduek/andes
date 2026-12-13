@@ -56,7 +56,7 @@ export function ChecksBoard({ weeks, status, todayKey }: { weeks: CheckWeekView[
     return (
       <p className="rounded-lg border border-foreground/10 px-3 py-6 text-center text-sm text-foreground/50">
         {status === "pending"
-          ? "No hay cheques pendientes de débito. Se cargan desde «+ Egreso» → «Pagado con cheque diferido»."
+          ? "No hay cheques pendientes de débito. Cargalos con «+ Cargar cheque» o desde «+ Egreso» → «Pagado con cheque diferido»."
           : status === "debited"
             ? "Todavía no hay cheques debitados."
             : "No hay cheques anulados."}

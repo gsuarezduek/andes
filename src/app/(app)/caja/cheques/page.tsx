@@ -5,7 +5,9 @@ import { hasFinanceAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 import { ButtonLink } from "@/components/ui/button";
 import { CajaSectionNav } from "@/components/cash/caja-section-nav";
+import { CheckLauncher } from "@/components/cash/check-launcher";
 import { ChecksBoard, type CheckWeekView } from "@/components/cash/checks-board";
+import { getExpenseCategoryOptions } from "@/lib/commissions-sync";
 import { getChecks } from "@/lib/deferred-checks-server";
 import { groupChecksByWeek, weekLabel, type CheckStatus } from "@/lib/deferred-check";
 import { formatMoney } from "@/lib/contract";
@@ -28,6 +30,7 @@ const HISTORY_LIMIT = 300;
  * cobro con el total de cada una, y desde acá cambiar la fecha de cobro,
  * marcarlos como debitados en la fecha real o anularlos. Debitados y
  * anulados en sus pestañas. Admin, como Saldos: es la posición de plata.
+ * "+ Cargar cheque" (v209) abre el formulario de egreso con el cheque fijo.
  */
 export default async function ChecksPage({
   searchParams,
@@ -43,7 +46,7 @@ export default async function ChecksPage({
   const accountId = params.account || "";
   const now = new Date();
 
-  const [checks, accounts] = await Promise.all([
+  const [checks, accounts, paymentMethods, expenseCategories] = await Promise.all([
     getChecks({
       status,
       accountIds: accountId ? [accountId] : [],
@@ -62,6 +65,14 @@ export default async function ChecksPage({
       orderBy: { ordering: "asc" },
       select: { id: true, name: true },
     }),
+    // "+ Cargar cheque": los mismos medios que "+ Egreso" (el formulario deja
+    // solo las cuentas propias como origen del cheque).
+    prisma.paymentMethod.findMany({
+      where: { active: true, isBitcoin: false, ...(canSeeFinanceOnly ? {} : { financeOnly: false }) },
+      orderBy: { ordering: "asc" },
+      select: { id: true, name: true, requiresNote: true, ownership: true, parentId: true },
+    }),
+    getExpenseCategoryOptions(prisma),
   ]);
 
   // El cheque más su comisión: lo que el banco va a debitar ese día.
@@ -99,6 +110,12 @@ export default async function ChecksPage({
           debitó otro día, corregí la fecha.
         </p>
       </div>
+
+      <CheckLauncher
+        paymentMethods={paymentMethods}
+        expenseCategories={expenseCategories}
+        defaultAccountId={accountId || undefined}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
