@@ -93,4 +93,4 @@ Pedido del dueño: que la línea simplificada de alta muestre «Va a agenda», p
 - Chip **«Va a agenda»** después de Hoy/Mañana en `QuickAddTask`. Al prenderlo aparece al lado un campo de hora (con el foco puesto) y, si no había día elegido, se marca **Hoy**: la agenda exige fecha y hora, igual que en el formulario completo. Con la agenda prendida, Hoy/Mañana cambian de día pero no se apagan.
 - Sin hora, Enter no guarda y avisa «Elegí la hora para la agenda.» (el servidor valida lo mismo en `parseTaskForm`).
 - «Más opciones» lleva la agenda y la hora al formulario completo (`TaskDraft.scheduledTime`).
-- Sin migración. Verificado con Playwright a 375px contra la base local: chip, aviso sin hora, alta con «Hoy 15:30» que aparece en la Agenda del Home y pase a «Más opciones».
+- Sin migración. Verificado con Playwright a 375px contra la base local: chip, aviso sin hora, alta con «Hoy 15:30» que aparece en la Agenda del Home y pase a «Más opciones». **Desplegado** el 2026-12-13. Falta probarlo en un celular real.
