@@ -31,7 +31,7 @@ describe("extrasForVehicle", () => {
 });
 
 describe("resolveExtras", () => {
-  it("separa la mejora de seguro (flag) del resto (accesorios), por día y por cantidad", () => {
+  it("separa la mejora de seguro (flag), los packs de km y el resto (accesorios), por día y por cantidad", () => {
     const r = resolveExtras(
       [
         { wpId: 1, qty: 2 },
@@ -42,9 +42,11 @@ describe("resolveExtras", () => {
       3,
     );
     expect(r).toEqual({
-      accessoriesDesc: "200km autos ×2, Silla de bebé",
-      accessoriesAmount: 40000 + 15000,
+      accessoriesDesc: "Silla de bebé",
+      accessoriesAmount: 15000,
       insuranceUpgrade: true,
+      kmPacks: 2,
+      kmPackPrice: 20000,
       total: 40000 + 24000 + 15000,
     });
   });
@@ -60,7 +62,8 @@ describe("resolveExtras", () => {
       CATALOG,
       2,
     );
-    expect(r.accessoriesDesc).toBe("200km autos ×20");
+    expect(r.accessoriesDesc).toBeNull();
+    expect(r.kmPacks).toBe(20);
     expect(r.total).toBe(400000);
   });
 
@@ -73,6 +76,8 @@ describe("resolveExtras", () => {
       accessoriesDesc: null,
       accessoriesAmount: null,
       insuranceUpgrade: false,
+      kmPacks: null,
+      kmPackPrice: null,
       total: 0,
     });
   });

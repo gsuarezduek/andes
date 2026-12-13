@@ -441,6 +441,8 @@ function bookingFacts(b: RawBooking, optionals: RawOptional[] = []) {
     bookingAccessories: opt.accessoriesDesc,
     bookingAccessoriesAmount: opt.accessoriesAmount,
     bookingInsuranceUpgrade: opt.insuranceUpgrade,
+    bookingKmPacks: opt.kmPacks,
+    bookingKmPackPrice: opt.kmPackPrice,
     bookingPaymentMethod: b.paymentMethod,
     bookingCouponCode: b.couponCode,
     // Comprobantes subidos en la web (v177). Sin dato de la fuente, no se toca.

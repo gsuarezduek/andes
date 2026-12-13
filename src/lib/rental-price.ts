@@ -14,7 +14,7 @@ import { seasonsForDayAndCar, type SeasonRateRow } from "@/lib/season-days";
 import { estimateQuoteTotal, quoteBillableDays, quoteDaysBreakdown } from "@/lib/quote-estimate";
 import { longRentalTierFor, type LongRentalTier } from "@/lib/long-rental-discount";
 import { kmPackKind } from "@/lib/km-pack-web";
-import { isInsuranceUpgrade } from "@/lib/sync/optionals";
+import { isInsuranceUpgrade, kmPackTotals } from "@/lib/sync/optionals";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import type { LocationCatalog } from "@/lib/location-fees";
 
@@ -63,19 +63,22 @@ export function extraLineAmount(extra: WebExtra, qty: number, days: number): num
 }
 
 export type ResolvedExtras = {
-  /** Lo que se guarda en `bookingAccessories` (todo menos la mejora de seguro), o null. */
+  /** Lo que se guarda en `bookingAccessories` (todo menos la mejora de seguro y los packs de km), o null. */
   accessoriesDesc: string | null;
   /** Importe de esos accesorios, o null si no hay. */
   accessoriesAmount: number | null;
   insuranceUpgrade: boolean;
+  /** Packs de km (v209): van aparte para que la entrega los pase al contrato. */
+  kmPacks: number | null;
+  kmPackPrice: number | null;
   /** Todos los extras elegidos, seguro incluido (lo que suma al total). */
   total: number;
 };
 
 /**
  * Extras elegidos → datos de la reserva, igual que una orden de la web
- * (`resolveOptionals`): la mejora de seguro es un flag y el resto va como
- * accesorios con su importe. Los ids que no están en el catálogo se ignoran.
+ * (`resolveOptionals`): la mejora de seguro es un flag, los packs de km van
+ * aparte (cantidad y precio por pack) y el resto como accesorios con su importe. Los ids que no están en el catálogo se ignoran.
  */
 export function resolveExtras(choices: ExtraChoice[], catalog: WebExtra[], days: number): ResolvedExtras {
   const byId = new Map(catalog.map((o) => [o.wpId, o]));
@@ -83,6 +86,8 @@ export function resolveExtras(choices: ExtraChoice[], catalog: WebExtra[], days:
   let accessories = 0;
   let anyAccessory = false;
   let insuranceUpgrade = false;
+  let packs = 0;
+  let packsAmount = 0;
   let total = 0;
   const seen = new Set<number>();
   for (const c of choices) {
@@ -97,6 +102,11 @@ export function resolveExtras(choices: ExtraChoice[], catalog: WebExtra[], days:
       insuranceUpgrade = true;
       continue;
     }
+    if (kmPackKind(extra.name)) {
+      packs += qty;
+      packsAmount += amount;
+      continue;
+    }
     anyAccessory = true;
     desc.push(qty > 1 ? `${extra.name} ×${qty}` : extra.name);
     accessories += amount;
@@ -105,6 +115,7 @@ export function resolveExtras(choices: ExtraChoice[], catalog: WebExtra[], days:
     accessoriesDesc: desc.length > 0 ? desc.join(", ") : null,
     accessoriesAmount: anyAccessory ? accessories : null,
     insuranceUpgrade,
+    ...kmPackTotals(packs, packsAmount),
     total,
   };
 }

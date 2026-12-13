@@ -926,6 +926,11 @@ model Rental {
   // franquicia. Precargan las condiciones; el sync nunca pisa `pricing`.
   bookingAccessories        String?   @map("booking_accessories") @db.Text
   bookingAccessoriesAmount  Decimal?  @map("booking_accessories_amount") @db.Decimal(12, 2)
+  // Packs de km de la orden (opcionales "200km autos/camionetas"), aparte de
+  // los accesorios: la entrega los pasa a `pricing.kmPacks` para que la
+  // devolución sume esos km (v209). Precio = lo cobrado por pack.
+  bookingKmPacks            Int?      @map("booking_km_packs")
+  bookingKmPackPrice        Decimal?  @map("booking_km_pack_price") @db.Decimal(12, 2)
   bookingInsuranceUpgrade   Boolean   @default(false) @map("booking_insurance_upgrade")
   // Método de pago de VikRentCar (orders.idpayment, ej. "Transferencia de Banco",
   // "Stripe", "Mercado Pago"). Solo el nombre; el `paymentlog` (datos de tarjeta)

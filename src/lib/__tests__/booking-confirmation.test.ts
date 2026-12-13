@@ -32,6 +32,8 @@ function rental3427(overrides: Partial<ConfirmationRentalInput> = {}): Confirmat
     bookingPricePerDay: dec(100000),
     bookingAccessories: null,
     bookingAccessoriesAmount: null,
+    bookingKmPacks: null,
+    bookingKmPackPrice: null,
     bookingModel: "Renault Kwid Iconic 1.0",
     // Total de VikRentCar: alquiler + traslado − 10 % por días (Andes no guarda esas dos líneas).
     bookingTotal: dec(949500),
@@ -170,6 +172,28 @@ describe("buildConfirmationData", () => {
     // Sin pagos, Andes muestra el saldo como "—": la confirmación tampoco lo inventa.
     expect(d.paid).toBeNull();
     expect(d.balance).toBeNull();
+  });
+
+  it("antes de la entrega con packs de km aparte (v209): una línea de packs y otra de accesorios", () => {
+    const d = buildConfirmationData(
+      rental3427({
+        pricing: null,
+        bookingDays: 3,
+        bookingPricePerDay: dec(70000),
+        bookingKmPacks: 2,
+        bookingKmPackPrice: dec(20000),
+        bookingAccessories: "Silla de bebé",
+        bookingAccessoriesAmount: dec(15000),
+        bookingTotal: dec(265000),
+        bookingPaid: null,
+      }),
+      "es",
+    );
+    expect(d.priceLines.map((l) => [norm(l.label), norm(String(l.amount))])).toEqual([
+      ["Alquiler: 3 días × $ 70.000", "$ 210.000"],
+      ["Km adicionales: 2 × 200 km", "$ 40.000"],
+      ["Silla de bebé", "$ 15.000"],
+    ]);
   });
 
   it("reserva manual: código corto interno, pendiente y sin unidad", () => {

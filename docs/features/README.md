@@ -246,3 +246,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v206 — Alta de reserva manual con precio, lugares y extras de la web precargados y editables | [reservas](reservas.md) |
 | v207 — Precio del alta con el descuento del efectivo; la orden de la web toma el nombre nuevo del cliente | [reservas](reservas.md) |
 | v208 — Pestaña «Cheques» en la barra de Caja (al lado de Saldos, solo admin) | [caja-cuentas](caja-cuentas.md) |
+| v209 — Los packs de km de la reserva pasan a «Packs de KM» en la entrega (antes iban en accesorios) | [reservas](reservas.md) |

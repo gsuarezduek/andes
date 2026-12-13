@@ -75,6 +75,8 @@ export async function mergeDuplicateRental(duplicateId: string, targetId: string
         bookingReturnPlace: target.bookingReturnPlace ?? duplicate.bookingReturnPlace,
         bookingAccessories: target.bookingAccessories ?? duplicate.bookingAccessories,
         bookingAccessoriesAmount: target.bookingAccessoriesAmount ?? duplicate.bookingAccessoriesAmount,
+        bookingKmPacks: target.bookingKmPacks ?? duplicate.bookingKmPacks,
+        bookingKmPackPrice: target.bookingKmPackPrice ?? duplicate.bookingKmPackPrice,
         bookingInsuranceUpgrade: target.bookingInsuranceUpgrade || duplicate.bookingInsuranceUpgrade,
         bookingPaymentMethod: target.bookingPaymentMethod ?? duplicate.bookingPaymentMethod,
         bookingCouponCode: target.bookingCouponCode ?? duplicate.bookingCouponCode,

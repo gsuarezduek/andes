@@ -30,53 +30,37 @@ describe("isInsuranceUpgrade", () => {
   });
 });
 
+const NONE = { accessoriesDesc: null, accessoriesAmount: null, kmPacks: null, kmPackPrice: null };
+
 describe("resolveOptionals", () => {
   it("mejora de seguro es flag, no accesorio", () => {
-    expect(resolveOptionals("5:1;", CATALOG, 3)).toEqual({
+    expect(resolveOptionals("5:1;", CATALOG, 3)).toEqual({ ...NONE, insuranceUpgrade: true });
+  });
+
+  it("pack de km → cantidad y precio por pack, no accesorio (v209)", () => {
+    expect(resolveOptionals("4:1;", CATALOG, 5)).toEqual({ ...NONE, insuranceUpgrade: false, kmPacks: 1, kmPackPrice: 20000 });
+  });
+
+  it("mezcla: seguro (flag) + km (packs) + otro opcional (accesorio)", () => {
+    const catalog = [...CATALOG, { id: 6, name: "Silla de bebé", cost: 5000, perDay: true, hasMany: true }];
+    expect(resolveOptionals("4:1;5:1;6:1;", catalog, 4)).toEqual({
       insuranceUpgrade: true,
-      accessoriesDesc: null,
-      accessoriesAmount: null,
-    });
-  });
-
-  it("pack de km fijo → accesorio con importe (no por día)", () => {
-    expect(resolveOptionals("4:1;", CATALOG, 5)).toEqual({
-      insuranceUpgrade: false,
-      accessoriesDesc: "200km extras autos",
+      accessoriesDesc: "Silla de bebé",
       accessoriesAmount: 20000,
+      kmPacks: 1,
+      kmPackPrice: 20000,
     });
   });
 
-  it("mezcla: seguro (flag) + km (accesorio)", () => {
-    expect(resolveOptionals("4:1;5:1;", CATALOG, 4)).toEqual({
-      insuranceUpgrade: true,
-      accessoriesDesc: "200km extras autos",
-      accessoriesAmount: 20000,
-    });
+  it("cantidad > 1 suma packs", () => {
+    expect(resolveOptionals("3:2;", CATALOG, 3)).toEqual({ ...NONE, insuranceUpgrade: false, kmPacks: 2, kmPackPrice: 23000 });
   });
 
-  it("cantidad > 1 se refleja en descripción e importe", () => {
-    expect(resolveOptionals("3:2;", CATALOG, 3)).toEqual({
-      insuranceUpgrade: false,
-      accessoriesDesc: "200km extra camionetas ×2",
-      accessoriesAmount: 46000,
-    });
-  });
-
-  it("por-día: mejora sería cost×días si fuera accesorio; ids desconocidos se ignoran", () => {
-    // id 99 no existe → ignorado; queda solo el pack fijo.
-    expect(resolveOptionals("99:1;4:1;", CATALOG, 10)).toEqual({
-      insuranceUpgrade: false,
-      accessoriesDesc: "200km extras autos",
-      accessoriesAmount: 20000,
-    });
+  it("ids desconocidos se ignoran", () => {
+    expect(resolveOptionals("99:1;4:1;", CATALOG, 10)).toEqual({ ...NONE, insuranceUpgrade: false, kmPacks: 1, kmPackPrice: 20000 });
   });
 
   it("sin opcionales → todo vacío", () => {
-    expect(resolveOptionals(null, CATALOG, 3)).toEqual({
-      insuranceUpgrade: false,
-      accessoriesDesc: null,
-      accessoriesAmount: null,
-    });
+    expect(resolveOptionals(null, CATALOG, 3)).toEqual({ ...NONE, insuranceUpgrade: false });
   });
 });

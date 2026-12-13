@@ -44,6 +44,8 @@ export const CONFIRMATION_RENTAL_SELECT = {
   bookingPricePerDay: true,
   bookingAccessories: true,
   bookingAccessoriesAmount: true,
+  bookingKmPacks: true,
+  bookingKmPackPrice: true,
   bookingModel: true,
   bookingTotal: true,
   bookingPaid: true,
@@ -69,6 +71,8 @@ export type ConfirmationRentalInput = Pick<
   | "bookingPricePerDay"
   | "bookingAccessories"
   | "bookingAccessoriesAmount"
+  | "bookingKmPacks"
+  | "bookingKmPackPrice"
   | "bookingModel"
   | "bookingTotal"
   | "bookingPaid"
@@ -149,6 +153,14 @@ export function buildConfirmationData(rental: ConfirmationRentalInput, locale: C
       }
       for (const e of extensions) lines.push({ label: t.extensionLine(e.extraDays), amount: e.amount });
     } else {
+      // Packs de km de la reserva (v209): antes iban dentro de los accesorios.
+      const packPrice = num(rental.bookingKmPackPrice);
+      if (rental.bookingKmPacks != null && rental.bookingKmPacks > 0 && packPrice != null && packPrice > 0) {
+        lines.push({
+          label: t.kmPacksLine(rental.bookingKmPacks, KM_PACK_SIZE),
+          amount: roundMoney(rental.bookingKmPacks * packPrice),
+        });
+      }
       const acc = num(rental.bookingAccessoriesAmount);
       if (acc != null && acc > 0) lines.push({ label: rental.bookingAccessories?.trim() || t.extras, amount: acc });
     }

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
 import { formatDateTime, formatDateInput } from "@/lib/datetime";
-import { deductibleConditions, deductiblesFor, kmPackPriceFor, type RentalPayment } from "@/lib/contract";
+import { KM_PACK_MAX, deductibleConditions, deductiblesFor, kmPackPriceFor, type RentalPayment } from "@/lib/contract";
 import { InspectionWizard } from "@/components/inspection/inspection-wizard";
 import { getCurrentContract } from "@/lib/contract-version";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
@@ -101,14 +101,20 @@ export default async function HandoverPage({
   preset("kmPerDay", conditions?.kmPerDay);
   preset("extraKmRate", conditions?.extraKmRate ? Number(conditions.extraKmRate) : null);
   preset("extraHourPercent", conditions?.extraHourPercent);
+  // Packs de km que compró en la reserva (v209): cantidad y lo que pagó por
+  // pack, así la devolución le suma esos km. Sin packs, el precio de Condiciones.
+  const bookedPacks = rental.bookingKmPacks != null && rental.bookingKmPacks > 0 ? Math.min(rental.bookingKmPacks, KM_PACK_MAX) : null;
+  preset("kmPacks", bookedPacks);
   preset(
     "kmPackPrice",
-    kmPackPriceFor(rental.vehicle?.isTruck ?? false, {
-      kmPackPrice: conditions?.kmPackPrice ? Number(conditions.kmPackPrice) : null,
-      kmPackPriceTruck: conditions?.kmPackPriceTruck ? Number(conditions.kmPackPriceTruck) : null,
-    }),
+    bookedPacks && rental.bookingKmPackPrice != null
+      ? Number(rental.bookingKmPackPrice)
+      : kmPackPriceFor(rental.vehicle?.isTruck ?? false, {
+          kmPackPrice: conditions?.kmPackPrice ? Number(conditions.kmPackPrice) : null,
+          kmPackPriceTruck: conditions?.kmPackPriceTruck ? Number(conditions.kmPackPriceTruck) : null,
+        }),
   );
-  // Accesorios (packs de km de VikRentCar) → importe.
+  // Accesorios (silla de bebé, etc.; los packs de km van aparte) → importe.
   preset("accessoriesAmount", rental.bookingAccessoriesAmount ? Number(rental.bookingAccessoriesAmount) : null);
   // Franquicia: la reducida si la reserva trae mejora de seguro; si no, la
   // estándar — la de camionetas si el auto es camioneta (ver deductiblesFor).

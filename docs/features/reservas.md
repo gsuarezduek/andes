@@ -132,3 +132,12 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - **Revisado, sin cambios:** las órdenes de Andes van sin email (`custmail` vacío). El recordatorio automático de VikRentCar (`cronjobs/email_reminder.php`) saltea las órdenes sin email, y el plugin no dispara el email de confirmación (lo manda VikRentCar solo cuando la reserva entra por su propio flujo). Al cliente le llega lo de Andes: el PDF de confirmación (v173) y las actas.
 - Sin migración. **Verificado:** tsc, lint, build y 1750 tests (+2 en `rental-price.test.ts`, +2 en `rental-web-hold/server.test.ts`). En local a 375px: $255.000 → «$229.500 pagando todo con Efectivo (−10 %…)». El cambio de nombre se probó con tests, no contra WordPress.
 - **Desplegado en Railway el 13/12/2026** (deploy de `d1e037c`).
+
+## v209 — Los packs de km de la reserva pasan al contrato de la entrega
+
+- **Problema:** los packs de km comprados en la web (o elegidos en el alta manual, v206) quedaban mezclados en «Accesorios». La entrega no los cargaba en «Packs de KM», y la devolución no sumaba esos km: si el empleado no los cargaba a mano, se le cobraban como excedente.
+- **Ahora:** las órdenes de la web y el alta manual guardan los packs aparte, en `Rental.bookingKmPacks` (cantidad) y `bookingKmPackPrice` (lo cobrado por pack). Los separa `kmPackKind` en `resolveOptionals` (sync) y `resolveExtras` (alta). «Accesorios» queda para el resto (silla de bebé, etc.).
+- **Entrega:** precarga «Packs de KM» con esa cantidad (tope 20) y el precio por pack que pagó el cliente. Sin packs, sigue el precio de Condiciones. El total no cambia: lo que cambia es que el acta y la confirmación los muestran como «Km adicionales» en vez de accesorio, y la devolución suma los km.
+- También: el detalle muestra «N packs de KM (+N km)» en «Extras»; la confirmación PDF antes de la entrega tiene una línea de packs; la fusión de duplicados copia los dos campos.
+- Las reservas de la web ya importadas se corrigen solas en el próximo sync. Las ya entregadas no cambian (su contrato está guardado).
+- Migración `booking_km_packs` (dos columnas nullable). **Verificado:** tsc, build y 1751 tests (`optionals`, `rental-price`, `booking-confirmation`). **Sin prueba en el navegador:** la base local quedó vacía por otro proceso (sin usuarios ni autos) y no se la volvió a cargar.

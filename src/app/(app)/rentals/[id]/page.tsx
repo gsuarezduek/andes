@@ -10,7 +10,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { SectionTitle } from "@/components/ui/section-title";
 import { rentalOriginLabels } from "@/lib/labels";
 import { rentalStatusDisplay } from "@/lib/rental-ui";
-import { formatArs, type ContractPricing } from "@/lib/contract";
+import { KM_PACK_SIZE, formatArs, type ContractPricing } from "@/lib/contract";
 import { env } from "@/lib/env";
 import { vikrentcarOrderUrl } from "@/lib/vikrentcar";
 import { ExternalLinkIcon } from "@/components/ui/icons";
@@ -449,7 +449,13 @@ export default async function RentalDetailPage({
                   balance={balance}
                   fromWeb={rental.origin === "vikrentcar"}
                   extras={
-                    [rental.bookingAccessories, rental.bookingInsuranceUpgrade ? "Mejora de seguro" : null]
+                    [
+                      rental.bookingKmPacks
+                        ? `${rental.bookingKmPacks} ${rental.bookingKmPacks === 1 ? "pack" : "packs"} de KM (+${(rental.bookingKmPacks * KM_PACK_SIZE).toLocaleString("es-AR")} km)`
+                        : null,
+                      rental.bookingAccessories,
+                      rental.bookingInsuranceUpgrade ? "Mejora de seguro" : null,
+                    ]
                       .filter(Boolean)
                       .join(", ") || null
                   }

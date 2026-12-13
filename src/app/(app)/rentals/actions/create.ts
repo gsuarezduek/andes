@@ -155,6 +155,8 @@ type BookingPrice =
         bookingAccessories?: string | null;
         bookingAccessoriesAmount?: number | null;
         bookingInsuranceUpgrade?: boolean;
+        bookingKmPacks?: number | null;
+        bookingKmPackPrice?: number | null;
       };
     }
   | { error: string; field: string };
@@ -196,6 +198,8 @@ async function bookingPriceFromForm(
       bookingAccessories: extras?.accessoriesDesc ?? null,
       bookingAccessoriesAmount: extras?.accessoriesAmount ?? null,
       bookingInsuranceUpgrade: extras?.insuranceUpgrade ?? false,
+      bookingKmPacks: extras?.kmPacks ?? null,
+      bookingKmPackPrice: extras?.kmPackPrice ?? null,
     },
   };
 }
