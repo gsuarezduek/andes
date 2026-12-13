@@ -123,3 +123,4 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - Sin migración. **Verificado:** tsc, lint, build y 1746 tests (14 nuevos en `rental-price.test.ts`). En local a 375px con Playwright y opcionales de prueba: alquiler 9 × $85.000 − 10 %, traslado al aeropuerto $27.500, extras por día y por cantidad, −5 % por transferencia, alquiler editado que no se pisa al cambiar fechas, rechazo por choque sin perder los lugares, alta sin auto, detalle y precarga de la entrega. Datos de prueba borrados.
 - **Sin probar con datos reales:** en local no hay opcionales sincronizados. Si la silla de bebé no está cargada como opcional en VikRentCar, no aparece.
 - Los packs de km se guardan como accesorio, igual que en las reservas de la web. La entrega no los pasa todavía al campo «Packs de KM» del contrato.
+- **Desplegado en Railway el 13/12/2026** (deploy de `3a7a071`).
