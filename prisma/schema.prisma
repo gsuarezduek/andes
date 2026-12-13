@@ -1864,6 +1864,25 @@ model CashMovement {
   // posterior (monto, cuenta) tampoco la genere. Ver `syncExpenseCommission`.
   skipCommission Boolean @default(false) @map("skip_commission")
 
+  // Cheque diferido (v205), solo egresos de una cuenta propia. `createdAt`
+  // sigue siendo la fecha del gasto (emisión: Movimientos y Reportes);
+  // `debitDate` es cuándo el banco lo debita, y es la fecha que usa el saldo
+  // de la cuenta: hasta ese día queda «Pendiente de débito» y no resta del
+  // saldo real ni del esperado de un arqueo. La comisión automática de un
+  // cheque lleva también `debitDate` (y `createdAt` en esa misma fecha).
+  // Estado: anulado si `checkVoidedAt` (el movimiento queda eliminado);
+  // debitado si `debitDate` ya llegó; si no, pendiente. Ver
+  // `src/lib/deferred-check.ts`.
+  isCheck              Boolean   @default(false) @map("is_check")
+  checkNumber          String?   @map("check_number")
+  debitDate            DateTime? @map("debit_date")
+  // «Marcar como debitado» con la fecha real (sin esto pasa solo a debitado
+  // al llegar `debitDate`). Nombre congelado, sin FK.
+  debitConfirmedAt     DateTime? @map("debit_confirmed_at")
+  debitConfirmedByName String?   @map("debit_confirmed_by_name")
+  checkVoidedAt        DateTime? @map("check_voided_at")
+  checkVoidReason      String?   @map("check_void_reason") @db.Text
+
   guaranteeSourceId String?        @map("guarantee_source_id")
   guaranteeSource   CashMovement?  @relation("GuaranteeDerivative", fields: [guaranteeSourceId], references: [id])
   guaranteeDerived  CashMovement[] @relation("GuaranteeDerivative")
@@ -1934,6 +1953,7 @@ model CashMovement {
   @@index([guaranteeSourceId])
   @@index([commissionSourceId])
   @@index([needsInvoice, invoicedAt])
+  @@index([debitDate])
   @@map("cash_movements")
 }
 

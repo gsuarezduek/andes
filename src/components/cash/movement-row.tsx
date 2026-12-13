@@ -19,6 +19,7 @@ import { ChangeRequestBox } from "@/components/cash/change-request-box";
 import { InvoiceRequestControl } from "@/components/cash/invoice-request-control";
 import type { CashMovementRow as CashMovementRowData } from "@/lib/cash";
 import type { Currency } from "@/lib/currency";
+import { CHECK_STATUS_LABELS } from "@/lib/deferred-check";
 
 type PaymentMethodOption = { id: string; name: string; requiresNote?: boolean; ownership: PaymentMethodOwnership };
 type ExpenseCategoryOption = { id: string; name: string };
@@ -69,6 +70,7 @@ export function MovementRow({
           <p className="mt-0.5 truncate text-xs text-foreground/50">
             {movement.paymentMethodName} · {formatDateTime(movement.createdAt)}
           </p>
+          {movement.debitDate && <DebitBadge movement={movement} />}
         </div>
         <span className={`shrink-0 font-semibold ${amountToneClass}`}>
           {formatMoney(movement.amount, movement.currency)}
@@ -85,6 +87,24 @@ export function MovementRow({
         onClose={() => setOpen(false)}
       />
     </li>
+  );
+}
+
+/**
+ * Cheque diferido (v205) o su comisión: cuándo lo debita el banco. Pendiente
+ * en ámbar (todavía no restó del saldo), debitado en gris.
+ */
+function DebitBadge({ movement }: { movement: CashMovementRowData }) {
+  const pending = movement.pendingDebit;
+  const label = movement.isCheck ? `Cheque${movement.checkNumber ? ` N° ${movement.checkNumber}` : ""}` : "Comisión del cheque";
+  return (
+    <span
+      className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-medium ${
+        pending ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-foreground/10 text-foreground/60"
+      }`}
+    >
+      {label} · {pending ? "se debita" : "debitado"} el {formatDate(movement.debitDate!)}
+    </span>
   );
 }
 
@@ -172,6 +192,27 @@ export function MovementDetailModal({
                 />
               )}
               {movement.categoryName && <DetailRow label="Categoría" value={movement.categoryName} />}
+              {movement.isCheck && movement.debitDate && (
+                <>
+                  <DetailRow label="Pagado con" value={`Cheque diferido${movement.checkNumber ? ` N° ${movement.checkNumber}` : ""}`} />
+                  <DetailRow label="Fecha de emisión" value={`${formatDate(movement.createdAt)} (la del gasto, Reportes)`} />
+                  <DetailRow label="Fecha de cobro" value={`${formatDate(movement.debitDate)} (la del saldo de la cuenta)`} />
+                  <DetailRow
+                    label="Estado"
+                    value={
+                      movement.checkStatus
+                        ? CHECK_STATUS_LABELS[movement.checkStatus] +
+                          (movement.debitConfirmedAt
+                            ? ` · confirmado por ${movement.debitConfirmedByName ?? "—"} el ${formatDate(movement.debitConfirmedAt)}`
+                            : "")
+                        : "—"
+                    }
+                  />
+                </>
+              )}
+              {!movement.isCheck && movement.debitDate && (
+                <DetailRow label="Fecha de cobro" value={`${formatDate(movement.debitDate)} (sigue al cheque que la originó)`} />
+              )}
               {movement.isCommission && (
                 <DetailRow label="Generado por" value="Comisión automática de un ingreso" />
               )}
@@ -225,7 +266,8 @@ export function MovementDetailModal({
               )}
               {movement.recordedAt ? (
                 <>
-                  <DetailRow label="Fecha" value={formatDate(movement.createdAt)} />
+                  {/* En un cheque ya está como «Fecha de emisión». */}
+                  {!movement.isCheck && <DetailRow label="Fecha" value={formatDate(movement.createdAt)} />}
                   <DetailRow
                     label="Cargado por"
                     value={`${movement.createdByName}${viaAgent} · ${formatDateTime(movement.recordedAt)}`}

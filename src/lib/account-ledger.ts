@@ -5,6 +5,7 @@ import type { CashCountItem } from "@/lib/cash-count-queries";
 import type { CashMovementRow } from "@/lib/cash";
 import type { AccountTransferRow } from "@/lib/account-transfers-queries";
 import type { FundMovementRow } from "@/lib/investment-funds-queries";
+import { balanceDate, isDebited } from "@/lib/deferred-check";
 
 /**
  * Una línea del historial mensual de una cuenta propia (`/caja/saldos/[id]`):
@@ -34,7 +35,9 @@ export function isLedgerEntryIn(e: AccountLedgerEntry): boolean {
  * (sale y entra), así el mes no cambia. Los arqueos con un ajuste vigente
  * suman una línea por moneda ajustada, en la fecha del arqueo; los
  * rendimientos de fondos (`fundMovements`, solo se toman los `yield`), una
- * línea cada uno. Pura y testeable.
+ * línea cada uno. Un cheque diferido (v205) va en su fecha de cobro, que es
+ * cuando mueve el saldo de la cuenta, y no aparece mientras esté pendiente de
+ * débito (`now`). Pura y testeable.
  */
 export function buildAccountLedgerEntries(
   movements: CashMovementRow[],
@@ -42,9 +45,12 @@ export function buildAccountLedgerEntries(
   accountIds: string[],
   counts: CashCountItem[] = [],
   fundMovements: FundMovementRow[] = [],
+  now: Date = new Date(),
 ): AccountLedgerEntry[] {
   const ids = new Set(accountIds);
-  const entries: AccountLedgerEntry[] = movements.map((m) => ({ kind: "movement", createdAt: m.createdAt, movement: m }));
+  const entries: AccountLedgerEntry[] = movements
+    .filter((m) => isDebited(m, now))
+    .map((m) => ({ kind: "movement", createdAt: balanceDate(m), movement: m }));
   for (const t of transfers) {
     if (t.fromAccountId !== null && ids.has(t.fromAccountId)) {
       entries.push({ kind: "transfer", createdAt: t.createdAt, direction: "out", transfer: t });

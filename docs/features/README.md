@@ -242,3 +242,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v202 — Tareas rediseñadas: círculo con «Deshacer», alta rápida de una línea, filtros que filtran al tocar, detalle en ventana, agrupar por persona/vehículo y «Hecha por» en el historial | [tareas-equipo](tareas-equipo.md) |
 | v203 — Tareas: chip «Va a agenda» con su hora en el alta rápida | [tareas-equipo](tareas-equipo.md) |
 | v204 — Alta de reserva: la devolución arranca en la fecha del retiro | [reservas](reservas.md) |
+| v205 — Cheques diferidos: el egreso resta del saldo en la fecha de cobro (pendiente hasta entonces), saldo proyectado en Saldos, vista «Cheques diferidos» con totales semanales, cuotas y herramientas MCP | [caja-cuentas](caja-cuentas.md) |

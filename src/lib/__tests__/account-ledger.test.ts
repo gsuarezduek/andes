@@ -68,6 +68,23 @@ describe("buildAccountLedgerEntries", () => {
     );
     expect(entries.map((e) => (e.kind === "transfer" ? e.direction : ""))).toEqual(["out", "in"]);
   });
+
+  it("un cheque diferido va en su fecha de cobro y no aparece mientras esté pendiente (v205)", () => {
+    const check = (id: string, debit: string) =>
+      ({ ...movement(id, "expense", 500, at("2026-12-01T12:00:00Z")), isCheck: true, debitDate: at(debit) }) as CashMovementRow;
+    const entries = buildAccountLedgerEntries(
+      [check("debitado", "2026-12-11T03:00:00Z"), check("pendiente", "2026-12-20T03:00:00Z"), movement("m", "income", 1, at("2026-12-05T12:00:00Z"))],
+      [],
+      ["a"],
+      [],
+      [],
+      at("2026-12-13T13:00:00Z"),
+    );
+    expect(entries.map((e) => (e.kind === "movement" ? [e.movement.id, e.createdAt.toISOString()] : null))).toEqual([
+      ["debitado", "2026-12-11T03:00:00.000Z"],
+      ["m", "2026-12-05T12:00:00.000Z"],
+    ]);
+  });
 });
 
 describe("accountLedgerTotals", () => {

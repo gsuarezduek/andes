@@ -7,6 +7,7 @@ import {
   type ResolvedCommissionConfig,
 } from "@/lib/commissions";
 import { formatMoney } from "@/lib/contract";
+import { formatDate } from "@/lib/datetime";
 import type { Currency } from "@/lib/currency";
 
 type Tx = Prisma.TransactionClient;
@@ -52,8 +53,12 @@ const DESCRIPTION_MAX = 500;
 
 // `createdAt`: la comisión toma la fecha del movimiento que la origina (que
 // puede estar cargado con otra fecha que la de hoy, v163), así cae en el mismo
-// día/mes en Caja y Reportes.
-type CommissionSource = { description: string; amount: number; currency: Currency; createdAt: Date };
+// día/mes en Caja y Reportes. Un cheque diferido (v205) la genera en su fecha
+// de cobro: la comisión lleva `debitDate` y `createdAt` en ese día, y queda
+// pendiente de débito junto con el cheque.
+type CommissionSource = { description: string; amount: number; currency: Currency; createdAt: Date; debitDate: Date | null };
+
+const sameTime = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
 
 /**
  * `createIfMissing: false` (v190): desde una edición, la comisión que ya
@@ -111,7 +116,8 @@ async function applyCommission(
         categoryId: category?.id ?? null,
         categoryName: category?.name ?? null,
         commissionSourceId: sourceId,
-        createdAt: source.createdAt,
+        createdAt: source.debitDate ?? source.createdAt,
+        debitDate: source.debitDate,
         createdById: actor.id,
         createdByName: actor.name,
       },
@@ -134,6 +140,16 @@ async function applyCommission(
   if ((existing.categoryId ?? null) !== (category?.id ?? null)) {
     changes.push({ field: "Categoría", from: existing.categoryName ?? "—", to: category?.name ?? "—" });
   }
+  // Solo si el origen es un cheque (o lo era): la comisión sigue a su fecha de
+  // cobro. Un movimiento común (sin `debitDate`) nunca le cambia la fecha.
+  const debitChanged = !sameTime(existing.debitDate, source.debitDate);
+  if (debitChanged) {
+    changes.push({
+      field: "Fecha de cobro",
+      from: existing.debitDate ? formatDate(existing.debitDate) : "—",
+      to: source.debitDate ? formatDate(source.debitDate) : "—",
+    });
+  }
   if (changes.length === 0) return;
 
   await tx.cashMovement.update({
@@ -145,6 +161,7 @@ async function applyCommission(
       paymentMethodName: method.name,
       categoryId: category?.id ?? null,
       categoryName: category?.name ?? null,
+      ...(debitChanged ? { debitDate: source.debitDate, createdAt: source.debitDate ?? source.createdAt } : {}),
     },
   });
   await tx.cashMovementEdit.create({
@@ -197,7 +214,13 @@ export async function syncCommission(
     tx,
     incomeId,
     eligible,
-    { description: income.description, amount: Number(income.amount), currency: income.currency, createdAt: income.createdAt },
+    {
+      description: income.description,
+      amount: Number(income.amount),
+      currency: income.currency,
+      createdAt: income.createdAt,
+      debitDate: income.debitDate,
+    },
     config,
     method,
     actor,
@@ -262,7 +285,13 @@ export async function syncExpenseCommission(
     tx,
     expenseId,
     eligible,
-    { description: expense.description, amount: Number(expense.amount), currency: expense.currency, createdAt: expense.createdAt },
+    {
+      description: expense.description,
+      amount: Number(expense.amount),
+      currency: expense.currency,
+      createdAt: expense.createdAt,
+      debitDate: expense.debitDate,
+    },
     config,
     method,
     actor,

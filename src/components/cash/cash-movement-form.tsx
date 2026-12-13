@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { PaymentMethodOwnership } from "@prisma/client";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,9 @@ import { FixedAccountField } from "@/components/cash/fixed-account-field";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import { MovementDetailModal } from "@/components/cash/movement-row";
 import { createCashMovement } from "@/app/(app)/caja/actions";
+import { createCheckInstallmentsAction } from "@/app/(app)/caja/check-actions";
+import { CheckPaymentFields, checkFieldsError, type CheckMode, type CheckRowDraft } from "@/components/cash/check-payment-fields";
+import { useCashViewer } from "@/components/cash/cash-viewer-context";
 import type { CashMovementRow, RentalPickerOption, RoomBookingPickerOption } from "@/lib/cash";
 import type { Currency } from "@/lib/currency";
 import { formatDateInput } from "@/lib/datetime";
@@ -69,16 +73,44 @@ export function CashMovementForm({
   // Misma regla que el servidor, acá para mostrar el motivo: en producción
   // Next oculta el mensaje de un error tirado por la Server Action.
   const dateCheck = resolveMovementDate(date);
+  // Pagado con cheque diferido (v205), solo en un egreso: la Fecha pasa a ser
+  // la de emisión y se suma la de cobro (o varios cheques, en cuotas).
+  const [isCheck, setIsCheck] = useState(false);
+  const [checkMode, setCheckMode] = useState<CheckMode>("single");
+  const [checkNumber, setCheckNumber] = useState("");
+  const [debitDate, setDebitDate] = useState("");
+  const [checkRows, setCheckRows] = useState<CheckRowDraft[]>([]);
+  const batch = isCheck && checkMode === "batch";
+  const checkError = isCheck ? checkFieldsError(checkMode, date, debitDate, checkRows) : null;
+  const { canApprove } = useCashViewer();
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState<CashMovementRow | null>(null);
+  const [createdChecks, setCreatedChecks] = useState<number | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const selectedMethod = paymentMethods.find((m) => m.id === paymentMethodId);
   const selectedRecipient = paymentMethods.find((m) => m.id === recipientPaymentMethodId);
 
   const thirdPartyMethods = paymentMethods.filter((m) => m.ownership !== "own");
+  // Un cheque sale de una cuenta propia (el banco que lo debita).
+  const originOptions = isCheck ? paymentMethods.filter((m) => m.ownership === "own") : paymentMethods;
+
+  function toggleCheck(next: boolean) {
+    setIsCheck(next);
+    if (next && selectedMethod && selectedMethod.ownership !== "own") setPaymentMethodId(defaultPaymentMethodId);
+  }
 
   async function submit(formData: FormData) {
     setError(undefined);
+    if (batch) {
+      formData.set(
+        "checks",
+        JSON.stringify(checkRows.map((r) => ({ number: r.number.trim() || undefined, amount: r.amount, debitDateKey: r.debitDateKey }))),
+      );
+      const result = await createCheckInstallmentsAction(formData);
+      if (result.error) setError(result.error);
+      else setCreatedChecks(result.count ?? 0);
+      return;
+    }
     try {
       const row = await createCashMovement(mode, formData);
       setCreated(row);
@@ -100,7 +132,39 @@ export function CashMovementForm({
     setCategoryId("");
     setSkipCommission(false);
     setDate(todayKey);
+    setIsCheck(false);
+    setCheckMode("single");
+    setCheckNumber("");
+    setDebitDate("");
+    setCheckRows([]);
+    setCreatedChecks(null);
     setError(undefined);
+  }
+
+  if (createdChecks != null) {
+    return (
+      <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
+        <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+          {createdChecks} cheques agregados. Cada uno resta del saldo en su fecha de cobro.
+        </p>
+        <div className="flex gap-2">
+          {canApprove && (
+            <Link
+              href="/caja/cheques"
+              className="flex h-11 flex-1 items-center justify-center rounded-lg border border-foreground/15 text-sm font-medium"
+            >
+              Ver cheques pendientes
+            </Link>
+          )}
+          <Button type="button" className="flex-1" onClick={addAnother}>
+            Agregar otro
+          </Button>
+        </div>
+        <button type="button" onClick={onCancel} className="self-start text-xs text-foreground/50">
+          Cerrar
+        </button>
+      </div>
+    );
   }
 
   if (created) {
@@ -148,18 +212,61 @@ export function CashMovementForm({
         placeholder="Ej: seña reserva Juan Pérez"
       />
       <div className="grid grid-cols-[7fr_3fr] gap-2">
-        <TextField id="amount" label="Monto" type="number" step="0.01" min="0" prefix="$" required />
+        {batch ? (
+          <p className="self-end pb-2 text-sm text-foreground/60">Monto: el de cada cheque, abajo.</p>
+        ) : (
+          <TextField id="amount" label="Monto" type="number" step="0.01" min="0" prefix="$" required />
+        )}
         <CurrencyToggle value={currency} onChange={setCurrency} />
       </div>
       <DateField
         id="movementDate"
-        label="Fecha"
-        hint={date && date !== todayKey ? "Se carga con esta fecha, no la de hoy" : "Si pasó otro día, cambiala"}
+        label={isCheck ? "Fecha de emisión" : "Fecha"}
+        hint={
+          isCheck
+            ? "La del gasto (Reportes). El saldo usa la de cobro."
+            : date && date !== todayKey
+              ? "Se carga con esta fecha, no la de hoy"
+              : "Si pasó otro día, cambiala"
+        }
         error={dateCheck.ok ? undefined : dateCheck.error}
         value={date}
         onChange={setDate}
       />
       <input type="hidden" name="date" value={date} />
+      {mode === "expense" && (
+        <>
+          <label className="flex items-start gap-2 text-sm text-foreground/70">
+            <input
+              type="checkbox"
+              name="isCheck"
+              checked={isCheck}
+              onChange={(e) => toggleCheck(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-foreground/30"
+            />
+            <span>
+              Pagado con cheque diferido
+              <span className="block text-xs text-foreground/50">
+                Resta del saldo de la cuenta recién en la fecha de cobro. Hasta entonces queda pendiente de débito.
+              </span>
+            </span>
+          </label>
+          {isCheck && (
+            <CheckPaymentFields
+              mode={checkMode}
+              onModeChange={setCheckMode}
+              checkNumber={checkNumber}
+              onCheckNumberChange={setCheckNumber}
+              debitDate={debitDate}
+              onDebitDateChange={setDebitDate}
+              rows={checkRows}
+              onRowsChange={setCheckRows}
+              issueKey={date}
+              currency={currency}
+            />
+          )}
+        </>
+      )}
       {fixedAccounts ? (
         <FixedAccountField
           id="paymentMethodId"
@@ -172,7 +279,8 @@ export function CashMovementForm({
         <PaymentMethodPicker
           id="paymentMethodId"
           label={mode === "expense" ? "Origen" : "Medio de pago"}
-          options={paymentMethods}
+          hint={isCheck ? "La cuenta del banco que debita el cheque" : undefined}
+          options={originOptions}
           value={paymentMethodId}
           onChange={setPaymentMethodId}
           placeholder={mode === "expense" ? "Elegí de dónde sale la plata" : "Buscar medio de pago…"}
@@ -281,8 +389,9 @@ export function CashMovementForm({
         </>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <SubmitButton pendingLabel="Guardando…" disabled={!paymentMethodId || !dateCheck.ok}>
-        {mode === "income" ? "Agregar ingreso" : "Agregar egreso"}
+      {checkError && batch && checkRows.length > 0 && <p className="text-sm text-amber-700 dark:text-amber-400">{checkError}</p>}
+      <SubmitButton pendingLabel="Guardando…" disabled={!paymentMethodId || !dateCheck.ok || checkError != null}>
+        {mode === "income" ? "Agregar ingreso" : batch ? (checkRows.length ? `Agregar ${checkRows.length} cheques` : "Agregar cheques") : "Agregar egreso"}
       </SubmitButton>
     </form>
   );

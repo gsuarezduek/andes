@@ -23,6 +23,8 @@ import { financeOnlyAccountIds } from "@/lib/finance-only";
 import { AccountQuickActions } from "@/components/cash/account-quick-actions";
 import { FinanceOnlyBadge } from "@/components/cash/finance-only-badge";
 import { CurrencyTotalsDisplay } from "@/components/cash/currency-totals-display";
+import { PendingChecksLines } from "@/components/cash/account-card";
+import Link from "next/link";
 import { formatBtc, formatMoney } from "@/lib/contract";
 import { CURRENCIES, subtractCurrencyTotals } from "@/lib/currency";
 import { SectionTitle } from "@/components/ui/section-title";
@@ -217,6 +219,11 @@ export default async function AccountLedgerPage({
                 .map((c) => formatMoney(account.guaranteeBalance[c], c))
                 .join(" · ")}
             </p>
+          )}
+          {account.pendingCheckCount > 0 && (
+            <Link href={`/caja/cheques?account=${account.id}`} className="mt-1 block hover:opacity-80">
+              <PendingChecksLines balance={account.balance} pending={account.pendingChecks} />
+            </Link>
           )}
         </div>
       </div>

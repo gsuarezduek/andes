@@ -484,7 +484,9 @@ export async function applyMovementDetailsEdit(
     await removeSkippedExpenseCommission(tx, existing.id, { id: editor.id, name: editor.name });
   }
 
-  if (dateChanged) {
+  // La comisión de un cheque diferido (v205) va en la fecha de cobro, no en la
+  // de emisión: cambiar la emisión no la mueve.
+  if (dateChanged && !existing.debitDate) {
     const commission = await tx.cashMovement.findFirst({ where: { commissionSourceId: existing.id, deletedAt: null } });
     if (commission && commission.createdAt.getTime() !== edit.createdAt!.getTime()) {
       // Una comisión nace con la fecha de su origen y sin `recordedAt`: si el

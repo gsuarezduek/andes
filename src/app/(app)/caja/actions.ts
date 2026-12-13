@@ -102,6 +102,14 @@ export async function createCashMovement(type: "income" | "expense", formData: F
         dateKey: formData.get("date")?.toString(),
         // «Sin comisión automática» (v184), solo en un egreso.
         skipCommission: formData.get("skipCommission") === "on",
+        // Pagado con cheque diferido (v205): `date` es la emisión.
+        check:
+          type === "expense" && formData.get("isCheck") === "on"
+            ? {
+                number: formData.get("checkNumber")?.toString().slice(0, 50),
+                debitDateKey: formData.get("debitDate")?.toString() ?? "",
+              }
+            : undefined,
       },
       { id: user.id, name: displayName(user) },
     ));

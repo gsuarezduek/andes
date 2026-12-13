@@ -30,6 +30,29 @@ function GuaranteeLine({ totals }: { totals: CurrencyTotals }) {
   );
 }
 
+/**
+ * Cheques diferidos que el banco todavía no debitó (v205): no están en el
+ * saldo real. Línea ámbar con lo pendiente y el saldo proyectado (real −
+ * pendientes).
+ */
+export function PendingChecksLines({ balance, pending }: { balance: CurrencyTotals; pending: CurrencyTotals }) {
+  const shown = CURRENCIES.filter((c) => pending[c] !== 0);
+  const projected = subtractCurrencyTotals(balance, pending);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="truncate text-xs font-medium text-amber-700 dark:text-amber-400">
+        Cheques pendientes: {shown.map((c) => formatMoney(pending[c], c)).join(" · ")}
+      </p>
+      <p className="truncate text-xs text-foreground/60">
+        Saldo proyectado:{" "}
+        {CURRENCIES.filter((c) => c === "ars" || projected[c] !== 0 || pending[c] !== 0)
+          .map((c) => formatMoney(projected[c], c))
+          .join(" · ")}
+      </p>
+    </div>
+  );
+}
+
 /** Último arqueo/conciliación de la cuenta (v157), para la línea al pie de la tarjeta. */
 export type AccountCheckLine = { when: string; status: CashCountStatus };
 
@@ -72,6 +95,7 @@ export function AccountCard({
   monthExpense,
   financeOnly,
   lastCheck,
+  pendingChecks,
 }: {
   href: string;
   name: string;
@@ -88,6 +112,8 @@ export function AccountCard({
   financeOnly?: boolean;
   /** Último arqueo/conciliación; sin ninguno, la línea dice "Sin controlar". */
   lastCheck?: AccountCheckLine | null;
+  /** Cheques diferidos pendientes de débito (v205) — ver `OwnAccountBalance.pendingChecks`. */
+  pendingChecks?: CurrencyTotals | null;
 }) {
   return (
     <Link
@@ -118,6 +144,7 @@ export function AccountCard({
         </div>
       )}
       {guaranteeBalance && hasAny(guaranteeBalance) && <GuaranteeLine totals={guaranteeBalance} />}
+      {pendingChecks && hasAny(pendingChecks) && <PendingChecksLines balance={balance} pending={pendingChecks} />}
       <div className="mt-auto flex flex-col gap-0.5 border-t border-foreground/10 pt-2">
         <MonthLine label="Ingresos" totals={monthIncome} />
         <MonthLine label="Egresos" totals={monthExpense} />

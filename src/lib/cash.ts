@@ -15,6 +15,7 @@ import { computeRentalPayments } from "@/lib/rental-payments";
 import { fundBalance } from "@/lib/investment-funds";
 import { getAdjustmentEvents } from "@/lib/cash-count-adjustments";
 import { BALANCE_MOVEMENT_WHERE } from "@/lib/guarantee-balance";
+import { balanceDate, checkStatus, debitedWhere, isDebited, pendingDebitWhere, type CheckStatus } from "@/lib/deferred-check";
 import { bookingGuestLabel } from "@/lib/rooms/queries";
 import {
   buildBalanceHistory,
@@ -98,6 +99,17 @@ export type CashMovementRow = {
   createdAt: Date;
   // Cuándo se cargó de verdad, si se cargó con una fecha anterior (v163).
   recordedAt: Date | null;
+  // Cheque diferido (v205): `createdAt` es la emisión; `debitDate`, el cobro
+  // (la fecha que usa el saldo). `debitDate` también lo lleva la comisión
+  // automática de un cheque; `checkStatus` solo el cheque (null en el resto).
+  isCheck: boolean;
+  checkNumber: string | null;
+  debitDate: Date | null;
+  checkStatus: CheckStatus | null;
+  /** Tiene fecha de cobro y todavía no llegó: no restó del saldo (cheque o su comisión). */
+  pendingDebit: boolean;
+  debitConfirmedAt: Date | null;
+  debitConfirmedByName: string | null;
   // Token del agente que lo cargó por la API (v167), o null.
   apiTokenId: string | null;
   apiTokenName: string | null;
@@ -225,6 +237,13 @@ function toCashMovementRow(r: RawMovement): CashMovementRow {
     createdByName: r.createdByName ?? AUTO_IMPORT_CREATOR_LABEL,
     createdAt: r.createdAt,
     recordedAt: r.recordedAt,
+    isCheck: r.isCheck,
+    checkNumber: r.checkNumber,
+    debitDate: r.debitDate,
+    checkStatus: r.isCheck ? checkStatus(r) : null,
+    pendingDebit: !isDebited(r),
+    debitConfirmedAt: r.debitConfirmedAt,
+    debitConfirmedByName: r.debitConfirmedByName,
     apiTokenId: r.apiTokenId,
     apiTokenName: r.apiTokenName,
     lastEditedByName: r.edits[0]?.editedByName ?? null,
@@ -800,6 +819,13 @@ export type OwnAccountBalance = {
    * propósito, ver `findMovements`). Nunca null — 0/0 si no hay ninguna activa.
    */
   guaranteeBalance: CurrencyTotals;
+  /**
+   * Cheques diferidos (v205) cuya fecha de cobro todavía no llegó, con sus
+   * comisiones: **no** están en `balance` (el banco no los debitó). El saldo
+   * proyectado es `balance` menos esto. 0/0 si no hay ninguno.
+   */
+  pendingChecks: CurrencyTotals;
+  pendingCheckCount: number;
   /** Visible solo para Finanzas/Socio/propietario — ver `PaymentMethod.financeOnly`. */
   financeOnly: boolean;
 };
@@ -828,16 +854,24 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
 
   const fundAccountIds = principals.filter((p) => p.hasInvestmentFunds).map((p) => p.id);
   const monthRange = monthRangeUtc(currentMonth());
-  const [income, expense, transfers, monthIncomeRows, monthExpenseRows, fundRows, guaranteeRows, adjustments] = await Promise.all([
+  const now = new Date();
+  const [income, expense, transfers, monthIncomeRows, monthExpenseRows, fundRows, guaranteeRows, adjustments, pendingRows] = await Promise.all([
     prisma.cashMovement.groupBy({
       by: ["paymentMethodId", "currency"],
       // Sin el ingreso de lo retenido de una garantía: ya está en toma − devolución (v199).
-      where: { type: "income", deletedAt: null, paymentMethodId: { in: memberIds }, ...BALANCE_MOVEMENT_WHERE },
+      where: {
+        type: "income",
+        deletedAt: null,
+        paymentMethodId: { in: memberIds },
+        ...BALANCE_MOVEMENT_WHERE,
+        AND: [debitedWhere(now)],
+      },
       _sum: { amount: true },
     }),
     prisma.cashMovement.groupBy({
       by: ["paymentMethodId", "currency"],
-      where: { type: "expense", deletedAt: null, paymentMethodId: { in: memberIds } },
+      // Un cheque diferido resta recién en su fecha de cobro (v205).
+      where: { type: "expense", deletedAt: null, paymentMethodId: { in: memberIds }, AND: [debitedWhere(now)] },
       _sum: { amount: true },
     }),
     prisma.accountTransfer.findMany({ where: { deletedAt: null } }),
@@ -879,6 +913,13 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
       _sum: { amount: true },
     }),
     getAdjustmentEvents(memberIds),
+    // Cheques diferidos (y sus comisiones) que el banco todavía no debitó.
+    prisma.cashMovement.groupBy({
+      by: ["paymentMethodId", "currency", "isCheck"],
+      where: { type: "expense", deletedAt: null, paymentMethodId: { in: memberIds }, ...pendingDebitWhere(now) },
+      _sum: { amount: true },
+      _count: { _all: true },
+    }),
   ]);
 
   const balances = new Map(principals.map((p) => [p.id, emptyCurrencyTotals()]));
@@ -950,6 +991,17 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
     if (totals) totals[row.currency] += Number(row._sum.amount ?? 0);
   }
 
+  const pendingChecks = new Map(principals.map((p) => [p.id, emptyCurrencyTotals()]));
+  const pendingCounts = new Map<string, number>();
+  for (const row of pendingRows) {
+    const principalId = row.paymentMethodId && resolve.get(row.paymentMethodId);
+    const totals = principalId && pendingChecks.get(principalId);
+    if (!principalId || !totals) continue;
+    totals[row.currency] += Number(row._sum.amount ?? 0);
+    // Cuenta cheques, no sus comisiones (que sí suman al monto pendiente).
+    if (row.isCheck) pendingCounts.set(principalId, (pendingCounts.get(principalId) ?? 0) + row._count._all);
+  }
+
   return principals.map((p) => ({
     id: p.id,
     name: p.name,
@@ -960,6 +1012,8 @@ export async function getOwnAccountBalances(canSeeFinanceOnly = true): Promise<O
     investedBalance: p.hasInvestmentFunds ? fundBalance(fundMovementsByAccount.get(p.id) ?? []) : null,
     yieldsOnBalance: p.yieldsOnBalance,
     guaranteeBalance: guaranteeBalances.get(p.id)!,
+    pendingChecks: pendingChecks.get(p.id)!,
+    pendingCheckCount: pendingCounts.get(p.id) ?? 0,
     financeOnly: p.financeOnly,
   }));
 }
@@ -1069,10 +1123,15 @@ export async function getOwnAccountBalanceHistory(
         paymentMethodId: { in: memberIds },
         deletedAt: null,
         type: { in: ["income", "expense"] },
-        createdAt: { lte: now },
+        // Cada movimiento en la fecha en que movió el saldo: un cheque
+        // diferido, en la de cobro (v205).
+        OR: [
+          { debitDate: null, createdAt: { lte: now } },
+          { debitDate: { lte: now } },
+        ],
         ...BALANCE_MOVEMENT_WHERE,
       },
-      select: { type: true, amount: true, currency: true, createdAt: true },
+      select: { type: true, amount: true, currency: true, createdAt: true, debitDate: true },
     }),
     prisma.accountTransfer.findMany({
       where: { fromAccountId: { in: memberIds }, deletedAt: null, createdAt: { lte: now } },
@@ -1088,7 +1147,7 @@ export async function getOwnAccountBalanceHistory(
   const events: BalanceEvent[] = [
     ...movements.map((m) => {
       const signed = (m.type === "income" ? 1 : -1) * Number(m.amount);
-      return { date: m.createdAt, ars: m.currency === "ars" ? signed : 0, usd: m.currency === "usd" ? signed : 0 };
+      return { date: balanceDate(m), ars: m.currency === "ars" ? signed : 0, usd: m.currency === "usd" ? signed : 0 };
     }),
     ...transfersOut.map((t) => ({
       date: t.createdAt,
@@ -1154,10 +1213,15 @@ export async function getTotalOwnBalanceHistory(
         paymentMethodId: { in: memberIds },
         deletedAt: null,
         type: { in: ["income", "expense"] },
-        createdAt: { lte: now },
+        // Cada movimiento en la fecha en que movió el saldo: un cheque
+        // diferido, en la de cobro (v205).
+        OR: [
+          { debitDate: null, createdAt: { lte: now } },
+          { debitDate: { lte: now } },
+        ],
         ...BALANCE_MOVEMENT_WHERE,
       },
-      select: { type: true, amount: true, currency: true, createdAt: true },
+      select: { type: true, amount: true, currency: true, createdAt: true, debitDate: true },
     }),
     prisma.accountTransfer.findMany({
       where: { deletedAt: null, createdAt: { lte: now } },
@@ -1181,7 +1245,7 @@ export async function getTotalOwnBalanceHistory(
   const events: BalanceEvent[] = [
     ...movements.map((m) => {
       const signed = (m.type === "income" ? 1 : -1) * Number(m.amount);
-      return { date: m.createdAt, ars: m.currency === "ars" ? signed : 0, usd: m.currency === "usd" ? signed : 0 };
+      return { date: balanceDate(m), ars: m.currency === "ars" ? signed : 0, usd: m.currency === "usd" ? signed : 0 };
     }),
     ...transfers.flatMap((t) => [
       {

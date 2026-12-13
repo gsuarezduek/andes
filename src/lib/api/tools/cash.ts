@@ -8,6 +8,10 @@ import { getExpenseCategoryOptions } from "@/lib/commissions-sync";
 import { isGuaranteeInPeriod, summarizeGuarantees } from "@/lib/guarantee-filter";
 import { sumByCurrency } from "@/lib/currency";
 import { assertRange, dayKey, defineTool, ToolInputError, totalsView, when } from "@/lib/api/tool-kit";
+import { getChecks } from "@/lib/deferred-checks-server";
+import { groupChecksByWeek, type CheckStatus } from "@/lib/deferred-check";
+import { formatDateInput } from "@/lib/datetime";
+import { CURRENCIES, emptyCurrencyTotals, subtractCurrencyTotals } from "@/lib/currency";
 
 /** Caja para agentes (v165): cuentas, saldos, movimientos y garantías. */
 
@@ -34,6 +38,14 @@ export function movementView(m: CashMovementRow) {
     recorded_at: when(m.recordedAt),
     // Nombre del token si lo cargó un agente por la API (v167).
     created_via_agent: m.apiTokenName,
+    // Cheque diferido (v205): `date` es la emisión (la del gasto); el saldo de
+    // la cuenta usa `debit_date`. La comisión de un cheque trae `debit_date`
+    // (la del cheque) y `check_status` null.
+    check_number: m.checkNumber,
+    issue_date: m.isCheck ? formatDateInput(m.createdAt) : null,
+    debit_date: m.debitDate ? formatDateInput(m.debitDate) : null,
+    check_status: m.checkStatus,
+    pending_debit: m.pendingDebit,
   };
 }
 
@@ -71,7 +83,7 @@ const getAccountBalances = defineTool({
   name: "get_account_balances",
   title: "Saldos de las cuentas propias",
   description:
-    "Saldo actual de cada cuenta propia, igual que Caja → Saldos (movimientos + traspasos + ajustes + arqueos + rendimientos de fondos). Pesos y dólares van separados, nunca sumados. Incluye cuánto está en fondos de inversión y en garantías activas (ambos ya están dentro del saldo) y los ingresos/egresos del mes en curso. yields_on_balance: true = todo el saldo de la cuenta rinde, sin fondo aparte (ej. Mercado Pago): in_investment_funds viene null, pero acepta create_fund_yield.",
+    "Saldo actual de cada cuenta propia, igual que Caja → Saldos (movimientos + traspasos + ajustes + arqueos + rendimientos de fondos). Pesos y dólares van separados, nunca sumados. Incluye cuánto está en fondos de inversión y en garantías activas (ambos ya están dentro del saldo) y los ingresos/egresos del mes en curso. yields_on_balance: true = todo el saldo de la cuenta rinde, sin fondo aparte (ej. Mercado Pago): in_investment_funds viene null, pero acepta create_fund_yield. pending_checks: cheques diferidos (con su comisión) cuya fecha de cobro todavía no llegó; NO están restados de balance. projected_balance = balance − pending_checks.",
   input: z.object({}),
   async run(_args, actor) {
     const accounts = await getOwnAccountBalances(actor.canSeeFinanceOnly);
@@ -85,6 +97,9 @@ const getAccountBalances = defineTool({
         // Todo el saldo rinde, sin fondo aparte (v191): acepta create_fund_yield.
         yields_on_balance: a.yieldsOnBalance,
         in_active_guarantees: totalsView(a.guaranteeBalance),
+        pending_checks: totalsView(a.pendingChecks),
+        pending_check_count: a.pendingCheckCount,
+        projected_balance: totalsView(subtractCurrencyTotals(a.balance, a.pendingChecks)),
         month_income: totalsView(a.monthIncome),
         month_expense: totalsView(a.monthExpense),
         subaccounts: a.subaccounts.map((s) => s.name),
@@ -97,7 +112,7 @@ const listCashMovements = defineTool({
   name: "list_cash_movements",
   title: "Movimientos de Caja",
   description:
-    "Ingresos y egresos de Caja entre dos fechas (igual que Caja → Movimientos; sin garantías, que van en list_guarantees). La fecha es la del movimiento (hora de Mendoza). Devuelve los totales por moneda (pesos y dólares nunca se suman) y la lista, del más nuevo al más viejo.",
+    "Ingresos y egresos de Caja entre dos fechas (igual que Caja → Movimientos; sin garantías, que van en list_guarantees). La fecha es la del movimiento (hora de Mendoza); en un cheque diferido es la de emisión, y check_number, debit_date (cobro, la que usa el saldo) y check_status (pending, debited o voided) vienen completos. Devuelve los totales por moneda (pesos y dólares nunca se suman) y la lista, del más nuevo al más viejo. Un cheque anulado está eliminado: no suma en los totales y solo aparece con include_voided_checks.",
   input: z.object({
     from: dayKey("Desde"),
     to: dayKey("Hasta"),
@@ -112,6 +127,10 @@ const listCashMovements = defineTool({
       .boolean()
       .default(false)
       .describe("Solo los que cargó este mismo token (para revisar o borrar lo que cargaste)"),
+    include_voided_checks: z
+      .boolean()
+      .default(false)
+      .describe("Sumar a la lista (no a los totales) los cheques anulados con fecha de emisión en el rango, con check_status voided"),
   }),
   async run(args, actor) {
     assertRange(args.from, args.to);
@@ -132,6 +151,16 @@ const listCashMovements = defineTool({
     const all = [...incomes, ...expenses].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const income = sumByCurrency(incomes);
     const expense = sumByCurrency(expenses);
+    // Cheques anulados (eliminados), aparte: no suman.
+    const voided =
+      args.include_voided_checks && args.type !== "income"
+        ? (await getChecks({ status: "voided", canSeeFinanceOnly: actor.canSeeFinanceOnly, accountIds: args.account_ids }))
+            .filter((c) => {
+              const key = formatDateInput(c.issueDate);
+              return key >= args.from && key <= args.to;
+            })
+            .map(checkView)
+        : [];
     return {
       from: args.from,
       to: args.to,
@@ -144,6 +173,78 @@ const listCashMovements = defineTool({
       },
       truncated: all.length > args.limit,
       movements: all.slice(0, args.limit).map(movementView),
+      ...(args.include_voided_checks ? { voided_checks: voided } : {}),
+    };
+  },
+});
+
+function checkView(c: Awaited<ReturnType<typeof getChecks>>[number]) {
+  return {
+    id: c.id,
+    check_number: c.checkNumber,
+    description: c.description,
+    recipient: c.recipientName,
+    account: { id: c.accountId, name: c.accountName },
+    category: c.categoryName,
+    amount: c.amount,
+    currency: c.currency,
+    commission: c.commission,
+    issue_date: formatDateInput(c.issueDate),
+    debit_date: formatDateInput(c.debitDate),
+    check_status: c.status,
+    debit_confirmed: c.debitConfirmedAt ? { at: when(c.debitConfirmedAt), by: c.debitConfirmedByName } : null,
+    voided: c.voidedAt ? { at: when(c.voidedAt), reason: c.voidReason } : null,
+    created_by: c.createdByName,
+  };
+}
+
+const listPendingChecks = defineTool({
+  name: "list_pending_checks",
+  title: "Cheques diferidos pendientes de débito",
+  description:
+    "Cheques diferidos (egresos pagados con cheque), igual que Caja → Cheques diferidos. Un cheque resta del saldo de su cuenta en la fecha de cobro (debit_date), no en la de emisión (issue_date, la del gasto en Reportes); hasta entonces está pending y no cuenta en el saldo real ni en los arqueos. Al llegar el día pasa solo a debited. Por defecto los pendientes, del cobro más cercano al más lejano, con el total por moneda y por semana de cobro (lunes a domingo; incluye la comisión automática de cada cheque, que se debita con él). Para corregir la fecha de cobro: update_check_debit_date.",
+  input: z.object({
+    status: z
+      .enum(["pending", "debited", "voided", "all"])
+      .default("pending")
+      .describe("pending: todavía no debitados; debited: fecha de cobro ya llegada; voided: anulados"),
+    account_ids: z
+      .array(z.string())
+      .optional()
+      .describe("Filtrar por cuenta de origen (ids de list_accounts); una principal incluye sus subcuentas"),
+    from: dayKey("Fecha de cobro desde").optional(),
+    to: dayKey("Fecha de cobro hasta").optional(),
+    limit: z.number().int().min(1).max(1000).default(300),
+  }),
+  async run(args, actor) {
+    if (args.from && args.to && args.from > args.to) throw new ToolInputError("`from` no puede ser posterior a `to`.");
+    const checks = await getChecks({
+      status: args.status as CheckStatus | "all",
+      accountIds: args.account_ids,
+      from: args.from,
+      to: args.to,
+      canSeeFinanceOnly: actor.canSeeFinanceOnly,
+      order: args.status === "pending" ? "asc" : "desc",
+      limit: args.limit + 1,
+    });
+    const list = checks.slice(0, args.limit);
+    const debitOf = (c: (typeof list)[number]) => c.amount + (c.commission ?? 0);
+    const total = emptyCurrencyTotals();
+    for (const c of list) total[c.currency] += debitOf(c);
+    for (const cur of CURRENCIES) total[cur] = Math.round(total[cur] * 100) / 100;
+    return {
+      status: args.status,
+      count: list.length,
+      truncated: checks.length > args.limit,
+      // Cheque + comisión: lo que el banco debita.
+      total: totalsView(total),
+      by_week: groupChecksByWeek(list, debitOf).map((w) => ({
+        week_start: w.start,
+        week_end: w.end,
+        count: w.items.length,
+        total: totalsView(w.total),
+      })),
+      checks: list.map(checkView),
     };
   },
 });
@@ -217,4 +318,11 @@ const listExpenseCategories = defineTool({
   },
 });
 
-export const CASH_TOOLS = [listCashMovements, getAccountBalances, listAccounts, listExpenseCategories, listGuarantees];
+export const CASH_TOOLS = [
+  listCashMovements,
+  getAccountBalances,
+  listAccounts,
+  listExpenseCategories,
+  listGuarantees,
+  listPendingChecks,
+];

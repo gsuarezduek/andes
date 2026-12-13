@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AccountCard, type AccountCheckLine } from "./account-card";
 import { BitcoinAccountCard } from "./bitcoin-account-card";
 import { TransferList } from "./transfer-list";
@@ -70,6 +71,8 @@ export function AccountsSection({
   const total = emptyCurrencyTotals();
   const totalInvested = emptyCurrencyTotals();
   const totalGuarantee = emptyCurrencyTotals();
+  const totalPending = emptyCurrencyTotals();
+  let pendingCount = 0;
   let anyInvested = false;
   for (const a of accounts) {
     total.ars += a.balance.ars;
@@ -81,6 +84,9 @@ export function AccountsSection({
     }
     totalGuarantee.ars += a.guaranteeBalance.ars;
     totalGuarantee.usd += a.guaranteeBalance.usd;
+    totalPending.ars += a.pendingChecks.ars;
+    totalPending.usd += a.pendingChecks.usd;
+    pendingCount += a.pendingCheckCount;
   }
   total.ars += safeBalance.ars;
   total.usd += safeBalance.usd;
@@ -118,6 +124,28 @@ export function AccountsSection({
               .map((c) => formatMoney(totalGuarantee[c], c))
               .join(" · ")}
           </p>
+        )}
+        {pendingCount > 0 && (
+          // Cheques diferidos que el banco todavía no debitó (v205): no están en el saldo de hoy.
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-2 border-t border-foreground/10 pt-2">
+            <div className="text-xs">
+              <p className="font-medium text-amber-700 dark:text-amber-400">
+                Cheques pendientes ({pendingCount}):{" "}
+                {CURRENCIES.filter((c) => totalPending[c] !== 0)
+                  .map((c) => formatMoney(totalPending[c], c))
+                  .join(" · ")}
+              </p>
+              <p className="text-foreground/60">
+                Saldo proyectado:{" "}
+                {CURRENCIES.filter((c) => c === "ars" || total[c] !== 0 || totalPending[c] !== 0)
+                  .map((c) => formatMoney(total[c] - totalPending[c], c))
+                  .join(" · ")}
+              </p>
+            </div>
+            <Link href="/caja/cheques" className="text-xs font-medium underline">
+              Ver cheques
+            </Link>
+          </div>
         )}
       </div>
 
@@ -181,6 +209,7 @@ export function AccountsSection({
               monthExpense={a.monthExpense}
               financeOnly={a.financeOnly}
               lastCheck={lastChecks[a.id] ?? null}
+              pendingChecks={a.pendingChecks}
             />
           ))}
           <AccountCard
