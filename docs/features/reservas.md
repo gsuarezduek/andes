@@ -98,3 +98,10 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - Sin migración. **Verificado:** tsc, lint, build y tests (`cancel-rental.test.ts`). En local a 375px con Playwright: alerta, cancelación con motivo y nota guardada. Datos de prueba borrados.
 - **Desplegado en Railway el 11/12/2026** (deploy de `9e4b40a`).
 - **Pendiente del dueño:** revisar las 12 de producción y cancelarlas, fusionarlas o borrarlas.
+
+## v204 — En el alta, la devolución arranca en la fecha del retiro
+
+- En **Reservas → Nueva** (`rental-form.tsx`), al elegir el retiro, la devolución se completa con la misma fecha y hora, así el selector se abre en ese mes y solo hay que mover el día (pedido del dueño: antes había que buscar dos veces la fecha).
+- La devolución sigue al retiro mientras el empleado no la toque. Una vez tocada, solo se corre si el retiro la pasa. Además lleva `min` = retiro.
+- Si queda igual al retiro, el alta la rechaza como antes («La devolución debe ser posterior al retiro»).
+- Sin migración. **Verificado:** tsc y lint. En local a 375px con Playwright: la devolución sigue al retiro, se respeta la editada y se corre cuando el retiro la pasa.

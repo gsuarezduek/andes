@@ -63,6 +63,24 @@ export function RentalForm({
       setValues((v) => ({ ...v, [key]: e.target.value }));
   const setValue = (key: keyof typeof values) => (value: string) => setValues((v) => ({ ...v, [key]: value }));
 
+  // La devolución arranca en la fecha y hora del retiro, así el selector se
+  // abre en ese mes y solo hay que mover el día. La sigue mientras el
+  // empleado no la toque; si la tocó, solo se corre cuando el retiro la pasa.
+  // Si queda igual al retiro, el alta la rechaza ("debe ser posterior").
+  const [endFollowsStart, setEndFollowsStart] = useState(!initial?.values.endAt);
+  const onStartChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const startAt = e.target.value;
+    setValues((v) => ({
+      ...v,
+      startAt,
+      endAt: startAt && (endFollowsStart || !v.endAt || v.endAt <= startAt) ? startAt : v.endAt,
+    }));
+  };
+  const onEndChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setEndFollowsStart(false);
+    setField("endAt")(e);
+  };
+
   // Un auto de tercero no pasa por VikRentCar, así que nadie más carga dónde
   // se retira y se devuelve: se pide acá (obligatorio).
   const isThirdParty = vehicles.some((v) => v.id === values.vehicleId && v.thirdParty);
@@ -172,7 +190,7 @@ export function RentalForm({
           label="Retiro"
           type="datetime-local"
           value={values.startAt}
-          onChange={setField("startAt")}
+          onChange={onStartChange}
           required
           error={fieldErrors.startAt}
         />
@@ -181,7 +199,8 @@ export function RentalForm({
           label="Devolución"
           type="datetime-local"
           value={values.endAt}
-          onChange={setField("endAt")}
+          onChange={onEndChange}
+          min={values.startAt || undefined}
           required
           error={fieldErrors.endAt}
         />
