@@ -240,3 +240,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v200 — Aplicar después el descuento en efectivo que no se marcó: botón en la reserva y lista «Descuento en efectivo sin marcar» en Caja con corrección en lote | [caja](caja.md) |
 | v201 — Reservas manuales: Andes ocupa su auto en la web sola (crea, mueve, actualiza y libera la orden por andes-sync); ya no se cargan dos veces ni se fusionan | [sync-vikrentcar](sync-vikrentcar.md) |
 | v202 — Tareas rediseñadas: círculo con «Deshacer», alta rápida de una línea, filtros que filtran al tocar, detalle en ventana, agrupar por persona/vehículo y «Hecha por» en el historial | [tareas-equipo](tareas-equipo.md) |
+| v203 — Tareas: chip «Va a agenda» con su hora en el alta rápida | [tareas-equipo](tareas-equipo.md) |

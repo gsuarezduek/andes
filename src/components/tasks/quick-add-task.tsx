@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
+import { isValidTime } from "@/lib/agenda";
 import { Modal } from "@/components/ui/modal";
 import { FormError } from "@/components/ui/fields";
 import { createTask } from "@/app/(app)/tasks/actions";
@@ -20,8 +21,9 @@ const selectChip = (active: boolean) =>
 
 /**
  * Alta rápida de una tarea (v202): un campo que se guarda con Enter y, abajo,
- * atajos opcionales (Hoy/Mañana, Alta, a quién, qué auto). Lo menos común
- * (repetir, agenda, reserva, otra fecha) queda en "Más opciones", que abre
+ * atajos opcionales (Hoy/Mañana, Va a agenda con su hora, Alta, a quién, qué
+ * auto). Lo menos común (repetir, reserva, otra fecha) queda en "Más
+ * opciones", que abre
  * el formulario completo con lo ya cargado. Los atajos aparecen al tocar el
  * campo, para que la pantalla quede limpia mientras no se está cargando nada.
  */
@@ -39,6 +41,8 @@ export function QuickAddTask({
   const [text, setText] = useState("");
   const [due, setDue] = useState<DueChoice>("none");
   const [high, setHigh] = useState(false);
+  const [scheduled, setScheduled] = useState(false);
+  const [time, setTime] = useState("");
   const [assignedToId, setAssignedToId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -57,6 +61,8 @@ export function QuickAddTask({
     setText("");
     setDue("none");
     setHigh(false);
+    setScheduled(false);
+    setTime("");
     setAssignedToId("");
     setVehicleId("");
   }
@@ -65,12 +71,20 @@ export function QuickAddTask({
     e.preventDefault();
     const value = text.trim();
     if (!value || pending) return;
+    if (scheduled && !isValidTime(time)) {
+      setError("Elegí la hora para la agenda.");
+      return;
+    }
     const formData = new FormData();
     formData.set("text", value);
     formData.set("priority", high ? "high" : "normal");
     formData.set("dueDate", dueKey());
     formData.set("assignedToId", assignedToId);
     formData.set("vehicleId", vehicleId);
+    if (scheduled) {
+      formData.set("scheduled", "on");
+      formData.set("scheduledTime", time);
+    }
     setError(null);
     startTransition(async () => {
       const result = await createTask(formData);
@@ -90,6 +104,7 @@ export function QuickAddTask({
     dueDate: dueKey(),
     assignedToId,
     vehicleId,
+    scheduledTime: scheduled ? time : null,
   };
   const showChips = expanded || text.length > 0;
 
@@ -128,12 +143,40 @@ export function QuickAddTask({
               key={choice}
               type="button"
               aria-pressed={due === choice}
-              onClick={() => setDue(due === choice ? "none" : choice)}
+              // Con agenda la fecha es obligatoria: el chip cambia de día, no se apaga.
+              onClick={() => setDue(due === choice && !scheduled ? "none" : choice)}
               className={`${chipBase} ${due === choice ? chipOn : chipOff}`}
             >
               {choice === "today" ? "Hoy" : "Mañana"}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={scheduled}
+            onClick={() => {
+              const next = !scheduled;
+              setScheduled(next);
+              setError(null);
+              // La agenda necesita un día: sin fecha elegida, va a hoy.
+              if (next && due === "none") setDue("today");
+            }}
+            className={`${chipBase} ${scheduled ? chipOn : chipOff}`}
+          >
+            Va a agenda
+          </button>
+          {scheduled && (
+            <input
+              type="time"
+              value={time}
+              onChange={(e) => {
+                setTime(e.target.value);
+                setError(null);
+              }}
+              aria-label="Hora de la agenda"
+              autoFocus
+              className={`${chipBase} w-28 bg-transparent outline-none ${time ? "border-foreground/60 bg-foreground/5 font-medium text-foreground" : "border-amber-500 text-foreground/70"}`}
+            />
+          )}
           <button
             type="button"
             aria-pressed={high}

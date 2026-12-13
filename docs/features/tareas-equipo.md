@@ -86,3 +86,11 @@ Pedido del dueño: implementar las 9 ideas de diseño propuestas para Tareas. El
 - **Agrupar por** Urgencia / Persona / Vehículo (solo admin, `groupTasksByKey`). Lista vacía: «Todo al día».
 - **Historial**: «Hecha por X · HH:MM». Migración `task_completed_by_name` (`Task.completedByName`, nombre congelado según la regla de v34, con relleno de las ya hechas).
 - Las acciones de tareas devuelven `{ error }` en vez de tirar. Verificado con Playwright a 375px contra la base local, como admin y como empleado, en modo claro y oscuro: alta rápida, recurrente desde «Más opciones», completar, deshacer (borra la próxima ocurrencia), editar, eliminar, filtros, agrupar e historial. 16 tests nuevos en `task-display.test.ts`. **Desplegado** el 2026-12-12 (migración aplicada en Railway). Falta probarlo en un celular real.
+
+## v203 — «Va a agenda» en el alta rápida de Tareas
+
+Pedido del dueño: que la línea simplificada de alta muestre «Va a agenda», porque se usa mucho (antes solo estaba en «Más opciones»).
+- Chip **«Va a agenda»** después de Hoy/Mañana en `QuickAddTask`. Al prenderlo aparece al lado un campo de hora (con el foco puesto) y, si no había día elegido, se marca **Hoy**: la agenda exige fecha y hora, igual que en el formulario completo. Con la agenda prendida, Hoy/Mañana cambian de día pero no se apagan.
+- Sin hora, Enter no guarda y avisa «Elegí la hora para la agenda.» (el servidor valida lo mismo en `parseTaskForm`).
+- «Más opciones» lleva la agenda y la hora al formulario completo (`TaskDraft.scheduledTime`).
+- Sin migración. Verificado con Playwright a 375px contra la base local: chip, aviso sin hora, alta con «Hoy 15:30» que aparece en la Agenda del Home y pase a «Más opciones».

@@ -27,6 +27,8 @@ export type TaskDraft = {
   dueDate: string; // "YYYY-MM-DD" o ""
   assignedToId: string;
   vehicleId: string;
+  /** "Va a agenda" del alta rápida: la hora ("HH:MM", puede venir vacía) o null. */
+  scheduledTime: string | null;
 };
 
 /**
@@ -60,7 +62,7 @@ export function TaskEditor({
 }) {
   const isEdit = Boolean(task);
   const [dueDate, setDueDate] = useState(() => (task?.dueDate ? formatDateInput(task.dueDate) : (draft?.dueDate ?? "")));
-  const [scheduled, setScheduled] = useState(task?.scheduledTime != null);
+  const [scheduled, setScheduled] = useState((task?.scheduledTime ?? draft?.scheduledTime) != null);
   const [recurrenceFreq, setRecurrenceFreq] = useState<RecurrenceFormFreq>(task?.recurrence?.freq ?? "none");
   const [scope, setScope] = useState<"instance" | "series">("instance");
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export function TaskEditor({
         </SelectField>
         <DateField id="dueDateInput" label="Fecha" hint={dateHint} value={dueDate} onChange={setDueDate} />
       </div>
-      <ScheduledTimeField checked={scheduled} onCheckedChange={setScheduled} defaultTime={task?.scheduledTime} />
+      <ScheduledTimeField checked={scheduled} onCheckedChange={setScheduled} defaultTime={task?.scheduledTime ?? draft?.scheduledTime} />
 
       {!isEdit && (
         <div className="grid grid-cols-2 gap-3">
