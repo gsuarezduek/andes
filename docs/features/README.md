@@ -244,3 +244,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v204 — Alta de reserva: la devolución arranca en la fecha del retiro | [reservas](reservas.md) |
 | v205 — Cheques diferidos: el egreso resta del saldo en la fecha de cobro (pendiente hasta entonces), saldo proyectado en Saldos, vista «Cheques diferidos» con totales semanales, cuotas y herramientas MCP | [caja-cuentas](caja-cuentas.md) |
 | v206 — Alta de reserva manual con precio, lugares y extras de la web precargados y editables | [reservas](reservas.md) |
+| v207 — Precio del alta con el descuento del efectivo; la orden de la web toma el nombre nuevo del cliente | [reservas](reservas.md) |

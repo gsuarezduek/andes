@@ -124,3 +124,10 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - **Sin probar con datos reales:** en local no hay opcionales sincronizados. Si la silla de bebé no está cargada como opcional en VikRentCar, no aparece.
 - Los packs de km se guardan como accesorio, igual que en las reservas de la web. La entrega no los pasa todavía al campo «Packs de KM» del contrato.
 - **Desplegado en Railway el 13/12/2026** (deploy de `3a7a071`).
+
+## v207 — Precio del alta con el descuento del efectivo + nombre del cliente en la orden de la web
+
+- **Efectivo −10 % en «Precio»** (pedido del dueño): debajo del total, además de los descuentos de la web, una línea con lo que queda pagando todo con cada medio de Andes que tiene descuento opcional (`optionalDiscountPercent`, v145; sin cuentas Solo Finanzas ni Bitcoin). Es solo referencia: el total de la reserva queda sin descuento y el 10 % se aplica al cargar el pago, como en «Agregar pago» (`optionalDiscountLines`, `src/lib/rental-price.ts`).
+- **Nombre del cliente en la orden de la web** (v201): Andes ya mandaba `kind` + `name` en cada cambio de fechas o de auto, pero cambiar solo el nombre no actualizaba la orden. Ahora `updateRentalDetails` llama a `scheduleRentalWebHold(…, { refreshName: true })`, que reenvía la misma orden con el nombre nuevo.
+- **Revisado, sin cambios:** las órdenes de Andes van sin email (`custmail` vacío). El recordatorio automático de VikRentCar (`cronjobs/email_reminder.php`) saltea las órdenes sin email, y el plugin no dispara el email de confirmación (lo manda VikRentCar solo cuando la reserva entra por su propio flujo). Al cliente le llega lo de Andes: el PDF de confirmación (v173) y las actas.
+- Sin migración. **Verificado:** tsc, lint, build y 1750 tests (+2 en `rental-price.test.ts`, +2 en `rental-web-hold/server.test.ts`). En local a 375px: $255.000 → «$229.500 pagando todo con Efectivo (−10 %…)». El cambio de nombre se probó con tests, no contra WordPress.

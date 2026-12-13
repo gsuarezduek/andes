@@ -42,7 +42,11 @@ const holdInclude = {
 } as const;
 
 /** Lleva a la web la reserva tal como está ahora. Nunca tira. */
-export async function publishRentalWebHold(holdId: string, author: string | null): Promise<void> {
+export async function publishRentalWebHold(
+  holdId: string,
+  author: string | null,
+  opts: { refreshName?: boolean } = {},
+): Promise<void> {
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
     const hold = await prisma.rentalWebHold.findUnique({ where: { id: holdId }, include: holdInclude });
     if (!hold) return;
@@ -50,6 +54,26 @@ export async function publishRentalWebHold(holdId: string, author: string | null
     const seen = { id: holdId, updatedAt: hold.updatedAt };
 
     if (plan.action === "none") {
+      // Cambió solo el nombre del cliente: fechas y auto ya están, pero la
+      // orden lo muestra en VikRentCar. Se reenvía la misma orden con el
+      // nombre nuevo (`kind` + `name`, si no el plugin la deja como BLOQUEO).
+      if (opts.refreshName && hold.rental && hold.wpOrderId != null && hold.publishedStartAt && hold.publishedEndAt) {
+        const res = await updateWebBlock(hold.wpOrderId, {
+          ref: hold.id,
+          startAt: hold.publishedStartAt,
+          endAt: hold.publishedEndAt,
+          note: holdOrderNote(hold.rental.clientName),
+          author,
+          rental: { clientName: hold.rental.clientName },
+        });
+        if (!res.ok && res.kind === "gone") {
+          // Se canceló a mano en VikRentCar: la próxima vuelta la vuelve a crear.
+          await prisma.rentalWebHold.update({ where: { id: holdId }, data: { ...cleared, webStatus: "pending" } });
+          opts = {};
+          continue;
+        }
+        if (!res.ok) console.error("rental web hold rename failed", holdId, res.message);
+      }
       if (hold.webStatus !== "synced" && hold.wpOrderId != null) {
         await prisma.rentalWebHold.updateMany({ where: seen, data: { webStatus: "synced", webError: null } });
       }
@@ -134,11 +158,15 @@ export async function publishRentalWebHold(holdId: string, author: string | null
  * Después de un cambio en la reserva: publica cuando termina la respuesta al
  * empleado (nunca lo hace esperar a la web). Sin publicación, no hace nada.
  */
-export function scheduleRentalWebHold(rentalId: string, author: string | null): void {
+export function scheduleRentalWebHold(
+  rentalId: string,
+  author: string | null,
+  opts: { refreshName?: boolean } = {},
+): void {
   after(async () => {
     try {
       const hold = await prisma.rentalWebHold.findUnique({ where: { rentalId }, select: { id: true } });
-      if (hold) await publishRentalWebHold(hold.id, author);
+      if (hold) await publishRentalWebHold(hold.id, author, opts);
     } catch (e) {
       console.error("rental web hold publish failed", rentalId, e);
     }

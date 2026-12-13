@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   estimateRent,
   extrasForVehicle,
+  optionalDiscountLines,
   parseExtraChoices,
   paymentDiscountLines,
   resolveExtras,
@@ -144,5 +145,17 @@ describe("paymentDiscountLines", () => {
 
   it("sin descuentos, nada", () => {
     expect(paymentDiscountLines({ total: 1000, rentBase: 1000, others: 0, adjustments: [] })).toEqual([]);
+  });
+});
+
+describe("optionalDiscountLines", () => {
+  it("total con el descuento opcional de cada medio (Efectivo −10 %)", () => {
+    expect(optionalDiscountLines(873000, [{ name: "Efectivo", percent: 10 }])).toEqual([
+      { methods: ["Efectivo"], label: "−10 %", total: 785700 },
+    ]);
+  });
+
+  it("descarta porcentajes inválidos", () => {
+    expect(optionalDiscountLines(1000, [{ name: "X", percent: 0 }, { name: "Y", percent: 100 }])).toEqual([]);
   });
 });

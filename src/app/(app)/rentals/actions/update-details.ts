@@ -129,8 +129,12 @@ export async function updateRentalDetails(
     }
   });
 
-  // Reserva manual publicada en la web (v201): la orden pasa al auto nuevo.
-  if (vehicleChanged) scheduleRentalWebHold(rental.id, displayName(user));
+  // Reserva manual publicada en la web (v201): la orden pasa al auto nuevo, o
+  // muestra el nombre nuevo del cliente.
+  const nameChanged = parsed.data.clientName !== rental.clientName;
+  if (vehicleChanged || nameChanged) {
+    scheduleRentalWebHold(rental.id, displayName(user), { refreshName: nameChanged && !vehicleChanged });
+  }
 
   revalidatePath(`/rentals/${rental.id}`);
   revalidatePath("/rentals");

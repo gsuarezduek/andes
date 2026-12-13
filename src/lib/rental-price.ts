@@ -31,6 +31,8 @@ export type RentalPriceCatalog = {
   adjustments: PaymentPriceAdjustment[];
   location: LocationCatalog;
   extras: WebExtra[];
+  /** Descuentos opcionales de los medios de pago de Andes (v145, ej. Efectivo −10 %). */
+  cashDiscounts: OptionalDiscount[];
   /** ISO de "ahora" en el servidor: la tarifa del auto es la de hoy. */
   now: string;
 };
@@ -202,5 +204,24 @@ export function paymentDiscountLines(input: {
       methods,
       label: `−${Math.abs(value).toLocaleString("es-AR")} %`,
       total: Math.max(0, Math.round(input.total + ((input.rentBase + input.others) * value) / 100)),
+    }));
+}
+
+/** Medio de pago de Andes con descuento opcional (`PaymentMethod.optionalDiscountPercent`, v145). */
+export type OptionalDiscount = { name: string; percent: number };
+
+/**
+ * Cuánto queda el total pagando todo con un medio de Andes que tiene
+ * descuento opcional (hoy Efectivo −10 %). Es solo una referencia: el total
+ * de la reserva queda sin descuento y el % se aplica al cargar el pago, como
+ * en «Agregar pago» (v145).
+ */
+export function optionalDiscountLines(total: number, discounts: OptionalDiscount[]): PaymentPriceLine[] {
+  return discounts
+    .filter((d) => Number.isFinite(d.percent) && d.percent > 0 && d.percent < 100)
+    .map((d) => ({
+      methods: [d.name],
+      label: `−${d.percent.toLocaleString("es-AR")} %`,
+      total: Math.max(0, Math.round(total * (1 - d.percent / 100))),
     }));
 }

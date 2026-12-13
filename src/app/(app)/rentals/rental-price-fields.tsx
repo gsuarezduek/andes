@@ -13,6 +13,7 @@ import {
   estimateRent,
   extraLineAmount,
   extrasForVehicle,
+  optionalDiscountLines,
   paymentDiscountLines,
   type RentalPriceCatalog,
   type WebExtra,
@@ -122,6 +123,8 @@ export function RentalPriceFields({
           adjustments: catalog.adjustments,
         })
       : [];
+
+  const cashLines = total > 0 ? optionalDiscountLines(total, catalog.cashDiscounts) : [];
 
   const rentHint = !datesOk
     ? "Elegí el retiro y la devolución para calcularlo"
@@ -239,6 +242,11 @@ export function RentalPriceFields({
         {discounts.map((d) => (
           <p key={d.label} className="text-xs text-foreground/60">
             {formatArs(d.total)} con {joinMethods(d.methods)} ({d.label})
+          </p>
+        ))}
+        {cashLines.map((d) => (
+          <p key={`cash-${d.methods[0]}`} className="text-xs text-foreground/60">
+            {formatArs(d.total)} pagando todo con {d.methods[0]} ({d.label}, se aplica al cargar el pago)
           </p>
         ))}
         <p className="mt-1 text-xs text-foreground/60">La seña se carga después, con «Agregar pago» en la reserva.</p>

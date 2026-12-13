@@ -59,6 +59,27 @@ beforeEach(() => {
 });
 
 describe("publishRentalWebHold", () => {
+  it("con solo el nombre cambiado, reenvía la misma orden con el cliente nuevo", async () => {
+    prismaMock.rentalWebHold.findUnique.mockResolvedValue(hold({ ...live, webStatus: "synced" }, { clientName: "Juana Pérez" }));
+    web.updateWebBlock.mockResolvedValue({ ok: true, orderId: 3700 });
+
+    await publishRentalWebHold("hold_abc123", "Ana", { refreshName: true });
+
+    expect(web.updateWebBlock).toHaveBeenCalledWith(
+      3700,
+      expect.objectContaining({ startAt: start, endAt: end, rental: { clientName: "Juana Pérez" } }),
+    );
+    expect(web.createWebBlock).not.toHaveBeenCalled();
+  });
+
+  it("sin cambios y sin pedir el nombre, no llama a la web", async () => {
+    prismaMock.rentalWebHold.findUnique.mockResolvedValue(hold({ ...live, webStatus: "synced" }));
+
+    await publishRentalWebHold("hold_abc123", "Ana");
+
+    expect(web.updateWebBlock).not.toHaveBeenCalled();
+  });
+
   it("crea la orden con el cliente y guarda lo publicado", async () => {
     prismaMock.rentalWebHold.findUnique.mockResolvedValue(hold());
     web.createWebBlock.mockResolvedValue({ ok: true, orderId: 3700 });

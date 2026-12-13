@@ -19,13 +19,19 @@ export async function getWebExtras(): Promise<WebExtra[]> {
 
 /** Todo lo que necesita el alta de una reserva para precargar el precio (v206). */
 export async function getRentalPriceCatalog(): Promise<RentalPriceCatalog> {
-  const [seasonRates, conditions, longRentalTiers, adjustments, location, extras] = await Promise.all([
+  const [seasonRates, conditions, longRentalTiers, adjustments, location, extras, cashMethods] = await Promise.all([
     prisma.seasonRate.findMany({ select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true } }),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true } }),
     getLongRentalTiers(),
     getPaymentPriceAdjustments(),
     getLocationCatalog(),
     getWebExtras(),
+    // Solo se muestra el nombre del medio, pero igual sin cuentas "Solo Finanzas" ni Bitcoin.
+    prisma.paymentMethod.findMany({
+      where: { optionalDiscountPercent: { gt: 0 }, active: true, ownership: "own", financeOnly: false, isBitcoin: false },
+      select: { name: true, optionalDiscountPercent: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
   return {
     seasonRows: seasonRates.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) })),
@@ -34,6 +40,7 @@ export async function getRentalPriceCatalog(): Promise<RentalPriceCatalog> {
     adjustments,
     location,
     extras,
+    cashDiscounts: cashMethods.map((m) => ({ name: m.name, percent: Number(m.optionalDiscountPercent) })),
     now: new Date().toISOString(),
   };
 }
