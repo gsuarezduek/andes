@@ -16,6 +16,7 @@ import { getRentalPickerOptions } from "@/lib/cash";
 import { getQuickReplySetup, NO_QUICK_REPLIES } from "@/lib/whatsapp/quick-replies";
 import { ButtonLink } from "@/components/ui/button";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { getBuildId } from "@/lib/build-id";
 import { ConversationThread } from "@/components/whatsapp/conversation-thread";
 import { CustomerInfoForm } from "@/components/whatsapp/customer-info-form";
 import { BotToggle } from "@/components/whatsapp/bot-toggle";
@@ -164,7 +165,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
 
   return (
     <div className="flex flex-col gap-4">
-      <AutoRefresh intervalMs={8000} />
+      <AutoRefresh intervalMs={8000} buildId={getBuildId()} />
       {/* Fija debajo de la barra de Andes (v185): en un chat largo, volver y el nombre quedan a mano. */}
       <div className="sticky top-16 z-20 -mx-4 -mt-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-foreground/10 bg-background/95 px-4 py-2 backdrop-blur">
         <div className="flex min-w-0 flex-1 basis-56 items-center gap-2">

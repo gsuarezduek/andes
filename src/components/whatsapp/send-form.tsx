@@ -13,9 +13,33 @@ import { QuickReplyDropdown } from "@/components/whatsapp/quick-reply-dropdown";
 import { QuickReplyManagerModal } from "@/components/whatsapp/quick-reply-manager";
 import { EmojiPicker } from "@/components/whatsapp/emoji-picker";
 import { AttachmentPreview } from "@/components/whatsapp/attachment-preview";
+import { HOLD_REFRESH_ATTR } from "@/components/auto-refresh";
 
 const initialState: MessageActionState = {};
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024; // 16 MB — mismo tope que valida el servidor (ver whatsapp/actions.ts)
+
+// Borrador por conversación en este navegador: lo escrito sobrevive a una
+// recarga (deploy, error, pestaña cerrada) o a irse a otro chat y volver. Se
+// borra al enviar con éxito o al vaciar el cuadro. localStorage puede fallar
+// (modo privado, cuota llena): sin borrador, el chat sigue andando igual.
+const draftKey = (conversationId: string) => `andes:wa-draft:${conversationId}`;
+
+function readDraft(conversationId: string): string {
+  try {
+    return localStorage.getItem(draftKey(conversationId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeDraft(conversationId: string, text: string) {
+  try {
+    if (text.trim()) localStorage.setItem(draftKey(conversationId), text);
+    else localStorage.removeItem(draftKey(conversationId));
+  } catch {
+    // sin borrador local
+  }
+}
 
 export function SendForm({ conversationId, setup }: { conversationId: string; setup: QuickReplySetup }) {
   const action = sendMessage.bind(null, conversationId);
@@ -65,6 +89,8 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
 
   const resetAllowed = useRef(false);
   useEffect(() => {
+    // Al montar no hay nada que limpiar (y borraría el borrador recuperado).
+    if (state === initialState) return;
     if (!state.error) {
       resetAllowed.current = true;
       formRef.current?.reset();
@@ -73,6 +99,24 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
       autoResize();
     }
   }, [state, autoResize]);
+
+  // Recupera el borrador guardado de este chat. Depende de la conversación:
+  // al pasar de un chat a otro, la página no remonta este formulario.
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    const saved = readDraft(conversationId);
+    el.value = saved;
+    // localStorage solo existe en el cliente: leerlo en el render rompería la hidratación.
+    setComposerText(saved);
+    autoResize();
+  }, [conversationId, autoResize]);
+
+  /** Copia del texto para la UI + borrador local, en cada cambio del cuadro. */
+  function updateText(value: string) {
+    setComposerText(value);
+    writeDraft(conversationId, value);
+  }
 
   // Red de seguridad si el componente se desmonta con un adjunto todavía
   // puesto (ej. se navega a otra conversación) — en el camino normal ya se
@@ -90,7 +134,7 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
     autoResize();
     setSuppressed(false);
     const value = textRef.current?.value ?? "";
-    setComposerText(value);
+    updateText(value);
     const firstLine = value.split("\n", 1)[0];
     const nextQuery = firstLine.startsWith("/") ? firstLine.slice(1) : null;
     setSlashQuery(nextQuery);
@@ -104,7 +148,7 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
     const start = el.selectionStart ?? el.value.length;
     const end = el.selectionEnd ?? el.value.length;
     el.value = el.value.slice(0, start) + snippet + el.value.slice(end);
-    setComposerText(el.value);
+    updateText(el.value);
     autoResize();
     el.focus();
     const cursor = start + snippet.length;
@@ -116,7 +160,7 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
     const el = textRef.current;
     if (!el) return;
     el.value = text;
-    setComposerText(text);
+    updateText(text);
     setSlashQuery(null);
     autoResize();
     el.focus();
@@ -238,8 +282,11 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
           }
           setAttachment(null);
           setAttachmentError(undefined);
-          setComposerText("");
+          updateText("");
         }}
+        // Con algo escrito o adjunto, AutoRefresh no refresca si hubo un deploy
+        // (Next recargaría la página entera y lo borraría).
+        {...(composerText.trim() || attachedFile ? { [HOLD_REFRESH_ATTR]: "1" } : {})}
         className="flex flex-col gap-2 border-t border-foreground/10 pt-3"
       >
         <FormError>{composerError ?? state.error ?? attachmentError}</FormError>

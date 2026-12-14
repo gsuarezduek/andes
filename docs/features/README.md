@@ -255,3 +255,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v215 — Caja: movimientos en una sola lista por día (Todos/Ingresos/Egresos), filtros en chips, franja de totales y «+» flotante en el celular | [caja](caja.md) |
 | v216 — Los cambios de Andes a una reserva de la web (fechas, auto elegido por un empleado, total, cancelación con casilla) llegan a la orden de VikRentCar (andes-sync 1.15.0) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v217 — Caja del empleado: selector «Ingresos · Mis movimientos» en vez de dos listas (sin cambiar qué ve) | [caja](caja.md) |
+| v218 — El chat de WhatsApp guarda el borrador y no se recarga solo después de un deploy mientras hay algo escrito | [whatsapp](whatsapp.md) |

@@ -118,6 +118,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 **UI**
 - Una pantalla nueva se suma a `COMMANDS` (`src/lib/command-palette.ts`) y, si vive dentro de un área, a `isActive` (`src/components/app-nav.tsx`).
 - Reusar `src/components/ui` (`fields.tsx`, `Modal`, `TabBar`, `Badge`…). Modales siempre con `<Modal>`. Fechas tipeables en el celular con `DateField`, no `<input type="date">`.
+- **Pantallas con `AutoRefresh`:** después de un deploy, el refresco recarga la página entera y borra lo que no esté guardado. Un cuadro donde se escribe algo largo marca `data-hold-refresh` (`HOLD_REFRESH_ATTR`) mientras tiene texto, y la página le pasa `buildId={getBuildId()}` al `AutoRefresh` (v218).
 
 **Deploy e integraciones**
 - Railway corre las migraciones en el Pre-Deploy (`npx prisma migrate deploy`). Variables mínimas: `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL` (sin ella el login redirige a localhost), `NEXT_PUBLIC_APP_URL`. Cron de `POST /api/sync` cada 15 min (servicio `sync-cron`). Desde local no hay acceso a la base de producción.
@@ -146,7 +147,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v218.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v219.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
