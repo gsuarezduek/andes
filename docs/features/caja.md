@@ -270,11 +270,11 @@ Pedido del dueño: en la vista de empleado de Caja → Movimientos no se veían 
 - **Pedido del dueño:** ver los pedidos de cambio de los empleados ya resueltos y quién los aprobó. Hasta ahora un admin solo veía los pendientes; lo resuelto quedaba en el modal del movimiento (solo la última edición) o en los eliminados del período.
 - Página nueva `/caja/pedidos-cambio` (admin): Todos / Aprobados / Rechazados / Retirados, del último resuelto para atrás (300 como máximo). Cada pedido muestra el movimiento, qué se pidió cambiar, quién lo pidió, quién lo aprobó o rechazó, cuándo y el motivo.
 - Se llega desde Caja → Pendientes («Ver el historial de pedidos de cambio →», también con todo al día) y desde la paleta de comandos. Reusa `getCashChangeRequests` (scope `{ history }`) y `ChangeRequestsSection` (modo `history`); respeta las cuentas «Solo Finanzas».
-- Sin migraciones. Probado en local a 375 px con pedidos de prueba (borrados después).
+- Sin migraciones. Probado en local a 375 px con pedidos de prueba (borrados después). **Desplegado** (1c62022).
 
 ## v225 — Un empleado ve los egresos de otros empleados
 
 - **Decisión del dueño (cambia la regla de v29/v63):** un empleado ve los egresos que cargaron otros empleados, pero no los de un admin, Finanzas, Socio ni del propietario. Los sin autor (importados) tampoco.
 - La vista de Caja del empleado pasa a «Ingresos · Egresos · Míos» (`?view=expenses`). Egresos: los del período cargados por un empleado (`EMPLOYEE_AUTHORED_WHERE` en `src/lib/cash.ts`), sin totales, como Ingresos. El buscador de Caja también los encuentra.
 - Una comisión automática queda a nombre de quien cargó el ingreso: si lo cargó un empleado, la ven los demás empleados.
-- Sin migraciones. Probado en local a 375 px con un segundo empleado de prueba: ve su egreso y el del otro empleado, no el del admin (datos borrados después).
+- Sin migraciones. Probado en local a 375 px con un segundo empleado de prueba: ve su egreso y el del otro empleado, no el del admin (datos borrados después). **Desplegado** (dd3e6fb).

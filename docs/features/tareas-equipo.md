@@ -99,4 +99,4 @@ Pedido del dueño: que la línea simplificada de alta muestre «Va a agenda», p
 
 - **Pedido del dueño:** en el Home no se notaba que el «Hecha» de una tarea era un botón que la marca hecha.
 - Ahora tiene borde y tilde (✓ Hecha) y al pasar el mouse se pinta de verde; también el de la Agenda. Estilo compartido en `src/components/home/task-done-button.ts`.
-- Sin migraciones. Probado en local a 375 px (el fondo cambia al pasar el mouse).
+- Sin migraciones. Probado en local a 375 px (el fondo cambia al pasar el mouse). **Desplegado** (7542840).
