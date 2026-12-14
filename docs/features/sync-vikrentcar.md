@@ -151,5 +151,5 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
 - **Cálculo** (`src/lib/web-rates.ts`, puro): precio por día de la tabla de N días × la temporada de cada día. Las temporadas que se superponen se multiplican, como en el resto de Andes. Sin la tabla de la web, la pantalla usa lo que calcula Andes y lo avisa arriba.
 - **Hallazgo para decidir:** el bot, el presupuestador y el alta de reservas cotizan 1 día × días − «alquiler largo» de Configuración, no la tabla de la web. En el detalle, cuando Andes cotiza distinto que la web, se ve en amarillo («Andes: $…»). No se cambió cómo cotiza Andes.
 - **Verificado:** tsc, lint, build y 1807 tests (+6 en `web-rates.test.ts`). Plugin contra el arnés PHP con SQLite (`/rates`, `/cars`, `/seasons`). Sync de tarifas de punta a punta contra el arnés, y la pantalla con Playwright a 375px y en escritorio: temporadas, precios de 7 días más baratos y la diferencia con Andes. **No se probó en un WordPress real.**
-- **Pendiente:** instalar andes-sync 1.16.0 (incluye 1.14.0 y 1.15.0).
+- **Desplegado** en Railway el 14/12/2026 (migración `wp_car_rates` aplicada). **Pendiente:** instalar andes-sync 1.16.0 (incluye 1.14.0 y 1.15.0).
 
