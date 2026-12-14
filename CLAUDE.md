@@ -30,7 +30,7 @@ Este archivo tiene solo lo que aplica a cualquier tarea. **El detalle de cada fu
 - Kilometraje siempre entero en km. Nivel de nafta como entero 0–8 (octavos de tanque).
 - Componentes de UI reutilizables entre entrega y devolución: son el mismo formulario con variantes, no duplicar.
 - Las inspecciones firmadas son **inmutables**: no exponer edición ni borrado; correcciones solo como notas de admin.
-- Contra la base de WordPress: **solo SELECT**. Jamás escribir, jamás importar el esquema de WP a Prisma. Única excepción (v198, v201, v216): los bloqueos de autos, la ocupación de las reservas manuales y los cambios de Andes a las órdenes de la web, que escribe el plugin andes-sync con su propio token.
+- Contra la base de WordPress: **solo SELECT**. Jamás escribir, jamás importar el esquema de WP a Prisma. Única excepción (v198, v201, v216, v221): los bloqueos de autos, la ocupación de las reservas manuales, los cambios de Andes a las órdenes de la web y la tabla de precios por días (`dispcost`, desde la regla de alquiler largo), que escribe el plugin andes-sync con su propio token.
 
 ## Notas sobre VikRentCar
 
@@ -137,7 +137,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 - `calendario.md`: grilla de flota, barras, horarios y lugares, presupuestos, precios por forma de pago.
 - `vehiculos.md`: ficha, GPS, service, competencia, autos de terceros, contrato de cesión, permisos.
 - `reservas.md`: notas de equipo, estados, indicador de pago, verificación, menciones, alta manual con precio y extras.
-- `sync-vikrentcar.md`: plugin andes-sync, tarifas/temporadas, opcionales, cupones, cambios post-entrega, bloqueos de autos, reservas manuales publicadas en la web, cambios de Andes a las órdenes de la web y la pantalla de Tarifas (y `docs/wordpress-mapping.md` para el esquema).
+- `sync-vikrentcar.md`: plugin andes-sync, tarifas/temporadas, opcionales, cupones, cambios post-entrega, bloqueos de autos, reservas manuales publicadas en la web, cambios de Andes a las órdenes de la web, la pantalla de Tarifas y la regla de alquiler largo en la tabla de la web (y `docs/wordpress-mapping.md` para el esquema).
 - `stripe-plugin.md`: pasarela Andes Pay Stripe para VikRentCar.
 - `usuarios-auth.md`: logins, contraseña, roles, propietario, inactividad, "Ver como…".
 - `api-mcp.md`: tokens de API, servidor MCP (`/api/mcp`) y REST (`/api/v1`) para agentes y rutinas.
@@ -147,7 +147,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v221.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v222.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -157,8 +157,8 @@ Así este archivo no vuelve a crecer:
 - Probar en un celular real: flujo offline de la entrega (modo avión), firma por QR y el flujo de entrega a 375px.
 - VikRentCar de MDZ (v177 comprobantes de transferencia + v178 sin margen de 2 h en el wp-admin): instalar `vikrentcar-mdz-20261210.zip` y andes-sync 1.12.0, subir `minuteslock` a 30 y cambiar el texto de los medios de pago que pide el comprobante por WhatsApp.
 - Reservas manuales en la web (v201): avisar al equipo que ya no las cargue en VikRentCar.
-- Instalar andes-sync 1.16.0 (v220: tabla de precios por cantidad de días para Vehículos → Tarifas; incluye 1.15.0, v216: los cambios de Andes a las reservas de la web llegan a VikRentCar, y 1.14.0: la orden de una reserva manual muestra el cliente en vez de BLOQUEO).
-- Decidir si el bot, el presupuestador y el alta de reservas cotizan con la tabla de precios por días de la web en vez de 1 día × días − alquiler largo (v220: Vehículos → Tarifas marca en amarillo dónde no coinciden).
+- Instalar andes-sync 1.17.0 (v221: la tabla de precios por días de la web sale de la regla de alquiler largo; incluye 1.16.0, v220: Vehículos → Tarifas; 1.15.0, v216: los cambios de Andes a las reservas de la web llegan a VikRentCar; y 1.14.0: la orden de una reserva manual muestra el cliente en vez de BLOQUEO).
+- Regla de alquiler largo en la web (v221): con 1.17.0 instalado, mirar la vista previa en Vehículos → Tarifas, prender «Aplicar la regla en la web» y avisar al equipo que en VikRentCar solo se cambia el precio de 1 día. Revisar en Bot → Políticas y ejemplos los textos que digan «más de 7 días».
 - Programar el cron diario de `POST /api/daily-summary` en Railway (mismo mecanismo que `/api/sync`).
 - PROD-03: decidir cómo se arman las plantillas de condiciones por modelo/segmento (3 opciones en `docs/features/plataforma.md`, v12).
 - Completar las plantillas de WhatsApp `/licencia` y `/butaca`, y revisar las demás (v149).

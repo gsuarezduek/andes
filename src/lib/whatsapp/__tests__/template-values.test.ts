@@ -62,13 +62,13 @@ describe("buildTemplateVariables", () => {
       ],
       cashDiscount: { name: "Efectivo", percent: 10 },
       longRentalTiers: [
-        { overDays: 7, percent: 10 },
-        { overDays: 15, percent: 15 },
+        { fromDays: 8, percent: 10 },
+        { fromDays: 16, percent: 15 },
       ],
     });
     expect(value(vars, "descuento_transferencia")).toMatchObject({ value: "5%", amount: 5, label: "Descuento con Transferencia Argentina o Cripto (web)" });
     expect(value(vars, "descuento_efectivo")?.value).toBe("10%");
-    expect(value(vars, "descuento_alquiler_largo")).toMatchObject({ value: "10 % más de 7 días, 15 % más de 15 días", amount: null });
+    expect(value(vars, "descuento_alquiler_largo")).toMatchObject({ value: "10 % desde 8 días, 15 % desde 16 días", amount: null });
     const empty = buildTemplateVariables(base);
     expect(value(empty, "descuento_transferencia")?.value).toBeNull();
     expect(value(empty, "descuento_efectivo")?.missingReason).toContain("Medios de pago");

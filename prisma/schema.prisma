@@ -1768,6 +1768,27 @@ model WpCarRate {
   @@map("wp_car_rates")
 }
 
+/// Precios de la tabla de la web y la regla de alquiler largo (v221). `kind`:
+/// "snapshot" = la tabla entera al prender la regla (lo que vuelve con
+/// «Restaurar»), "rule" = un precio que Andes cambió por la regla, "restore" =
+/// uno que volvió a la foto. `batchId` agrupa los de una misma corrida.
+model WebRateChange {
+  id        String   @id @default(cuid())
+  batchId   String   @map("batch_id")
+  wpCarId   Int      @map("wp_car_id")
+  days      Int
+  oldCost   Decimal  @map("old_cost") @db.Decimal(12, 2)
+  newCost   Decimal  @map("new_cost") @db.Decimal(12, 2)
+  /// "Andes (sync)", o el nombre de quien lo aplicó o restauró (texto congelado).
+  author    String?
+  kind      String   @default("rule")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([batchId])
+  @@index([kind, createdAt])
+  @@map("web_rate_changes")
+}
+
 /// Catálogo de nombres de método de pago vistos en VikRentCar (`orders.idpayment`,
 /// ej. "Stripe", "Transferencia de Banco"). Se completa solo, a medida que el sync
 /// ve nombres reales en las reservas, y desde el plugin v1.8.0 también con la
@@ -2261,11 +2282,20 @@ model ConditionSettings {
   // intervalo de service del auto; por encima, pasa a rojo. Null → default
   // 15 (ver DEFAULT_SERVICE_OVERDUE_RED_PERCENT en src/lib/service-alerts.ts).
   serviceOverdueRedPercent Int?     @map("service_overdue_red_percent")
-  // Descuento por alquiler largo (v156): [{ overDays, percent }], "más de N
-  // días → %". Se aplica en todo lo que cotiza (presupuestador, mensaje del
-  // presupuesto, bot) vía quotePriceOptions; ver src/lib/long-rental-discount.ts.
-  // Default: los tramos que el dueño tenía escritos en las políticas del bot.
-  longRentalTiers          Json     @default("[{\"overDays\":7,\"percent\":10},{\"overDays\":15,\"percent\":15}]") @map("long_rental_tiers")
+  // Descuento por alquiler largo (v156): [{ fromDays, percent }], "desde N
+  // días → %" (v221; antes [{ overDays }], "más de N"). Se aplica en todo lo
+  // que cotiza (presupuestador, mensaje del presupuesto, bot) vía
+  // quotePriceOptions y, con `webRatesFromRule`, arma la tabla de precios por
+  // días de la web. Ver src/lib/long-rental-discount.ts.
+  longRentalTiers          Json     @default("[{\"fromDays\":7,\"percent\":10},{\"fromDays\":15,\"percent\":15},{\"fromDays\":30,\"percent\":20}]") @map("long_rental_tiers")
+  // La tabla de precios por días de la web sigue la regla de alquiler largo
+  // (v221): cada sync la ajusta desde el precio de 1 día. Lo prende un admin
+  // en Vehículos → Tarifas. `webRatesRuleSince`: desde cuándo (para restaurar
+  // la tabla de antes); `webRatesAppliedAt`/`webRatesError`: último intento.
+  webRatesFromRule         Boolean   @default(false) @map("web_rates_from_rule")
+  webRatesRuleSince        DateTime? @map("web_rates_rule_since")
+  webRatesAppliedAt        DateTime? @map("web_rates_applied_at")
+  webRatesError            String?   @map("web_rates_error") @db.Text
   updatedAt                DateTime @updatedAt @map("updated_at")
 
   @@map("condition_settings")

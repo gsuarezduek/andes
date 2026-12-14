@@ -49,12 +49,28 @@ function kindFields(input: WebBlockPayload) {
   return input.rental ? { kind: "rental", name: input.rental.clientName } : {};
 }
 
+type SendResult =
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; kind: "unavailable" | "gone" | "config" | "error"; message: string };
+
 async function call(
   method: "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
   minVersion = "1.13.0",
 ): Promise<WebBlockResult> {
+  const r = await send(method, path, body, minVersion);
+  if (!r.ok) return r;
+  if (typeof r.data.orderId === "number") return { ok: true, orderId: r.data.orderId };
+  return { ok: false, kind: "error", message: typeof r.data.message === "string" ? r.data.message : "La web no devolvió la orden." };
+}
+
+async function send(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  body: unknown,
+  minVersion: string,
+): Promise<SendResult> {
   const token = env.wpRestWriteToken;
   if (!env.hasWpRest || !token) {
     return { ok: false, kind: "config", message: "La escritura en la web no está configurada (falta WP_REST_WRITE_TOKEN en Andes)." };
@@ -76,9 +92,9 @@ async function call(
     const msg = e instanceof Error ? e.message : String(e);
     return { ok: false, kind: "error", message: `No se pudo conectar con la web (${msg}).` };
   }
-  const data = (await res.json().catch(() => null)) as { orderId?: unknown; code?: unknown; message?: unknown } | null;
+  const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   const message = typeof data?.message === "string" ? data.message : `La web respondió ${res.status}.`;
-  if (res.ok && typeof data?.orderId === "number") return { ok: true, orderId: data.orderId };
+  if (res.ok && data && typeof data === "object") return { ok: true, data };
   if (res.status === 409) return { ok: false, kind: "unavailable", message };
   if (res.status === 404 && data?.code === "rest_no_route") {
     return { ok: false, kind: "config", message: `El plugin andes-sync de la web es viejo: hace falta la versión ${minVersion} o posterior.` };
@@ -151,4 +167,23 @@ export function cancelWebOrder(orderId: number, author: string | null): Promise<
   const qs = new URLSearchParams(author ? { author } : {});
   const q = qs.toString();
   return call("DELETE", `orders/${orderId}${q ? `?${q}` : ""}`, undefined, ORDERS_MIN_VERSION);
+}
+
+export type WebRatesResult =
+  | { ok: true; updated: number; missing: number[] }
+  | { ok: false; kind: "unavailable" | "gone" | "config" | "error"; message: string };
+
+/**
+ * Precios por cantidad de días de un modelo (v221, andes-sync ≥ 1.17.0): la
+ * web cambia el costo de las filas que ya tiene y devuelve los días que no.
+ */
+export async function updateWebRates(
+  idcar: number,
+  rates: { days: number; cost: number }[],
+  author: string | null,
+): Promise<WebRatesResult> {
+  const r = await send("PUT", `rates/${idcar}`, { rates, author: author ?? "" }, "1.17.0");
+  if (!r.ok) return r;
+  const missing = Array.isArray(r.data.missing) ? r.data.missing.filter((d): d is number => typeof d === "number") : [];
+  return { ok: true, updated: typeof r.data.updated === "number" ? r.data.updated : 0, missing };
 }

@@ -2,9 +2,13 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.16.0
+ * Version: 1.17.0
  * Author: MDZ Rent a Car
  *
+ * v1.17.0: PUT /rates/{idcar} (token de escritura): Andes arma la tabla de
+ *          precios por cantidad de días desde el precio de 1 día y la regla
+ *          de alquiler largo. Solo cambia `cost` de las filas que ya existen
+ *          (no crea ni borra: las órdenes apuntan a esas filas por `idtar`).
  * v1.16.0: nuevo endpoint /rates (solo lectura): la tabla de precios de cada
  *          modelo por cantidad de días (`dispcost`), para la pantalla de
  *          Tarifas de Andes. Va con el grupo "Tarifa y temporadas".
@@ -286,6 +290,13 @@ add_action('rest_api_init', function () {
         'methods'             => 'GET',
         'callback'            => 'andes_sync_rates',
         'permission_callback' => 'andes_sync_authorized',
+    ]);
+
+    register_rest_route('andes/v1', '/rates/(?P<idcar>\\d+)', [
+        'methods'             => 'PUT',
+        'callback'            => 'andes_sync_rates_update',
+        'permission_callback' => 'andes_sync_write_authorized',
+        'args'                => ['idcar' => ['sanitize_callback' => 'absint']],
     ]);
 
     register_rest_route('andes/v1', '/optionals', [
@@ -1505,4 +1516,60 @@ function andes_sync_order_cancel(WP_REST_Request $request)
     $author = sanitize_text_field((string) $request->get_param('author'));
     andes_sync_block_history((int) $row['id'], 'CB', 'Cancelada desde Andes' . ($author !== '' ? ' por ' . $author : ''));
     return new WP_REST_Response(['orderId' => (int) $row['id']], 200);
+}
+
+/**
+ * Precios por cantidad de días de un modelo, desde Andes (v1.17.0). Cuerpo:
+ * `{ rates: [{ days, cost }], author }`, con `cost` = total de esos días.
+ * Cambia el costo en todos los planes de precios de ese modelo, solo en las
+ * filas que ya existen: no inserta ni borra (las órdenes guardan `idtar`, el
+ * id de la fila, y la cantidad máxima de días la sigue decidiendo la web).
+ * Devuelve `{ updated, missing }` (días que la web no tiene para ese modelo).
+ */
+function andes_sync_rates_update(WP_REST_Request $request)
+{
+    global $wpdb;
+    $p     = $wpdb->prefix . 'vikrentcar_';
+    $idcar = (int) $request['idcar'];
+    $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$p}cars WHERE id = %d", $idcar));
+    if (!$exists) {
+        return andes_sync_block_error('andes_not_found', 'No existe ese modelo en la web.', 404);
+    }
+    $body  = $request->get_json_params();
+    $rates = is_array($body) && isset($body['rates']) && is_array($body['rates']) ? $body['rates'] : null;
+    if ($rates === null || count($rates) === 0 || count($rates) > 400) {
+        return andes_sync_block_error('andes_bad_input', 'Faltan los precios.', 400);
+    }
+    $clean = [];
+    foreach ($rates as $r) {
+        $days = isset($r['days']) ? (int) $r['days'] : 0;
+        $cost = isset($r['cost']) && is_numeric($r['cost']) ? round((float) $r['cost'], 2) : 0;
+        if ($days < 1 || $days > 1000 || $cost <= 0) {
+            return andes_sync_block_error('andes_bad_input', 'Precio inválido.', 400);
+        }
+        $clean[$days] = $cost;
+    }
+
+    $updated = 0;
+    $missing = [];
+    foreach ($clean as $days => $cost) {
+        $have = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$p}dispcost WHERE idcar = %d AND days = %d",
+            $idcar,
+            $days
+        ));
+        if ($have === 0) {
+            $missing[] = $days;
+            continue;
+        }
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$p}dispcost SET cost = %s WHERE idcar = %d AND days = %d",
+            number_format($cost, 2, '.', ''),
+            $idcar,
+            $days
+        ));
+        $updated += $have;
+    }
+
+    return new WP_REST_Response(['idcar' => $idcar, 'updated' => $updated, 'missing' => $missing], 200);
 }

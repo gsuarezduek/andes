@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { LongRentalTier } from "@/lib/long-rental-discount";
 
-type Row = { overDays: string; percent: string };
+type Row = { fromDays: string; percent: string };
 
 /**
  * Tramos de descuento por alquiler largo dentro del formulario de
@@ -11,11 +11,11 @@ type Row = { overDays: string; percent: string };
  * `longRentalTiers`, que `saveConditions` valida con `parseLongRentalTiers`.
  */
 export function LongRentalTiersField({ initial }: { initial: LongRentalTier[] }) {
-  const [rows, setRows] = useState<Row[]>(initial.map((t) => ({ overDays: String(t.overDays), percent: String(t.percent) })));
+  const [rows, setRows] = useState<Row[]>(initial.map((t) => ({ fromDays: String(t.fromDays), percent: String(t.percent) })));
   const value = JSON.stringify(
     rows
-      .filter((r) => r.overDays.trim() && r.percent.trim())
-      .map((r) => ({ overDays: Number(r.overDays), percent: Number(r.percent.replace(",", ".")) })),
+      .filter((r) => r.fromDays.trim() && r.percent.trim())
+      .map((r) => ({ fromDays: Number(r.fromDays), percent: Number(r.percent.replace(",", ".")) })),
   );
   const update = (i: number, patch: Partial<Row>) => setRows(rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const inputClass =
@@ -27,13 +27,13 @@ export function LongRentalTiersField({ initial }: { initial: LongRentalTier[] })
       {rows.length === 0 ? <p className="text-sm text-foreground/50">Sin descuento por alquiler largo.</p> : null}
       {rows.map((r, i) => (
         <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
-          <span>Más de</span>
+          <span>Desde</span>
           <input
             aria-label="Días"
             inputMode="numeric"
             className={inputClass}
-            value={r.overDays}
-            onChange={(e) => update(i, { overDays: e.target.value.replace(/\D/g, "") })}
+            value={r.fromDays}
+            onChange={(e) => update(i, { fromDays: e.target.value.replace(/\D/g, "") })}
           />
           <span>días →</span>
           <input
@@ -55,7 +55,7 @@ export function LongRentalTiersField({ initial }: { initial: LongRentalTier[] })
       ))}
       <button
         type="button"
-        onClick={() => setRows([...rows, { overDays: "", percent: "" }])}
+        onClick={() => setRows([...rows, { fromDays: "", percent: "" }])}
         className="self-start text-sm font-medium text-foreground/70 hover:text-foreground"
       >
         + Agregar tramo

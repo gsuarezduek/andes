@@ -105,7 +105,7 @@ export async function saveConditions(formData: FormData) {
           kmPackPrice: existing.kmPackPrice != null ? Number(existing.kmPackPrice) : null,
           kmPackPriceTruck: existing.kmPackPriceTruck != null ? Number(existing.kmPackPriceTruck) : null,
           serviceOverdueRedPercent: existing.serviceOverdueRedPercent,
-          // Los tramos se comparan como texto ("10 % más de 7 días, …"): así queda legible en el historial.
+          // Los tramos se comparan como texto ("10 % desde 7 días, …"): así queda legible en el historial.
           longRentalTiers: formatLongRentalTiers(parseLongRentalTiers(existing.longRentalTiers)),
         },
         { ...data, longRentalTiers: formatLongRentalTiers(data.longRentalTiers) },

@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
+import { hasAdminAccess } from "@/lib/user-permissions";
+import { prisma } from "@/lib/prisma";
+import { planWebRateRule } from "@/lib/web-rate-rule";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
 import { getWebRatesData } from "@/lib/web-rates-data";
 import { formatDateInput, formatDateTime, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { seasonDateRange } from "@/lib/sync/rates";
 import { formatLongRentalTiers } from "@/lib/long-rental-discount";
 import { RatesGrid } from "./rates-grid";
+import { WebRulePanel, type RulePreviewModel } from "./web-rule-panel";
 
 export const metadata: Metadata = { title: "Tarifas de la web — Andes" };
 
@@ -23,15 +27,35 @@ function dayMonth(key: string): string {
 
 /**
  * Vehículos → Tarifas (v220): lo que cobra la web por cada modelo, día por día
- * y por cantidad de días. Solo para mirar: los precios se cambian en VikRentCar.
+ * y por cantidad de días. Desde v221, también la regla de alquiler largo en la web.
  */
 export default async function RatesPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { from } = await searchParams;
   const now = new Date();
   const todayKey = formatDateInput(now);
   const startKey = from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : todayKey;
-  const data = await getWebRatesData();
+  const [data, settings] = await Promise.all([
+    getWebRatesData(),
+    prisma.conditionSettings.findUnique({
+      where: { id: 1 },
+      select: { webRatesFromRule: true, webRatesRuleSince: true, webRatesAppliedAt: true, webRatesError: true },
+    }),
+  ]);
+  // Vista previa de la regla de alquiler largo en la tabla de la web (v221).
+  const preview: RulePreviewModel[] = planWebRateRule(data.models, data.longRentalTiers).map((p) => {
+    const sample = p.changes.filter((c) => [7, 15, 30].includes(c.days));
+    return {
+      wpCarId: p.wpCarId,
+      name: data.models.find((m) => m.wpCarId === p.wpCarId)?.name ?? `Modelo #${p.wpCarId}`,
+      count: p.changes.length,
+      samples: sample.length > 0 ? sample : p.changes.slice(0, 3),
+    };
+  });
+  const canRestore =
+    hasAdminAccess(user.role) &&
+    settings?.webRatesRuleSince != null &&
+    (await prisma.webRateChange.count({ where: { kind: "rule", createdAt: { gte: settings.webRatesRuleSince } } })) > 0;
 
   const names = new Map(data.models.map((m) => [m.wpCarId, m.name]));
   const year = Number(todayKey.slice(0, 4));
@@ -61,7 +85,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
         <h1 className="text-2xl font-bold tracking-tight">Tarifas de la web</h1>
         <p className="text-sm text-foreground/60">
           Lo que cobra la web por 1 día de cada modelo, con las temporadas. Tocá un precio para ver cuánto sale por más
-          días desde esa fecha. Solo para mirar: los precios se cambian en VikRentCar.
+          días desde esa fecha. El precio de 1 día y las temporadas se cambian en VikRentCar.
         </p>
         {data.syncedAt && (
           <p className="mt-1 text-xs text-foreground/50">Actualizado con la web: {formatDateTime(data.syncedAt)}</p>
@@ -70,10 +94,21 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
 
       {!data.hasWebTable && (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-800 dark:text-amber-300">
-          Todavía no llegó la tabla de precios por cantidad de días de la web (hace falta andes-sync 1.16.0). Mientras
+          Todavía no llegó la tabla de precios por cantidad de días de la web (hace falta andes-sync 1.17.0). Mientras
           tanto, los totales por varios días son los que calcula Andes (1 día × días − alquiler largo), no los de la web.
         </p>
       )}
+
+      <WebRulePanel
+        isAdmin={hasAdminAccess(user.role)}
+        enabled={settings?.webRatesFromRule ?? false}
+        ruleText={tiers}
+        hasWebTable={data.hasWebTable}
+        appliedAt={settings?.webRatesAppliedAt?.toISOString() ?? null}
+        error={settings?.webRatesError ?? null}
+        canRestore={canRestore}
+        preview={preview}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         {nav(shiftKey(startKey, -DAYS), "‹ Anteriores")}
@@ -119,11 +154,6 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
               </li>
             ))}
           </ul>
-        )}
-        {tiers && (
-          <p className="text-xs text-foreground/50">
-            El bot y los presupuestos de Andes descuentan por alquiler largo: {tiers} (Configuración → General).
-          </p>
         )}
       </section>
     </div>

@@ -99,7 +99,7 @@ describe("estimateRent", () => {
     seasonRows: [],
     now: at("2027-03-01T10:00"),
     extraHourPercent: 10,
-    longRentalTiers: [{ overDays: 7, percent: 10 }],
+    longRentalTiers: [{ fromDays: 8, percent: 10 }],
   };
 
   it("días × tarifa, a la misma hora", () => {

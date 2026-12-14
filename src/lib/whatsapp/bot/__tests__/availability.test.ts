@@ -172,13 +172,13 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
       endDate: "2026-11-18",
       priceAdjustments: [{ name: "Transferencia Argentina", value: -5, unit: "percent" }],
       longRentalTiers: [
-        { overDays: 7, percent: 10 },
-        { overDays: 15, percent: 15 },
+        { fromDays: 8, percent: 10 },
+        { fromDays: 16, percent: 15 },
       ],
     });
     // 8 días × 80.000 = 640.000 de lista; −15 % con transferencia, −10 % con el resto.
     expect(q?.listTotal).toBe(640000);
-    expect(q?.longRentalDiscount).toEqual({ overDays: 7, percent: 10 });
+    expect(q?.longRentalDiscount).toEqual({ fromDays: 8, percent: 10 });
     expect(q?.prices.map((p) => [p.total, p.pricePerDay, p.paymentDiscountPercent])).toEqual([
       [544000, 68000, 5],
       [576000, 72000, null],

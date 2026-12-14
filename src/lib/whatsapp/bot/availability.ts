@@ -223,7 +223,7 @@ export type AvailabilityToolResult =
       quoteAssumptions: string;
       /** Descuentos por forma de pago, explícitos (transferencia/cripto de la web, efectivo de Medios de pago). */
       paymentDiscounts: BotPaymentDiscount[];
-      /** Tramos de descuento por alquiler largo ("10 % más de 7 días, …"), o null si no hay. */
+      /** Tramos de descuento por alquiler largo ("10 % desde 7 días, …"), o null si no hay. */
       longRentalDiscounts: string | null;
       /**
        * `false` si la fecha de retiro queda más allá de `MAX_PRICE_HORIZON_DAYS`

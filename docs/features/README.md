@@ -258,3 +258,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v218 — El chat de WhatsApp guarda el borrador y no se recarga solo después de un deploy mientras hay algo escrito | [whatsapp](whatsapp.md) |
 | v219 — Las notas del equipo de la reserva guardan el borrador (con la @mención) y frenan la recarga por deploy | [reservas](reservas.md) |
 | v220 — Vehículos → Tarifas: calendario de precios de la web por modelo y día, totales por cantidad de días (tabla de VikRentCar, andes-sync 1.16.0) y aviso cuando Andes cotiza distinto | [sync-vikrentcar](sync-vikrentcar.md) |
+| v221 — La tabla de precios por días de la web sale de la regla de alquiler largo («desde 7 días: 10 %, 15: 15 %, 30: 20 %»): vista previa, llave en Tarifas, ajuste en cada sync y restaurar (andes-sync 1.17.0) | [sync-vikrentcar](sync-vikrentcar.md) |

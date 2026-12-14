@@ -31,7 +31,7 @@ const model = (over: Partial<RateModel> = {}): RateModel => ({
 
 const input = (over: Partial<RatesInput> = {}): RatesInput => ({
   seasonRows: [],
-  longRentalTiers: [{ overDays: 7, percent: 10 }],
+  longRentalTiers: [{ fromDays: 8, percent: 10 }],
   now: day("2027-03-01"),
   ...over,
 });
@@ -83,7 +83,7 @@ describe("web-rates (v220)", () => {
     const rows = rateRows(m, day("2027-04-01"), input());
     expect(rows.map((r) => r.days)).toEqual([1, 7, 10]);
     expect(rows[0]).toMatchObject({ web: 70_000, andes: 70_000, differs: false });
-    // 7 días: la web 420.000; Andes 490.000 (sin descuento: el tramo es "más de 7").
+    // 7 días: la web 420.000; Andes 490.000 (sin descuento: el tramo es desde 8 días).
     expect(rows[1]).toMatchObject({ web: 420_000, andes: 490_000, perDay: 60_000, differs: true });
     expect(rows[2]).toMatchObject({ web: 630_000, andes: 630_000, differs: false });
   });

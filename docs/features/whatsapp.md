@@ -240,6 +240,8 @@ El log de producción mostraba "Failed to find Server Action … older or newer 
 
 ## v156 — Bot de WhatsApp: precios desde la configuración (alquiler largo, descuentos, lista por modelo)
 
+> **v221:** los tramos pasaron a «desde N días» (antes «más de N») y la misma regla arma la tabla de precios por días de la web (ver `sync-vikrentcar.md`).
+
 - Pedido del dueño: que el bot deje de depender de precios y descuentos escritos a mano en Políticas. Seis puntos, en commits separados.
 - **Alquiler largo** (Configuración → General → «Descuento por alquiler largo»): tramos editables, por defecto 10 % más de 7 días y 15 % más de 15 días (`ConditionSettings.longRentalTiers`, migración `long_rental_tiers`). **Decisiones del dueño:** vale en todo Andes (bot, presupuestador del Calendario, mensaje del presupuesto y plantillas), y se suma al descuento por medio de pago (10 % + 5 % = 15 % sobre lista). Va solo sobre el alquiler, no sobre el traslado (decisión propia, a confirmar). Todo pasa por `quotePriceOptions`; el total guardado del presupuesto sigue siendo el de lista.
 - **Descuentos por medio de pago explícitos:** `check_availability` devuelve cada precio con su `paymentDiscountPercent`, más `paymentDiscounts` (transferencia/cripto de VikRentCar, efectivo de Medios de pago, que va sobre el saldo y no está en los precios). Variables nuevas de plantilla: `{{descuento_transferencia}}`, `{{descuento_efectivo}}`, `{{descuento_alquiler_largo}}`. Fuentes sin cambios (decisión del dueño).

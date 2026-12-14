@@ -4,6 +4,7 @@ import type { BookingSource, RawBooking, RawOptional } from "./types";
 import { createBookingSource } from "./source";
 import { upsertBooking } from "./booking-upsert";
 import { syncCarRates } from "./car-rates";
+import { applyWebRateRule } from "@/lib/web-rate-rule-server";
 import { syncWpPaymentGateways } from "./payment-gateways-sync";
 import { syncLocationCatalog } from "./location-catalog-sync";
 import { syncOptionalsCatalog } from "./optionals-catalog-sync";
@@ -122,6 +123,14 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
       await syncCarRates(src);
     } catch (e) {
       problems.push(`tarifas: ${errMsg(e)}`);
+    }
+    // Tabla de precios por días de la web según la regla de alquiler largo
+    // (v221, solo con la llave prendida en Vehículos → Tarifas).
+    try {
+      const rule = await applyWebRateRule("Andes (sync)");
+      if (rule.error) problems.push(`regla de precios en la web: ${rule.error}`);
+    } catch (e) {
+      problems.push(`regla de precios en la web: ${errMsg(e)}`);
     }
     // Métodos de pago activos en VikRentCar (best-effort, igual que las tarifas).
     try {

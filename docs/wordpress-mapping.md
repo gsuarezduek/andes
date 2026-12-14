@@ -17,6 +17,8 @@
   token, solo sobre órdenes marcadas `andes-block:` en `adminnotes`. Desde
   v216 (andes-sync 1.15.0), también las fechas, el auto, el total y la
   cancelación de una orden de la web que se cambió en Andes (`/orders/{id}`).
+  Desde v221 (andes-sync 1.17.0), el costo de la tabla de precios por días
+  (`dispcost`), con la regla de alquiler largo y solo si se prende en Tarifas.
 - ✅ **Resuelto en Fase 5 (Plan B REST):** se implementó el mu-plugin
   `wordpress-plugin/andes-sync.php`, que expone las órdenes por REST (HTTPS +
   token, solo lectura). Andes lo consume vía `WP_REST_URL`/`WP_REST_TOKEN`
@@ -101,6 +103,7 @@ Verificado sobre la **ventana de sync** (hoy−2d…hoy+60d, ~21 órdenes confir
 ### Tarifa por día del auto (ficha del auto) — `dispcost` + `seasons`
 
 > **v220:** además de `days = 1`, Andes copia la tabla `dispcost` entera (`/rates`, andes-sync 1.16.0) en `WpCarRate` para Vehículos → Tarifas. Según el dueño, MDZ carga precios distintos por cantidad de días.
+> **v221:** con la llave prendida en Tarifas, Andes **escribe** `dispcost.cost` (andes-sync 1.17.0, `PUT /rates/{idcar}`) desde el precio de 1 día y la regla de alquiler largo; solo filas existentes, nunca inserta ni borra (las órdenes referencian la fila por `idtar`).
 
 A diferencia del precio por reserva (arriba), la **tarifa del modelo** sí está estructurada:
 

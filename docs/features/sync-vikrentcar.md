@@ -153,3 +153,19 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
 - **Verificado:** tsc, lint, build y 1807 tests (+6 en `web-rates.test.ts`). Plugin contra el arnés PHP con SQLite (`/rates`, `/cars`, `/seasons`). Sync de tarifas de punta a punta contra el arnés, y la pantalla con Playwright a 375px y en escritorio: temporadas, precios de 7 días más baratos y la diferencia con Andes. **No se probó en un WordPress real.**
 - **Desplegado** en Railway el 14/12/2026 (migración `wp_car_rates` aplicada). **Pendiente:** instalar andes-sync 1.16.0 (incluye 1.14.0 y 1.15.0).
 
+## v221 — La tabla de precios por días de la web sale de la regla de alquiler largo
+
+- **Pedido del dueño (opción A, evaluada con él):** en VikRentCar se carga solo el precio de 1 día de cada auto, y el resto de la tabla (`dispcost`) sale de una regla única que usan la web y Andes. **Decisiones del dueño:** 10 % desde 7 días (7 ya tiene descuento), 15 % desde 15 y 20 % desde 30. La regla vive en Andes (Configuración → General → «Descuento por alquiler largo»).
+- **Regla "desde N días":** `LongRentalTier` pasa de `overDays` ("más de N") a `fromDays` (N o más). Lo guardado antes se lee como `fromDays = N + 1`, sin cambio de comportamiento. La migración `web_rate_rule` carga la regla del dueño y la deja en el historial de Configuración. Textos del bot, plantillas y presupuestos: "10 % desde 7 días".
+- **andes-sync 1.17.0:** `PUT /rates/{idcar}` (token de escritura) cambia `cost` solo en las filas que ya existen. No crea ni borra filas, porque las órdenes guardan `idtar` = id de la fila, y la cantidad máxima de días la sigue decidiendo la web. Devuelve los días que la web no tiene.
+- **Llave en Vehículos → Tarifas** (solo admin; `ConditionSettings.webRatesFromRule`, apagada por defecto). Muestra una vista previa por modelo (cuántos precios cambian y cómo quedan 7, 15 y 30 días) y «Aplicar la regla en la web», con confirmación. Prendida, cada sync (`applyWebRateRule`) recalcula desde el precio de 1 día y manda lo que no coincide: si alguien cambia el precio de 1 día, el resto se ajusta solo, y lo que se edite a mano en 2 días o más vuelve a la regla. «Apagar» deja la tabla como está.
+- **Respaldo (`WebRateChange`):** al prender la regla se guarda una foto de toda la tabla (`kind = snapshot`), y cada cambio queda con su precio anterior (`rule`). «Restaurar la tabla de antes» apaga la regla y vuelve a la foto, salvo el precio de 1 día, que se deja como está.
+- **No cambia:** el −5 % por transferencia de la web va sobre el total que ya trae el 10 %; Andes lo sigue sumando (v156). El precio de las reservas ya hechas tampoco cambia.
+- **Verificado:** tsc, lint, build y 1811 tests (+4). Plugin contra el arnés PHP con SQLite: escribe solo filas existentes; rechaza token de lectura, modelo inexistente, precios inválidos y lista vacía. De punta a punta con la app a 375px (Playwright):
+  - vista previa y aplicar desde la pantalla (Kwid: 7 días 346.500, 15 días 701.250, 30 días 1.320.000);
+  - subir el precio de 1 día y editar a mano un precio de 10 días: el sync recalculó y volvió a la regla;
+  - restaurar: la tabla quedó idéntica a la original, salvo el precio de 1 día.
+  
+  Datos de prueba borrados. **No se probó en un WordPress real.**
+- **Pendiente:** instalar andes-sync 1.17.0, mirar la vista previa con la tabla real y prenderla. Avisar al equipo que en VikRentCar se cambia solo el precio de 1 día.
+

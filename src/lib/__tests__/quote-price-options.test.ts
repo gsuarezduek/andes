@@ -119,8 +119,8 @@ describe("formatDeliveryLines", () => {
 
 describe("quotePriceOptions con alquiler largo (v156)", () => {
   const tiers = [
-    { overDays: 7, percent: 10 },
-    { overDays: 15, percent: 15 },
+    { fromDays: 8, percent: 10 },
+    { fromDays: 16, percent: 15 },
   ];
   const transferPct = { name: "Transferencia Argentina", value: -5, unit: "percent" as const };
 
@@ -133,7 +133,7 @@ describe("quotePriceOptions con alquiler largo (v156)", () => {
     const options = quotePriceOptions(800_000, 8, [transferPct], 0, tiers);
     // 10 % + 5 % = 15 % sobre la lista; el resto de los medios, solo el 10 %.
     expect(options).toMatchObject([
-      { kind: "discount", total: 680_000, perDay: 85_000, paymentDiscountPercent: 5, longRental: { overDays: 7, percent: 10 } },
+      { kind: "discount", total: 680_000, perDay: 85_000, paymentDiscountPercent: 5, longRental: { fromDays: 8, percent: 10 } },
       { kind: "list", total: 720_000, perDay: 90_000, paymentDiscountPercent: null },
     ]);
     expect(quotePriceOptions(1_600_000, 16, [], 0, tiers)[0]).toMatchObject({ total: 1_360_000, longRental: { percent: 15 } });
@@ -147,7 +147,7 @@ describe("quotePriceOptions con alquiler largo (v156)", () => {
 
   it("el bloque del mensaje avisa el descuento ya aplicado", () => {
     const block = formatPriceOptionsBlock(quotePriceOptions(800_000, 8, [], 0, tiers));
-    expect(block.split("\n")[0]).toBe("🏷️ Descuento por alquiler largo (más de 7 días): −10 % (ya aplicado)");
+    expect(block.split("\n")[0]).toBe("🏷️ Descuento por alquiler largo (desde 8 días): −10 % (ya aplicado)");
     expect(block).toContain(`💵 Total: ${formatArs(720_000)}`);
   });
 });
