@@ -158,22 +158,16 @@ export function PaymentAmountFields({
   /** Etiqueta del importe en pesos (por defecto "Importe"). */
   amountLabel?: string;
 }) {
-  const isUsd = value.currency === "usd";
-  const amount = parseDecimal(value.amount) ?? 0;
-  const rate = parseDecimal(value.rate) ?? 0;
-  const usd = isUsd && amount > 0 && rate > 0 ? usdPaymentAmounts(amount, rate, adjustmentPercent) : null;
-  const charged = isUsd ? null : paymentAdjustedAmount(amount, adjustmentPercent);
-
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-[7fr_3fr] gap-2">
         <TextField
           id={`${idPrefix}_amount`}
-          label={isUsd ? "Importe en dólares" : (amountLabel ?? "Importe")}
+          label={value.currency === "usd" ? "Importe en dólares" : (amountLabel ?? "Importe")}
           type="text"
           inputMode="decimal"
-          prefix={isUsd ? "US$" : "$"}
-          className={isUsd ? "pl-12!" : ""}
+          prefix={value.currency === "usd" ? "US$" : "$"}
+          className={value.currency === "usd" ? "pl-12!" : ""}
           value={value.amount}
           onChange={(e) => onChange({ ...value, amount: e.target.value })}
         />
@@ -183,6 +177,35 @@ export function PaymentAmountFields({
           onChange={(currency) => onChange({ ...value, currency })}
         />
       </div>
+      <PaymentRateAndTotal idPrefix={idPrefix} value={value} onChange={onChange} adjustmentPercent={adjustmentPercent} />
+    </div>
+  );
+}
+
+/**
+ * La cotización (en dólares) y la línea «Se cobra» / «Equivale a» de un pago
+ * de reserva, sin el campo del importe: el alta de Caja (v213) usa su propio
+ * campo de monto grande y suma esto abajo.
+ */
+export function PaymentRateAndTotal({
+  idPrefix,
+  value,
+  onChange,
+  adjustmentPercent,
+}: {
+  idPrefix: string;
+  value: PaymentAmountState;
+  onChange: (next: PaymentAmountState) => void;
+  adjustmentPercent?: number;
+}) {
+  const isUsd = value.currency === "usd";
+  const amount = parseDecimal(value.amount) ?? 0;
+  const rate = parseDecimal(value.rate) ?? 0;
+  const usd = isUsd && amount > 0 && rate > 0 ? usdPaymentAmounts(amount, rate, adjustmentPercent) : null;
+  const charged = isUsd ? null : paymentAdjustedAmount(amount, adjustmentPercent);
+
+  return (
+    <>
       {isUsd && (
         <TextField
           id={`${idPrefix}_rate`}
@@ -219,6 +242,6 @@ export function PaymentAmountFields({
           </>
         )}
       </p>
-    </div>
+    </>
   );
 }

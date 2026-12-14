@@ -226,3 +226,14 @@ Pedido del dueño: al cargar un ingreso desde Caja no aparecía la casilla del 1
 - Una sola implementación para los dos lugares: `createRentalPayment` (`src/lib/rental-payment-create.ts`), que ahora usa también `addRentalPayment`. Del lado de Caja, `resolveCajaRentalPayment` controla la cuenta, el % y el descuento contra la base.
 - No cambia la herramienta de agentes `create_cash_movement`: con `rentalId` sigue solo vinculando.
 - Sin migración. tsc, lint y 1751 tests en verde. Verificado con Playwright a 375 px contra la base local (sembrada con `db:seed` + cuenta Efectivo de prueba al 10%): reserva de $100.000 → casilla, importe precargado en 100.000, Caja $90.000 «(10% de descuento)» y saldo $0. Un ingreso sin reserva sigue sin casilla y queda igual, y «Agregar pago» de la reserva sigue funcionando. Datos de prueba borrados (quedan los usuarios, autos y reservas de demo de `db:seed`).
+
+## v213 — Caja: alta de movimientos rediseñada (ventana, monto grande, chips) y errores visibles
+
+Pedido del dueño: mejorar la carga de un movimiento (primera de tres entregas: formulario → pestañas → lista).
+- **Dos errores arreglados.** `createCashMovement` devuelve `{ row?, error? }` en vez de tirar (en producción Next tapaba el motivo); el formulario se envía con `onSubmit` + transición, así un error no borra lo tipeado. Sin `error` = guardado: nunca se informa un error después de guardar (invitaría a cargarlo duplicado). Mismo arreglo en «Cobro directo» de asociados y «Nuevo pago» de proveedores.
+- **En una ventana** (`<Modal>`): el formulario abre su propia ventana desde Caja, Cheques y la página de cada cuenta. Botón «Agregar ingreso · $ 150.000» fijo abajo; cerrar con algo cargado pide confirmación.
+- **Ingreso/Egreso se cambia adentro** (salvo en Cheques). Orden: en un ingreso, la reserva primero y el detalle se completa solo («Pago reserva Juan Pérez · #4321 · AB123CD», «Garantía…» con el chip); después el monto grande con separador de miles (`src/lib/money-input.ts`, testeado; el punto tipeado al final pasa a ser la coma decimal), la cuenta y el detalle.
+- **Cuentas más usadas como chips** (las 4 más usadas por tipo en 90 días, sin comisiones automáticas: `getFrequentAccountIds`, `src/lib/cash-frequent-accounts.ts`) con «Otra…» para el buscador.
+- **Opciones como chips**: Fecha · Garantía · Pidió factura (ingreso) y Fecha · Destino · Cheque diferido · Sin comisión (egreso); la explicación aparece solo al prenderlas. La categoría del egreso sigue a la vista.
+- `PaymentAmountFields` se partió: `PaymentRateAndTotal` (cotización y «Se cobra») lo usa también el alta de Caja.
+- Sin migración. tsc, lint, 1789 tests y build en verde; verificado con Playwright a 375px contra la base local (admin y empleado, claro y oscuro): ingreso, egreso con destino y fecha, error del servidor que conserva lo cargado, pago de reserva con 10% en efectivo, cheque desde Cheques e ingreso desde la página de una cuenta (datos de prueba borrados).

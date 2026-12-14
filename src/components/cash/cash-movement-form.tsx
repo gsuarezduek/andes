@@ -1,13 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { PaymentMethodOwnership } from "@prisma/client";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { DateField, TextField, TextareaField, SelectField } from "@/components/ui/fields";
-import { RentalPicker } from "@/components/cash/rental-picker";
-import { CurrencyToggle } from "@/components/cash/currency-toggle";
+import { RentalPicker, type RentalPickerSelection } from "@/components/cash/rental-picker";
 import { FixedAccountField } from "@/components/cash/fixed-account-field";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import { MovementDetailModal } from "@/components/cash/movement-row";
@@ -16,13 +15,17 @@ import { createCheckInstallmentsAction } from "@/app/(app)/caja/check-actions";
 import { CheckPaymentFields, checkFieldsError, type CheckMode, type CheckRowDraft } from "@/components/cash/check-payment-fields";
 import { useCashViewer } from "@/components/cash/cash-viewer-context";
 import type { CashMovementRow, RentalPickerOption, RoomBookingPickerOption } from "@/lib/cash";
+import type { FrequentAccounts } from "@/lib/cash-frequent-accounts";
 import type { Currency } from "@/lib/currency";
 import { formatDateInput } from "@/lib/datetime";
 import { resolveMovementDate } from "@/lib/cash-movement-date";
 import { formatMoney } from "@/lib/contract";
+import { parseDecimal } from "@/lib/number-input";
+import { amountCanonicalToDisplay, amountDisplayToCanonical } from "@/lib/money-input";
+import { keyToDate } from "@/lib/rooms/dates";
 import {
   OptionalDiscountCheckbox,
-  PaymentAmountFields,
+  PaymentRateAndTotal,
   buildPayment,
   discountPrefill,
   effectiveAdjustmentPercent,
@@ -41,25 +44,29 @@ type PaymentMethodOption = {
   /** Descuento opcional (ej. 10% en efectivo, v145): casilla en un pago de reserva. */
   optionalDiscountPercent?: number;
 };
-/** `isCommission` (v184): categoría de comisiones, tilda «Sin comisión automática» al elegirla. */
+/** `isCommission` (v184): categoría de comisiones, prende «Sin comisión» al elegirla. */
 type ExpenseCategoryOption = { id: string; name: string; isCommission?: boolean };
+type Mode = "income" | "expense";
 
 /**
- * Formulario de alta de un ingreso o un egreso. `mode` lo fija el botón que
- * lo abrió (ver MovementLauncher) — este componente ya no maneja ese estado.
+ * Alta de un ingreso o un egreso, en una ventana (v213). El botón que la abre
+ * elige el tipo inicial, pero se puede cambiar arriba sin cerrar.
  *
- * En un Egreso hay dos cuentas: Origen (de dónde sale la plata, cualquier
- * cuenta, obligatorio) y Destino (a quién se le paga, solo cuentas ajenas,
- * opcional). En un Ingreso sigue siendo un único "Medio de pago" con todas
- * las cuentas, como antes.
+ * Orden pensado para el celular: en un ingreso, la reserva primero (completa
+ * el detalle); después el monto grande, la cuenta (chips con las más usadas)
+ * y el detalle. Lo poco frecuente (otra fecha, garantía, factura, destino,
+ * cheque diferido, sin comisión) son chips: su explicación aparece solo al
+ * prenderlos. Se envía con `onSubmit` + transición, no con `<form action>`:
+ * así un error del servidor no borra lo tipeado.
  *
- * Un Ingreso con una reserva de auto vinculada (v212) se carga como pago de
- * la reserva, igual que «Agregar pago»: el importe cancela del saldo, se
- * aplica el % de la cuenta y, si la cuenta lo ofrece, la casilla del
- * descuento opcional (10% en efectivo) precarga el saldo pendiente.
+ * En un egreso hay dos cuentas: Origen (de dónde sale la plata, obligatoria)
+ * y Destino (cuenta ajena a la que se le pagó, opcional). Un ingreso con una
+ * reserva de auto vinculada (v212) se carga como pago de la reserva, igual
+ * que «Agregar pago»: cancela del saldo, aplica el % de la cuenta y, si la
+ * cuenta lo ofrece, la casilla del descuento opcional precarga el saldo.
  */
 export function CashMovementForm({
-  mode,
+  mode: initialMode,
   onCancel,
   paymentMethods,
   rentalOptions,
@@ -69,8 +76,9 @@ export function CashMovementForm({
   checkOnly = false,
   defaultAccountId,
   usdRate = null,
+  frequentAccountIds,
 }: {
-  mode: "income" | "expense";
+  mode: Mode;
   onCancel: () => void;
   paymentMethods: PaymentMethodOption[];
   rentalOptions: RentalPickerOption[];
@@ -81,100 +89,205 @@ export function CashMovementForm({
    * primero y después sus subcuentas. Sin esto, se elige entre todas.
    */
   accountIds?: string[];
-  /**
-   * Solo cheques diferidos (v209, página Cheques): egreso que arranca como
-   * cheque, sin la casilla para destildarlo.
-   */
+  /** Solo cheques diferidos (v209, página Cheques): egreso fijo, que arranca como cheque. */
   checkOnly?: boolean;
   /** Cuenta preelegida (no fija): la del filtro de la página de Cheques. */
   defaultAccountId?: string;
   /** Valor de referencia del USD: precarga la cotización de un pago de reserva en dólares. */
   usdRate?: number | null;
+  /** Chips de un toque con las cuentas más usadas por tipo (`getFrequentAccountIds`). */
+  frequentAccountIds?: FrequentAccounts;
 }) {
   const fixedAccounts = accountIds
     ? accountIds.flatMap((id) => paymentMethods.filter((m) => m.id === id))
     : null;
   const defaultPaymentMethodId =
     fixedAccounts?.[0]?.id ?? paymentMethods.find((m) => m.id === defaultAccountId)?.id ?? "";
+  const { canApprove } = useCashViewer();
+  const [todayKey] = useState(() => formatDateInput(new Date()));
+
+  const [mode, setMode] = useState<Mode>(checkOnly ? "expense" : initialMode);
+  const [description, setDescription] = useState("");
+  // Último detalle completado solo (desde la reserva): si el empleado no lo
+  // tocó, se actualiza al cambiar la reserva o la casilla de garantía.
+  const [autoDescription, setAutoDescription] = useState("");
   const [paymentMethodId, setPaymentMethodId] = useState(defaultPaymentMethodId);
-  const [recipientPaymentMethodId, setRecipientPaymentMethodId] = useState("");
-  // Monto y moneda: controlados para que sobrevivan al cambiar entre un
-  // ingreso suelto y un pago de reserva (v212).
+  const [pickingOtherAccount, setPickingOtherAccount] = useState(false);
+  const [methodNote, setMethodNote] = useState("");
+  // Monto (canónico, «150000.5») y moneda: compartidos entre un ingreso suelto
+  // y un pago de reserva (v212), así sobreviven al cambiar de uno al otro.
   const [amountState, setAmountState] = useState<PaymentAmountState>(() => emptyPaymentAmount(usdRate));
   const currency = amountState.currency;
-  const setCurrency = (next: Currency) => setAmountState((s) => ({ ...s, currency: next }));
+  // Reserva vinculada: de auto (`rentalId`, pasa a ser pago de la reserva) o de habitación.
+  const [selection, setSelection] = useState<RentalPickerSelection | null>(null);
+  const [rentalPickerKey, setRentalPickerKey] = useState(0);
+  const [applyDiscount, setApplyDiscount] = useState(false);
+  // Chips de opciones.
+  const [showDate, setShowDate] = useState(false);
+  const [date, setDate] = useState(todayKey);
+  const [isGuarantee, setIsGuarantee] = useState(false);
   const [needsInvoice, setNeedsInvoice] = useState(false);
   const [invoicingName, setInvoicingName] = useState("");
   const [invoicingCuit, setInvoicingCuit] = useState("");
-  const [isGuarantee, setIsGuarantee] = useState(false);
-  const [methodNote, setMethodNote] = useState("");
-  // Reserva de auto vinculada (v212): el ingreso pasa a ser un pago de la reserva.
-  const [rentalId, setRentalId] = useState<string | null>(null);
-  const [applyDiscount, setApplyDiscount] = useState(false);
-  // Categoría y «Sin comisión automática» (v184): elegir una categoría de
-  // comisiones tilda la casilla (se puede destildar a mano).
+  const [showRecipient, setShowRecipient] = useState(false);
+  const [recipientPaymentMethodId, setRecipientPaymentMethodId] = useState("");
+  const [recipientNote, setRecipientNote] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [skipCommission, setSkipCommission] = useState(false);
-  // Fecha del movimiento (v163): arranca en hoy; si se carga otro día, se elige
-  // la fecha en que pasó. Controlado para que sobreviva a un error del submit.
-  const [todayKey] = useState(() => formatDateInput(new Date()));
-  const [date, setDate] = useState(todayKey);
-  // Misma regla que el servidor, acá para mostrar el motivo: en producción
-  // Next oculta el mensaje de un error tirado por la Server Action.
-  const dateCheck = resolveMovementDate(date);
-  // Pagado con cheque diferido (v205), solo en un egreso: la Fecha pasa a ser
+  // Pagado con cheque diferido (v205), solo en un egreso: la fecha pasa a ser
   // la de emisión y se suma la de cobro (o varios cheques, en cuotas).
   const [isCheck, setIsCheck] = useState(checkOnly);
   const [checkMode, setCheckMode] = useState<CheckMode>("single");
   const [checkNumber, setCheckNumber] = useState("");
   const [debitDate, setDebitDate] = useState("");
   const [checkRows, setCheckRows] = useState<CheckRowDraft[]>([]);
+
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+  const [saved, setSaved] = useState<{ row: CashMovementRow | null; checks: number | null } | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+
+  const income = mode === "income";
   const batch = isCheck && checkMode === "batch";
   const checkError = isCheck ? checkFieldsError(checkMode, date, debitDate, checkRows) : null;
-  const { canApprove } = useCashViewer();
-  const [error, setError] = useState<string>();
-  const [created, setCreated] = useState<CashMovementRow | null>(null);
-  const [createdChecks, setCreatedChecks] = useState<number | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
+  // Misma regla que el servidor, acá para mostrar el motivo antes de enviar.
+  const dateCheck = resolveMovementDate(date);
   const selectedMethod = paymentMethods.find((m) => m.id === paymentMethodId);
-  const linkedRental = mode === "income" && rentalId ? rentalOptions.find((r) => r.id === rentalId) : undefined;
+  const selectedRecipient = paymentMethods.find((m) => m.id === recipientPaymentMethodId);
+  const linkedRental =
+    income && selection?.kind === "rental" ? rentalOptions.find((r) => r.id === selection.id) : undefined;
   const rentalPayment = linkedRental != null;
   const discountOn = rentalPayment && applyDiscount && !isGuarantee;
-  const selectedRecipient = paymentMethods.find((m) => m.id === recipientPaymentMethodId);
+  const amountNumber = parseDecimal(amountState.amount) ?? 0;
 
   const thirdPartyMethods = paymentMethods.filter((m) => m.ownership !== "own");
   // Un cheque sale de una cuenta propia (el banco que lo debita).
   const originOptions = isCheck ? paymentMethods.filter((m) => m.ownership === "own") : paymentMethods;
+  const chipAccounts = (frequentAccountIds?.[mode] ?? []).flatMap((id) => originOptions.filter((m) => m.id === id));
+  const selectedIsChip = chipAccounts.some((m) => m.id === paymentMethodId);
+  const showAccountPicker = chipAccounts.length === 0 || pickingOtherAccount || (paymentMethodId !== "" && !selectedIsChip);
+
+  const dirty = description.trim() !== "" || amountState.amount !== "" || selection != null;
+  const canSubmit =
+    !pending &&
+    paymentMethodId !== "" &&
+    description.trim() !== "" &&
+    dateCheck.ok &&
+    checkError == null &&
+    (batch || (rentalPayment ? isPaymentAmountReady(amountState) : amountNumber > 0)) &&
+    (!selectedMethod?.requiresNote || methodNote.trim() !== "") &&
+    (!selectedRecipient?.requiresNote || recipientNote.trim() !== "") &&
+    (!needsInvoice || (invoicingName.trim() !== "" && invoicingCuit.trim() !== ""));
+
+  function updateDescriptionFrom(next: RentalPickerSelection | null, guarantee: boolean) {
+    const auto = next ? describeSelection(next, guarantee, rentalOptions, roomBookingOptions) : "";
+    if (description.trim() === "" || description === autoDescription) setDescription(auto);
+    setAutoDescription(auto);
+  }
+
+  function changeMode(next: Mode) {
+    if (next === mode) return;
+    setMode(next);
+    setError(undefined);
+    // Lo propio de cada tipo vuelve a cero; monto, cuenta y detalle tipeado quedan.
+    setSelection(null);
+    setRentalPickerKey((k) => k + 1);
+    if (description === autoDescription) setDescription("");
+    setAutoDescription("");
+    setApplyDiscount(false);
+    setIsGuarantee(false);
+    setNeedsInvoice(false);
+    setShowRecipient(false);
+    setRecipientPaymentMethodId("");
+    setCategoryId("");
+    setSkipCommission(false);
+    setIsCheck(false);
+  }
 
   function selectMethod(id: string) {
     setPaymentMethodId(id);
     setApplyDiscount(false);
+    setPickingOtherAccount(false);
   }
-  function selectRental(id: string | null) {
-    setRentalId(id);
+
+  function selectReservation(next: RentalPickerSelection | null) {
+    setSelection(next);
     setApplyDiscount(false);
+    updateDescriptionFrom(next, isGuarantee);
   }
+
+  function toggleGuarantee() {
+    const next = !isGuarantee;
+    setIsGuarantee(next);
+    updateDescriptionFrom(selection, next);
+  }
+
   function toggleDiscount(checked: boolean) {
     setApplyDiscount(checked);
     const prefill = checked ? discountPrefill(amountState, linkedRental?.balance) : null;
     if (prefill) setAmountState(prefill);
   }
 
-  function toggleCheck(next: boolean) {
+  function toggleCheck() {
+    const next = !isCheck;
     setIsCheck(next);
     if (next && selectedMethod && selectedMethod.ownership !== "own") setPaymentMethodId(defaultPaymentMethodId);
   }
 
-  async function submit(formData: FormData) {
+  function toggleDate() {
+    // Al apagarlo vuelve a hoy: el chip apagado tiene que decir la verdad.
+    if (showDate) setDate(todayKey);
+    setShowDate(!showDate);
+  }
+
+  function toggleRecipient() {
+    if (showRecipient) {
+      setRecipientPaymentMethodId("");
+      setRecipientNote("");
+    }
+    setShowRecipient(!showRecipient);
+  }
+
+  function close() {
+    if (dirty && !saved && !window.confirm("¿Descartar este movimiento? Lo cargado se pierde.")) return;
+    onCancel();
+  }
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    // Los buscadores (cuenta, destino, reserva) y los campos de cheque mandan
+    // sus propios inputs ocultos; lo demás se arma acá desde el estado.
+    const formData = new FormData(e.currentTarget);
+    formData.set("paymentMethodId", paymentMethodId);
+    formData.set("recipientPaymentMethodId", recipientPaymentMethodId);
+    formData.set("description", description.trim());
+    formData.set("amount", amountState.amount);
+    formData.set("currency", currency);
+    formData.set("date", date);
+    if (selectedMethod?.requiresNote) formData.set("paymentMethodNote", methodNote.trim());
+    if (selectedRecipient?.requiresNote) formData.set("recipientPaymentMethodNote", recipientNote.trim());
+    if (categoryId) formData.set("categoryId", categoryId);
+    if (skipCommission) formData.set("skipCommission", "on");
+    if (isGuarantee) formData.set("isGuarantee", "on");
+    if (isCheck) formData.set("isCheck", "on");
+    if (needsInvoice) {
+      formData.set("needsInvoice", "on");
+      formData.set("invoicingName", invoicingName.trim());
+      formData.set("invoicingCuit", invoicingCuit.trim());
+    }
     setError(undefined);
+
     if (batch) {
       formData.set(
         "checks",
         JSON.stringify(checkRows.map((r) => ({ number: r.number.trim() || undefined, amount: r.amount, debitDateKey: r.debitDateKey }))),
       );
-      const result = await createCheckInstallmentsAction(formData);
-      if (result.error) setError(result.error);
-      else setCreatedChecks(result.count ?? 0);
+      startTransition(async () => {
+        const result = await createCheckInstallmentsAction(formData);
+        if (result.error) setError(result.error);
+        else setSaved({ row: null, checks: result.count ?? 0 });
+      });
       return;
     }
     if (rentalPayment) {
@@ -194,367 +307,504 @@ export function CashMovementForm({
       }
       formData.set("rentalPayment", JSON.stringify(payment));
     }
-    try {
-      const row = await createCashMovement(mode, formData);
-      setCreated(row);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar el movimiento.");
-    }
+    startTransition(async () => {
+      const result = await createCashMovement(mode, formData);
+      if (result.error) setError(result.error);
+      else setSaved({ row: result.row ?? null, checks: null });
+    });
   }
 
-  // Volver a un formulario en blanco para cargar otro del mismo tipo — se
-  // resetean los campos sin estado (detalle, monto, etc.) solo porque esta
-  // rama reemplaza por completo la del éxito, montando un `<form>` nuevo.
+  // Formulario en blanco para cargar otro del mismo tipo.
   function addAnother() {
-    setCreated(null);
+    setSaved(null);
     setDetailOpen(false);
+    setDescription("");
+    setAutoDescription("");
     setPaymentMethodId(defaultPaymentMethodId);
-    setRecipientPaymentMethodId("");
+    setPickingOtherAccount(false);
+    setMethodNote("");
     setAmountState(emptyPaymentAmount(usdRate));
+    setSelection(null);
+    setRentalPickerKey((k) => k + 1);
+    setApplyDiscount(false);
+    setShowDate(false);
+    setDate(todayKey);
+    setIsGuarantee(false);
     setNeedsInvoice(false);
     setInvoicingName("");
     setInvoicingCuit("");
-    setIsGuarantee(false);
-    setMethodNote("");
-    setRentalId(null);
-    setApplyDiscount(false);
+    setShowRecipient(false);
+    setRecipientPaymentMethodId("");
+    setRecipientNote("");
     setCategoryId("");
     setSkipCommission(false);
-    setDate(todayKey);
     setIsCheck(checkOnly);
     setCheckMode("single");
     setCheckNumber("");
     setDebitDate("");
     setCheckRows([]);
-    setCreatedChecks(null);
     setError(undefined);
   }
 
-  if (createdChecks != null) {
-    return (
-      <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
-        <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-          {createdChecks} cheques agregados. Cada uno resta del saldo en su fecha de cobro.
-        </p>
-        <div className="flex gap-2">
-          {canApprove && !checkOnly && (
-            <Link
-              href="/caja/cheques"
-              className="flex h-11 flex-1 items-center justify-center rounded-lg border border-foreground/15 text-sm font-medium"
-            >
-              Ver cheques pendientes
-            </Link>
-          )}
-          <Button type="button" className="flex-1" onClick={addAnother}>
-            Agregar otro
-          </Button>
-        </div>
-        <button type="button" onClick={onCancel} className="self-start text-xs text-foreground/50">
-          Cerrar
-        </button>
-      </div>
-    );
-  }
+  const title = checkOnly ? "Nuevo cheque diferido" : "Nuevo movimiento";
+  const submitLabel = pending
+    ? "Guardando…"
+    : income
+      ? "Agregar ingreso"
+      : batch
+        ? checkRows.length
+          ? `Agregar ${checkRows.length} cheques`
+          : "Agregar cheques"
+        : checkOnly || isCheck
+          ? "Agregar cheque"
+          : "Agregar egreso";
 
-  if (created) {
+  if (saved) {
+    const noun = saved.checks != null ? null : checkOnly ? "Cheque" : income ? "Ingreso" : "Egreso";
     return (
-      <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
-        <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-          {checkOnly ? "Cheque" : mode === "income" ? "Ingreso" : "Egreso"} agregado correctamente.
-        </p>
-        <div className="flex gap-2">
-          <Button type="button" variant="secondary" className="flex-1" onClick={() => setDetailOpen(true)}>
-            Ver {mode === "income" ? "ingreso" : "pago"}
-          </Button>
-          <Button type="button" className="flex-1" onClick={addAnother}>
-            Agregar otro
-          </Button>
-        </div>
-        <button type="button" onClick={onCancel} className="self-start text-xs text-foreground/50">
-          Cerrar
-        </button>
-        <MovementDetailModal
-          movement={created}
-          tone={mode === "income" ? "emerald" : "red"}
-          paymentMethods={paymentMethods}
-          expenseCategories={expenseCategories}
-          open={detailOpen}
-          onClose={() => setDetailOpen(false)}
-        />
-      </div>
+      <>
+        <Modal open={!detailOpen} onClose={onCancel} title={title} className="max-w-lg">
+          <div className="flex flex-col gap-3">
+            <p
+              role="status"
+              className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400"
+            >
+              {saved.checks != null
+                ? `${saved.checks} cheques agregados. Cada uno resta del saldo en su fecha de cobro.`
+                : `${noun} agregado correctamente.`}
+            </p>
+            <div className="flex gap-2">
+              {saved.row ? (
+                <Button type="button" variant="secondary" className="flex-1" onClick={() => setDetailOpen(true)}>
+                  Ver {income ? "ingreso" : "pago"}
+                </Button>
+              ) : saved.checks != null && canApprove && !checkOnly ? (
+                <Link
+                  href="/caja/cheques"
+                  className="flex h-11 flex-1 items-center justify-center rounded-lg border border-foreground/15 text-sm font-medium"
+                >
+                  Ver cheques pendientes
+                </Link>
+              ) : null}
+              <Button type="button" className="flex-1" onClick={addAnother}>
+                Cargar otro
+              </Button>
+            </div>
+            <button type="button" onClick={onCancel} className="self-start py-1 text-sm text-foreground/60">
+              Cerrar
+            </button>
+          </div>
+        </Modal>
+        {saved.row && (
+          <MovementDetailModal
+            movement={saved.row}
+            tone={income ? "emerald" : "red"}
+            paymentMethods={paymentMethods}
+            expenseCategories={expenseCategories}
+            open={detailOpen}
+            onClose={() => setDetailOpen(false)}
+          />
+        )}
+      </>
     );
   }
 
   return (
-    <form action={submit} className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">
-          {checkOnly ? "Nuevo cheque diferido" : mode === "income" ? "Nuevo ingreso" : "Nuevo egreso"}
-        </h2>
-        <button type="button" onClick={onCancel} className="text-xs text-foreground/50">
-          Cancelar
-        </button>
-      </div>
-      <TextareaField
-        id="description"
-        label="Detalle"
-        required
-        rows={2}
-        placeholder="Ej: seña reserva Juan Pérez"
-      />
-      {mode === "income" && (
-        <>
-          <RentalPicker options={rentalOptions} roomBookingOptions={roomBookingOptions} onChange={selectRental} />
-          {linkedRental && (
-            <p className="-mt-1 text-xs text-foreground/60">
-              Se carga como pago de la reserva: descuenta del saldo
-              {linkedRental.balance != null && linkedRental.balance > 0
-                ? ` (pendiente: ${formatMoney(linkedRental.balance, "ars")})`
-                : ""}
-              .
+    <Modal open onClose={close} title={title} className="max-w-lg">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {!checkOnly && (
+          <div role="group" aria-label="Tipo de movimiento" className="grid grid-cols-2 rounded-xl bg-foreground/5 p-1">
+            {(["income", "expense"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => changeMode(m)}
+                className={`h-10 rounded-lg text-sm font-semibold transition-colors ${
+                  mode === m
+                    ? m === "income"
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "bg-red-600 text-white shadow-sm"
+                    : "text-foreground/60"
+                }`}
+              >
+                {m === "income" ? "Ingreso" : "Egreso"}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {income && (
+          <div className="flex flex-col gap-1">
+            <RentalPicker
+              key={rentalPickerKey}
+              options={rentalOptions}
+              roomBookingOptions={roomBookingOptions}
+              onSelect={selectReservation}
+            />
+            {linkedRental && (
+              <p className="text-xs text-foreground/60">
+                Se carga como pago de la reserva: descuenta del saldo
+                {linkedRental.balance != null && linkedRental.balance > 0
+                  ? ` (pendiente: ${formatMoney(linkedRental.balance, "ars")})`
+                  : ""}
+                .
+              </p>
+            )}
+          </div>
+        )}
+
+        {batch ? (
+          <p className="text-sm text-foreground/60">Monto: el de cada cheque, más abajo.</p>
+        ) : (
+          <AmountField
+            label={discountOn ? "Importe que cancela del saldo" : "Monto"}
+            value={amountState.amount}
+            onChange={(amount) => setAmountState((s) => ({ ...s, amount }))}
+            currency={currency}
+            onCurrencyChange={(next) => setAmountState((s) => ({ ...s, currency: next }))}
+          />
+        )}
+        {rentalPayment && (
+          <PaymentRateAndTotal
+            idPrefix="cash_rental_payment"
+            value={amountState}
+            onChange={setAmountState}
+            adjustmentPercent={effectiveAdjustmentPercent(selectedMethod, discountOn)}
+          />
+        )}
+
+        <div className="flex flex-col gap-2">
+          {fixedAccounts ? (
+            <FixedAccountField
+              id="paymentMethodId"
+              label={income ? "Cuenta" : "Origen"}
+              options={fixedAccounts}
+              value={paymentMethodId}
+              onChange={selectMethod}
+            />
+          ) : (
+            <>
+              {chipAccounts.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-foreground/80">{income ? "Medio de pago" : "Origen"}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {chipAccounts.map((m) => (
+                      <Chip key={m.id} on={paymentMethodId === m.id} onClick={() => selectMethod(m.id)}>
+                        {m.name}
+                      </Chip>
+                    ))}
+                    {!showAccountPicker && (
+                      <Chip on={false} onClick={() => setPickingOtherAccount(true)}>
+                        Otra…
+                      </Chip>
+                    )}
+                  </div>
+                </div>
+              )}
+              {showAccountPicker && (
+                <PaymentMethodPicker
+                  id="paymentMethodId"
+                  label={chipAccounts.length > 0 ? "Otra cuenta" : income ? "Medio de pago" : "Origen"}
+                  hint={isCheck ? "La cuenta del banco que debita el cheque" : undefined}
+                  options={originOptions}
+                  value={selectedIsChip ? "" : paymentMethodId}
+                  onChange={selectMethod}
+                  placeholder={income ? "Buscar medio de pago…" : "Elegí de dónde sale la plata"}
+                />
+              )}
+            </>
+          )}
+          {selectedMethod?.requiresNote && (
+            <TextField
+              id="paymentMethodNoteInput"
+              label="¿A dónde fue?"
+              hint="Obligatorio para este medio de pago"
+              value={methodNote}
+              onChange={(e) => setMethodNote(e.target.value)}
+            />
+          )}
+          {rentalPayment && !isGuarantee && (
+            <OptionalDiscountCheckbox
+              idPrefix="cash_rental_payment"
+              percent={selectedMethod?.optionalDiscountPercent}
+              checked={applyDiscount}
+              onChange={toggleDiscount}
+            />
+          )}
+        </div>
+
+        <TextareaField
+          id="descriptionInput"
+          label="Detalle"
+          rows={2}
+          maxLength={500}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder={income ? "Ej: seña reserva Juan Pérez" : "Ej: lavado del Cronos"}
+        />
+
+        {!income && expenseCategories.length > 0 && (
+          <SelectField
+            id="categoryInput"
+            label="Categoría"
+            hint="Opcional"
+            value={categoryId}
+            onChange={(e) => {
+              const next = e.target.value;
+              setCategoryId(next);
+              setSkipCommission(expenseCategories.some((c) => c.id === next && c.isCommission));
+            }}
+          >
+            <option value="">Sin categoría</option>
+            {expenseCategories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </SelectField>
+        )}
+
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-1.5" aria-label="Opciones">
+            <Chip on={showDate || date !== todayKey} onClick={toggleDate}>
+              {date === todayKey ? (isCheck ? "Emisión: hoy" : "Fecha: hoy") : `${isCheck ? "Emisión" : "Fecha"}: ${shortDate(date)}`}
+            </Chip>
+            {income ? (
+              <>
+                <Chip on={isGuarantee} onClick={toggleGuarantee}>
+                  Garantía
+                </Chip>
+                <Chip on={needsInvoice} onClick={() => setNeedsInvoice(!needsInvoice)}>
+                  Pidió factura
+                </Chip>
+              </>
+            ) : (
+              <>
+                <Chip on={showRecipient} onClick={toggleRecipient}>
+                  Destino
+                </Chip>
+                {!checkOnly && (
+                  <Chip on={isCheck} onClick={toggleCheck}>
+                    Cheque diferido
+                  </Chip>
+                )}
+                <Chip on={skipCommission} onClick={() => setSkipCommission(!skipCommission)}>
+                  Sin comisión
+                </Chip>
+              </>
+            )}
+          </div>
+
+          {showDate && (
+            <OptionPanel>
+              <DateField
+                id="movementDate"
+                label={isCheck ? "Fecha de emisión" : "Fecha"}
+                hint={isCheck ? "La del gasto (Reportes). El saldo usa la de cobro." : "El día en que pasó, si no fue hoy."}
+                error={dateCheck.ok ? undefined : dateCheck.error}
+                value={date}
+                onChange={setDate}
+              />
+            </OptionPanel>
+          )}
+          {income && isGuarantee && (
+            <OptionPanel>
+              <p className="text-xs text-foreground/60">
+                No es un cobro todavía: queda en Garantías para devolverla o cobrarla después.
+              </p>
+            </OptionPanel>
+          )}
+          {income && needsInvoice && (
+            <OptionPanel>
+              <p className="text-xs text-foreground/60">Queda en Facturación, a nombre del cliente.</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <TextField
+                  id="invoicingNameInput"
+                  label="Nombre y apellido o razón social"
+                  value={invoicingName}
+                  onChange={(e) => setInvoicingName(e.target.value)}
+                />
+                <TextField
+                  id="invoicingCuitInput"
+                  label="CUIT"
+                  placeholder="20-12345678-9"
+                  inputMode="numeric"
+                  value={invoicingCuit}
+                  onChange={(e) => setInvoicingCuit(e.target.value)}
+                />
+              </div>
+            </OptionPanel>
+          )}
+          {!income && showRecipient && (
+            <OptionPanel>
+              <PaymentMethodPicker
+                id="recipientPaymentMethodId"
+                label="Destino"
+                hint="La cuenta ajena a la que se le pagó"
+                options={thirdPartyMethods}
+                value={recipientPaymentMethodId}
+                onChange={setRecipientPaymentMethodId}
+                placeholder="Buscar proveedor, asociado…"
+              />
+              {selectedRecipient?.requiresNote && (
+                <TextField
+                  id="recipientNoteInput"
+                  label="¿A dónde fue? (destino)"
+                  hint="Obligatorio para este destino"
+                  value={recipientNote}
+                  onChange={(e) => setRecipientNote(e.target.value)}
+                />
+              )}
+            </OptionPanel>
+          )}
+          {!income && isCheck && (
+            <OptionPanel>
+              <p className="text-xs text-foreground/60">Resta del saldo de la cuenta recién en la fecha de cobro.</p>
+              <CheckPaymentFields
+                mode={checkMode}
+                onModeChange={setCheckMode}
+                checkNumber={checkNumber}
+                onCheckNumberChange={setCheckNumber}
+                debitDate={debitDate}
+                onDebitDateChange={setDebitDate}
+                rows={checkRows}
+                onRowsChange={setCheckRows}
+                issueKey={date}
+                currency={currency}
+              />
+            </OptionPanel>
+          )}
+          {!income && skipCommission && (
+            <OptionPanel>
+              <p className="text-xs text-foreground/60">
+                No se le suma la comisión del medio de pago (comisiones que ya cobró la cuenta u otros débitos que no
+                la llevan).
+              </p>
+            </OptionPanel>
+          )}
+        </div>
+
+        <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-2 border-t border-foreground/10 bg-background px-5 py-3">
+          {error && (
+            <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
+              {error}
             </p>
           )}
-        </>
-      )}
-      {rentalPayment ? (
-        <PaymentAmountFields
-          idPrefix="cash_rental_payment"
-          value={amountState}
-          onChange={setAmountState}
-          adjustmentPercent={effectiveAdjustmentPercent(selectedMethod, discountOn)}
-          amountLabel={discountOn ? "Importe que cancela del saldo" : "Monto"}
-        />
-      ) : (
-        <div className="grid grid-cols-[7fr_3fr] gap-2">
-          {batch ? (
-            <p className="self-end pb-2 text-sm text-foreground/60">Monto: el de cada cheque, abajo.</p>
-          ) : (
-            <TextField
-              id="amount"
-              label="Monto"
-              type="number"
-              step="0.01"
-              min="0"
-              prefix="$"
-              required
-              value={amountState.amount}
-              onChange={(e) => setAmountState((s) => ({ ...s, amount: e.target.value }))}
-            />
+          {checkError && batch && checkRows.length > 0 && (
+            <p className="text-sm text-amber-700 dark:text-amber-400">{checkError}</p>
           )}
-          <CurrencyToggle value={currency} onChange={setCurrency} />
+          <Button type="submit" disabled={!canSubmit} className="h-12 w-full text-base">
+            {submitLabel}
+            {!pending && !batch && amountNumber > 0 ? ` · ${formatMoney(amountNumber, currency)}` : ""}
+          </Button>
         </div>
-      )}
-      <DateField
-        id="movementDate"
-        label={isCheck ? "Fecha de emisión" : "Fecha"}
-        hint={
-          isCheck
-            ? "La del gasto (Reportes). El saldo usa la de cobro."
-            : date && date !== todayKey
-              ? "Se carga con esta fecha, no la de hoy"
-              : "Si pasó otro día, cambiala"
-        }
-        error={dateCheck.ok ? undefined : dateCheck.error}
-        value={date}
-        onChange={setDate}
-      />
-      <input type="hidden" name="date" value={date} />
-      {mode === "expense" && (
-        <>
-          {checkOnly ? (
-            <input type="hidden" name="isCheck" value="on" />
-          ) : (
-            <label className="flex items-start gap-2 text-sm text-foreground/70">
-              <input
-                type="checkbox"
-                name="isCheck"
-                checked={isCheck}
-                onChange={(e) => toggleCheck(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-foreground/30"
-              />
-              <span>
-                Pagado con cheque diferido
-                <span className="block text-xs text-foreground/50">
-                  Resta del saldo de la cuenta recién en la fecha de cobro. Hasta entonces queda pendiente de débito.
-                </span>
-              </span>
-            </label>
-          )}
-          {isCheck && (
-            <CheckPaymentFields
-              mode={checkMode}
-              onModeChange={setCheckMode}
-              checkNumber={checkNumber}
-              onCheckNumberChange={setCheckNumber}
-              debitDate={debitDate}
-              onDebitDateChange={setDebitDate}
-              rows={checkRows}
-              onRowsChange={setCheckRows}
-              issueKey={date}
-              currency={currency}
-            />
-          )}
-        </>
-      )}
-      {fixedAccounts ? (
-        <FixedAccountField
-          id="paymentMethodId"
-          label={mode === "expense" ? "Origen" : "Cuenta"}
-          options={fixedAccounts}
-          value={paymentMethodId}
-          onChange={selectMethod}
-        />
-      ) : (
-        <PaymentMethodPicker
-          id="paymentMethodId"
-          label={mode === "expense" ? "Origen" : "Medio de pago"}
-          hint={isCheck ? "La cuenta del banco que debita el cheque" : undefined}
-          options={originOptions}
-          value={paymentMethodId}
-          onChange={selectMethod}
-          placeholder={mode === "expense" ? "Elegí de dónde sale la plata" : "Buscar medio de pago…"}
-        />
-      )}
-      {rentalPayment && !isGuarantee && (
-        <OptionalDiscountCheckbox
-          idPrefix="cash_rental_payment"
-          percent={selectedMethod?.optionalDiscountPercent}
-          checked={applyDiscount}
-          onChange={toggleDiscount}
-        />
-      )}
-      {selectedMethod?.requiresNote && (
-        <TextField
-          id="paymentMethodNote"
-          label="¿A dónde fue?"
-          hint="Obligatorio para este medio de pago"
-          required
-          value={methodNote}
-          onChange={(e) => setMethodNote(e.target.value)}
-        />
-      )}
-      {mode === "expense" && (
-        <>
-          <PaymentMethodPicker
-            id="recipientPaymentMethodId"
-            label="Destino"
-            hint="Opcional — cuenta ajena a la que se le pagó"
-            options={thirdPartyMethods}
-            value={recipientPaymentMethodId}
-            onChange={setRecipientPaymentMethodId}
-            placeholder="Sin destino específico — buscar…"
-          />
-          {selectedRecipient?.requiresNote && (
-            <TextField
-              id="recipientPaymentMethodNote"
-              label="¿A dónde fue? (destino)"
-              hint="Obligatorio para este destino"
-              required
-            />
-          )}
-          {expenseCategories.length > 0 && (
-            <SelectField
-              id="categoryId"
-              label="Categoría"
-              hint="Opcional"
-              value={categoryId}
-              onChange={(e) => {
-                const next = e.target.value;
-                setCategoryId(next);
-                setSkipCommission(expenseCategories.some((c) => c.id === next && c.isCommission));
-              }}
-            >
-              <option value="">Sin categoría</option>
-              {expenseCategories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectField>
-          )}
-          <label className="flex items-start gap-2 text-sm text-foreground/70">
-            <input
-              type="checkbox"
-              name="skipCommission"
-              checked={skipCommission}
-              onChange={(e) => setSkipCommission(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-foreground/30"
-            />
-            <span>
-              Sin comisión automática
-              <span className="block text-xs text-foreground/50">
-                No se le suma la comisión del medio de pago. Para comisiones que ya cobró la cuenta u otros
-                débitos que no la llevan.
-              </span>
-            </span>
-          </label>
-        </>
-      )}
-      {mode === "income" && (
-        <>
-          <label className="flex items-start gap-2 text-sm text-foreground/70">
-            <input
-              type="checkbox"
-              name="isGuarantee"
-              checked={isGuarantee}
-              onChange={(e) => setIsGuarantee(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-foreground/30"
-            />
-            <span>
-              Es una garantía
-              <span className="block text-xs text-foreground/50">
-                Se toma para devolver (o cobrar) después — no es un cobro real del negocio todavía. Se registra
-                aparte, en la pestaña Garantías, con sus propios botones de Devolver/Cobrar.
-              </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 text-sm text-foreground/70">
-            <input
-              type="checkbox"
-              name="needsInvoice"
-              checked={needsInvoice}
-              onChange={(e) => setNeedsInvoice(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-foreground/30"
-            />
-            <span>
-              El cliente pidió factura
-              <span className="block text-xs text-foreground/50">
-                Queda en Caja → Facturación como pedido del cliente, a su nombre. Lo que entra a cuentas que
-                facturan solas (Mercado Pago, tarjetas…) va igual, aunque no lo marques.
-              </span>
-            </span>
-          </label>
-          {needsInvoice && (
-            <div className="grid grid-cols-1 gap-2 pl-6 sm:grid-cols-2">
-              <TextField
-                id="invoicingName"
-                label="Nombre y Apellido o Razón Social"
-                required
-                value={invoicingName}
-                onChange={(e) => setInvoicingName(e.target.value)}
-              />
-              <TextField
-                id="invoicingCuit"
-                label="CUIT"
-                placeholder="20-12345678-9"
-                required
-                value={invoicingCuit}
-                onChange={(e) => setInvoicingCuit(e.target.value)}
-              />
-            </div>
-          )}
-        </>
-      )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {checkError && batch && checkRows.length > 0 && <p className="text-sm text-amber-700 dark:text-amber-400">{checkError}</p>}
-      <SubmitButton
-        pendingLabel="Guardando…"
-        disabled={
-          !paymentMethodId || !dateCheck.ok || checkError != null || (rentalPayment && !isPaymentAmountReady(amountState))
-        }
-      >
-        {mode === "income" ? "Agregar ingreso" : batch ? (checkRows.length ? `Agregar ${checkRows.length} cheques` : "Agregar cheques") : checkOnly ? "Agregar cheque" : "Agregar egreso"}
-      </SubmitButton>
-    </form>
+      </form>
+    </Modal>
   );
+}
+
+/** Detalle completado solo al elegir una reserva («Pago reserva Juan Pérez · #1234»). */
+function describeSelection(
+  selection: RentalPickerSelection,
+  guarantee: boolean,
+  rentalOptions: RentalPickerOption[],
+  roomBookingOptions: RoomBookingPickerOption[],
+): string {
+  const prefix = guarantee ? "Garantía" : "Pago";
+  if (selection.kind === "rental") {
+    const r = rentalOptions.find((o) => o.id === selection.id);
+    if (!r) return "";
+    return `${prefix} reserva ${r.clientName}${r.bookingId ? ` · #${r.bookingId}` : ""}${r.plate ? ` · ${r.plate}` : ""}`;
+  }
+  const b = roomBookingOptions.find((o) => o.id === selection.id);
+  return b ? `${prefix} estadía ${b.guestName} · ${b.roomName}` : "";
+}
+
+function shortDate(key: string): string {
+  const d = keyToDate(key);
+  return Number.isNaN(d.getTime())
+    ? key
+    : d.toLocaleDateString("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/**
+ * Monto grande con separador de miles («150.000,50») y la moneda al lado.
+ * `value` es canónico («150000.5»); el teclado del celular es el decimal.
+ */
+function AmountField({
+  label,
+  value,
+  onChange,
+  currency,
+  onCurrencyChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (canonical: string) => void;
+  currency: Currency;
+  onCurrencyChange: (currency: Currency) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="amountInput" className="text-sm font-medium text-foreground/80">
+        {label}
+      </label>
+      <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xl text-foreground/40">
+            {currency === "usd" ? "US$" : "$"}
+          </span>
+          <input
+            id="amountInput"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={amountCanonicalToDisplay(value)}
+            onChange={(e) => onChange(amountDisplayToCanonical(e.target.value))}
+            placeholder="0"
+            className={`h-14 w-full rounded-xl border border-foreground/15 bg-transparent pr-3 text-2xl font-semibold tabular-nums outline-none placeholder:text-foreground/25 focus:border-foreground/40 ${
+              currency === "usd" ? "pl-14" : "pl-8"
+            }`}
+          />
+        </div>
+        <div role="group" aria-label="Moneda" className="flex h-14 flex-col rounded-xl border border-foreground/15 p-0.5">
+          {(["ars", "usd"] as const).map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={currency === c}
+              onClick={() => onCurrencyChange(c)}
+              className={`flex-1 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                currency === c ? "bg-foreground text-background" : "text-foreground/50"
+              }`}
+            >
+              {c.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`inline-flex h-10 items-center rounded-full border px-3.5 text-sm transition-colors ${
+        on
+          ? "border-foreground bg-foreground font-medium text-background"
+          : "border-foreground/15 text-foreground/70 hover:bg-foreground/5"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function OptionPanel({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-2 rounded-xl bg-foreground/[0.03] p-3">{children}</div>;
 }

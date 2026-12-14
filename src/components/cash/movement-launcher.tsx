@@ -5,6 +5,7 @@ import type { PaymentMethodOwnership } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { CashMovementForm } from "./cash-movement-form";
 import type { RentalPickerOption, RoomBookingPickerOption } from "@/lib/cash";
+import type { FrequentAccounts } from "@/lib/cash-frequent-accounts";
 
 type PaymentMethodOption = {
   id: string;
@@ -18,10 +19,10 @@ type ExpenseCategoryOption = { id: string; name: string; isCommission?: boolean 
 type Action = "income" | "expense" | null;
 
 /**
- * Selector de qué movimiento cargar: Ingreso o Egreso, 50/50. La deuda con un
- * proveedor se carga desde su tarjeta en la pestaña Cuentas corrientes (ya
- * sabe a quién); la caja fuerte se mueve con "Mover entre cuentas"
- * (pestaña Saldos) — ninguna de las dos vive acá.
+ * «+ Ingreso» / «+ Egreso», 50/50: abren el alta en una ventana (v213), con el
+ * tipo ya elegido (se puede cambiar adentro). La deuda con un proveedor se
+ * carga desde su tarjeta en Cuentas corrientes (ya sabe a quién); la caja
+ * fuerte se mueve con «Mover entre cuentas».
  */
 export function MovementLauncher({
   paymentMethods,
@@ -29,38 +30,39 @@ export function MovementLauncher({
   roomBookingOptions,
   expenseCategories,
   usdRate = null,
+  frequentAccountIds,
 }: {
   paymentMethods: PaymentMethodOption[];
   rentalOptions: RentalPickerOption[];
   roomBookingOptions: RoomBookingPickerOption[];
   expenseCategories: ExpenseCategoryOption[];
-  /** Cotización de referencia: un ingreso con reserva en dólares la precarga (v212). */
   usdRate?: number | null;
+  frequentAccountIds?: FrequentAccounts;
 }) {
   const [action, setAction] = useState<Action>(null);
 
-  if (action === "income" || action === "expense") {
-    return (
-      <CashMovementForm
-        mode={action}
-        onCancel={() => setAction(null)}
-        paymentMethods={paymentMethods}
-        rentalOptions={rentalOptions}
-        roomBookingOptions={roomBookingOptions}
-        expenseCategories={expenseCategories}
-        usdRate={usdRate}
-      />
-    );
-  }
-
   return (
-    <div className="flex gap-3">
-      <Button type="button" className="flex-1" onClick={() => setAction("income")}>
-        + Ingreso
-      </Button>
-      <Button type="button" variant="secondary" className="flex-1" onClick={() => setAction("expense")}>
-        + Egreso
-      </Button>
-    </div>
+    <>
+      <div className="flex gap-3">
+        <Button type="button" className="h-12 flex-1 text-base" onClick={() => setAction("income")}>
+          + Ingreso
+        </Button>
+        <Button type="button" variant="secondary" className="h-12 flex-1 text-base" onClick={() => setAction("expense")}>
+          + Egreso
+        </Button>
+      </div>
+      {action && (
+        <CashMovementForm
+          mode={action}
+          onCancel={() => setAction(null)}
+          usdRate={usdRate}
+          paymentMethods={paymentMethods}
+          rentalOptions={rentalOptions}
+          roomBookingOptions={roomBookingOptions}
+          expenseCategories={expenseCategories}
+          frequentAccountIds={frequentAccountIds}
+        />
+      )}
+    </>
   );
 }

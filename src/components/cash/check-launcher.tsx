@@ -29,24 +29,23 @@ export function CheckLauncher({
 }) {
   const [open, setOpen] = useState(false);
 
-  if (!open) {
-    return (
+  return (
+    <>
       <Button type="button" className="w-full sm:w-auto" onClick={() => setOpen(true)}>
         + Cargar cheque
       </Button>
-    );
-  }
-
-  return (
-    <CashMovementForm
-      mode="expense"
-      checkOnly
-      defaultAccountId={defaultAccountId}
-      onCancel={() => setOpen(false)}
-      paymentMethods={paymentMethods}
-      rentalOptions={[]}
-      roomBookingOptions={[]}
-      expenseCategories={expenseCategories}
-    />
+      {open && (
+        <CashMovementForm
+          mode="expense"
+          checkOnly
+          defaultAccountId={defaultAccountId}
+          onCancel={() => setOpen(false)}
+          paymentMethods={paymentMethods}
+          rentalOptions={[]}
+          roomBookingOptions={[]}
+          expenseCategories={expenseCategories}
+        />
+      )}
+    </>
   );
 }

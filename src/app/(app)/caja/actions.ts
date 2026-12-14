@@ -49,7 +49,15 @@ const createMovementSchema = z.object({
 // — propia o ajena) y `recipientPaymentMethodId` el Destino (opcional, tiene
 // que ser una cuenta ajena si se manda). En un Ingreso no hay esa distinción —
 // el medio puede ser cualquiera, como hasta ahora.
-export async function createCashMovement(type: "income" | "expense", formData: FormData): Promise<CashMovementRow> {
+/**
+ * Resultado del alta (v213): `{ error }` con el motivo en vez de tirar, porque
+ * en producción Next tapa el mensaje de un error tirado por la Server Action
+ * y el formulario solo mostraba un texto genérico.
+ */
+export type CreateMovementResult = { row?: CashMovementRow; error?: string };
+// Sin `error` = guardado (con `row` para mostrar el detalle, si se pudo leer).
+
+export async function createCashMovement(type: "income" | "expense", formData: FormData): Promise<CreateMovementResult> {
   const user = await requireUser();
   // Ingreso con una reserva de auto vinculada (v212): se carga como pago de
   // la reserva, igual que «Agregar pago» (baja el saldo, admite el descuento
@@ -58,20 +66,7 @@ export async function createCashMovement(type: "income" | "expense", formData: F
   if (type === "income" && rentalPaymentJson) {
     return createCajaRentalPayment(user, rentalPaymentJson, formData);
   }
-  const {
-    description,
-    amount,
-    currency,
-    paymentMethodId,
-    paymentMethodNote,
-    recipientPaymentMethodId,
-    recipientPaymentMethodNote,
-    categoryId,
-    rentalId,
-    roomBookingId,
-    invoicingName,
-    invoicingCuit,
-  } = createMovementSchema.parse({
+  const parsed = createMovementSchema.safeParse({
     description: formData.get("description"),
     amount: formData.get("amount"),
     currency: formData.get("currency") || undefined,
@@ -85,6 +80,21 @@ export async function createCashMovement(type: "income" | "expense", formData: F
     invoicingName: formData.get("invoicingName") || undefined,
     invoicingCuit: formData.get("invoicingCuit") || undefined,
   });
+  if (!parsed.success) return { error: createMovementParseError(parsed.error) };
+  const {
+    description,
+    amount,
+    currency,
+    paymentMethodId,
+    paymentMethodNote,
+    recipientPaymentMethodId,
+    recipientPaymentMethodNote,
+    categoryId,
+    rentalId,
+    roomBookingId,
+    invoicingName,
+    invoicingCuit,
+  } = parsed.data;
   // Validaciones, alta, comisión, facturación automática y desverificación de
   // la reserva: compartido con la herramienta de los agentes (v167).
   let createdId: string;
@@ -124,7 +134,7 @@ export async function createCashMovement(type: "income" | "expense", formData: F
       { id: user.id, name: displayName(user) },
     ));
   } catch (e) {
-    if (e instanceof MovementCreateError) throw new Error(e.message);
+    if (e instanceof MovementCreateError) return { error: e.message };
     throw e;
   }
 
@@ -132,15 +142,28 @@ export async function createCashMovement(type: "income" | "expense", formData: F
   // una) para que el formulario pueda confirmar el alta y mostrar su detalle
   // sin tener que re-listar — ver `CashMovementForm`.
   const row = await getCashMovementRow(createdId);
-  if (!row) throw new Error("No se pudo recuperar el movimiento recién creado.");
-  return row;
+  // Ya quedó guardado: sin la fila, el formulario confirma el alta igual (sin
+  // «Ver»). Nunca un error acá: invitaría a cargarlo de nuevo, duplicado.
+  return row ? { row } : {};
+}
+
+/** Motivo legible de un formulario de alta incompleto (el campo que falla primero). */
+function createMovementParseError(error: z.ZodError): string {
+  const issue = error.issues[0];
+  const field = issue?.path[0];
+  if (field === "description") {
+    return issue?.code === "too_big" ? "El detalle es muy largo (hasta 500 caracteres)." : "Falta el detalle.";
+  }
+  if (field === "amount") return "El monto tiene que ser mayor a cero.";
+  if (field === "paymentMethodId") return "Elegí la cuenta.";
+  return "Revisá los datos del movimiento.";
 }
 
 async function createCajaRentalPayment(
   user: Awaited<ReturnType<typeof requireUser>>,
   rentalPaymentJson: string,
   formData: FormData,
-): Promise<CashMovementRow> {
+): Promise<CreateMovementResult> {
   const parsed = z
     .object({
       description: z.string().trim().min(1).max(500),
@@ -152,17 +175,17 @@ async function createCajaRentalPayment(
       paymentMethodId: formData.get("paymentMethodId"),
       rentalId: formData.get("rentalId"),
     });
-  if (!parsed.success) throw new Error("Revisá los datos: falta el detalle, el medio de pago o la reserva.");
+  if (!parsed.success) return { error: "Revisá los datos: falta el detalle, el medio de pago o la reserva." };
   let raw: unknown;
   try {
     raw = JSON.parse(rentalPaymentJson);
   } catch {
-    throw new Error("No se pudo leer el pago.");
+    return { error: "No se pudo leer el pago." };
   }
   const line = paymentSchema.safeParse(raw);
-  if (!line.success) throw new Error("Revisá el importe del pago.");
+  if (!line.success) return { error: "Revisá el importe del pago." };
   const date = resolveMovementDate(formData.get("date")?.toString());
-  if (!date.ok) throw new Error(date.error);
+  if (!date.ok) return { error: date.error };
 
   let cashMovementId: string;
   try {
@@ -174,12 +197,11 @@ async function createCajaRentalPayment(
       recordedAt: date.backdated ? new Date() : null,
     }));
   } catch (e) {
-    if (e instanceof RentalPaymentError) throw new Error(e.message);
+    if (e instanceof RentalPaymentError) return { error: e.message };
     throw e;
   }
   const row = await getCashMovementRow(cashMovementId);
-  if (!row) throw new Error("No se pudo recuperar el movimiento recién creado.");
-  return row;
+  return row ? { row } : {};
 }
 
 const updateMovementSchema = z.object({

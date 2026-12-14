@@ -31,12 +31,15 @@ function combineOptions(
   return [...rentals, ...rooms];
 }
 
+export type RentalPickerSelection = { kind: "rental" | "room"; id: string };
+
 export function RentalPicker({
   options,
   roomBookingOptions = [],
   initial = null,
   label = "Reserva (opcional)",
   onChange,
+  onSelect,
 }: {
   options: RentalPickerOption[];
   /** Reservas de habitación candidatas (ver `getRoomBookingPickerOptions`) — opcional, solo donde aplica. */
@@ -50,6 +53,11 @@ export function RentalPicker({
   label?: string;
   /** Avisa la reserva de auto elegida (`null` si se quita o es una habitación). */
   onChange?: (rentalId: string | null) => void;
+  /**
+   * Avisa cualquier elección, de auto o de habitación (`null` al quitarla):
+   * el alta de Caja la usa para completar el detalle (v213).
+   */
+  onSelect?: (selection: RentalPickerSelection | null) => void;
 }) {
   const combined = useMemo(() => combineOptions(options, roomBookingOptions), [options, roomBookingOptions]);
   const [query, setQuery] = useState("");
@@ -78,6 +86,7 @@ export function RentalPicker({
               setSelected(null);
               setQuery("");
               onChange?.(null);
+              onSelect?.(null);
             }}
             className="shrink-0 text-xs text-foreground/50"
           >
@@ -113,6 +122,7 @@ export function RentalPicker({
                       setQuery("");
                       setOpen(false);
                       onChange?.(o.kind === "rental" ? o.id : null);
+                      onSelect?.({ kind: o.kind, id: o.id });
                     }}
                     className="block w-full px-3 py-2 text-left text-sm hover:bg-foreground/5"
                   >

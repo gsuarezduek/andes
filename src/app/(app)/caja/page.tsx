@@ -30,6 +30,7 @@ import { getSafeBalance, getSafeMonthActivity } from "@/lib/safe";
 import { getProviderBalances } from "@/lib/providers";
 import { getAssociateBalances } from "@/lib/associates";
 import { MovementLauncher } from "@/components/cash/movement-launcher";
+import { getFrequentAccountIds } from "@/lib/cash-frequent-accounts";
 import { CashMovementSearch } from "@/components/cash/cash-movement-search";
 import { CashPeriodDetail } from "@/components/cash/cash-period-detail";
 import { IncomesBoard } from "@/components/cash/incomes-board";
@@ -128,6 +129,7 @@ export default async function CajaPage({
         rentalOptions={rentalOptions}
         roomBookingOptions={roomBookingOptions}
         expenseCategories={expenseCategories}
+        frequentAccountIds={await getFrequentAccountIds(paymentMethods.map((m) => m.id))}
       />
 
       <UnconfirmedIncomesSection

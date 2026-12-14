@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { useState, useTransition, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
 import { TextField, TextareaField } from "@/components/ui/fields";
 import { CurrencyToggle } from "@/components/cash/currency-toggle";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
@@ -33,13 +33,24 @@ export function AssociateIncomeForm({
   const [currency, setCurrency] = useState<Currency>("ars");
   const selectedCuenta = cuentaOptions.find((m) => m.id === cuentaId);
 
-  async function submit(formData: FormData) {
-    await createCashMovement("income", formData);
-    onSuccess?.();
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+
+  // Con `onSubmit` y no `<form action>`: un error del servidor (v213) se
+  // muestra sin que React vacíe lo tipeado.
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    setError(undefined);
+    startTransition(async () => {
+      const result = await createCashMovement("income", formData);
+      if (result.error) setError(result.error);
+      else onSuccess?.();
+    });
   }
 
   return (
-    <form action={submit} className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
+    <form onSubmit={submit} className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
       {/* Con una sola cuenta posible (sin subcuentas) va fijo por hidden input;
           con varias, el picker de abajo ya manda su propio hidden input con
           este mismo name — no duplicar el campo. */}
@@ -80,7 +91,10 @@ export function AssociateIncomeForm({
       {selectedCuenta?.requiresNote && (
         <TextField id="paymentMethodNote" label="¿A dónde fue?" hint="Obligatorio para este medio de pago" required />
       )}
-      <SubmitButton pendingLabel="Guardando…">Agregar cobro directo</SubmitButton>
+      {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      <Button type="submit" disabled={pending} aria-busy={pending}>
+        {pending ? "Guardando…" : "Agregar cobro directo"}
+      </Button>
     </form>
   );
 }
