@@ -154,4 +154,4 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 ## v223 — Link a VikRentCar en las reservas manuales publicadas en la web
 
 - El botón «Ver en VikRentCar» del encabezado de la reserva (y «Abrir la orden» de los comprobantes) solo salía con `wpBookingId`, que una reserva manual no tiene. Ahora usa también la orden que la ocupa en la web (`RentalWebHold.wpOrderId`, v201), que vuelve a null cuando se libera.
-- Sin migraciones. Probado en local a 375 px con una orden de prueba (borrada después): el link abre `editorder` con el número de la orden.
+- Sin migraciones. Probado en local a 375 px con una orden de prueba (borrada después): el link abre `editorder` con el número de la orden. **Desplegado** (01504c8).

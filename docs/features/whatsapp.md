@@ -382,4 +382,4 @@ Pedido del dueño: mandarle al cliente el PDF de la confirmación (v173) sin sal
 - **Pedido del dueño:** que el descuento por transferencia/cripto dé lo mismo que la web en un alquiler largo. La web lo aplica sobre el total que ya trae el descuento por días (10 % y después 5 % = 14,5 %); Andes sumaba los porcentajes (15 %, v156) y quedaba unos pesos abajo.
 - `quotePriceOptions` (presupuestador del Calendario, mensaje del presupuesto, plantillas y bot) y `paymentDiscountLines` (alta manual, `src/lib/rental-price.ts`, que ya no recibe `rentBase`/`others`) aplican el % del medio de pago sobre el precio ya rebajado. Traslado y extras siguen sin descuento por alquiler largo y con el del medio de pago.
 - Texto de Configuración → General y comentarios actualizados. Los recargos y los montos fijos no cambian.
-- Sin migraciones. tsc, lint y 1811 tests (4 actualizados al cálculo nuevo).
+- Sin migraciones. tsc, lint y 1811 tests (4 actualizados al cálculo nuevo). **Desplegado** (549d322, junto con v223).
