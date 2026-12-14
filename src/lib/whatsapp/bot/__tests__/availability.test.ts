@@ -164,7 +164,7 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
     });
   });
 
-  it("con alquiler largo, descuenta el tramo y lo suma al % del medio de pago (v156)", () => {
+  it("con alquiler largo, descuenta el tramo y después el % del medio de pago, como la web (v222)", () => {
     const q = estimateBotQuote({
       ...base,
       seasonRows: [],
@@ -176,11 +176,11 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
         { fromDays: 16, percent: 15 },
       ],
     });
-    // 8 días × 80.000 = 640.000 de lista; −15 % con transferencia, −10 % con el resto.
+    // 8 días × 80.000 = 640.000 de lista; −10 % = 576.000 y, con transferencia, −5 % más = 547.200.
     expect(q?.listTotal).toBe(640000);
     expect(q?.longRentalDiscount).toEqual({ fromDays: 8, percent: 10 });
     expect(q?.prices.map((p) => [p.total, p.pricePerDay, p.paymentDiscountPercent])).toEqual([
-      [544000, 68000, 5],
+      [547200, 68400, 5],
       [576000, 72000, null],
     ]);
   });

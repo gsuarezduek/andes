@@ -190,18 +190,10 @@ export type PaymentPriceLine = { methods: string[]; label: string; total: number
 /**
  * Cuánto queda el total con cada descuento por medio de pago de la web (hoy
  * −5 % con transferencia o cripto). Igual que la web, el % va sobre todo el
- * total (traslado y extras incluidos). Con el alquiler sin tocar, el % se suma
- * al del alquiler largo sobre el precio de lista (decisión del dueño, v156);
- * si el empleado cambió el alquiler, va sobre lo que escribió.
+ * total (traslado y extras incluidos), ya con el descuento por alquiler largo
+ * (10 % y 5 % = 14,5 %; v222, antes se sumaban, v156).
  */
-export function paymentDiscountLines(input: {
-  total: number;
-  /** Alquiler sobre el que se aplica el %: el de lista si no se tocó, si no el escrito. */
-  rentBase: number;
-  /** Traslado + extras. */
-  others: number;
-  adjustments: PaymentPriceAdjustment[];
-}): PaymentPriceLine[] {
+export function paymentDiscountLines(input: { total: number; adjustments: PaymentPriceAdjustment[] }): PaymentPriceLine[] {
   const groups = new Map<number, string[]>();
   for (const a of input.adjustments) {
     if (a.unit !== "percent" || !Number.isFinite(a.value) || a.value >= 0) continue;
@@ -214,7 +206,7 @@ export function paymentDiscountLines(input: {
     .map(([value, methods]) => ({
       methods,
       label: `−${Math.abs(value).toLocaleString("es-AR")} %`,
-      total: Math.max(0, Math.round(input.total + ((input.rentBase + input.others) * value) / 100)),
+      total: Math.max(0, Math.round(input.total * (1 + value / 100))),
     }));
 }
 

@@ -142,14 +142,15 @@ describe("paymentDiscountLines", () => {
   ];
 
   it("agrupa los medios con el mismo descuento y lo aplica sobre todo el total", () => {
-    // Lista 400.000, −10 % alquiler largo = 360.000, + 50.000 de traslado y extras.
-    expect(paymentDiscountLines({ total: 410000, rentBase: 400000, others: 50000, adjustments })).toEqual([
-      { methods: ["Transferencia", "Cripto"], label: "−5 %", total: 410000 - 22500 },
+    // Alquiler con −10 % por alquiler largo (360.000) + 50.000 de traslado y extras:
+    // el −5 % va sobre ese total, como la web (v222).
+    expect(paymentDiscountLines({ total: 410000, adjustments })).toEqual([
+      { methods: ["Transferencia", "Cripto"], label: "−5 %", total: 389500 },
     ]);
   });
 
   it("sin descuentos, nada", () => {
-    expect(paymentDiscountLines({ total: 1000, rentBase: 1000, others: 0, adjustments: [] })).toEqual([]);
+    expect(paymentDiscountLines({ total: 1000, adjustments: [] })).toEqual([]);
   });
 });
 

@@ -129,11 +129,11 @@ describe("quotePriceOptions con alquiler largo (v156)", () => {
     expect(list).toMatchObject({ total: 700_000, perDay: 100_000, longRental: null });
   });
 
-  it("aplica el tramo más alto que se supera y suma los % con el medio de pago", () => {
+  it("aplica el tramo más alto y el % del medio de pago sobre el precio ya rebajado, como la web (v222)", () => {
     const options = quotePriceOptions(800_000, 8, [transferPct], 0, tiers);
-    // 10 % + 5 % = 15 % sobre la lista; el resto de los medios, solo el 10 %.
+    // 800.000 − 10 % = 720.000, y − 5 % = 684.000 (14,5 %); el resto de los medios, solo el 10 %.
     expect(options).toMatchObject([
-      { kind: "discount", total: 680_000, perDay: 85_000, paymentDiscountPercent: 5, longRental: { fromDays: 8, percent: 10 } },
+      { kind: "discount", total: 684_000, perDay: 85_500, paymentDiscountPercent: 5, longRental: { fromDays: 8, percent: 10 } },
       { kind: "list", total: 720_000, perDay: 90_000, paymentDiscountPercent: null },
     ]);
     expect(quotePriceOptions(1_600_000, 16, [], 0, tiers)[0]).toMatchObject({ total: 1_360_000, longRental: { percent: 15 } });
@@ -141,7 +141,7 @@ describe("quotePriceOptions con alquiler largo (v156)", () => {
 
   it("no descuenta el alquiler largo del traslado (el del medio de pago sí)", () => {
     const options = quotePriceOptions(800_000, 8, [transferPct], 20_000, tiers);
-    expect(options[0].total).toBe(680_000 + 19_000);
+    expect(options[0].total).toBe(684_000 + 19_000);
     expect(options[1].total).toBe(720_000 + 20_000);
   });
 

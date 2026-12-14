@@ -116,12 +116,7 @@ export function RentalPriceFields({
   const total = Math.round(rent + fee + extrasTotal);
   const discounts =
     total > 0
-      ? paymentDiscountLines({
-          total,
-          rentBase: rentOverride == null && estimate ? estimate.listRent : rent,
-          others: fee + extrasTotal,
-          adjustments: catalog.adjustments,
-        })
+      ? paymentDiscountLines({ total, adjustments: catalog.adjustments })
       : [];
 
   const cashLines = total > 0 ? optionalDiscountLines(total, catalog.cashDiscounts) : [];

@@ -8,8 +8,8 @@
  * - Vale el tramo más alto que el alquiler alcanza ("desde N días" = N o más;
  *   v221, antes "más de N"). La misma regla arma la tabla de precios por días
  *   de la web (`src/lib/web-rate-rule.ts`).
- * - Con un descuento por medio de pago, los porcentajes se suman (10 % + 5 % =
- *   15 % sobre el precio de lista).
+ * - Con un descuento por medio de pago, ese % va después, sobre el precio ya
+ *   rebajado, como en la web (10 % y 5 % = 14,5 %; v222, antes se sumaban).
  * - Solo sobre el alquiler del auto, no sobre el traslado.
  *
  * Pura y sin `server-only`: la usan el presupuestador (Client Component), el

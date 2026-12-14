@@ -65,8 +65,9 @@ export function quotePriceOptions(
   deliveryFee = 0,
   longRentalTiers: LongRentalTier[] = [],
 ): QuotePriceOption[] {
-  // Alquiler largo: solo sobre el alquiler (no el traslado) y, con un ajuste
-  // porcentual del medio de pago, los % se suman (decisión del dueño, v156).
+  // Alquiler largo: solo sobre el alquiler (no el traslado). Un ajuste
+  // porcentual del medio de pago va después, sobre el alquiler ya rebajado,
+  // como en la web (10 % y 5 % = 14,5 %; v222, antes se sumaban, v156).
   const longRental = longRentalTierFor(days, longRentalTiers);
   const longPct = longRental?.percent ?? 0;
   const groups = new Map<string, { value: number; unit: "percent" | "fixed"; methods: string[] }>();
@@ -84,7 +85,7 @@ export function quotePriceOptions(
     // El ajuste va una sola vez sobre el total con traslado (un monto fijo no
     // se cobra dos veces); el precio por día, sobre el alquiler solo.
     const rental =
-      g.unit === "percent" ? Math.max(0, total * (1 + (g.value - longPct) / 100)) : applyAdjustment(rentalAfterLong, g);
+      g.unit === "percent" ? Math.max(0, rentalAfterLong * (1 + g.value / 100)) : applyAdjustment(rentalAfterLong, g);
     const feeAdjusted = g.unit === "percent" ? fee * (1 + g.value / 100) : fee;
     return {
       kind: g.value < 0 ? "discount" : "charge",

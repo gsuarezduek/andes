@@ -160,7 +160,7 @@ export default async function GeneralSettingsPage({
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">
-            <SubsectionTitle description="Se aplica solo sobre el alquiler del auto (no el traslado) en el presupuestador del Calendario, el mensaje del presupuesto por WhatsApp y el bot. Con descuento por forma de pago, los % se suman (10 % + 5 % = 15 %).">
+            <SubsectionTitle description="Se aplica solo sobre el alquiler del auto (no el traslado) en el presupuestador del Calendario, el mensaje del presupuesto por WhatsApp y el bot. Con descuento por forma de pago, ese % va sobre el precio ya rebajado, como en la web (10 % y después 5 % = 14,5 %).">
               Descuento por alquiler largo
             </SubsectionTitle>
             <LongRentalTiersField
