@@ -14,7 +14,9 @@
   nunca importar el esquema de WP a Prisma. **Única excepción (v198, autorizada
   por el dueño):** los bloqueos de autos y, desde v201, la ocupación de las
   reservas manuales de Andes, que escribe andes-sync (no Andes) con su propio
-  token, solo sobre órdenes marcadas `andes-block:` en `adminnotes`.
+  token, solo sobre órdenes marcadas `andes-block:` en `adminnotes`. Desde
+  v216 (andes-sync 1.15.0), también las fechas, el auto, el total y la
+  cancelación de una orden de la web que se cambió en Andes (`/orders/{id}`).
 - ✅ **Resuelto en Fase 5 (Plan B REST):** se implementó el mu-plugin
   `wordpress-plugin/andes-sync.php`, que expone las órdenes por REST (HTTPS +
   token, solo lectura). Andes lo consume vía `WP_REST_URL`/`WP_REST_TOKEN`

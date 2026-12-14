@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
+import { requestWebOrderCancel } from "@/lib/web-order-edit/server";
 
 /**
  * Cancela una reserva que nunca se entregó (solo admin, v188). Pensado para
@@ -16,8 +17,11 @@ import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
  * El sync no la vuelve a "reservada": una orden de VikRentCar que sigue
  * confirmada en la web solo actualiza la plata de una reserva que ya no está
  * `reserved` (ver `booking-upsert.ts`).
+ *
+ * `alsoWeb` (v216, casilla «Cancelar también en la web», solo reservas de la
+ * web): cancela la orden de VikRentCar y libera el auto en la web.
  */
-export async function cancelRental(id: string, reason: string): Promise<{ error?: string }> {
+export async function cancelRental(id: string, reason: string, alsoWeb = false): Promise<{ error?: string }> {
   const admin = await requireAdmin();
 
   const rental = await prisma.rental.findUnique({
@@ -48,7 +52,9 @@ export async function cancelRental(id: string, reason: string): Promise<{ error?
     }),
   ]);
 
-  // Reserva manual publicada en la web (v201): se libera el auto.
+  if (alsoWeb && rental.wpBookingId != null) await requestWebOrderCancel(id);
+  // Reserva manual publicada en la web (v201): se libera el auto. Reserva de
+  // la web con la casilla marcada (v216): se cancela su orden.
   scheduleRentalWebHold(id, by);
 
   revalidateTag("reports", "max");

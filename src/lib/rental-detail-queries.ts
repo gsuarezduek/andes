@@ -9,6 +9,8 @@ export async function getRentalDetail(id: string) {
     include: {
       vehicle: true,
       webHold: { select: { webStatus: true, webError: true, wpOrderId: true } },
+      // Cambios de una reserva de la web mandados a VikRentCar (v216).
+      webEdit: { select: { webStatus: true, webError: true, cancelRequested: true } },
       inspections: {
         orderBy: { createdAt: "asc" },
         // Galería de fotos/videos de cada acta (`InspectionsSection`).

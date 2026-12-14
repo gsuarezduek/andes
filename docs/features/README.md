@@ -251,3 +251,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v211 — Aviso automático de cheques: tarea urgente para cada admin el día de cobro (y el día hábil anterior y 2 días antes), se cierra sola al confirmarlos | [caja-cuentas](caja-cuentas.md) |
 | v212 — Caja → +Ingreso con reserva de auto se carga como pago de la reserva (baja el saldo) y ofrece el 10% en efectivo | [caja](caja.md) |
 | v213 — Caja: alta de movimientos en una ventana, Ingreso/Egreso adentro, monto grande con miles, cuentas más usadas y opciones como chips; los errores ya no se tapan ni borran lo cargado | [caja](caja.md) |
+| v216 — Los cambios de Andes a una reserva de la web (fechas, auto elegido por un empleado, total, cancelación con casilla) llegan a la orden de VikRentCar (andes-sync 1.15.0) | [sync-vikrentcar](sync-vikrentcar.md) |

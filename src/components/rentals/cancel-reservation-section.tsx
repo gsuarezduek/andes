@@ -21,13 +21,15 @@ export function CancelReservationSection({
 }) {
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
+  // Reserva de la web (v216): por defecto también se cancela la orden de VikRentCar.
+  const [alsoWeb, setAlsoWeb] = useState(true);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
 
   function handleCancel() {
     setError(undefined);
     start(async () => {
-      const res = await cancelRental(rentalId, reason);
+      const res = await cancelRental(rentalId, reason, fromVikRentCar && alsoWeb);
       if (res.error) setError(res.error);
     });
   }
@@ -42,7 +44,7 @@ export function CancelReservationSection({
           Para una reserva que no se va a entregar (el cliente no vino, se dio de baja). Queda como
           <strong> Cancelado</strong> con sus pagos y notas; no se borra.
           {fromVikRentCar
-            ? " Si la orden sigue activa en VikRentCar, cancelala también ahí: la web sigue contando ese auto como ocupado."
+            ? " Si no la cancelás también en la web, VikRentCar sigue contando ese auto como ocupado."
             : null}
         </p>
         {confirming ? (
@@ -55,6 +57,23 @@ export function CancelReservationSection({
               onChange={(e) => setReason(e.target.value)}
               disabled={pending}
             />
+            {fromVikRentCar && (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-5 w-5"
+                  checked={alsoWeb}
+                  onChange={(e) => setAlsoWeb(e.target.checked)}
+                  disabled={pending}
+                />
+                <span>
+                  Cancelar también en la web
+                  <span className="block text-xs text-foreground/60">
+                    Cancela la orden en VikRentCar y libera el auto. No cambia pagos ni hace reintegros.
+                  </span>
+                </span>
+              </label>
+            )}
             <p className="text-sm">
               ¿Cancelar la reserva de <strong>{clientName}</strong>?
             </p>

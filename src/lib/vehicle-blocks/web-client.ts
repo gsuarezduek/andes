@@ -6,7 +6,8 @@ import "@/lib/sync/rest-source";
 
 /**
  * Escritura en la web por andes-sync (v198, plugin ≥ 1.13.0): la única que
- * hace Andes: bloqueos de autos y la ocupación de las reservas manuales (v201). Usa `WP_REST_WRITE_TOKEN`, que
+ * hace Andes: bloqueos de autos, la ocupación de las reservas manuales (v201)
+ * y los cambios de las órdenes que entraron por la web (v216, ≥ 1.15.0). Usa `WP_REST_WRITE_TOKEN`, que
  * es otro token que el del sync. Nunca tira: devuelve el motivo para guardarlo
  * en el bloqueo y reintentar en el próximo sync.
  */
@@ -48,7 +49,12 @@ function kindFields(input: WebBlockPayload) {
   return input.rental ? { kind: "rental", name: input.rental.clientName } : {};
 }
 
-async function call(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<WebBlockResult> {
+async function call(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+  minVersion = "1.13.0",
+): Promise<WebBlockResult> {
   const token = env.wpRestWriteToken;
   if (!env.hasWpRest || !token) {
     return { ok: false, kind: "config", message: "La escritura en la web no está configurada (falta WP_REST_WRITE_TOKEN en Andes)." };
@@ -75,7 +81,7 @@ async function call(method: "POST" | "PUT" | "DELETE", path: string, body?: unkn
   if (res.ok && typeof data?.orderId === "number") return { ok: true, orderId: data.orderId };
   if (res.status === 409) return { ok: false, kind: "unavailable", message };
   if (res.status === 404 && data?.code === "rest_no_route") {
-    return { ok: false, kind: "config", message: "El plugin andes-sync de la web es viejo: hace falta la versión 1.13.0 o posterior." };
+    return { ok: false, kind: "config", message: `El plugin andes-sync de la web es viejo: hace falta la versión ${minVersion} o posterior.` };
   }
   if (res.status === 404 || res.status === 410) return { ok: false, kind: "gone", message };
   if (res.status === 401 || (res.status === 503 && data?.code === "andes_no_write_token")) {
@@ -111,4 +117,38 @@ export function updateWebBlock(orderId: number, input: WebBlockPayload): Promise
 export function releaseWebBlock(orderId: number, ref: string, author: string | null): Promise<WebBlockResult> {
   const qs = new URLSearchParams({ ref, ...(author ? { author } : {}) });
   return call("DELETE", `blocks/${orderId}?${qs.toString()}`);
+}
+
+/** Cambio de una orden que entró por la web (v216): lo que dice Andes. */
+export type WebOrderEdit = {
+  startAt: Date;
+  endAt: Date;
+  idcar: number;
+  carindex: number | null;
+  /** Total de Andes; null = no se toca el de la web. */
+  total: number | null;
+  author: string | null;
+};
+
+const ORDERS_MIN_VERSION = "1.15.0";
+
+export function updateWebOrder(orderId: number, input: WebOrderEdit): Promise<WebBlockResult> {
+  return call(
+    "PUT",
+    `orders/${orderId}`,
+    {
+      ...vrcRange(input.startAt, input.endAt),
+      idcar: input.idcar,
+      carindex: input.carindex,
+      total: input.total,
+      author: input.author ?? "",
+    },
+    ORDERS_MIN_VERSION,
+  );
+}
+
+export function cancelWebOrder(orderId: number, author: string | null): Promise<WebBlockResult> {
+  const qs = new URLSearchParams(author ? { author } : {});
+  const q = qs.toString();
+  return call("DELETE", `orders/${orderId}${q ? `?${q}` : ""}`, undefined, ORDERS_MIN_VERSION);
 }

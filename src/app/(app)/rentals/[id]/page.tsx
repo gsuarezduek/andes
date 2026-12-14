@@ -40,7 +40,7 @@ import { InspectionsSection } from "@/components/rentals/inspections-section";
 import { DangerZoneSection } from "@/components/rentals/danger-zone-section";
 import { CancelReservationSection } from "@/components/rentals/cancel-reservation-section";
 import { MergeDuplicateSection } from "@/components/rentals/merge-duplicate-section";
-import { RentalWebHoldSection } from "@/components/rentals/rental-web-hold-section";
+import { RentalWebEditSection, RentalWebHoldSection } from "@/components/rentals/rental-web-hold-section";
 import { webHoldVisibility } from "@/lib/rental-web-hold/core";
 import { BookingNoteSection } from "@/components/rentals/booking-note-section";
 import { BookingReceiptsSection } from "@/components/rentals/booking-receipts-section";
@@ -427,6 +427,7 @@ export default async function RentalDetailPage({
             <ClientInfoSection rental={rental} canStartHandover={canStartHandover} editableVehicles={editableVehicles} />
             <RentalVehicleChangesSection changes={rental.vehicleChanges} autoAssigned={rental.vehicleAutoAssigned} />
             {webHoldView !== "hidden" && <RentalWebHoldSection rentalId={rental.id} hold={rental.webHold} />}
+            {rental.webEdit && <RentalWebEditSection rentalId={rental.id} edit={rental.webEdit} />}
             <div className="flex flex-col gap-3">
               <SectionTitle>Datos de pago y retiro</SectionTitle>
               <DateInfoSection rental={rental} />

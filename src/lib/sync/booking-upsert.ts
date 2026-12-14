@@ -72,7 +72,6 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
         status: "reserved",
         vehicleId: target.vehicleId,
         vehicleAutoAssigned: target.autoAssigned,
-        bookingWpCarId: b.idcar,
         language,
         startAt,
         endAt,
@@ -154,6 +153,13 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
       b.returnPlace !== existing.bookingReturnPlace;
     if (returnPlaceChanged) {
       await prisma.rental.update({ where: { id: existing.id }, data: { bookingReturnPlace: b.returnPlace } });
+    }
+
+    // Lo que tiene la web (v216): también en una reserva entregada, para que
+    // Andes sepa si una extensión ya llegó a la orden de VikRentCar.
+    const raw = webOrderRaw(b);
+    if (webOrderRawChanged(existing, raw)) {
+      await prisma.rental.update({ where: { id: existing.id }, data: raw });
     }
 
     const totalChanged = decimalChanged(existing.bookingTotal, b.orderTotal);
@@ -239,7 +245,6 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
     where: { id: existing.id },
     data: {
       language,
-      bookingWpCarId: b.idcar,
       ...datesData,
       ...vehicleData,
       ...clientData,
@@ -411,6 +416,28 @@ export async function importBookingPayment(
   return true;
 }
 
+/** Fechas, modelo y unidad de la orden tal como están en la web (v216). */
+function webOrderRaw(b: RawBooking) {
+  return {
+    bookingStartAt: vikRentCarUnixToUtc(b.startUnix),
+    bookingEndAt: vikRentCarUnixToUtc(b.endUnix),
+    bookingWpCarId: b.idcar,
+    bookingCarIndex: b.carindex,
+  };
+}
+
+function webOrderRawChanged(
+  existing: { bookingStartAt: Date | null; bookingEndAt: Date | null; bookingWpCarId: number | null; bookingCarIndex: number | null },
+  raw: ReturnType<typeof webOrderRaw>,
+): boolean {
+  return (
+    existing.bookingStartAt?.getTime() !== raw.bookingStartAt.getTime() ||
+    existing.bookingEndAt?.getTime() !== raw.bookingEndAt.getTime() ||
+    existing.bookingWpCarId !== raw.bookingWpCarId ||
+    existing.bookingCarIndex !== raw.bookingCarIndex
+  );
+}
+
 /**
  * Datos económicos de la orden (referencia para precargar/confirmar las
  * condiciones). NO son pricing del contrato: eso lo carga el empleado y el sync
@@ -431,6 +458,7 @@ function bookingFacts(b: RawBooking, optionals: RawOptional[] = []) {
     // se muestra al empleado, a diferencia de otros usos de `ts` referenciales).
     bookingCreatedAt: b.createdUnix != null ? vikRentCarUnixToUtc(b.createdUnix) : null,
     bookingDays: b.days,
+    ...webOrderRaw(b),
     bookingTotal: b.orderTotal,
     bookingPaid: b.paid,
     bookingNote: b.custData,

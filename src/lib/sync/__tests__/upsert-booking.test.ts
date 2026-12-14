@@ -87,6 +87,11 @@ function existingRental(overrides: Record<string, unknown> = {}) {
     bookingTotal: { toString: () => "100000" },
     bookingPaid: { toString: () => "20000" },
     bookingPaidImportedAmount: { toString: () => "20000" },
+    // Lo que tiene la web (v216), igual que `baseBooking`.
+    bookingStartAt: vikRentCarUnixToUtc(1_700_000_000),
+    bookingEndAt: vikRentCarUnixToUtc(1_700_100_000),
+    bookingWpCarId: null,
+    bookingCarIndex: null,
     inspections: [{ id: "insp1" }],
     ...overrides,
   };
@@ -150,6 +155,22 @@ describe("upsertBooking — reserva ya en flujo físico (active/finished o con i
     expect(second).toBe("updated");
     expect(tx.cashMovement.create).toHaveBeenCalledOnce();
     expect(tx.cashMovement.create.mock.calls[0][0].data.amount).toBe(15_000);
+  });
+
+  it("anota las fechas y la unidad que tiene la web en una reserva entregada (v216)", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(existingRental({ bookingStartAt: null, bookingEndAt: null }));
+
+    await upsertBooking(baseBooking({ idcar: 5, carindex: 2 }));
+
+    expect(prismaMock.rental.update).toHaveBeenCalledWith({
+      where: { id: "r1" },
+      data: {
+        bookingStartAt: vikRentCarUnixToUtc(1_700_000_000),
+        bookingEndAt: vikRentCarUnixToUtc(1_700_100_000),
+        bookingWpCarId: 5,
+        bookingCarIndex: 2,
+      },
+    });
   });
 
   it("no toca nada y devuelve skipped si no cambió ni el pago ni el total ni la fecha", async () => {

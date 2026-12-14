@@ -2,9 +2,14 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.14.0
+ * Version: 1.15.0
  * Author: MDZ Rent a Car
  *
+ * v1.15.0: Andes también cambia y cancela órdenes que entraron por la web
+ *          (no las suyas): PUT /orders/{id} mueve fechas, modelo/unidad y
+ *          total (lo que diga Andes) y DELETE /orders/{id} la cancela igual
+ *          que el panel. Mismo token de escritura; cada cambio queda en el
+ *          historial de la orden. No manda emails al cliente.
  * v1.14.0: las reservas manuales de Andes ocupan su auto en la web por el
  *          mismo /blocks, con `kind: "rental"` y `name` (el cliente): la
  *          orden lleva el nombre del cliente en vez de BLOQUEO. Sin esos
@@ -308,6 +313,21 @@ add_action('rest_api_init', function () {
         [
             'methods'             => 'DELETE',
             'callback'            => 'andes_sync_block_delete',
+            'permission_callback' => 'andes_sync_write_authorized',
+            'args'                => ['id' => ['sanitize_callback' => 'absint']],
+        ],
+    ]);
+
+    register_rest_route('andes/v1', '/orders/(?P<id>\\d+)', [
+        [
+            'methods'             => 'PUT',
+            'callback'            => 'andes_sync_order_update',
+            'permission_callback' => 'andes_sync_write_authorized',
+            'args'                => ['id' => ['sanitize_callback' => 'absint']],
+        ],
+        [
+            'methods'             => 'DELETE',
+            'callback'            => 'andes_sync_order_cancel',
             'permission_callback' => 'andes_sync_write_authorized',
             'args'                => ['id' => ['sanitize_callback' => 'absint']],
         ],
@@ -1274,5 +1294,170 @@ function andes_sync_block_delete(WP_REST_Request $request)
     $wpdb->query($wpdb->prepare("UPDATE {$p}orders SET idbusy = NULL, status = 'cancelled' WHERE id = %d", (int) $row['id']));
     $author = sanitize_text_field((string) $request->get_param('author'));
     andes_sync_block_history((int) $row['id'], 'CB', 'Bloqueo liberado desde Andes' . ($author !== '' ? ' por ' . $author : ''));
+    return new WP_REST_Response(['orderId' => (int) $row['id']], 200);
+}
+
+/* ---------------------------------------------------------------------------
+ * Órdenes de la web cambiadas desde Andes (v1.15.0)
+ *
+ * Andes es donde el equipo cambia las reservas: si mueve fechas o auto de una
+ * orden que entró por la web, o la cancela, la orden de VikRentCar se
+ * actualiza para que la web no venda un auto ocupado (ni bloquee uno libre).
+ * Hace lo mismo que el panel (`updatebusy` / `removeorders`): ocupación en
+ * `busy`, fechas, días, modelo, unidad e historial. El total es el de Andes
+ * (decisión del dueño); si cambia el modelo, la tarifa (`idtar`) queda vacía
+ * como cuando el panel cambia de auto. Nunca toca órdenes de Andes (marca
+ * andes-block): esas van por /blocks.
+ * -------------------------------------------------------------------------*/
+
+/** Orden de la web (no de Andes) por id, o null. */
+function andes_sync_web_order($id)
+{
+    global $wpdb;
+    $p   = $wpdb->prefix . 'vikrentcar_';
+    $row = $wpdb->get_row($wpdb->prepare(
+        "SELECT id, idbusy, idcar, carindex, status, ritiro, consegna, order_total, adminnotes FROM {$p}orders WHERE id = %d",
+        (int) $id
+    ), ARRAY_A);
+    if (!$row || andes_sync_block_ref_from_notes($row['adminnotes']) !== null) {
+        return null;
+    }
+    return $row;
+}
+
+/** "13/12 10:00" de un timestamp de VikRentCar (hora de Mendoza guardada como unix). */
+function andes_sync_order_when($ts)
+{
+    return gmdate('d/m H:i', (int) $ts);
+}
+
+/** PUT /orders/{id} — fechas, modelo/unidad y total de una orden de la web. */
+function andes_sync_order_update(WP_REST_Request $request)
+{
+    global $wpdb;
+    $p      = $wpdb->prefix . 'vikrentcar_';
+    $b      = $request->get_json_params();
+    $b      = is_array($b) ? $b : [];
+    $first  = isset($b['startUnix']) ? (int) $b['startUnix'] : 0;
+    $second = isset($b['endUnix']) ? (int) $b['endUnix'] : 0;
+    $idcar  = isset($b['idcar']) ? (int) $b['idcar'] : 0;
+    if ($first <= 0 || $second <= $first) {
+        return andes_sync_block_error('andes_bad_input', 'Fechas inválidas', 400);
+    }
+    if ($idcar <= 0) {
+        return andes_sync_block_error('andes_bad_input', 'idcar inválido', 400);
+    }
+    $carindex = isset($b['carindex']) && $b['carindex'] !== null && (int) $b['carindex'] > 0 ? (int) $b['carindex'] : null;
+    $total    = isset($b['total']) && $b['total'] !== null && is_numeric($b['total']) && (float) $b['total'] >= 0 ? round((float) $b['total'], 2) : null;
+    $author   = isset($b['author']) ? sanitize_text_field((string) $b['author']) : '';
+
+    $row = andes_sync_web_order((int) $request['id']);
+    if (!$row) {
+        return andes_sync_block_error('andes_not_found', 'No existe esa orden en la web.', 404);
+    }
+    if ($row['status'] === 'cancelled') {
+        return andes_sync_block_error('andes_released', 'Esa orden está cancelada en la web.', 410);
+    }
+    $oldcar = (int) $row['idcar'];
+    // Candado de los dos modelos, siempre en el mismo orden.
+    $cars   = array_values(array_unique([min($oldcar, $idcar), max($oldcar, $idcar)]));
+    $locked = [];
+    foreach ($cars as $c) {
+        if (!andes_sync_block_lock($c)) {
+            foreach ($locked as $l) {
+                andes_sync_block_unlock($l);
+            }
+            return andes_sync_block_error('andes_busy', 'La web está ocupada con otro cambio de ese modelo. Probá de nuevo.', 503);
+        }
+        $locked[] = $c;
+    }
+    try {
+        // Una orden pendiente (standby) todavía no ocupa el auto: solo cambian sus datos.
+        $confirmed = $row['status'] === 'confirmed';
+        $idbusy    = (int) $row['idbusy'];
+        if ($confirmed) {
+            $conflict = andes_sync_block_conflict($idcar, $carindex, $first, $second, $idbusy);
+            if ($conflict !== null) {
+                return andes_sync_block_error('andes_unavailable', $conflict, 409);
+            }
+            $busy = [
+                'idcar'    => $idcar,
+                'ritiro'   => $first,
+                'consegna' => $second,
+                'realback' => $second + andes_sync_turnover_seconds(),
+            ];
+            if ($idbusy > 0 && $wpdb->get_var($wpdb->prepare("SELECT id FROM {$p}busy WHERE id = %d", $idbusy))) {
+                $wpdb->update("{$p}busy", $busy, ['id' => $idbusy]);
+            } else {
+                $wpdb->insert("{$p}busy", array_merge($busy, ['stop_sales' => 0]));
+                $idbusy = (int) $wpdb->insert_id;
+            }
+        }
+        $order = [
+            'idcar'    => $idcar,
+            'carindex' => $carindex,
+            'ritiro'   => $first,
+            'consegna' => $second,
+            'days'     => andes_sync_block_days($first, $second),
+        ];
+        if ($confirmed) {
+            $order['idbusy'] = $idbusy;
+        }
+        if ($idcar !== $oldcar) {
+            $order['idtar'] = null;
+        }
+        if ($total !== null) {
+            $order['order_total'] = $total;
+        }
+        if ($wpdb->update("{$p}orders", $order, ['id' => (int) $row['id']]) === false) {
+            return andes_sync_block_error('andes_db', 'No se pudo guardar el cambio en VikRentCar.', 500);
+        }
+        $changes = [];
+        if ((int) $row['ritiro'] !== $first || (int) $row['consegna'] !== $second) {
+            $changes[] = 'fechas ' . andes_sync_order_when($row['ritiro']) . ' – ' . andes_sync_order_when($row['consegna'])
+                . ' → ' . andes_sync_order_when($first) . ' – ' . andes_sync_order_when($second);
+        }
+        if ($idcar !== $oldcar) {
+            $changes[] = 'modelo #' . $oldcar . ' → #' . $idcar;
+        }
+        $oldindex = $row['carindex'] !== null && (int) $row['carindex'] > 0 ? (int) $row['carindex'] : null;
+        if ($carindex !== $oldindex) {
+            $changes[] = 'unidad ' . ($oldindex ?? 'sin asignar') . ' → ' . ($carindex ?? 'sin asignar');
+        }
+        if ($total !== null && abs((float) $row['order_total'] - $total) >= 0.01) {
+            $changes[] = 'total ' . number_format((float) $row['order_total'], 2, ',', '.') . ' → ' . number_format($total, 2, ',', '.');
+        }
+        andes_sync_block_history(
+            (int) $row['id'],
+            'MB',
+            'Cambiada desde Andes' . ($author !== '' ? ' por ' . $author : '') . ($changes ? ': ' . implode('; ', $changes) : '')
+        );
+        return new WP_REST_Response(['orderId' => (int) $row['id']], 200);
+    } finally {
+        foreach ($locked as $l) {
+            andes_sync_block_unlock($l);
+        }
+    }
+}
+
+/** DELETE /orders/{id}?author=… — cancela una orden de la web, igual que el panel. */
+function andes_sync_order_cancel(WP_REST_Request $request)
+{
+    global $wpdb;
+    $p   = $wpdb->prefix . 'vikrentcar_';
+    $row = andes_sync_web_order((int) $request['id']);
+    if (!$row) {
+        return andes_sync_block_error('andes_not_found', 'No existe esa orden en la web.', 404);
+    }
+    if ($row['status'] === 'cancelled') {
+        return new WP_REST_Response(['orderId' => (int) $row['id']], 200);
+    }
+    if ((int) $row['idbusy'] > 0) {
+        $wpdb->delete("{$p}busy", ['id' => (int) $row['idbusy']]);
+    }
+    $wpdb->delete("{$p}tmplock", ['idorder' => (int) $row['id']]);
+    $wpdb->query($wpdb->prepare("UPDATE {$p}orders SET idbusy = NULL, status = 'cancelled' WHERE id = %d", (int) $row['id']));
+    $author = sanitize_text_field((string) $request->get_param('author'));
+    andes_sync_block_history((int) $row['id'], 'CB', 'Cancelada desde Andes' . ($author !== '' ? ' por ' . $author : ''));
     return new WP_REST_Response(['orderId' => (int) $row['id']], 200);
 }

@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { vikRentCarUnixToUtc } from "@/lib/datetime";
 import { createWebBlock, releaseWebBlock, updateWebBlock, type WebBlockResult } from "@/lib/vehicle-blocks/web-client";
+import { publishWebOrderEdit } from "@/lib/web-order-edit/server";
 import type { RawBooking } from "@/lib/sync/types";
 import { holdOrderNote, planRentalWebHold } from "./core";
 
@@ -156,7 +157,8 @@ export async function publishRentalWebHold(
 
 /**
  * Después de un cambio en la reserva: publica cuando termina la respuesta al
- * empleado (nunca lo hace esperar a la web). Sin publicación, no hace nada.
+ * empleado (nunca lo hace esperar a la web). Una reserva manual publicada
+ * actualiza su ocupación (v201); una de la web, su orden de VikRentCar (v216).
  */
 export function scheduleRentalWebHold(
   rentalId: string,
@@ -167,6 +169,8 @@ export function scheduleRentalWebHold(
     try {
       const hold = await prisma.rentalWebHold.findUnique({ where: { rentalId }, select: { id: true } });
       if (hold) await publishRentalWebHold(hold.id, author, opts);
+      // Reserva de la web (v216): su orden de VikRentCar toma los cambios de Andes.
+      else await publishWebOrderEdit(rentalId, author);
     } catch (e) {
       console.error("rental web hold publish failed", rentalId, e);
     }

@@ -10,6 +10,7 @@ import { syncOptionalsCatalog } from "./optionals-catalog-sync";
 import { attachBookingLinks } from "@/lib/booking-links/attach";
 import { reconcileWebBlockOrders, retryPendingVehicleBlocks } from "@/lib/vehicle-blocks/server";
 import { reconcileRentalHoldOrders, syncRentalWebHolds } from "@/lib/rental-web-hold/server";
+import { syncWebOrderEdits } from "@/lib/web-order-edit/server";
 import { recordLog, buildMessage, errMsg, type SyncSummary } from "./log";
 
 export type { SyncSummary };
@@ -99,6 +100,14 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
       if (held.failed > 0) problems.push(`reservas manuales: ${held.failed} sin bloquear en la web`);
     } catch (e) {
       problems.push(`reservas manuales en la web: ${errMsg(e)}`);
+    }
+    // Reservas de la web cambiadas en Andes (v216): su orden de VikRentCar
+    // toma las fechas, el auto y el total de Andes (best-effort).
+    try {
+      const edited = await syncWebOrderEdits();
+      if (edited.failed > 0) problems.push(`reservas de la web: ${edited.failed} cambios sin llegar a VikRentCar`);
+    } catch (e) {
+      problems.push(`cambios a reservas de la web: ${errMsg(e)}`);
     }
     // Links de reserva del bot (v172): vincular las órdenes que salieron de un
     // link y liberar su bloqueo (best-effort).

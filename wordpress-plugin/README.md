@@ -94,6 +94,21 @@ La única escritura del plugin. La usa Andes cuando alguien bloquea un auto
   orden lleva ese nombre en vez de BLOQUEO y el texto «Reserva cargada en
   Andes». Si cambia el auto, Andes cancela la orden y crea otra. Con 1.13.0
   funciona igual, solo que la orden se ve como BLOQUEO.
+- **Órdenes de la web cambiadas en Andes (v1.15.0):** cuando en Andes se
+  cambian las fechas o el auto de una reserva que entró por la web, o se
+  cancela con «Cancelar también en la web», Andes lo manda a la orden
+  original:
+  - `PUT /orders/{id}` con `startUnix`, `endUnix`, `idcar`, `carindex` (o
+    `null`), `total` (o `null` = no se toca) y `author`. Hace lo mismo que
+    editar la orden en el wp-admin: mueve la fila de `busy` (con el margen
+    de `hoursmorecaravail` en `realback`), actualiza días, fechas, modelo y
+    unidad, borra la tarifa (`idtar`) si cambia el modelo y escribe el
+    historial «MB». En órdenes confirmadas rechaza (409) si no quedan
+    unidades libres.
+  - `DELETE /orders/{id}?author=…`: cancela como el wp-admin (borra `busy` y
+    `tmplock`, `status = cancelled`, historial «CB»). Repetirlo no hace nada.
+  - No manda emails al cliente ni toca pagos. Rechaza las órdenes de Andes
+    (`andes-block:`), que van por `/blocks`.
 
 **Requiere otro token**, solo para escribir, en `wp-config.php`:
 

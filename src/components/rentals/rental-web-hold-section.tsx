@@ -3,7 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { rentalWebHoldStatus } from "@/lib/rental-web-hold/core";
-import { publishRentalOnWebAction, retryRentalWebHoldAction } from "@/app/(app)/rentals/[id]/web-hold-actions";
+import { webEditStatus } from "@/lib/web-order-edit/core";
+import {
+  publishRentalOnWebAction,
+  retryRentalWebHoldAction,
+  retryWebOrderEditAction,
+} from "@/app/(app)/rentals/[id]/web-hold-actions";
 
 type Hold = { webStatus: string; webError: string | null; wpOrderId: number | null };
 
@@ -65,6 +70,49 @@ export function RentalWebHoldSection({ rentalId, hold }: { rentalId: string; hol
           type="button"
           disabled={pending}
           onClick={() => run(retryRentalWebHoldAction)}
+          className="self-start text-sm font-semibold underline underline-offset-2 disabled:opacity-50"
+        >
+          {pending ? "Reintentando…" : "Reintentar ahora"}
+        </button>
+      )}
+      {error && <p className="text-red-600 dark:text-red-400">{error}</p>}
+    </div>
+  );
+}
+
+type WebEdit = { webStatus: string; webError: string | null; cancelRequested: boolean };
+
+/**
+ * Reserva de la web cambiada en Andes (v216): si su orden de VikRentCar ya
+ * tiene las fechas, el auto y el total de Andes, o la cancelación.
+ */
+export function RentalWebEditSection({ rentalId, edit }: { rentalId: string; edit: WebEdit }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string>();
+
+  function retry() {
+    setError(undefined);
+    start(async () => {
+      const res = await retryWebOrderEditAction(rentalId);
+      if (res.error) setError(res.error);
+      router.refresh();
+    });
+  }
+
+  const view = webEditStatus(edit);
+  const canRetry = edit.webStatus === "failed" || edit.webStatus === "pending";
+  return (
+    <div className={`flex flex-col gap-1.5 rounded-lg border p-3 text-sm ${TONES[view.tone]}`}>
+      <p>🌐 {view.text}</p>
+      {edit.webStatus === "failed" && (
+        <p className="text-xs opacity-80">Se reintenta solo en cada sincronización (cada 15 min).</p>
+      )}
+      {canRetry && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={retry}
           className="self-start text-sm font-semibold underline underline-offset-2 disabled:opacity-50"
         >
           {pending ? "Reintentando…" : "Reintentar ahora"}

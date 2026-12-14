@@ -931,6 +931,12 @@ model Rental {
   // devolución sume esos km (v209). Precio = lo cobrado por pack.
   bookingKmPacks            Int?      @map("booking_km_packs")
   bookingKmPackPrice        Decimal?  @map("booking_km_pack_price") @db.Decimal(12, 2)
+  // Fechas y unidad de la orden tal como están en VikRentCar (el sync las
+  // escribe siempre, aunque Andes mande en `startAt`/`endAt`/`vehicleId`):
+  // con eso Andes sabe si tiene que mandar un cambio a la web (v216).
+  bookingStartAt            DateTime? @map("booking_start_at")
+  bookingEndAt              DateTime? @map("booking_end_at")
+  bookingCarIndex           Int?      @map("booking_car_index")
   bookingInsuranceUpgrade   Boolean   @default(false) @map("booking_insurance_upgrade")
   // Método de pago de VikRentCar (orders.idpayment, ej. "Transferencia de Banco",
   // "Stripe", "Mercado Pago"). Solo el nombre; el `paymentlog` (datos de tarjeta)
@@ -987,6 +993,7 @@ model Rental {
   bookingLinkQuote      RentalQuote?           @relation("BookingLinkRental")
   // Su ocupación publicada en la web (v201, solo reservas manuales).
   webHold               RentalWebHold?
+  webEdit               RentalWebEdit?
   whatsAppInquiries     WhatsAppInquiry[]
   tasks                 Task[]
   permits               Permit[]
@@ -4243,4 +4250,24 @@ model RentalWebHold {
 
   @@index([webStatus])
   @@map("rental_web_holds")
+}
+
+/// Cambios de una reserva de la web (con orden de VikRentCar) que Andes manda
+/// a esa orden (v216): fechas, auto que eligió un empleado y el total de Andes;
+/// la cancelación solo si se pidió al cancelar. Se crea al primer envío. Qué
+/// mandar sale de comparar la reserva con `booking*` (lo que tiene la web).
+model RentalWebEdit {
+  id              String                @id @default(cuid())
+  rentalId        String                @unique @map("rental_id")
+  rental          Rental                @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  /// Al cancelar en Andes se marcó «Cancelar también en la web».
+  cancelRequested Boolean               @default(false) @map("cancel_requested")
+  webStatus       VehicleBlockWebStatus @default(pending) @map("web_status")
+  webError        String?               @map("web_error") @db.Text
+  webSyncedAt     DateTime?             @map("web_synced_at")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  @@index([webStatus])
+  @@map("rental_web_edits")
 }
