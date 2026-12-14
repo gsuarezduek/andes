@@ -31,6 +31,7 @@ const COMMANDS: Command[] = [
   { id: "rooms", label: "Habitaciones", href: "/rooms", group: "Ir a", keywords: ["airbnb", "booking", "temporario", "hospedaje", "cuarto"] },
   { id: "caja", label: "Caja", href: "/caja", group: "Ir a", keywords: ["plata", "cobros", "pagos", "ingresos", "egresos", "saldos", "garantias", "proveedores", "asociados"] },
   { id: "caja-checks", label: "Cheques diferidos pendientes", href: "/caja/cheques", group: "Ir a", keywords: ["cheque", "cheques", "diferido", "debito", "débito", "banco", "cuotas", "pendientes"], adminOnly: true },
+  { id: "caja-change-requests", label: "Historial de pedidos de cambio de Caja", href: "/caja/pedidos-cambio", group: "Ir a", keywords: ["pedidos", "cambios", "aprobados", "rechazados", "quien aprobo", "historial", "empleados", "edicion"], adminOnly: true },
   { id: "caja-cash-discount", label: "Descuento en efectivo sin marcar", href: "/caja/descuento-efectivo", group: "Ir a", keywords: ["efectivo", "descuento", "10%", "saldo pendiente", "corregir pagos"], adminOnly: true },
   { id: "tasks", label: "Tareas", href: "/tasks", group: "Ir a", keywords: ["pendientes", "todo"] },
   { id: "reports", label: "Reportes", href: "/reports", group: "Ir a", keywords: ["estadisticas", "ocupacion", "ingresos", "metricas"], adminOnly: true },

@@ -1308,29 +1308,40 @@ const CHANGE_REQUEST_MOVEMENT_SELECT = {
   deletedAt: true,
 } satisfies Prisma.CashMovementSelect;
 
+/** Estados que lista el historial de pedidos de cambio (v224). */
+export type ChangeRequestHistoryStatus = "approved" | "rejected" | "cancelled";
+
+/** Cuántos pedidos resueltos muestra el historial (los más recientes). */
+export const CHANGE_REQUEST_HISTORY_LIMIT = 300;
+
 /**
  * Pedidos de cambio de empleados. Para quien aprueba (`scope: "pending"`): todos
  * los pendientes. Para un empleado (`scope: { requestedById }`): los suyos
- * pendientes y los resueltos en los últimos 14 días. Quien no ve las cuentas
+ * pendientes y los resueltos en los últimos 14 días. Historial (`scope:
+ * { history }`, v224, solo admin): los resueltos con esos estados, del último
+ * resuelto para atrás, con quién lo aprobó o rechazó. Quien no ve las cuentas
  * de Finanzas tampoco ve pedidos sobre movimientos de esas cuentas.
  */
 export async function getCashChangeRequests(
-  scope: "pending" | { requestedById: string },
+  scope: "pending" | { requestedById: string } | { history: ChangeRequestHistoryStatus[] },
   canSeeFinanceOnly: boolean,
 ): Promise<CashChangeRequestItem[]> {
   const hidden = await financeOnlyAccountIds(canSeeFinanceOnly);
   const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+  const history = typeof scope === "object" && "history" in scope ? scope.history : null;
   const rows = await prisma.cashMovementChangeRequest.findMany({
     where:
       scope === "pending"
         ? { status: "pending", cashMovement: { deletedAt: null } }
-        : {
-            requestedById: scope.requestedById,
-            OR: [{ status: "pending" }, { resolvedAt: { gte: since }, status: { not: "cancelled" } }],
-          },
+        : history
+          ? { status: { in: history } }
+          : {
+              requestedById: (scope as { requestedById: string }).requestedById,
+              OR: [{ status: "pending" }, { resolvedAt: { gte: since }, status: { not: "cancelled" } }],
+            },
     include: { cashMovement: { select: CHANGE_REQUEST_MOVEMENT_SELECT } },
-    orderBy: { createdAt: scope === "pending" ? "asc" : "desc" },
-    take: 100,
+    orderBy: history ? [{ resolvedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }] : { createdAt: scope === "pending" ? "asc" : "desc" },
+    take: history ? CHANGE_REQUEST_HISTORY_LIMIT : 100,
   });
   return rows
     .filter(

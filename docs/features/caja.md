@@ -264,3 +264,11 @@ Pedido del dueño: en la vista de empleado de Caja → Movimientos no se veían 
 - «Ingresos»: selector de período y lista agrupada por día, sin totales. «Mis movimientos»: ingresos y egresos que cargó en el mes.
 - `MovementDayList` (`src/components/cash/movement-day-list.tsx`) es la lista agrupada por día de v215, ahora compartida con el admin (que muestra los totales por día). `EmployeeMovementsBoard` reemplaza a `IncomesBoard` y `CashOwnList` (borrados).
 - tsc, lint, 1801 tests y build en verde; verificado con Playwright a 375px como empleado (claro y oscuro) y que el admin no cambió, contra la base local (datos de prueba borrados). Sin migración. **Desplegado en Railway el 13/12/2026** (commit `15afbd9`). No se probó en producción ni en un celular real.
+
+## v224 — Historial de pedidos de cambio
+
+- **Pedido del dueño:** ver los pedidos de cambio de los empleados ya resueltos y quién los aprobó. Hasta ahora un admin solo veía los pendientes; lo resuelto quedaba en el modal del movimiento (solo la última edición) o en los eliminados del período.
+- Página nueva `/caja/pedidos-cambio` (admin): Todos / Aprobados / Rechazados / Retirados, del último resuelto para atrás (300 como máximo). Cada pedido muestra el movimiento, qué se pidió cambiar, quién lo pidió, quién lo aprobó o rechazó, cuándo y el motivo.
+- Se llega desde Caja → Pendientes («Ver el historial de pedidos de cambio →», también con todo al día) y desde la paleta de comandos. Reusa `getCashChangeRequests` (scope `{ history }`) y `ChangeRequestsSection` (modo `history`); respeta las cuentas «Solo Finanzas».
+- Sin migraciones. Probado en local a 375 px con pedidos de prueba (borrados después).
+

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { getLastChecksByAccount } from "@/lib/cash-count-queries";
@@ -245,15 +246,25 @@ export default async function CajaPage({
     ? changeRequests.length
     : changeRequests.filter((c) => c.status === "pending").length;
   const resolverCount = openChangeRequests + unconfirmed.length + unpaidFinished.length + missedDiscounts;
+  // Historial de pedidos de cambio ya resueltos (v224): solo admin, como quien aprueba.
+  const changeRequestHistoryLink = isAdmin ? (
+    <Link href="/caja/pedidos-cambio" className="self-start text-sm text-indigo-600 hover:underline dark:text-indigo-400">
+      Ver el historial de pedidos de cambio →
+    </Link>
+  ) : null;
   const resolver =
     resolverCount === 0 && changeRequests.length === 0 ? (
-      <div className="flex flex-col items-center gap-1 rounded-xl border border-foreground/10 px-4 py-10 text-center">
-        <p className="font-semibold">Todo al día</p>
-        <p className="text-sm text-foreground/60">No hay nada pendiente de resolver en Caja.</p>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col items-center gap-1 rounded-xl border border-foreground/10 px-4 py-10 text-center">
+          <p className="font-semibold">Todo al día</p>
+          <p className="text-sm text-foreground/60">No hay nada pendiente de resolver en Caja.</p>
+        </div>
+        {changeRequestHistoryLink}
       </div>
     ) : (
       <div className="flex flex-col gap-5">
         <ChangeRequestsSection items={changeRequests} mode={isAdmin ? "approve" : "own"} />
+        {changeRequestHistoryLink}
         <MissedCashDiscountBanner count={missedDiscounts} />
         <UnpaidFinishedRentalsSection rentals={unpaidFinished} />
         <UnconfirmedIncomesSection movements={unconfirmed} paymentMethods={paymentMethods} />
