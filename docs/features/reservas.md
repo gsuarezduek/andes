@@ -142,3 +142,10 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - Las reservas de la web ya importadas se corrigen solas en el próximo sync. Las ya entregadas no cambian (su contrato está guardado).
 - Migración `booking_km_packs` (dos columnas nullable). **Verificado:** tsc, build y 1751 tests (`optionals`, `rental-price`, `booking-confirmation`). **Sin prueba en el navegador:** la base local quedó vacía por otro proceso (sin usuarios ni autos) y no se la volvió a cargar.
 - **Desplegado en Railway el 13/12/2026** (deploy de `73cab21`; la migración corre en el Pre-Deploy).
+
+## v219 — Las notas del equipo de la reserva no se pierden a medio escribir
+
+- Pedido del dueño: lo mismo que v218 en el chat, en «Notas del equipo» de la reserva. Además del deploy, la nota se perdía cuando otro agregaba una (la sección se rearma por `key={teamNotes.length}`) o al irse de la pantalla.
+- **Borrador** en el navegador (`andes:rental-note-draft:<id>`), con la @mención elegida: al volver, la nota sigue generando la tarea. Se borra al tocar «Agregar nota»; si el envío falla, lo escrito sigue en pantalla y la próxima tecla lo vuelve a guardar. Vive en `MentionTextarea` (prop `draftKey`), que lo recibe de `TeamNotesSection`; las notas de vehículo no cambian.
+- **Pausa del refresco:** con algo escrito, el cuadro marca `data-hold-refresh` y el `AutoRefresh` de la reserva (solo corre con la pestaña WhatsApp abierta) recibe `buildId`, como el chat. Los helpers del borrador pasaron a `src/lib/client/local-draft.ts`, compartidos con el chat (misma clave: los borradores guardados siguen valiendo).
+- Sin migraciones. tsc, lint y 1801 tests. Probado en local con build de producción a 375 px, con una conversación de prueba vinculada a una reserva (borrada después, con la nota y la tarea): nota con @mención recuperada tras recargar (texto y `mentionedUserId`); con la pestaña WhatsApp abierta y un rebuild en el medio, 35 s sin recargar; «Agregar nota» la guardó, dejó el cuadro vacío y sin borrador.

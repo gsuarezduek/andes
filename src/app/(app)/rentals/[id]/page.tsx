@@ -58,6 +58,7 @@ import { getConversationForRental, isSessionWindowOpen } from "@/lib/whatsapp/co
 import { getQuickReplySetup, NO_QUICK_REPLIES } from "@/lib/whatsapp/quick-replies";
 import { ConversationThread } from "@/components/whatsapp/conversation-thread";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { getBuildId } from "@/lib/build-id";
 import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
 
 export const metadata: Metadata = { title: "Alquiler — Andes" };
@@ -393,6 +394,7 @@ export default async function RentalDetailPage({
         resolveNote={(noteId) => resolveRentalNote.bind(null, rental.id, noteId)}
         placeholder="Ej: el cliente pidió cambiar el horario de entrega… (@ para mencionar a alguien)"
         teamMembers={teamMembers}
+        draftKey={`andes:rental-note-draft:${rental.id}`}
         footer={
           /* Verificación de un admin, compacta al pie de las notas: todos ven
              el estado, solo admin la cambia. */
@@ -518,7 +520,7 @@ export default async function RentalDetailPage({
         whatsapp={
           conversation ? (
             <>
-              <AutoRefresh intervalMs={15000} />
+              <AutoRefresh intervalMs={15000} buildId={getBuildId()} />
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs text-foreground/50">{conversation.phoneE164}</p>
                 <Link href={`/whatsapp/${conversation.id}`} className="text-xs font-medium underline">

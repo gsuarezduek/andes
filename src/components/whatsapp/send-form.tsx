@@ -14,32 +14,15 @@ import { QuickReplyManagerModal } from "@/components/whatsapp/quick-reply-manage
 import { EmojiPicker } from "@/components/whatsapp/emoji-picker";
 import { AttachmentPreview } from "@/components/whatsapp/attachment-preview";
 import { HOLD_REFRESH_ATTR } from "@/components/auto-refresh";
+import { readDraft, writeDraft } from "@/lib/client/local-draft";
 
 const initialState: MessageActionState = {};
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024; // 16 MB — mismo tope que valida el servidor (ver whatsapp/actions.ts)
 
 // Borrador por conversación en este navegador: lo escrito sobrevive a una
-// recarga (deploy, error, pestaña cerrada) o a irse a otro chat y volver. Se
-// borra al enviar con éxito o al vaciar el cuadro. localStorage puede fallar
-// (modo privado, cuota llena): sin borrador, el chat sigue andando igual.
+// recarga o a irse a otro chat y volver. Se borra al enviar con éxito o al
+// vaciar el cuadro.
 const draftKey = (conversationId: string) => `andes:wa-draft:${conversationId}`;
-
-function readDraft(conversationId: string): string {
-  try {
-    return localStorage.getItem(draftKey(conversationId)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function writeDraft(conversationId: string, text: string) {
-  try {
-    if (text.trim()) localStorage.setItem(draftKey(conversationId), text);
-    else localStorage.removeItem(draftKey(conversationId));
-  } catch {
-    // sin borrador local
-  }
-}
 
 export function SendForm({ conversationId, setup }: { conversationId: string; setup: QuickReplySetup }) {
   const action = sendMessage.bind(null, conversationId);
@@ -105,7 +88,7 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
   useEffect(() => {
     const el = textRef.current;
     if (!el) return;
-    const saved = readDraft(conversationId);
+    const saved = readDraft(draftKey(conversationId));
     el.value = saved;
     // localStorage solo existe en el cliente: leerlo en el render rompería la hidratación.
     setComposerText(saved);
@@ -115,7 +98,7 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
   /** Copia del texto para la UI + borrador local, en cada cambio del cuadro. */
   function updateText(value: string) {
     setComposerText(value);
-    writeDraft(conversationId, value);
+    writeDraft(draftKey(conversationId), value);
   }
 
   // Red de seguridad si el componente se desmonta con un adjunto todavía

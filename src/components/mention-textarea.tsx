@@ -1,11 +1,28 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { activeMentionQuery, insertMention, matchMentionCandidates } from "@/lib/mention";
+import { HOLD_REFRESH_ATTR } from "@/components/auto-refresh";
+import { readDraft, writeDraft } from "@/lib/client/local-draft";
 
 export type MentionCandidate = { id: string; name: string };
 
 const MAX_SUGGESTIONS = 6;
+
+type Mention = { userId: string; insertedText: string };
+
+/** Borrador guardado: el texto y la mención elegida (si no, al volver no generaría la tarea). */
+function parseDraft(raw: string): { text: string; mention: Mention | null } | null {
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw) as { text?: unknown; mention?: Mention | null };
+    if (typeof d.text !== "string") return null;
+    const mention = d.mention && d.text.includes(d.mention.insertedText) ? d.mention : null;
+    return { text: d.text, mention };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Textarea con autocompletado de @menciones (equipo) — mientras se tipea,
@@ -24,6 +41,12 @@ const MAX_SUGGESTIONS = 6;
  * controlado no se entera — el caller debe pasar una `key` que cambie al
  * guardar (mismo patrón que el resto de la app) para forzar el remount y
  * volver a vacío.
+ *
+ * `draftKey` (opcional): guarda lo escrito en este navegador (ver
+ * `local-draft.ts`) y lo recupera al volver a montar, así no se pierde con una
+ * recarga ni con el remount de la `key` cuando otro agrega una nota. Se borra
+ * al enviar el formulario. Con algo escrito, marca `data-hold-refresh`: después
+ * de un deploy, `AutoRefresh` no recarga la página.
  */
 export function MentionTextarea({
   id = "text",
@@ -31,15 +54,17 @@ export function MentionTextarea({
   placeholder,
   rows = 2,
   required,
+  draftKey,
 }: {
   id?: string;
   candidates: MentionCandidate[];
   placeholder?: string;
   rows?: number;
   required?: boolean;
+  draftKey?: string;
 }) {
   const [text, setText] = useState("");
-  const [mention, setMention] = useState<{ userId: string; insertedText: string } | null>(null);
+  const [mention, setMention] = useState<Mention | null>(null);
   const [query, setQuery] = useState<string | null>(null); // null = cerrado
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Dónde dejar el cursor después de insertar una mención — en un ref (no
@@ -70,10 +95,33 @@ export function MentionTextarea({
     }
   }, [caretTick]);
 
+  // Recupera el borrador (localStorage solo existe en el cliente: leerlo en el
+  // render rompería la hidratación) y lo borra al enviar. Si el envío falla, lo
+  // escrito sigue en pantalla y la próxima tecla lo vuelve a guardar.
+  useEffect(() => {
+    if (!draftKey) return;
+    const saved = parseDraft(readDraft(draftKey));
+    if (saved) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- una sola vez al montar, desde localStorage (mismo criterio que inspection-wizard.tsx).
+      setText(saved.text);
+      setMention(saved.mention);
+    }
+    const form = textareaRef.current?.form;
+    const clear = () => writeDraft(draftKey, "");
+    form?.addEventListener("submit", clear);
+    return () => form?.removeEventListener("submit", clear);
+  }, [draftKey]);
+
+  function saveDraft(value: string, nextMention: Mention | null) {
+    if (draftKey) writeDraft(draftKey, value.trim() ? JSON.stringify({ text: value, mention: nextMention }) : "");
+  }
+
   function handleChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     const value = e.target.value;
     setText(value);
-    if (mention && !value.includes(mention.insertedText)) setMention(null);
+    const nextMention = mention && value.includes(mention.insertedText) ? mention : null;
+    if (nextMention !== mention) setMention(nextMention);
+    saveDraft(value, nextMention);
     setQuery(activeMentionQuery(value, e.target.selectionStart ?? value.length));
   }
 
@@ -82,15 +130,17 @@ export function MentionTextarea({
     if (!el) return;
     const result = insertMention(text, el.selectionStart ?? text.length, candidate.name);
     if (!result) return;
+    const nextMention = { userId: candidate.id, insertedText: result.insertedText };
     setText(result.text);
-    setMention({ userId: candidate.id, insertedText: result.insertedText });
+    setMention(nextMention);
+    saveDraft(result.text, nextMention);
     setQuery(null);
     pendingCaretRef.current = result.caret;
     setCaretTick((t) => t + 1);
   }
 
   return (
-    <div className="relative min-w-0 flex-1">
+    <div className="relative min-w-0 flex-1" {...(text.trim() ? { [HOLD_REFRESH_ATTR]: "1" } : {})}>
       <textarea
         ref={textareaRef}
         id={id}

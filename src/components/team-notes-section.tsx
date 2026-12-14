@@ -27,6 +27,9 @@ type Note = {
  * `addRentalNote`). Sin `teamMembers` (notas de vehículo) el textarea queda
  * como siempre, sin autocompletado.
  *
+ * `draftKey` (opcional, solo con `teamMembers`): guarda la nota a medio escribir
+ * en el navegador (ver `MentionTextarea`).
+ *
  * `footer` (opcional): contenido extra al pie, debajo de "Agregar nota" — la
  * reserva pone ahí su verificación compacta.
  */
@@ -37,6 +40,7 @@ export function TeamNotesSection({
   resolveNote,
   placeholder,
   teamMembers,
+  draftKey,
   footer,
 }: {
   activeNotes: Note[];
@@ -45,6 +49,7 @@ export function TeamNotesSection({
   resolveNote: (noteId: string) => (formData: FormData) => Promise<void>;
   placeholder: string;
   teamMembers?: MentionCandidate[];
+  draftKey?: string;
   footer?: ReactNode;
 }) {
   return (
@@ -77,7 +82,7 @@ export function TeamNotesSection({
       )}
       <form action={addNote} className="flex flex-col gap-2 sm:flex-row sm:items-start">
         {teamMembers ? (
-          <MentionTextarea candidates={teamMembers} rows={2} placeholder={placeholder} required />
+          <MentionTextarea candidates={teamMembers} rows={2} placeholder={placeholder} required draftKey={draftKey} />
         ) : (
           <textarea
             name="text"
