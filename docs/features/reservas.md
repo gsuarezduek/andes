@@ -150,3 +150,8 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - **Pausa del refresco:** con algo escrito, el cuadro marca `data-hold-refresh` y el `AutoRefresh` de la reserva (solo corre con la pestaña WhatsApp abierta) recibe `buildId`, como el chat. Los helpers del borrador pasaron a `src/lib/client/local-draft.ts`, compartidos con el chat (misma clave: los borradores guardados siguen valiendo).
 - Sin migraciones. tsc, lint y 1801 tests. Probado en local con build de producción a 375 px, con una conversación de prueba vinculada a una reserva (borrada después, con la nota y la tarea): nota con @mención recuperada tras recargar (texto y `mentionedUserId`); con la pestaña WhatsApp abierta y un rebuild en el medio, 35 s sin recargar; «Agregar nota» la guardó, dejó el cuadro vacío y sin borrador.
 - **Desplegado** (5df2472, sin migraciones). Falta probarlo en producción con una nota real.
+
+## v223 — Link a VikRentCar en las reservas manuales publicadas en la web
+
+- El botón «Ver en VikRentCar» del encabezado de la reserva (y «Abrir la orden» de los comprobantes) solo salía con `wpBookingId`, que una reserva manual no tiene. Ahora usa también la orden que la ocupa en la web (`RentalWebHold.wpOrderId`, v201), que vuelve a null cuando se libera.
+- Sin migraciones. Probado en local a 375 px con una orden de prueba (borrada después): el link abre `editorder` con el número de la orden.

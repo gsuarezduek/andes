@@ -194,10 +194,11 @@ export default async function RentalDetailPage({
     resolvedAt: c.resolvedAt,
   }));
 
-  // Link directo a la orden en el admin de VikRentCar, solo si la reserva
-  // vino sincronizada (wpBookingId) y hay un sitio de WordPress configurado.
-  const wpOrderUrl =
-    rental.wpBookingId != null && env.wpSiteUrl ? vikrentcarOrderUrl(env.wpSiteUrl, rental.wpBookingId) : null;
+  // Link directo a la orden en el admin de VikRentCar, si hay un sitio de
+  // WordPress configurado: la orden de la web (wpBookingId) o, en una reserva
+  // manual publicada en la web (v201), la orden que la ocupa (null si se liberó).
+  const wpOrderId = rental.wpBookingId ?? rental.webHold?.wpOrderId ?? null;
+  const wpOrderUrl = wpOrderId != null && env.wpSiteUrl ? vikrentcarOrderUrl(env.wpSiteUrl, wpOrderId) : null;
 
   // Pago suelto (botón del header): solo tiene sentido antes de cerrar la reserva.
   const canAddPayment = rental.status === "reserved" || rental.status === "active" || rental.status === "finished";
