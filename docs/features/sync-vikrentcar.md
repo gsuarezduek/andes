@@ -167,5 +167,5 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
   - restaurar: la tabla quedó idéntica a la original, salvo el precio de 1 día.
   
   Datos de prueba borrados. **No se probó en un WordPress real.**
-- **Pendiente:** instalar andes-sync 1.17.0, mirar la vista previa con la tabla real y prenderla. Avisar al equipo que en VikRentCar se cambia solo el precio de 1 día.
+- **Desplegado** en Railway el 14/12/2026 (migración `web_rate_rule` aplicada: la regla del dueño ya rige en el bot y los presupuestos). **Pendiente:** instalar andes-sync 1.17.0, mirar la vista previa con la tabla real y prenderla. Avisar al equipo que en VikRentCar se cambia solo el precio de 1 día.
 
