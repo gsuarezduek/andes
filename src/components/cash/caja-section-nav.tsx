@@ -1,45 +1,48 @@
-import Link from "next/link";
-import { CAJA_SECTIONS, type CajaSectionKey } from "./caja-sections";
+import { CajaSubTabBar, CajaTabBar, type CajaTabBarItem } from "./caja-tab-bar";
+import { CAJA_TABS, cajaHref, resolveCajaSection, type CajaSectionKey } from "./caja-sections";
 
 /**
- * Misma barra de pestañas que `CajaTabs` pero de solo navegación (links a
- * `/caja?tab=…`, no cambia estado in-page) — para las páginas de detalle que
- * viven fuera de `/caja` (proveedor/asociado/cuenta puntual). Sin esto, al
- * entrar a ver una cuenta se perdía toda la navegación de arriba y había que
- * volver a `/caja` (que abre en "Movimientos") y clickear la pestaña de
- * nuevo. La sección de la que se vino queda resaltada.
+ * Las mismas pestañas de `CajaTabs`, de solo navegación (links a
+ * `/caja?tab=…`), para las páginas que viven fuera de `/caja`: proveedor,
+ * asociado, cuenta propia, Caja fuerte y Cheques. Resalta la pestaña (y la
+ * sub-pestaña) de la que se vino, así se salta a otra sección sin pasar
+ * primero por Movimientos.
  */
 export function CajaSectionNav({
   active,
   showSaldos = true,
   showAsociados = true,
 }: {
+  /** Pestaña o sub-pestaña de la página (`proveedores`, `asociados`, `saldos`, `cheques`…). */
   active: CajaSectionKey;
-  /** Saldos (y Cheques) son admin-only — las páginas de detalle de proveedor/asociado las ocultan para un no-admin. */
+  /** Saldos (y Cheques) son solo admin: las páginas de proveedor/asociado las ocultan para un no-admin. */
   showSaldos?: boolean;
-  /** Asociados es admin-only — la página de detalle de proveedor la oculta para un no-admin. */
+  /** Asociados es solo admin: la página de un proveedor la oculta para un no-admin. */
   showAsociados?: boolean;
 }) {
-  const sections = CAJA_SECTIONS.filter(
-    (s) =>
-      ((s.key !== "saldos" && s.key !== "cheques") || showSaldos) && (s.key !== "asociados" || showAsociados),
-  );
+  const { tab, sub } = resolveCajaSection(active);
+  const tabs: CajaTabBarItem[] = CAJA_TABS.filter((t) => t.key !== "saldos" || showSaldos).map((t) => ({
+    key: t.key,
+    label: t.label,
+    href: cajaHref(t.key),
+  }));
+  const subs: CajaTabBarItem[] =
+    tab === "saldos"
+      ? [
+          { key: "cuentas", label: "Cuentas", href: cajaHref("saldos", "cuentas") },
+          { key: "cheques", label: "Cheques", href: cajaHref("saldos", "cheques") },
+        ]
+      : tab === "proveedores" && showAsociados
+        ? [
+            { key: "proveedores", label: "Proveedores", href: cajaHref("proveedores", "proveedores") },
+            { key: "asociados", label: "Asociados", href: cajaHref("proveedores", "asociados") },
+          ]
+        : [];
+
   return (
-    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-      {sections.map((s) => (
-        <Link
-          key={s.key}
-          href={s.href ?? (s.key === "movimientos" ? "/caja" : `/caja?tab=${s.key}`)}
-          aria-current={s.key === active ? "step" : undefined}
-          className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-            s.key === active
-              ? "bg-foreground text-background"
-              : "border border-foreground/15 text-foreground/60 hover:border-foreground/30"
-          }`}
-        >
-          {s.label}
-        </Link>
-      ))}
+    <div className="flex flex-col gap-3">
+      <CajaTabBar items={tabs} active={tab} />
+      {subs.length > 0 && <CajaSubTabBar items={subs} active={sub ?? subs[0].key} />}
     </div>
   );
 }

@@ -47,6 +47,7 @@ import { AccountsSection } from "@/components/cash/accounts-section";
 import { GuaranteesSection } from "@/components/cash/guarantees-section";
 import { InvoicingSection } from "@/components/cash/invoicing-section";
 import { CajaTabs } from "@/components/cash/caja-tabs";
+import { resolveCajaSection } from "@/components/cash/caja-sections";
 import { UsdRateBadge } from "@/components/cash/usd-rate-badge";
 import { TransferLauncher } from "@/components/cash/transfer-launcher";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
@@ -67,7 +68,15 @@ export const metadata: Metadata = { title: "Caja — Andes" };
 export default async function CajaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; from?: string; to?: string; balPeriod?: string; balGranularity?: string }>;
+  searchParams: Promise<{
+    period?: string;
+    from?: string;
+    to?: string;
+    balPeriod?: string;
+    balGranularity?: string;
+    tab?: string;
+    sub?: string;
+  }>;
 }) {
   const user = await requireUser();
   const {
@@ -76,7 +85,10 @@ export default async function CajaPage({
     to: rawTo,
     balPeriod: rawBalPeriod,
     balGranularity: rawBalGranularity,
+    tab: rawTab,
+    sub: rawSub,
   } = await searchParams;
+  const section = resolveCajaSection(rawTab, rawSub);
   const period = parseCashPeriod(rawPeriod, rawFrom, rawTo);
   const balPeriod = parseBalanceHistoryPeriod(rawBalPeriod);
   const balGranularity = resolveBalanceHistoryGranularity(balPeriod, parseBalanceHistoryGranularity(rawBalGranularity));
@@ -116,7 +128,6 @@ export default async function CajaPage({
 
   const movimientos = (
     <div className="flex flex-col gap-5">
-      <ChangeRequestsSection items={changeRequests} mode={isAdmin ? "approve" : "own"} />
       <CashMovementSearch
         index={await getCashSearchIndex(isAdmin, canSeeFinanceOnly)}
         paymentMethods={paymentMethods}
@@ -130,11 +141,6 @@ export default async function CajaPage({
         roomBookingOptions={roomBookingOptions}
         expenseCategories={expenseCategories}
         frequentAccountIds={await getFrequentAccountIds(paymentMethods.map((m) => m.id))}
-      />
-
-      <UnconfirmedIncomesSection
-        movements={await getUnconfirmedCashMovements(canSeeFinanceOnly)}
-        paymentMethods={paymentMethods}
       />
 
       {isAdmin ? (
@@ -228,12 +234,42 @@ export default async function CajaPage({
     />
   ) : undefined;
 
+  // Pendientes (v214): lo que hay que resolver, juntado en una pestaña con
+  // su número a la vista (antes eran avisos sueltos arriba de Caja y de
+  // Movimientos). Un empleado ve sus pedidos de cambio; cuentan solo los que
+  // siguen pendientes.
+  const [unconfirmed, unpaidFinished, missedDiscounts, guarantees, invoicing] = await Promise.all([
+    getUnconfirmedCashMovements(canSeeFinanceOnly),
+    getUnpaidFinishedRentals(),
+    isAdmin ? countMissedCashDiscounts() : Promise.resolve(0),
+    getGuarantees(canSeeFinanceOnly),
+    getInvoicing(canSeeFinanceOnly),
+  ]);
+  const openChangeRequests = isAdmin
+    ? changeRequests.length
+    : changeRequests.filter((c) => c.status === "pending").length;
+  const resolverCount = openChangeRequests + unconfirmed.length + unpaidFinished.length + missedDiscounts;
+  const resolver =
+    resolverCount === 0 && changeRequests.length === 0 ? (
+      <div className="flex flex-col items-center gap-1 rounded-xl border border-foreground/10 px-4 py-10 text-center">
+        <p className="font-semibold">Todo al día</p>
+        <p className="text-sm text-foreground/60">No hay nada pendiente de resolver en Caja.</p>
+      </div>
+    ) : (
+      <div className="flex flex-col gap-5">
+        <ChangeRequestsSection items={changeRequests} mode={isAdmin ? "approve" : "own"} />
+        <MissedCashDiscountBanner count={missedDiscounts} />
+        <UnpaidFinishedRentalsSection rentals={unpaidFinished} />
+        <UnconfirmedIncomesSection movements={unconfirmed} paymentMethods={paymentMethods} />
+      </div>
+    );
+
   // Garantías/depósitos (ver `RentalPayment.isGuarantee`) — visibles y
   // operables (devolver/cobrar/eliminar una cargada por error/editar sus
   // movimientos derivados) para cualquier rol.
   const garantias = (
     <GuaranteesSection
-      guarantees={await getGuarantees(canSeeFinanceOnly)}
+      guarantees={guarantees}
       canExport={isAdmin}
       paymentMethods={paymentMethods}
       expenseCategories={expenseCategories}
@@ -242,16 +278,14 @@ export default async function CajaPage({
 
   // Facturación (ver `needsInvoice`/modelo `Invoice`) — visible para
   // cualquier rol, mismo criterio que Garantías.
-  const facturacion = (
-    <InvoicingSection invoicing={await getInvoicing(canSeeFinanceOnly)} invoices={await getInvoices()} />
-  );
+  const facturacion = <InvoicingSection invoicing={invoicing} invoices={await getInvoices()} />;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Caja</h1>
-          <p className="text-sm text-foreground/60">Registrá ingresos y egresos de las reservas.</p>
+          <p className="text-sm text-foreground/60">Ingresos, egresos, pendientes y saldos de la empresa.</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <UsdRateBadge current={usdRate} canEdit={isAdmin} />
@@ -266,18 +300,21 @@ export default async function CajaPage({
         </div>
       </div>
 
-      <UnpaidFinishedRentalsSection rentals={await getUnpaidFinishedRentals()} />
-
-      {isAdmin && <MissedCashDiscountBanner count={await countMissedCashDiscounts()} />}
-
       <CajaTabs
+        initialTab={section.tab}
+        initialSub={section.sub}
         movimientos={movimientos}
+        pendientes={{
+          resolver,
+          resolverCount,
+          garantias,
+          garantiasCount: guarantees.active.length,
+          facturacion,
+          facturacionCount: invoicing.pending.length,
+        }}
         asociados={asociados}
         proveedores={proveedores}
-        garantias={garantias}
-        facturacion={facturacion}
         saldos={saldos}
-        showCheques={isAdmin}
       />
     </div>
   );
