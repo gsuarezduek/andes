@@ -52,6 +52,7 @@ export type Dictionary = {
     deductible: string;
     insuranceUpgrade: string;
     totalAdjustment: string;
+    priceEditAfterHandover: string;
     kmIncluded: string;
     unlimitedKm: string;
     extraKm: string;
@@ -197,6 +198,7 @@ const es: Dictionary = {
     deductible: "Franquicia/Garantía",
     insuranceUpgrade: "con mejora de seguro",
     totalAdjustment: "Ajuste del total",
+    priceEditAfterHandover: "Cambio de precio después de la entrega",
     kmIncluded: "Km para uso",
     unlimitedKm: "Libre (sin cargo por excedente)",
     extraKm: "Km extra",
@@ -355,6 +357,7 @@ const en: Dictionary = {
     deductible: "Deductible/Guarantee",
     insuranceUpgrade: "with insurance upgrade",
     totalAdjustment: "Total adjustment",
+    priceEditAfterHandover: "Price change after pick-up",
     kmIncluded: "Included km",
     unlimitedKm: "Unlimited (no excess charge)",
     extraKm: "Extra km",

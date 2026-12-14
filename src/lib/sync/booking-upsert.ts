@@ -241,6 +241,22 @@ export async function upsertBooking(b: RawBooking, optionals: RawOptional[] = []
   const { bookingNote: _bookingNote, ...bookingFields } = bookingRest;
   const noteData = existing.bookingNoteEditedAt != null ? {} : { bookingNote: _bookingNote };
 
+  // Precio editado en Andes antes de la entrega (v229): el saldo sale del
+  // contrato, así que un total nuevo de la web queda como aviso (igual que en
+  // una entregada). Antes de mover `bookingTotal`, como arriba.
+  const previousTotal = existing.bookingTotal != null ? Number(existing.bookingTotal) : null;
+  if (
+    shouldTrackTotalChange({
+      status: existing.status,
+      contractTotal: (existing.pricing as ContractPricing | null)?.total,
+      previousTotal,
+      nextTotal: b.orderTotal,
+      extensionDetected: false,
+    })
+  ) {
+    await recordTotalChange(existing.id, previousTotal!, b.orderTotal!);
+  }
+
   await prisma.rental.update({
     where: { id: existing.id },
     data: {

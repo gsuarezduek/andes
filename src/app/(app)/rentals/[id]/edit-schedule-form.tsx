@@ -7,6 +7,9 @@ import { languageLabels } from "@/lib/labels";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { updateRentalSchedule } from "../actions/update-schedule";
 import type { FormState } from "../actions/schemas";
+import { RentalPriceEditFields, type PriceEditProps } from "@/components/rentals/rental-price-edit-fields";
+import { mendozaWallTimeToUtc } from "@/lib/datetime";
+import { quoteBillableDays } from "@/lib/quote-estimate";
 
 /**
  * Corrige a mano la hora y el lugar de retiro/devolución — típico cuando el
@@ -16,7 +19,9 @@ import type { FormState } from "../actions/schemas";
  *
  * Con `bookingInfo` (alquiler manual de un auto de tercero, que no pasa por
  * VikRentCar) es "Editar datos de pago y retiro": los lugares se eligen de la
- * lista de la web y además se corrigen el método de pago y el idioma.
+ * lista de la web y además se corrigen el método de pago y el idioma. Con
+ * `price` suma alquiler, extras y total (v229), con los días de las fechas
+ * que quedan en el formulario.
  */
 export function EditScheduleForm({
   rentalId,
@@ -27,6 +32,7 @@ export function EditScheduleForm({
   returnPlace,
   isActive,
   bookingInfo,
+  price,
 }: {
   rentalId: string;
   canEditPickup: boolean;
@@ -41,6 +47,7 @@ export function EditScheduleForm({
     placeOptions: string[];
     paymentOptions: string[];
   };
+  price?: PriceEditProps;
 }) {
   const [state, formAction] = useActionState<FormState, FormData>(updateRentalSchedule, {});
   // Controlados: el reset nativo del <form action> los volvería al valor de
@@ -49,6 +56,11 @@ export function EditScheduleForm({
   const [ret, setRet] = useState(returnPlace);
   const [payment, setPayment] = useState(bookingInfo?.paymentMethod ?? "");
   const [language, setLanguage] = useState(bookingInfo?.language ?? "es");
+  const [start, setStart] = useState(startAt);
+  const [end, setEnd] = useState(endAt);
+  const startUtc = start ? mendozaWallTimeToUtc(start) : null;
+  const endUtc = end ? mendozaWallTimeToUtc(end) : null;
+  const days = startUtc && endUtc && endUtc > startUtc ? quoteBillableDays(startUtc, endUtc) : null;
   const placeHint = "Ej. Aeropuerto, oficina centro…";
 
   const pickupField = bookingInfo ? (
@@ -89,13 +101,27 @@ export function EditScheduleForm({
 
         {canEditPickup && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField id="startAt" label="Fecha y hora de retiro" type="datetime-local" defaultValue={startAt} required />
+            <TextField
+              id="startAt"
+              label="Fecha y hora de retiro"
+              type="datetime-local"
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+              required
+            />
             {pickupField}
           </div>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField id="endAt" label="Fecha y hora de devolución" type="datetime-local" defaultValue={endAt} required />
+          <TextField
+            id="endAt"
+            label="Fecha y hora de devolución"
+            type="datetime-local"
+            value={end}
+            onChange={(e) => setEnd(e.target.value)}
+            required
+          />
           {returnField}
         </div>
 
@@ -124,10 +150,18 @@ export function EditScheduleForm({
           </div>
         )}
 
+        {price && (
+          <fieldset className="flex flex-col gap-4 rounded-xl border border-foreground/10 p-3">
+            <legend className="px-1 text-sm font-semibold">Precio</legend>
+            <RentalPriceEditFields key={String(price.initial.total)} {...price} days={days ?? 1} />
+          </fieldset>
+        )}
+
         {isActive && (
           <p className="text-xs text-foreground/50">
-            Esto solo corrige el dato, sin cargo. Si el cliente extiende el alquiler y hay que cobrar, usá
-            &quot;Extender alquiler&quot; (ícono de arriba).
+            {price
+              ? "Cambiar la fecha no cambia el alquiler: si hay que cobrar, ajustalo en «Precio» o usá «Extender alquiler» (ícono de arriba)."
+              : "Esto solo corrige el dato, sin cargo. Si el cliente extiende el alquiler y hay que cobrar, usá «Extender alquiler» (ícono de arriba)."}
           </p>
         )}
 

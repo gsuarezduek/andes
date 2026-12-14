@@ -20,7 +20,8 @@ export function shouldTrackTotalChange(input: {
   extensionDetected: boolean;
 }): boolean {
   const { status, contractTotal, previousTotal, nextTotal, extensionDetected } = input;
-  if (status !== "active" && status !== "finished") return false;
+  // Sin entregar solo hay contrato si el precio se editó en Andes (v229).
+  if (status !== "reserved" && status !== "active" && status !== "finished") return false;
   if (contractTotal == null || previousTotal == null || nextTotal == null) return false;
   return !extensionDetected && totalDifference(previousTotal, nextTotal) !== 0;
 }

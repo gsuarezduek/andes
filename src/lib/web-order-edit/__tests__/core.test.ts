@@ -13,6 +13,7 @@ function rental(over: Partial<WebEditRental> = {}): WebEditRental {
     endAt: end,
     datesEditedAt: null,
     vehicleEditedAt: null,
+    priceEditedAt: null,
     bookingStartAt: start,
     bookingEndAt: end,
     bookingWpCarId: 5,
@@ -80,6 +81,23 @@ describe("planWebOrderEdit", () => {
 
   it("solo el total distinto, sin cambio de fechas ni auto: nada", () => {
     expect(planWebOrderEdit(rental({ contractTotal: 420000 }), false, now)).toEqual({ action: "none" });
+  });
+
+  it("precio editado en Andes (v229): manda el total solo, con las fechas y el auto de la web", () => {
+    const plan = planWebOrderEdit(rental({ priceEditedAt: now, contractTotal: 420000 }), false, now);
+    expect(plan).toEqual({
+      action: "update",
+      startAt: start,
+      endAt: end,
+      idcar: 5,
+      carindex: 2,
+      total: 420000,
+      changes: ["total"],
+    });
+  });
+
+  it("precio editado pero ya igual al de la web: nada", () => {
+    expect(planWebOrderEdit(rental({ priceEditedAt: now, contractTotal: 300000 }), false, now)).toEqual({ action: "none" });
   });
 
   it("cancelada en Andes: cancela en la web solo si se pidió", () => {

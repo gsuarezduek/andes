@@ -16,8 +16,9 @@ describe("shouldTrackTotalChange", () => {
     expect(shouldTrackTotalChange({ ...base, status: "finished" })).toBe(true);
   });
 
-  it("no avisa en reservas sin entregar ni canceladas", () => {
-    expect(shouldTrackTotalChange({ ...base, status: "reserved" })).toBe(false);
+  it("sin entregar avisa solo con contrato (precio editado en Andes, v229); cancelada nunca", () => {
+    expect(shouldTrackTotalChange({ ...base, status: "reserved" })).toBe(true);
+    expect(shouldTrackTotalChange({ ...base, status: "reserved", contractTotal: undefined })).toBe(false);
     expect(shouldTrackTotalChange({ ...base, status: "cancelled" })).toBe(false);
   });
 

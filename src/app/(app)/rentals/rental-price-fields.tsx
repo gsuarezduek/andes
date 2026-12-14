@@ -5,29 +5,15 @@ import { TextField } from "@/components/ui/fields";
 import { formatArs } from "@/lib/contract";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
-import { joinMethods } from "@/lib/quote-price-options";
 import { quoteBillableDays } from "@/lib/quote-estimate";
 import { matchPlaceId, placesForCar } from "@/lib/location-fees";
-import {
-  EXTRA_MAX_QTY,
-  estimateRent,
-  extraLineAmount,
-  extrasForVehicle,
-  optionalDiscountLines,
-  paymentDiscountLines,
-  type RentalPriceCatalog,
-  type WebExtra,
-} from "@/lib/rental-price";
+import { estimateRent, extrasForVehicle, type RentalPriceCatalog } from "@/lib/rental-price";
+import { ExtrasChecklist, PriceTotalBox, extrasTotalFor, type ExtraQty } from "@/components/rentals/price-parts";
 import { QuotePlaceFields, useQuotePlaces } from "../calendar/quote-place-fields";
 
 export type { RentalPriceCatalog };
 
 export type PriceVehicle = { wpCarId: number | null; dailyRate: number | null; isTruck: boolean; thirdParty: boolean };
-
-function priceLabel(extra: WebExtra): string {
-  if (extra.cost == null) return "sin precio en la web";
-  return `${formatArs(extra.cost)}${extra.perDay ? " por día" : ""}${extra.hasMany ? " c/u" : ""}`;
-}
 
 /**
  * Precio del alta de una reserva manual (v206): lugares y traslado, alquiler y
@@ -107,19 +93,8 @@ export function RentalPriceFields({
   const rent = parseAmount(rentInput) ?? 0;
 
   const extras = extrasForVehicle(catalog.extras, vehicle ? vehicle.isTruck : null);
-  const [qty, setQty] = useState<Record<number, number>>({});
-  const setExtraQty = (wpId: number, n: number) =>
-    setQty((q) => ({ ...q, [wpId]: Math.max(0, Math.min(EXTRA_MAX_QTY, n)) }));
-  const chosen = extras.filter((e) => (qty[e.wpId] ?? 0) > 0);
-  const extrasTotal = chosen.reduce((sum, e) => sum + extraLineAmount(e, qty[e.wpId]!, days), 0);
-
-  const total = Math.round(rent + fee + extrasTotal);
-  const discounts =
-    total > 0
-      ? paymentDiscountLines({ total, adjustments: catalog.adjustments })
-      : [];
-
-  const cashLines = total > 0 ? optionalDiscountLines(total, catalog.cashDiscounts) : [];
+  const [qty, setQty] = useState<ExtraQty>({});
+  const extrasTotal = extrasTotalFor(extras, qty, days);
 
   const rentHint = !datesOk
     ? "Elegí el retiro y la devolución para calcularlo"
@@ -162,90 +137,15 @@ export function RentalPriceFields({
         hint={rentHint}
       />
 
-      {extras.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium">Extras</p>
-          <ul className="flex flex-col divide-y divide-foreground/10 rounded-lg border border-foreground/10">
-            {extras.map((e) => {
-              const n = qty[e.wpId] ?? 0;
-              return (
-                <li key={e.wpId} className="flex items-center gap-3 px-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm">{e.name}</p>
-                    <p className="text-xs text-foreground/60">
-                      {priceLabel(e)}
-                      {n > 0 ? ` · ${formatArs(extraLineAmount(e, n, days))}` : ""}
-                    </p>
-                  </div>
-                  {e.hasMany ? (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Sacar ${e.name}`}
-                        className="h-9 w-9 rounded-lg border border-foreground/15 text-lg disabled:opacity-30"
-                        disabled={n === 0}
-                        onClick={() => setExtraQty(e.wpId, n - 1)}
-                      >
-                        −
-                      </button>
-                      <span className="w-6 text-center text-sm tabular-nums" aria-label={`Cantidad de ${e.name}`}>
-                        {n}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Sumar ${e.name}`}
-                        className="h-9 w-9 rounded-lg border border-foreground/15 text-lg disabled:opacity-30"
-                        disabled={n >= EXTRA_MAX_QTY}
-                        onClick={() => setExtraQty(e.wpId, n + 1)}
-                      >
-                        +
-                      </button>
-                    </div>
-                  ) : (
-                    <input
-                      type="checkbox"
-                      aria-label={e.name}
-                      className="h-5 w-5"
-                      checked={n > 0}
-                      onChange={(ev) => setExtraQty(e.wpId, ev.target.checked ? 1 : 0)}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      <input
-        type="hidden"
-        name="extras"
-        value={JSON.stringify(chosen.map((e) => ({ wpId: e.wpId, qty: qty[e.wpId] })))}
-      />
+      <ExtrasChecklist extras={extras} qty={qty} onChange={setQty} days={days} />
 
-      <div className="rounded-lg bg-foreground/5 px-3 py-2">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-sm font-medium">Total</span>
-          <span className="text-lg font-semibold tabular-nums">{total > 0 ? formatArs(total) : "—"}</span>
-        </div>
-        {total > 0 && (fee > 0 || extrasTotal > 0) && (
-          <p className="text-xs text-foreground/60">
-            Alquiler {formatArs(rent)}
-            {fee > 0 ? ` + traslado ${formatArs(fee)}` : ""}
-            {extrasTotal > 0 ? ` + extras ${formatArs(extrasTotal)}` : ""}
-          </p>
-        )}
-        {discounts.map((d) => (
-          <p key={d.label} className="text-xs text-foreground/60">
-            {formatArs(d.total)} con {joinMethods(d.methods)} ({d.label})
-          </p>
-        ))}
-        {cashLines.map((d) => (
-          <p key={`cash-${d.methods[0]}`} className="text-xs text-foreground/60">
-            {formatArs(d.total)} pagando todo con {d.methods[0]} ({d.label}, se aplica al cargar el pago)
-          </p>
-        ))}
-        <p className="mt-1 text-xs text-foreground/60">La seña se carga después, con «Agregar pago» en la reserva.</p>
-      </div>
+      <PriceTotalBox
+        rent={rent}
+        other={fee}
+        extrasTotal={extrasTotal}
+        catalog={catalog}
+        footer="La seña se carga después, con «Agregar pago» en la reserva."
+      />
     </fieldset>
   );
 }

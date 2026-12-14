@@ -27,7 +27,7 @@ function FieldShell({
 }: {
   label: string;
   htmlFor: string;
-  hint?: string;
+  hint?: ReactNode;
   error?: string;
   children: ReactNode;
 }) {
@@ -64,7 +64,7 @@ export function TextField({
   ...props
 }: ComponentProps<"input"> & {
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   error?: string;
   id: string;
   prefix?: ReactNode;

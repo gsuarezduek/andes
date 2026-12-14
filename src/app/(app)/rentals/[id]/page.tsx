@@ -60,6 +60,11 @@ import { ConversationThread } from "@/components/whatsapp/conversation-thread";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { getBuildId } from "@/lib/build-id";
 import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
+import { getRentalPriceCatalog } from "@/lib/rental-price-catalog";
+import { estimateRent } from "@/lib/rental-price";
+import { canEditRentalPrice, priceEditFormData } from "@/lib/rental-price-edit-server";
+import { EditPriceForm } from "./edit-price-form";
+import { RentalPriceEditsSection } from "@/components/rentals/rental-price-edits-section";
 
 export const metadata: Metadata = { title: "Alquiler — Andes" };
 
@@ -123,6 +128,32 @@ export default async function RentalDetailPage({
           ([placeOptions, paymentOptions]) => ({ placeOptions, paymentOptions }),
         )
       : undefined;
+
+  // «Editar precio y extras» (v229): confirmada o entregada, de cualquier origen.
+  const priceEdit = canEditRentalPrice(rental.status)
+    ? await getRentalPriceCatalog().then((catalog) => {
+        const form = priceEditFormData(rental, catalog.extras);
+        const v = rental.vehicle;
+        const web =
+          v && v.ownership === "own"
+            ? estimateRent({
+                dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null,
+                wpCarId: v.wpCarId,
+                seasonRows: catalog.seasonRows,
+                startAt: rental.startAt,
+                endAt: rental.endAt,
+                now: new Date(catalog.now),
+                extraHourPercent: catalog.extraHourPercent,
+                longRentalTiers: catalog.longRentalTiers,
+              })
+            : null;
+        return {
+          ...form,
+          catalog: { adjustments: catalog.adjustments, cashDiscounts: catalog.cashDiscounts },
+          webRent: web?.rent ?? null,
+        };
+      })
+    : null;
 
   // Antes de la entrega se pueden editar contacto y vehículo aquí mismo.
   const editableVehicles = canStartHandover ? await getEditableVehicles() : [];
@@ -193,6 +224,25 @@ export default async function RentalDetailPage({
     resolvedByName: c.resolvedByName,
     resolvedAt: c.resolvedAt,
   }));
+
+  // Extras: los del contrato si tiene total (la entrega o «Editar precio y
+  // extras», v229); si no, los de la reserva.
+  const contract = (rental.pricing ?? {}) as ContractPricing;
+  const fromContract = contract.total != null;
+  const shownPacks = (fromContract ? contract.kmPacks : undefined) ?? rental.bookingKmPacks ?? 0;
+  const shownAccessories =
+    fromContract && contract.accessoriesDesc !== undefined ? contract.accessoriesDesc || null : rental.bookingAccessories;
+  const shownInsurance = (fromContract ? contract.insuranceUpgrade : undefined) ?? rental.bookingInsuranceUpgrade;
+  const extrasSummary =
+    [
+      shownPacks > 0
+        ? `${shownPacks} ${shownPacks === 1 ? "pack" : "packs"} de KM (+${(shownPacks * KM_PACK_SIZE).toLocaleString("es-AR")} km)`
+        : null,
+      shownAccessories,
+      shownInsurance ? "Mejora de seguro" : null,
+    ]
+      .filter(Boolean)
+      .join(", ") || null;
 
   // Link directo a la orden en el admin de VikRentCar, si hay un sitio de
   // WordPress configurado: la orden de la web (wpBookingId) o, en una reserva
@@ -440,10 +490,26 @@ export default async function RentalDetailPage({
                   canEditPickup={canEditPickup}
                   canEditReturn={canEditReturn}
                   bookingInfo={bookingInfoOptions}
+                  price={priceEdit ?? undefined}
+                />
+              )}
+              {!bookingInfoOptions && priceEdit && (
+                <EditPriceForm
+                  rentalId={rental.id}
+                  isActive={rental.status === "active"}
+                  fromWeb={rental.wpBookingId != null}
+                  {...priceEdit}
                 />
               )}
               <RentalExtensionsSection extensions={resolvedExtensions} />
               <RentalTotalChangesSection changes={totalChanges.filter((c) => c.status !== "pending")} />
+              <RentalPriceEditsSection
+                edits={rental.priceEdits.map((e) => ({
+                  ...e,
+                  previousTotal: e.previousTotal != null ? Number(e.previousTotal) : null,
+                  newTotal: Number(e.newTotal),
+                }))}
+              />
               {showPayments && (
                 <PaymentsSection
                   hasContract={hasContract}
@@ -452,17 +518,7 @@ export default async function RentalDetailPage({
                   paidSoFar={paidSoFar}
                   balance={balance}
                   fromWeb={rental.origin === "vikrentcar"}
-                  extras={
-                    [
-                      rental.bookingKmPacks
-                        ? `${rental.bookingKmPacks} ${rental.bookingKmPacks === 1 ? "pack" : "packs"} de KM (+${(rental.bookingKmPacks * KM_PACK_SIZE).toLocaleString("es-AR")} km)`
-                        : null,
-                      rental.bookingAccessories,
-                      rental.bookingInsuranceUpgrade ? "Mejora de seguro" : null,
-                    ]
-                      .filter(Boolean)
-                      .join(", ") || null
-                  }
+                  extras={extrasSummary}
                 />
               )}
             </div>

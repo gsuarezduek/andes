@@ -23,6 +23,7 @@ export async function getRentalDetail(id: string) {
       // Historial de extensiones (ver `ExtendRentalSection`).
       extensions: { orderBy: { createdAt: "desc" } },
       totalChanges: { orderBy: { createdAt: "desc" } },
+      priceEdits: { orderBy: { createdAt: "desc" } },
       // Historial de cambios de auto (sync o empleado, v187).
       vehicleChanges: { orderBy: { createdAt: "desc" } },
       teamNotes: {

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
@@ -10,6 +10,8 @@ import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { isManualThirdPartyRental } from "@/lib/rental-flags";
 import { scheduleSchema, zodFieldErrors, type FormState } from "./schemas";
+import { quoteBillableDays } from "@/lib/quote-estimate";
+import { canEditRentalPrice, preparePriceEdit, savePriceEdit } from "@/lib/rental-price-edit-server";
 
 /**
  * Corrige a mano la hora y el lugar de retiro/devolución de un alquiler —
@@ -26,7 +28,8 @@ import { scheduleSchema, zodFieldErrors, type FormState } from "./schemas";
  * En un alquiler manual de un auto de tercero (que no pasa por VikRentCar) el
  * mismo form también corrige el método de pago y el idioma: el form los manda
  * solo en ese caso, y acá se ignoran en cualquier otro (en las reservas de la
- * web los trae el sync).
+ * web los trae el sync). Ídem el precio y los extras (v229, mismo cálculo que
+ * «Editar precio y extras», con los días de las fechas nuevas).
  */
 export async function updateRentalSchedule(
   _prev: FormState,
@@ -52,7 +55,7 @@ export async function updateRentalSchedule(
 
   const rental = await prisma.rental.findUnique({
     where: { id: parsed.data.rentalId },
-    include: { vehicle: { select: { ownership: true } } },
+    include: { vehicle: { select: { ownership: true, isTruck: true } } },
   });
   if (!rental) return { error: "El alquiler no existe." };
   if (rental.status !== "reserved" && rental.status !== "active") {
@@ -100,6 +103,13 @@ export async function updateRentalSchedule(
       }
     : {};
 
+  const price =
+    editsBookingInfo && formData.has("rentAmount") && canEditRentalPrice(rental.status)
+      ? await preparePriceEdit(rental, formData, quoteBillableDays(nextStartAt, nextEndAt))
+      : null;
+  if (price && "error" in price) return { error: price.error, fieldErrors: { [price.field]: price.error } };
+  const priceEdit = price && "data" in price ? price : null;
+
   await prisma.$transaction(async (tx) => {
     await tx.rental.update({
       where: { id: rental.id },
@@ -115,10 +125,12 @@ export async function updateRentalSchedule(
     if (datesChanged || placesChanged) {
       await autoUnverifyRental(tx, rental.id, "Se corrigió el horario/lugar de retiro o devolución.");
     }
+    if (priceEdit) await savePriceEdit(tx, rental, priceEdit, { id: user.id, name: displayName(user) });
   });
 
   // Reserva manual publicada en la web (v201): la orden toma las fechas nuevas.
-  if (datesChanged) scheduleRentalWebHold(rental.id, displayName(user));
+  if (datesChanged || priceEdit) scheduleRentalWebHold(rental.id, displayName(user));
+  if (priceEdit) revalidateTag("reports", "max");
 
   revalidatePath(`/rentals/${rental.id}`);
   revalidatePath("/rentals");

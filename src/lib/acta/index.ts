@@ -54,7 +54,13 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
   const inspection = await prisma.inspection.findUnique({
     where: { id: inspectionId },
     include: {
-      rental: { include: { extensions: true, totalChanges: { where: { status: "applied" } } } },
+      rental: {
+        include: {
+          extensions: true,
+          totalChanges: { where: { status: "applied" } },
+          priceEdits: { where: { afterHandover: true } },
+        },
+      },
       vehicle: true,
       media: true,
       damages: true,
@@ -185,6 +191,14 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
   const totalAdjustment = (r.totalChanges ?? []).reduce((a, c) => a + Number(c.appliedAmount ?? 0), 0);
   if (totalAdjustment !== 0) {
     termRows.push({ label: t.totalAdjustment, value: formatSignedAmount(totalAdjustment, formatArs) });
+  }
+  // «Editar precio y extras» con el auto entregado (v229): mismo criterio.
+  const priceEditDelta = (r.priceEdits ?? []).reduce(
+    (a, e) => a + Number(e.newTotal) - Number(e.previousTotal ?? e.newTotal),
+    0,
+  );
+  if (Math.abs(priceEditDelta) >= 0.01) {
+    termRows.push({ label: t.priceEditAfterHandover, value: formatSignedAmount(priceEditDelta, formatArs) });
   }
   // Medios de pago usados en la entrega (sin la referencia/alias: es interna).
   for (const pay of pricing.payments ?? []) {

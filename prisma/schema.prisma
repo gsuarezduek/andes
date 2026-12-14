@@ -343,6 +343,7 @@ model User {
   createdSpecialDates            SpecialDate[]               @relation("SpecialDateCreator")
   rentalVerifications            RentalVerification[]        @relation("RentalVerificationActor")
   rentalExtensions               RentalExtension[]           @relation("RentalExtensionActor")
+  rentalPriceEdits               RentalPriceEdit[]           @relation("RentalPriceEditActor")
   createdCashMovements           CashMovement[]              @relation("CashMovementCreator")
   deletedCashMovements           CashMovement[]              @relation("CashMovementDeleter")
   cashMovementEdits              CashMovementEdit[]          @relation("CashMovementEditor")
@@ -804,6 +805,31 @@ model RentalExtension {
   @@map("rental_extensions")
 }
 
+// Cambio de precio y extras hecho en Andes (v229, `updateRentalPrice`): qué
+// cambió, de qué total a cuál y quién. `afterHandover` = con el auto ya
+// entregado: el acta lo explica con una fila, como una extensión.
+model RentalPriceEdit {
+  id String @id @default(cuid())
+
+  rentalId String @map("rental_id")
+  rental   Rental @relation(fields: [rentalId], references: [id])
+
+  previousTotal Decimal? @map("previous_total") @db.Decimal(12, 2)
+  newTotal      Decimal  @map("new_total") @db.Decimal(12, 2)
+  summary       String   @db.Text
+  afterHandover Boolean  @default(false) @map("after_handover")
+
+  // Nombre congelado al momento del hecho (ver Inspection.userName).
+  createdById   String? @map("created_by_id")
+  createdBy     User?   @relation("RentalPriceEditActor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String  @map("created_by_name")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([rentalId])
+  @@map("rental_price_edits")
+}
+
 enum RentalTotalChangeStatus {
   pending
   applied
@@ -879,6 +905,12 @@ model Rental {
   // `bookingPickupPlace`/`bookingReturnPlace` para esta reserva — mismo
   // patrón que `clientEditedAt`/`datesEditedAt`.
   placesEditedAt DateTime? @map("places_edited_at")
+
+  // Precio y extras editados en Andes (v229, «Editar precio y extras»): se
+  // escriben en `pricing` (el sync nunca lo pisa) y desde acá Andes le manda
+  // su total a la orden de la web aunque no cambien fechas ni auto
+  // (`planWebOrderEdit`). El historial vive en `RentalPriceEdit`.
+  priceEditedAt DateTime? @map("price_edited_at")
 
   // "Info de la reserva" (`bookingNote`, custdata de VikRentCar) editada a
   // mano en Andes. A partir de acá el sync deja de pisar `bookingNote` para
@@ -984,6 +1016,7 @@ model Rental {
   verifications         RentalVerification[]
   extensions            RentalExtension[]
   totalChanges          RentalTotalChange[]
+  priceEdits            RentalPriceEdit[]
   documents             RentalDocument[]
   signatureRequests     SignatureRequest[]
   teamNotes             RentalNote[]

@@ -29,6 +29,7 @@ function rental(over: Record<string, unknown> = {}) {
     endAt: newEnd,
     datesEditedAt: new Date("2099-01-01T00:00:00Z"),
     vehicleEditedAt: null,
+    priceEditedAt: null,
     bookingStartAt: start,
     bookingEndAt: end,
     bookingWpCarId: 5,

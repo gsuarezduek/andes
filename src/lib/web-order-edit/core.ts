@@ -8,7 +8,8 @@
  * - Auto: solo si lo eligió un empleado (`vehicleEditedAt`); las unidades que
  *   Andes asigna solo no se escriben en la web.
  * - Total: el de Andes (contrato si hay; si no, el de la web, que no cambia),
- *   junto con un cambio de fechas o de auto.
+ *   junto con un cambio de fechas o de auto. Solo, sin otro cambio, cuando el
+ *   precio se editó en Andes (`priceEditedAt`, «Editar precio y extras», v229).
  * - Cancelar: solo si al cancelar se marcó «Cancelar también en la web».
  */
 
@@ -21,6 +22,8 @@ export type WebEditRental = {
   endAt: Date;
   datesEditedAt: Date | null;
   vehicleEditedAt: Date | null;
+  /** Precio editado en Andes (v229): su total se manda aunque no cambie otra cosa. */
+  priceEditedAt: Date | null;
   bookingStartAt: Date | null;
   bookingEndAt: Date | null;
   bookingWpCarId: number | null;
@@ -66,13 +69,14 @@ export function planWebOrderEdit(rental: WebEditRental, cancelRequested: boolean
   const carDiffers =
     carEligible && (v!.wpCarId !== rental.bookingWpCarId || (v!.wpCarIndex ?? null) !== (rental.bookingCarIndex ?? null));
 
-  if (!datesDiffer && !carDiffers) return { action: "none" };
-
   const total =
     rental.contractTotal != null &&
     (rental.bookingTotal == null || Math.abs(rental.contractTotal - rental.bookingTotal) >= 0.01)
       ? rental.contractTotal
       : null;
+  const priceEdited = rental.priceEditedAt != null && total != null;
+
+  if (!datesDiffer && !carDiffers && !priceEdited) return { action: "none" };
   const changes: ("fechas" | "auto" | "total")[] = [];
   if (datesDiffer) changes.push("fechas");
   if (carDiffers) changes.push("auto");

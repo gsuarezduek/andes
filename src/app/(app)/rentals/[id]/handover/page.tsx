@@ -118,10 +118,10 @@ export default async function HandoverPage({
   preset("accessoriesAmount", rental.bookingAccessoriesAmount ? Number(rental.bookingAccessoriesAmount) : null);
   // Franquicia: la reducida si la reserva trae mejora de seguro; si no, la
   // estándar — la de camionetas si el auto es camioneta (ver deductiblesFor).
-  preset(
-    "deductible",
-    (rental.bookingInsuranceUpgrade ? deductibles.deductibleReduced : deductibles.deductible) || null,
-  );
+  // La mejora de seguro editada en el contrato antes de la entrega (v229) manda.
+  const insuranceUpgrade =
+    typeof saved.insuranceUpgrade === "boolean" ? saved.insuranceUpgrade : rental.bookingInsuranceUpgrade;
+  preset("deductible", (insuranceUpgrade ? deductibles.deductibleReduced : deductibles.deductible) || null);
   // Precargas de texto/flag (no numéricas): descripción de accesorios y mejora de
   // seguro. Solo si el empleado todavía no las cargó (saved gana).
   if (saved.accessoriesDesc === undefined && rental.bookingAccessories) {
@@ -185,7 +185,10 @@ export default async function HandoverPage({
           parentId: m.parentId,
         }))}
         bookingNote={rental.bookingNote ?? undefined}
-        bookingTotal={rental.bookingTotal ? Number(rental.bookingTotal) : undefined}
+        bookingTotal={
+          // Con el precio editado en Andes (v229) la referencia es ese total, no el de la web.
+          typeof saved.total === "number" ? saved.total : rental.bookingTotal ? Number(rental.bookingTotal) : undefined
+        }
         datesLabel={`${formatDateTime(rental.startAt)} → ${formatDateTime(rental.endAt)}`}
         vehicle={
           rental.vehicle
