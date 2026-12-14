@@ -236,7 +236,7 @@ Pedido del dueño: mejorar la carga de un movimiento (primera de tres entregas: 
 - **Cuentas más usadas como chips** (las 4 más usadas por tipo en 90 días, sin comisiones automáticas: `getFrequentAccountIds`, `src/lib/cash-frequent-accounts.ts`) con «Otra…» para el buscador.
 - **Opciones como chips**: Fecha · Garantía · Pidió factura (ingreso) y Fecha · Destino · Cheque diferido · Sin comisión (egreso); la explicación aparece solo al prenderlas. La categoría del egreso sigue a la vista.
 - `PaymentAmountFields` se partió: `PaymentRateAndTotal` (cotización y «Se cobra») lo usa también el alta de Caja.
-- Sin migración. tsc, lint, 1789 tests y build en verde; verificado con Playwright a 375px contra la base local (admin y empleado, claro y oscuro): ingreso, egreso con destino y fecha, error del servidor que conserva lo cargado, pago de reserva con 10% en efectivo, cheque desde Cheques e ingreso desde la página de una cuenta (datos de prueba borrados).
+- Sin migración. tsc, lint, 1789 tests y build en verde; verificado con Playwright a 375px contra la base local (admin y empleado, claro y oscuro): ingreso, egreso con destino y fecha, error del servidor que conserva lo cargado, pago de reserva con 10% en efectivo, cheque desde Cheques e ingreso desde la página de una cuenta (datos de prueba borrados). **Desplegado** el 13/12/2026. No se probó en producción ni en un celular real.
 
 ## v214 — Caja: cuatro pestañas (Movimientos · Pendientes · Cuentas ctes. · Saldos)
 
@@ -245,7 +245,7 @@ Segunda entrega del rediseño de Caja. Antes eran 7 pestañas chicas: a 375px Sa
 - **Pendientes (n)**: el número en rojo suma cambios a aprobar (un empleado, sus pedidos pendientes) + señas sin confirmar + reservas terminadas con saldo + descuento en efectivo sin marcar + facturas por hacer. Las garantías activas se ven en su sub-pestaña pero no suman (esperan la devolución del auto). Esos avisos ya no están arriba de Caja ni de Movimientos: en Movimientos queda una sola línea «N cosas pendientes por resolver · Ver →». Vacío: «Todo al día».
 - **La pestaña queda en la URL** (`?tab=&sub=`, con `replaceState`): sobrevive a recargar y al Atrás. Los links viejos siguen andando (`?tab=garantias` → Pendientes › Garantías, `?tab=asociados`, Cheques).
 - Las páginas de detalle (proveedor, asociado, cuenta, Caja fuerte, Cheques) usan la misma barra con la sub-pestaña marcada (`CajaSectionNav`).
-- Subtítulo de Caja actualizado. Sin migración. tsc, lint, 1796 tests y build en verde; verificado con Playwright a 375px y 1280px (admin y empleado: el empleado ve 3 pestañas y Cuentas ctes. sin Asociados).
+- Subtítulo de Caja actualizado. Sin migración. tsc, lint, 1796 tests y build en verde; verificado con Playwright a 375px y 1280px (admin y empleado: el empleado ve 3 pestañas y Cuentas ctes. sin Asociados). **Desplegado** el 13/12/2026. No se probó en producción ni en un celular real.
 
 ## v215 — Caja: lista de movimientos por día, filtros en chips y «+» flotante
 
@@ -255,4 +255,4 @@ Tercera y última entrega del rediseño de Caja.
 - **Filtros en chips** en una fila: período (`<select>` nativo con forma de chip; el rango usa `DateField` en vez de `type="date"`), cuentas (mismo desplegable con casillas, variante chip), categoría de egresos, «Limpiar» y Exportar CSV (`filterChipClass`).
 - **Franja de totales** compacta en lugar de tres tarjetas: la del período o, con un filtro puesto, la de lo filtrado (Neto / Total entregado como antes); pesos y dólares nunca se suman.
 - **«+» flotante** en el celular cuando los botones «+ Ingreso / + Egreso» quedan fuera de la pantalla (abre el alta como ingreso; se cambia adentro).
-- Sin migración. tsc, lint, 1801 tests y build en verde; verificado con Playwright a 375px y 1280px (admin y empleado, claro y oscuro) con movimientos de varios días (datos de prueba borrados).
+- Sin migración. tsc, lint, 1801 tests y build en verde; verificado con Playwright a 375px y 1280px (admin y empleado, claro y oscuro) con movimientos de varios días (datos de prueba borrados). **Desplegado** el 13/12/2026. No se probó en producción ni en un celular real.
