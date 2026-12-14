@@ -9,23 +9,26 @@ import type { CashPeriod } from "@/lib/cash-period";
 
 type PaymentMethodOption = { id: string; name: string; requiresNote?: boolean; ownership: PaymentMethodOwnership };
 type ExpenseCategoryOption = { id: string; name: string };
-export type EmployeeMovementsView = "incomes" | "mine";
+export type EmployeeMovementsView = "incomes" | "expenses" | "mine";
 
 /**
- * Movimientos de un empleado (v217): un selector «Ingresos · Mis movimientos»,
- * como el Todos / Ingresos / Egresos de la vista admin, en vez de dos listas
- * una abajo de la otra. No cambia qué ve (regla del dueño: v29 en
- * `caja-cuentas.md`, confirmada en v63 de `caja.md`):
+ * Movimientos de un empleado (v217): un selector «Ingresos · Egresos · Mis
+ * movimientos», como el Todos / Ingresos / Egresos de la vista admin, en vez
+ * de listas una abajo de la otra. Qué ve (regla del dueño: v29 en
+ * `caja-cuentas.md` y v63 de `caja.md`, ampliada en v225):
  *
  * - Ingresos: todos los del período, de cualquiera, por día y sin totales.
- * - Mis movimientos: lo que cargó él este mes (ingresos y egresos). Los
- *   egresos de los demás siguen siendo solo para admin.
+ * - Egresos (v225): los del período que cargó un empleado
+ *   (`EMPLOYEE_AUTHORED_WHERE`), sin totales. Los de un admin o superior
+ *   siguen siendo solo para admin.
+ * - Mis movimientos: lo que cargó él este mes (ingresos y egresos).
  *
- * En los dos, editar o eliminar queda como pedido a aprobar. La vista
- * elegida queda en la URL (`?view=mine`), así sobrevive a recargar.
+ * En las tres, editar o eliminar queda como pedido a aprobar. La vista
+ * elegida queda en la URL (`?view=expenses|mine`), así sobrevive a recargar.
  */
 export function EmployeeMovementsBoard({
   incomes,
+  expenses,
   own,
   period,
   paymentMethods,
@@ -33,6 +36,7 @@ export function EmployeeMovementsBoard({
   initialView,
 }: {
   incomes: CashMovementRow[];
+  expenses: CashMovementRow[];
   own: CashMovementRow[];
   period: CashPeriod;
   paymentMethods: PaymentMethodOption[];
@@ -44,18 +48,19 @@ export function EmployeeMovementsBoard({
   function select(next: EmployeeMovementsView) {
     setView(next);
     const url = new URL(window.location.href);
-    if (next === "mine") url.searchParams.set("view", "mine");
-    else url.searchParams.delete("view");
+    if (next === "incomes") url.searchParams.delete("view");
+    else url.searchParams.set("view", next);
     window.history.replaceState(window.history.state, "", url);
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label="Qué movimientos ver" className="grid grid-cols-2 rounded-xl bg-foreground/5 p-1">
+      <div role="group" aria-label="Qué movimientos ver" className="grid grid-cols-3 rounded-xl bg-foreground/5 p-1">
         {(
           [
             ["incomes", "Ingresos", incomes.length],
-            ["mine", "Mis movimientos", own.length],
+            ["expenses", "Egresos", expenses.length],
+            ["mine", "Míos", own.length],
           ] as const
         ).map(([key, label, count]) => (
           <button
@@ -72,16 +77,21 @@ export function EmployeeMovementsBoard({
         ))}
       </div>
 
-      {view === "incomes" ? (
+      {view !== "mine" ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <CashPeriodPicker period={period} />
           </div>
+          {view === "expenses" && (
+            <p className="text-sm text-foreground/60">
+              Los egresos que cargaron los empleados. Los de un administrador no se muestran.
+            </p>
+          )}
           <MovementDayList
-            rows={incomes}
+            rows={view === "incomes" ? incomes : expenses}
             paymentMethods={paymentMethods}
             expenseCategories={expenseCategories}
-            emptyText="Sin ingresos en este período."
+            emptyText={view === "incomes" ? "Sin ingresos en este período." : "Sin egresos de empleados en este período."}
           />
         </>
       ) : (

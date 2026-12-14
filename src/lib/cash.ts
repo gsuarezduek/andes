@@ -584,11 +584,37 @@ const SEARCH_INDEX_LIMIT = 500;
  * escribe). `includeExpenses` decide si entran los egresos — un empleado no
  * admin busca solo entre ingresos (misma restricción que el resto de Caja).
  */
+/**
+ * Egresos que ve un empleado (v225, pedido del dueño): los que cargó otro
+ * empleado, además de los suyos. Los de un admin, Finanzas, Socio o del
+ * propietario no; tampoco los sin autor (importados). Una comisión automática
+ * queda a nombre de quien cargó el ingreso, así que sigue la misma regla.
+ */
+export const EMPLOYEE_AUTHORED_WHERE = {
+  createdBy: { role: "empleado", owner: false },
+} satisfies Prisma.CashMovementWhereInput;
+
+/** Egresos del período cargados por empleados (v225), para la vista de un empleado. */
+export async function getEmployeeExpenses(period: CashPeriod, canSeeFinanceOnly = true): Promise<CashMovementRow[]> {
+  const { start, end } = resolveCashPeriod(period);
+  return findMovements(
+    { type: "expense", createdAt: { gte: start, lt: end }, ...EMPLOYEE_AUTHORED_WHERE },
+    { excludeAccountIds: await financeOnlyAccountIds(canSeeFinanceOnly) },
+  );
+}
+
+/**
+ * Índice del buscador de Caja. Admin: ingresos y egresos. Un empleado: los
+ * ingresos y los egresos que cargaron empleados (v225).
+ */
 export async function getCashSearchIndex(
   includeExpenses: boolean,
   canSeeFinanceOnly = true,
 ): Promise<CashMovementRow[]> {
-  return findMovements(includeExpenses ? {} : { type: "income" }, {
+  const where: Prisma.CashMovementWhereInput = includeExpenses
+    ? {}
+    : { OR: [{ type: "income" }, { type: "expense", ...EMPLOYEE_AUTHORED_WHERE }] };
+  return findMovements(where, {
     take: SEARCH_INDEX_LIMIT,
     excludeAccountIds: await financeOnlyAccountIds(canSeeFinanceOnly),
   });

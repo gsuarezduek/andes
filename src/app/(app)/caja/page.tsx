@@ -14,6 +14,7 @@ import {
   getDeletedCashMovements,
   getBitcoinAccountBalances,
   getCashSearchIndex,
+  getEmployeeExpenses,
   getGuarantees,
   getInvoicing,
   getOwnAccountBalances,
@@ -156,16 +157,18 @@ export default async function CajaPage({
           period={period}
         />
       ) : (
-        // Un empleado (v217): «Ingresos · Mis movimientos». Ingresos de todos
-        // (sin totales) y lo que cargó él; los egresos de los demás siguen
-        // siendo solo para admin. Editar o eliminar queda como pedido a aprobar.
+        // Un empleado (v217, v225): «Ingresos · Egresos · Mis movimientos».
+        // Ingresos de todos y egresos de empleados (sin totales), y lo que
+        // cargó él; los egresos de un admin o superior siguen siendo solo para
+        // admin. Editar o eliminar queda como pedido a aprobar.
         <EmployeeMovementsBoard
           incomes={periodDetail.incomes}
+          expenses={await getEmployeeExpenses(period, canSeeFinanceOnly)}
           own={await getOwnCashMovements(user.id, currentMonth())}
           period={period}
           paymentMethods={paymentMethods}
           expenseCategories={expenseCategories}
-          initialView={rawView === "mine" ? "mine" : "incomes"}
+          initialView={rawView === "mine" || rawView === "expenses" ? rawView : "incomes"}
         />
       )}
     </div>
