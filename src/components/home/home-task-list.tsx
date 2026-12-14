@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/datetime";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import { describeRecurrence } from "@/lib/task-recurrence";
 import type { TaskRow } from "@/lib/tasks";
+import { TASK_DONE_BUTTON_CLASS, TASK_DONE_TITLE } from "@/components/home/task-done-button";
 
 type Row = { task: TaskRow; overdue: boolean; dueToday: boolean };
 
@@ -20,8 +21,10 @@ function HechaButton({ locked }: { locked: boolean }) {
     <button
       type="submit"
       disabled={pending || locked}
-      className="shrink-0 text-xs font-medium text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+      title={TASK_DONE_TITLE}
+      className={TASK_DONE_BUTTON_CLASS}
     >
+      <span aria-hidden="true">✓</span>
       {pending ? "Marcando…" : "Hecha"}
     </button>
   );

@@ -2,6 +2,7 @@
 
 import { useFormStatus } from "react-dom";
 import { completeTask } from "@/app/(app)/tasks/actions";
+import { TASK_DONE_BUTTON_CLASS, TASK_DONE_TITLE } from "@/components/home/task-done-button";
 
 function SubmitDone() {
   const { pending } = useFormStatus();
@@ -9,8 +10,10 @@ function SubmitDone() {
     <button
       type="submit"
       disabled={pending}
-      className="shrink-0 text-xs font-medium text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+      title={TASK_DONE_TITLE}
+      className={TASK_DONE_BUTTON_CLASS}
     >
+      <span aria-hidden="true">✓</span>
       {pending ? "Marcando…" : "Hecha"}
     </button>
   );

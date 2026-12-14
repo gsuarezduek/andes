@@ -94,3 +94,9 @@ Pedido del dueño: que la línea simplificada de alta muestre «Va a agenda», p
 - Sin hora, Enter no guarda y avisa «Elegí la hora para la agenda.» (el servidor valida lo mismo en `parseTaskForm`).
 - «Más opciones» lleva la agenda y la hora al formulario completo (`TaskDraft.scheduledTime`).
 - Sin migración. Verificado con Playwright a 375px contra la base local: chip, aviso sin hora, alta con «Hoy 15:30» que aparece en la Agenda del Home y pase a «Más opciones». **Desplegado** el 2026-12-13. Falta probarlo en un celular real.
+
+## v226 — El botón «Hecha» del Home se nota como botón
+
+- **Pedido del dueño:** en el Home no se notaba que el «Hecha» de una tarea era un botón que la marca hecha.
+- Ahora tiene borde y tilde (✓ Hecha) y al pasar el mouse se pinta de verde; también el de la Agenda. Estilo compartido en `src/components/home/task-done-button.ts`.
+- Sin migraciones. Probado en local a 375 px (el fondo cambia al pasar el mouse).

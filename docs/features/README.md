@@ -261,3 +261,6 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v221 — La tabla de precios por días de la web sale de la regla de alquiler largo («desde 7 días: 10 %, 15: 15 %, 30: 20 %»): vista previa, llave en Tarifas, ajuste en cada sync y restaurar (andes-sync 1.17.0) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v222 — El −5 % por transferencia/cripto va sobre el precio con el descuento por alquiler largo, como la web (14,5 % en vez de 15 %) | [whatsapp](whatsapp.md) |
 | v223 — «Ver en VikRentCar» también en las reservas manuales publicadas en la web | [reservas](reservas.md) |
+| v224 — Caja: historial de pedidos de cambio de empleados ya resueltos, con quién los aprobó o rechazó (`/caja/pedidos-cambio`) | [caja](caja.md) |
+| v225 — Un empleado ve en Caja los egresos que cargaron otros empleados (no los de admin o superiores) | [caja](caja.md) |
+| v226 — El botón «Hecha» de las tareas del Home y de la Agenda se nota como botón (borde, tilde y verde al pasar el mouse) | [tareas-equipo](tareas-equipo.md) |
