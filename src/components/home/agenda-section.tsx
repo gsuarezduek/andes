@@ -14,6 +14,8 @@ import {
 import type { AgendaData } from "@/lib/agenda-queries";
 import { addDaysToKey } from "@/lib/rooms/ical";
 import { AgendaTaskDone } from "@/components/home/agenda-task-done";
+import { TaskStatusControl } from "@/components/tasks/task-status-control";
+import { isOpenTaskStatus } from "@/lib/task-status";
 
 const stateTone: Record<AgendaState, "amber" | "emerald" | "red"> = {
   pendiente: "amber",
@@ -147,6 +149,7 @@ function TaskRow({ item }: { item: AgendaTaskItem }) {
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           {item.state === "demorada" ? <Badge tone="red">demorada</Badge> : null}
           <AgendaTaskDone taskId={item.taskId} />
+          {isOpenTaskStatus(item.status) && <TaskStatusControl taskId={item.taskId} taskText={item.text} status={item.status} />}
         </div>
       )}
     </li>

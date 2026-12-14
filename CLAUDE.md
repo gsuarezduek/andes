@@ -93,6 +93,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Líneas de pago vinculadas a Caja** (`RentalPayment.cashMovementId`): la versión guardada en la reserva manda sobre la de cualquier borrador o formulario (`mergeLinkedPayments` en `src/lib/contract.ts`), y solo se anulan eliminando el movimiento en Caja (v144).
 - **Saldo de una cuenta propia** = movimientos + traspasos + ajuste manual + **ajustes de arqueo vigentes + rendimientos de fondos** (los dos vienen de `getAdjustmentEvents`, `src/lib/cash-count-adjustments.ts`). Un cálculo nuevo de saldo o de su evolución los suma; Reportes los incluye en el Neto, no en Ingresos/Egresos (v157, v159). El saldo deja afuera el ingreso de lo retenido de una garantía (`BALANCE_MOVEMENT_WHERE`, `src/lib/guarantee-balance.ts`): ya está en toma − devolución (v199). Un cheque diferido (v205) mueve el saldo en su `debitDate`, no en `createdAt`: un cálculo nuevo de saldo filtra con `debitedWhere(now)` y fecha cada movimiento con `balanceDate` (`src/lib/deferred-check.ts`); Reportes y Movimientos siguen con `createdAt` (emisión).
 - **Garantías** (`CashMovement.isGuarantee`) vinculadas a una reserva o estadía nunca cuentan como cobrado: toda suma de lo pagado filtra `isGuarantee: false`.
+- **Tareas abiertas** (v227): pendiente, en proceso y bloqueada cuentan igual. Toda consulta o control nuevo de "tarea sin hacer" usa `OPEN_TASK_WHERE` / `isOpenTaskStatus` (`src/lib/task-status.ts`), nunca `status: "pending"`. Terminar va siempre por `completeTaskTx` (guarda el estado previo y deja la línea en el hilo).
 - **Singletons** `id=1`: `ConditionSettings`, `EmailSettings`, `WhatsAppSettings`, `WhatsAppBotConfig`.
 - **Reportes** está cacheado (`unstable_cache`, tag `reports`): un cambio que lo afecte llama a `revalidateTag("reports")`. El dashboard del Home no se cachea a propósito.
 - **Etiquetas de WhatsApp** (v175): el estado del chat lo mueven solo `applyAutoStatus` (reglas, siempre hacia adelante y sin pisar lo puesto a mano, salvo Confirmado por la reserva) y `setChatStatus` (a mano; con `null` recalcula desde los hechos, v179), en `src/lib/whatsapp/conversations.ts`. Tema y fuente son listas cerradas (`categories.ts`): la IA nunca crea etiquetas. Un lugar nuevo que mande un precio al cliente llama a `markQuotedIfPrice` (`send.ts`).
@@ -147,7 +148,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v227.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v229.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

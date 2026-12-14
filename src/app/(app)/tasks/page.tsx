@@ -7,20 +7,19 @@ import { hasAdminAccess } from "@/lib/user-permissions";
 import { QuickAddTask } from "@/components/tasks/quick-add-task";
 import { TasksBoard, type BoardRow } from "@/components/tasks/tasks-board";
 import { TeamTabs } from "@/components/tasks/team-tabs";
-import { CheckIcon } from "@/components/ui/icons";
+import { CompletedTaskList } from "@/components/tasks/completed-task-list";
 import { getRentalPickerOptions } from "@/lib/cash";
 import {
   getPendingTasks,
   getScheduledRecurringTasks,
   getCompletedTasksPage,
+  getTasksWithUnreadComments,
   isTaskOverdue,
   isTaskDueToday,
   type TaskRow,
 } from "@/lib/tasks";
 import { groupCompletedTasksByDay } from "@/lib/task-grouping";
 import type { TaskBoardFilters } from "@/lib/task-display";
-import { formatTime } from "@/lib/datetime";
-import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 
 export const metadata: Metadata = { title: "Tareas — Andes" };
 
@@ -43,10 +42,11 @@ export default async function TasksPage({
     bucket: sp.when === "overdue" || sp.when === "today" ? sp.when : null,
   };
 
-  const [pending, scheduled, completed, users, vehicles, rentalOptions] = await Promise.all([
+  const [pending, scheduled, completed, unread, users, vehicles, rentalOptions] = await Promise.all([
     getPendingTasks({}),
     getScheduledRecurringTasks({}),
     getCompletedTasksPage(completedPage),
+    getTasksWithUnreadComments(user.id),
     prisma.user.findMany({ where: OPERATOR_FILTER, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.vehicle.findMany({
       where: { archivedAt: null },
@@ -61,7 +61,7 @@ export default async function TasksPage({
     task,
     overdue: !scheduledRow && isTaskOverdue(task, now),
     dueToday: !scheduledRow && isTaskDueToday(task, now),
-    canEdit: isAdmin || task.createdById === user.id,
+    canEdit: task.status !== "done" && (isAdmin || task.createdById === user.id),
   });
   const completedGroups = groupCompletedTasksByDay(completed.items, now);
   const completedPageHref = (page: number) => (page > 1 ? `/tasks?cp=${page}#historial` : "/tasks#historial");
@@ -79,6 +79,7 @@ export default async function TasksPage({
       <TasksBoard
         pending={pending.map((t) => toRow(t))}
         scheduled={scheduled.map((t) => toRow(t, true))}
+        unread={unread.map((t) => toRow(t))}
         users={users}
         vehicles={vehicles}
         rentalOptions={rentalOptions}
@@ -99,34 +100,12 @@ export default async function TasksPage({
                 Todavía no se completó ninguna tarea.
               </p>
             ) : (
-              completedGroups.map((group) => (
-                <div key={group.key} className="flex flex-col gap-2">
-                  <h3 className="text-xs font-semibold text-foreground/50">{group.label}</h3>
-                  <ul className="flex flex-col divide-y divide-foreground/10 overflow-hidden rounded-xl border border-foreground/10">
-                    {group.tasks.map((task) => (
-                      <li key={task.id} className="flex items-start gap-3 px-3 py-2.5 text-sm">
-                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                          <CheckIcon className="size-3" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-foreground/70 line-through decoration-foreground/30">{task.text}</p>
-                          <p className="mt-0.5 text-xs font-medium text-foreground/70">
-                            Hecha por {task.completedByName ?? "—"}
-                            {task.completedAt ? ` · ${formatTime(task.completedAt)}` : ""}
-                          </p>
-                          <p className="text-xs text-foreground/50">
-                            {task.assignedToName ? `Asignada a ${task.assignedToName}` : "Sin asignar"}
-                            {" · creada por "}
-                            {task.createdByName}
-                            {task.vehicle ? ` · ${vehicleLabelWithPlate(task.vehicle)}` : ""}
-                            {task.rental ? ` · ${task.rental.clientName}` : ""}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))
+              <CompletedTaskList
+                groups={completedGroups}
+                unreadIds={unread.map((t) => t.id)}
+                currentUserId={user.id}
+                nowIso={now.toISOString()}
+              />
             )}
             {completed.totalPages > 1 && (
               <div className="flex items-center justify-center gap-3 py-1 text-sm">

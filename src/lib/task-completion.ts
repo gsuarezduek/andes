@@ -1,7 +1,8 @@
 import "server-only";
-import type { Prisma, TaskRecurrence } from "@prisma/client";
+import type { Prisma, TaskRecurrence, TaskStatus } from "@prisma/client";
 import { computeNextDueDate } from "@/lib/task-recurrence";
 import { displayName } from "@/lib/user-display";
+import { isOpenTaskStatus, OPEN_TASK_WHERE } from "@/lib/task-status";
 
 /**
  * Crea la próxima ocurrencia de una serie, clonando su plantilla vigente —
@@ -69,26 +70,55 @@ export async function completeTaskTx(
   taskId: string,
   user: { id: string; name?: string | null; email?: string | null },
 ): Promise<CompletionResult> {
-  // `status: "pending"` en el where es el guard de idempotencia: un doble
+  const none = { resolvedNoteRentalId: null, resolvedNoteId: null, nextOccurrenceId: null };
+  // Se completa desde cualquier estado abierto (pendiente, en proceso o
+  // bloqueada, v227) y se guarda ese estado para que «Deshacer» lo devuelva.
+  // El `status` leído en el where es el guard de idempotencia: un doble
   // submit (doble-tap, reintento, o las dos puertas de entrada disparando
   // casi a la vez) del mismo id no genera la próxima ocurrencia dos veces
   // ni resuelve la nota de origen dos veces.
+  const before = await tx.task.findUnique({ where: { id: taskId }, select: { status: true } });
+  if (!before || !isOpenTaskStatus(before.status)) return none;
+  const now = new Date();
+  const authorName = displayName(user);
   const result = await tx.task.updateMany({
-    where: { id: taskId, status: "pending" },
-    data: { status: "done", completedById: user.id, completedByName: displayName(user), completedAt: new Date() },
+    where: { id: taskId, status: before.status },
+    data: { status: "done", statusBeforeDone: before.status, completedById: user.id, completedByName: authorName, completedAt: now },
   });
-  if (result.count === 0) return { resolvedNoteRentalId: null, resolvedNoteId: null, nextOccurrenceId: null };
+  if (result.count === 0) return none;
 
   const task = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
+  const closed: { id: string; from: TaskStatus }[] = [{ id: task.id, from: before.status }];
 
   // Aviso automático con una copia por admin (v211, `alertKey`): marcar hecha
   // una copia cierra las demás del mismo aviso.
   if (task.alertKey) {
-    await tx.task.updateMany({
-      where: { alertKey: task.alertKey, status: "pending", id: { not: task.id } },
-      data: { status: "done", completedById: user.id, completedByName: displayName(user), completedAt: task.completedAt },
+    const siblings = await tx.task.findMany({
+      where: { alertKey: task.alertKey, ...OPEN_TASK_WHERE, id: { not: task.id } },
+      select: { id: true, status: true },
     });
+    for (const sibling of siblings) {
+      const res = await tx.task.updateMany({
+        where: { id: sibling.id, status: sibling.status },
+        data: { status: "done", statusBeforeDone: sibling.status, completedById: user.id, completedByName: authorName, completedAt: now },
+      });
+      if (res.count > 0) closed.push({ id: sibling.id, from: sibling.status });
+    }
   }
+
+  // Línea automática en el hilo de cada tarea cerrada (v227). Lleva el mismo
+  // instante que `completedAt`: «Deshacer» la borra por eso.
+  await tx.taskComment.createMany({
+    data: closed.map((c) => ({
+      taskId: c.id,
+      kind: "status_change" as const,
+      fromStatus: c.from,
+      toStatus: "done" as const,
+      authorId: user.id,
+      authorName,
+      createdAt: now,
+    })),
+  });
 
   let resolvedNoteRentalId: string | null = null;
   let resolvedNoteId: string | null = null;
@@ -126,7 +156,8 @@ export async function completeTaskTx(
 export const REOPEN_WINDOW_MS = 10 * 60 * 1000;
 
 /**
- * "Deshacer" de una tarea recién completada (v202): la vuelve a pendiente y
+ * "Deshacer" de una tarea recién completada (v202): la vuelve al estado que
+ * tenía (pendiente, en proceso o bloqueada, v227) y
  * revierte lo que hizo `completeTaskTx` — borra la próxima ocurrencia de la
  * serie (solo si sigue pendiente, nadie la tocó) y reabre la nota de equipo
  * que se había resuelto con ella. Solo quien la completó, dentro de
@@ -149,18 +180,32 @@ export async function reopenTaskTx(
     return { error: "Pasó demasiado tiempo para deshacerlo.", resolvedNoteRentalId: null };
   }
 
+  // Vuelve al estado que tenía antes de terminarla (v227).
   await tx.task.update({
     where: { id: taskId },
-    data: { status: "pending", completedById: null, completedByName: null, completedAt: null },
+    data: { status: task.statusBeforeDone ?? "pending", statusBeforeDone: null, completedById: null, completedByName: null, completedAt: null },
   });
+  const reopenedIds = [task.id];
 
   // Las otras copias del mismo aviso que se cerraron con esta (mismo instante y misma persona).
   if (task.alertKey) {
-    await tx.task.updateMany({
-      where: { alertKey: task.alertKey, status: "done", completedById: user.id, completedAt: task.completedAt },
-      data: { status: "pending", completedById: null, completedByName: null, completedAt: null },
+    const siblings = await tx.task.findMany({
+      where: { alertKey: task.alertKey, status: "done", completedById: user.id, completedAt: task.completedAt, id: { not: task.id } },
+      select: { id: true, statusBeforeDone: true },
     });
+    for (const sibling of siblings) {
+      await tx.task.update({
+        where: { id: sibling.id },
+        data: { status: sibling.statusBeforeDone ?? "pending", statusBeforeDone: null, completedById: null, completedByName: null, completedAt: null },
+      });
+      reopenedIds.push(sibling.id);
+    }
   }
+
+  // Lo deshecho no queda en el hilo: se borra la línea de «terminada».
+  await tx.taskComment.deleteMany({
+    where: { taskId: { in: reopenedIds }, kind: "status_change", toStatus: "done", createdAt: task.completedAt },
+  });
 
   if (undo.nextOccurrenceId && task.recurrenceId) {
     await tx.task.deleteMany({

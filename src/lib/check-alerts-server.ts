@@ -6,6 +6,7 @@ import { getChecks } from "@/lib/deferred-checks-server";
 import { dateToKey, keyToDate } from "@/lib/rooms/dates";
 import { hasAdminAccess, hasFinanceAccess, type Role } from "@/lib/user-permissions";
 import { displayName } from "@/lib/user-display";
+import { OPEN_TASK_WHERE } from "@/lib/task-status";
 import {
   CHECK_ALERT_AUTHOR,
   CHECK_ALERT_HOUR,
@@ -216,8 +217,8 @@ export async function runCheckDebitAlerts(
 export async function reconcileCheckAlertTasks(now: Date = new Date()): Promise<{ updated: number; completed: number }> {
   const todayKey = formatDateInput(now);
   const tasks = await prisma.task.findMany({
-    where: { status: "pending", alertKey: { startsWith: "checks:" } },
-    select: { id: true, alertKey: true, text: true, details: true },
+    where: { ...OPEN_TASK_WHERE, alertKey: { startsWith: "checks:" } },
+    select: { id: true, alertKey: true, text: true, details: true, status: true },
   });
   const byKey = new Map<string, typeof tasks>();
   for (const t of tasks) byKey.set(t.alertKey!, [...(byKey.get(t.alertKey!) ?? []), t]);
@@ -227,23 +228,29 @@ export async function reconcileCheckAlertTasks(now: Date = new Date()): Promise<
   for (const [key, group] of byKey) {
     const parsed = parseTaskAlertKey(key);
     if (!parsed) continue;
-    const ids = group.map((t) => t.id);
     const checks = await checksForDate(parsed.dateKey, parsed.scope === "fin", now);
     const superseded = parsed.kind !== "day" && parsed.dateKey <= todayKey;
     const allConfirmed = checks.length > 0 && checks.every((c) => c.confirmed);
     if (superseded || checks.length === 0 || allConfirmed) {
-      const res = await prisma.task.updateMany({
-        where: { id: { in: ids }, status: "pending" },
-        data: { status: "done", completedById: null, completedByName: CHECK_ALERT_AUTHOR, completedAt: now },
-      });
-      completed += res.count;
+      // Una por una, para guardar el estado previo y dejar la línea en el hilo (v227).
+      for (const t of group) {
+        const res = await prisma.task.updateMany({
+          where: { id: t.id, status: t.status },
+          data: { status: "done", statusBeforeDone: t.status, completedById: null, completedByName: CHECK_ALERT_AUTHOR, completedAt: now },
+        });
+        if (res.count === 0) continue;
+        await prisma.taskComment.create({
+          data: { taskId: t.id, kind: "status_change", fromStatus: t.status, toStatus: "done", authorName: CHECK_ALERT_AUTHOR, createdAt: now },
+        });
+        completed += 1;
+      }
       continue;
     }
     const alert = buildCheckAlert(parsed.kind, parsed.dateKey, checks)!;
     const stale = group.filter((t) => t.text !== alert.title || t.details !== alert.details).map((t) => t.id);
     if (stale.length) {
       const res = await prisma.task.updateMany({
-        where: { id: { in: stale }, status: "pending" },
+        where: { id: { in: stale }, ...OPEN_TASK_WHERE },
         data: { text: alert.title, details: alert.details },
       });
       updated += res.count;

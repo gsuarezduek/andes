@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess, viewableRoles } from "@/lib/user-permissions";
 import { countPendingCashChangeRequests } from "@/lib/cash";
 import { userRoleLabels } from "@/lib/labels";
-import { getAssignedPendingCount } from "@/lib/tasks";
+import { getTaskBadgeCount } from "@/lib/tasks";
 import { countNeedsReply } from "@/lib/whatsapp/conversations";
 import { touchPresence, getOnlineUsers } from "@/lib/presence";
 import { AppNav } from "@/components/app-nav";
@@ -27,7 +27,7 @@ export default async function AppLayout({
     label: userRoleLabels[role],
   }));
   const [taskCount, whatsappUnread, onlineUsers, cashChangeRequests] = await Promise.all([
-    getAssignedPendingCount(user.id),
+    getTaskBadgeCount(user.id),
     countNeedsReply(),
     getOnlineUsers(),
     // Pedidos de cambio de Caja a aprobar — solo para quien aprueba.

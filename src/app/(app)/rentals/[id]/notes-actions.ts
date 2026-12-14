@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { OPERATOR_FILTER } from "@/lib/users";
+import { OPEN_TASK_WHERE } from "@/lib/task-status";
 import { completeTaskTx } from "@/lib/task-completion";
 
 function emptyToNull(v: FormDataEntryValue | null): string | null {
@@ -74,7 +75,7 @@ export async function resolveRentalNote(rentalId: string, id: string) {
     // Si esta nota había generado una tarea (mención @), resolverla desde
     // acá también la completa — misma consistencia que al revés (completar
     // la tarea resuelve la nota, ver completeTaskTx).
-    const task = await tx.task.findFirst({ where: { sourceRentalNoteId: id, status: "pending" } });
+    const task = await tx.task.findFirst({ where: { sourceRentalNoteId: id, ...OPEN_TASK_WHERE } });
     if (task) await completeTaskTx(tx, task.id, user);
   });
   revalidatePath(`/rentals/${rentalId}`);

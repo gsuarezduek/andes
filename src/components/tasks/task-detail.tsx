@@ -16,6 +16,9 @@ import type { TaskRow } from "@/lib/tasks";
 import type { RentalPickerOption } from "@/lib/cash";
 import { PersonAvatar } from "@/components/tasks/task-row";
 import { TaskEditor, type UserOption, type VehicleOption } from "@/components/tasks/task-editor";
+import { TaskStatusControl } from "@/components/tasks/task-status-control";
+import { TaskThread } from "@/components/tasks/task-thread";
+import { isOpenTaskStatus } from "@/lib/task-status";
 
 function DetailItem({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -30,6 +33,8 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
  * Detalle de una tarea en ventana (v202): todo lo que no entra en la fila
  * (quién la creó, la repetición, la fecha completa) y las acciones. Editar y
  * eliminar pasan dentro de la misma ventana, así la lista de atrás no se mueve.
+ * Desde v227 también el estado (abierta) y el hilo de devoluciones; una tarea
+ * terminada se abre igual (historial, devoluciones nuevas) para leer y responder.
  */
 export function TaskDetail({
   task,
@@ -53,7 +58,8 @@ export function TaskDetail({
   vehicles: VehicleOption[];
   rentalOptions: RentalPickerOption[];
   currentUserId: string;
-  onComplete: () => void;
+  /** Sin `onComplete` (historial) no se ofrece marcarla hecha. */
+  onComplete?: () => void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "confirmDelete">("view");
@@ -97,11 +103,17 @@ export function TaskDetail({
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <p className="whitespace-pre-wrap break-words text-lg font-semibold leading-snug">{task.text}</p>
-            {task.priority === "high" && (
-              <div>
-                <Badge tone="red">Prioridad alta</Badge>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {isOpenTaskStatus(task.status) ? (
+                <TaskStatusControl taskId={task.id} taskText={task.text} status={task.status} size="lg" />
+              ) : (
+                <Badge tone="emerald">
+                  Terminada{task.completedByName ? ` por ${task.completedByName}` : ""}
+                  {task.completedAt ? ` · ${formatDateTime(task.completedAt)}` : ""}
+                </Badge>
+              )}
+              {task.priority === "high" && <Badge tone="red">Prioridad alta</Badge>}
+            </div>
           </div>
 
           {task.details && (
@@ -165,11 +177,15 @@ export function TaskDetail({
             </DetailItem>
           </dl>
 
+          <TaskThread taskId={task.id} comments={task.comments} />
+
           <div className="flex flex-col gap-2">
-            <Button type="button" onClick={onComplete} className="w-full">
-              <CheckIcon />
-              Marcar como hecha
-            </Button>
+            {onComplete && isOpenTaskStatus(task.status) && (
+              <Button type="button" onClick={onComplete} className="w-full">
+                <CheckIcon />
+                Marcar como hecha
+              </Button>
+            )}
             {canEdit && (
               <Button type="button" variant="secondary" onClick={() => setMode("edit")} className="w-full">
                 Editar

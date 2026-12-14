@@ -11,6 +11,7 @@ import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { ruleFromDueDate } from "@/lib/task-recurrence";
 import { isValidTime } from "@/lib/agenda";
 import { completeTaskTx, generateNextOccurrence, reopenTaskTx } from "@/lib/task-completion";
+import { addTaskCommentTx, changeTaskStatusTx, markTaskNoticesRead } from "@/lib/task-comments";
 
 export type TaskActionResult = { error?: string };
 
@@ -182,6 +183,49 @@ export async function reopenTask(id: string, undo: TaskUndoToken): Promise<TaskA
     return {};
   } catch {
     return { error: "No se pudo deshacer." };
+  }
+}
+
+/**
+ * Pendiente / En proceso / Bloqueada desde el menú del estado (v227).
+ * Cualquier usuario (decisión del dueño); bloqueada pide el motivo.
+ */
+export async function changeTaskStatus(id: string, status: string, reason: string): Promise<TaskActionResult> {
+  try {
+    const user = await requireUser();
+    const result = await prisma.$transaction((tx) =>
+      changeTaskStatusTx(tx, id, String(status), typeof reason === "string" ? reason : "", user),
+    );
+    if (result.error) return result;
+    revalidateTaskViews(null);
+    return {};
+  } catch {
+    return { error: "No se pudo cambiar el estado." };
+  }
+}
+
+/** Devolución sobre una tarea (v227): la ven todos; avisa al creador y al asignado. */
+export async function addTaskComment(id: string, text: string): Promise<TaskActionResult> {
+  try {
+    const user = await requireUser();
+    const result = await prisma.$transaction((tx) => addTaskCommentTx(tx, id, typeof text === "string" ? text : "", user));
+    if (result.error) return result;
+    revalidateTaskViews(null);
+    return {};
+  } catch {
+    return { error: "No se pudo guardar la devolución." };
+  }
+}
+
+/** Abrir una tarea marca leídas sus devoluciones (baja el contador del menú). */
+export async function markTaskRead(id: string): Promise<TaskActionResult> {
+  try {
+    const user = await requireUser();
+    const cleared = await markTaskNoticesRead(id, user.id);
+    if (cleared > 0) revalidateTaskViews(null);
+    return {};
+  } catch {
+    return { error: "No se pudo marcar como leída." };
   }
 }
 

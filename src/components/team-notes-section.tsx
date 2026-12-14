@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { SectionTitle } from "@/components/ui/section-title";
 import { SubmitButton } from "@/components/ui/submit-button";
+import type { TaskStatus } from "@prisma/client";
 import { formatDateTime } from "@/lib/datetime";
+import { taskStatusLabels } from "@/lib/labels";
 import { MentionTextarea, type MentionCandidate } from "@/components/mention-textarea";
 
 type Note = {
@@ -13,7 +15,7 @@ type Note = {
   resolvedAt?: Date | null;
   /** Si mencionar (@) a alguien generó una tarea para esa persona — solo en
    *  notas de reserva (ver `teamMembers`). `undefined` en notas de vehículo. */
-  task?: { assignedToName: string | null; status: "pending" | "done" } | null;
+  task?: { assignedToName: string | null; status: TaskStatus } | null;
 };
 
 /**
@@ -70,6 +72,7 @@ export function TeamNotesSection({
                 {n.task && (
                   <p className="mt-1 text-xs font-medium text-indigo-600 dark:text-indigo-400">
                     → Tarea para {n.task.assignedToName ?? "—"}
+                    {n.task.status === "in_progress" || n.task.status === "blocked" ? ` · ${taskStatusLabels[n.task.status]}` : ""}
                   </p>
                 )}
               </div>

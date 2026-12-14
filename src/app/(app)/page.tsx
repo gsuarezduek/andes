@@ -25,6 +25,7 @@ import { WeekScheduleGrid } from "@/components/schedule/week-schedule-grid";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { HomeTaskList } from "@/components/home/home-task-list";
+import { getBuildId } from "@/lib/build-id";
 import { getWhatsAppReminders } from "@/lib/whatsapp/conversations";
 import { SnoozeServiceButton } from "@/components/vehicle/snooze-service-button";
 
@@ -309,7 +310,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             {hasAdminAccess(user.role) ? "Ver y editar horarios →" : "Ver horarios de otras semanas →"}
           </Link>
           {/* Los colores dependen de la hora: se refrescan solos. */}
-          <AutoRefresh intervalMs={300_000} />
+          <AutoRefresh intervalMs={300_000} buildId={getBuildId()} />
         </section>
       ) : null}
 
@@ -324,7 +325,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         dayHref={(day) => homeHref({ day })}
       />
       {/* El estado (pendiente/demorada) y la línea de "ahora" dependen de la hora. */}
-      <AutoRefresh intervalMs={120_000} />
+      <AutoRefresh intervalMs={120_000} buildId={getBuildId()} />
 
       {/* TAREAS: mis pendientes + las de cualquiera que vencen hoy o ya vencieron. */}
       <Section title={`Tareas (${tasks.length})`}>

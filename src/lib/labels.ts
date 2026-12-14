@@ -73,7 +73,9 @@ export const loginDeviceLabels: Record<LoginDevice, string> = {
 
 export const taskStatusLabels: Record<TaskStatus, string> = {
   pending: "Pendiente",
-  done: "Hecha",
+  in_progress: "En proceso",
+  blocked: "Bloqueada",
+  done: "Terminada",
 };
 
 export const taskPriorityLabels: Record<TaskPriority, string> = {

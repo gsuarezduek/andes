@@ -114,6 +114,7 @@ export async function getAgenda(dayKey: string, now = new Date()): Promise<Agend
       rentalId: t.rental?.id ?? null,
       rentalClientName: t.rental?.clientName ?? null,
       completedByName: t.completedBy?.name ?? null,
+      status: t.status,
       state: agendaState(t.status === "done", mendozaWallTimeToUtc(`${dayKey}T${time}`), now),
     });
   }

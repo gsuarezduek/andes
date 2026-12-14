@@ -10,6 +10,8 @@ import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import { describeRecurrence } from "@/lib/task-recurrence";
 import type { TaskRow } from "@/lib/tasks";
 import { TASK_DONE_BUTTON_CLASS, TASK_DONE_TITLE } from "@/components/home/task-done-button";
+import { TaskStatusControl } from "@/components/tasks/task-status-control";
+import { isOpenTaskStatus } from "@/lib/task-status";
 
 type Row = { task: TaskRow; overdue: boolean; dueToday: boolean };
 
@@ -68,9 +70,14 @@ export function HomeTaskList({ tasks }: { tasks: Row[] }) {
           {task.dueDate ? (
             <Badge tone={overdue ? "red" : dueToday ? "amber" : "neutral"}>{formatDate(task.dueDate)}</Badge>
           ) : null}
-          <form action={completeTask.bind(null, task.id)} onSubmit={() => setBusyTaskId(task.id)}>
-            <HechaButton locked={busyTaskId !== null && busyTaskId !== task.id} />
-          </form>
+          {/* «✓ Hecha» la termina de un click desde cualquier estado; abajo, el
+              estado (v227), que se toca para pasarla a en proceso o bloqueada. */}
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            <form action={completeTask.bind(null, task.id)} onSubmit={() => setBusyTaskId(task.id)}>
+              <HechaButton locked={busyTaskId !== null && busyTaskId !== task.id} />
+            </form>
+            {isOpenTaskStatus(task.status) && <TaskStatusControl taskId={task.id} taskText={task.text} status={task.status} />}
+          </div>
         </div>
       ))}
     </div>

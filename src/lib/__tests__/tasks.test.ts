@@ -56,3 +56,12 @@ describe("isTaskDueToday", () => {
     expect(isTaskDueToday({ status: "pending", dueDate: null }, now)).toBe(false);
   });
 });
+
+describe("estados abiertos (v227)", () => {
+  it("en proceso y bloqueada vencen igual que pendiente", () => {
+    expect(isTaskOverdue({ status: "in_progress", dueDate: yesterday }, now)).toBe(true);
+    expect(isTaskOverdue({ status: "blocked", dueDate: yesterday }, now)).toBe(true);
+    expect(isTaskDueToday({ status: "in_progress", dueDate: today }, now)).toBe(true);
+    expect(isTaskDueToday({ status: "blocked", dueDate: today }, now)).toBe(true);
+  });
+});

@@ -100,3 +100,12 @@ Pedido del dueño: que la línea simplificada de alta muestre «Va a agenda», p
 - **Pedido del dueño:** en el Home no se notaba que el «Hecha» de una tarea era un botón que la marca hecha.
 - Ahora tiene borde y tilde (✓ Hecha) y al pasar el mouse se pinta de verde; también el de la Agenda. Estilo compartido en `src/components/home/task-done-button.ts`.
 - Sin migraciones. Probado en local a 375 px (el fondo cambia al pasar el mouse). **Desplegado** (7542840).
+
+## v227 — Estados de las tareas y devoluciones
+
+- **Pedido del dueño:** que las tareas tengan estados (pendiente, en proceso, terminada, bloqueada) y poder dejar una devolución que vean los demás.
+- **Estados** (`TaskStatus` suma `in_progress` y `blocked`): pendiente, en proceso y bloqueada son «abiertas» y cuentan igual en /tasks, el Home, la Agenda, el contador del menú, los avisos de cheques y la API (`OPEN_TASK_WHERE` / `isOpenTaskStatus`, `src/lib/task-status.ts`). El «✓ Hecha» la termina de un click desde cualquier estado; al lado, el estado es una etiqueta que se toca y abre un menú (`TaskStatusControl`). Bloqueada pide un motivo, que queda en el hilo. «Deshacer» vuelve al estado que tenía (`Task.statusBeforeDone`).
+- **Devoluciones** (`TaskComment`, nombre del autor congelado): hilo en el detalle de la tarea, con una línea automática por cada cambio de estado. Se puede escribir también en una terminada (el historial ahora abre el detalle). Inmutables. El cuadro guarda borrador y frena la recarga por deploy (el Home pasa `buildId` a sus `AutoRefresh`).
+- **Decisiones del dueño:** cualquiera cambia el estado; una devolución nueva (o el motivo de un bloqueo) suma al contador de Tareas del menú del creador y del asignado, menos de quien la escribió (`TaskCommentNotice`), y aparece en «Devoluciones nuevas» arriba de /tasks hasta que cierran la tarea; una terminada no se reabre desde el menú (sigue el «Deshacer» de 10 min).
+- **API:** `list_tasks` con `status` `open` por defecto, cada estado por separado y las últimas devoluciones (ver `api-mcp.md`).
+- Migración `20261214180000_task_states_and_comments`, aplicada solo en local (con `db execute`: la base local no tiene historial de migraciones). Tests nuevos en `task-status.test.ts` y `tasks.test.ts`; lógica de servidor probada contra la base local (completar desde en proceso, deshacer, copias de un aviso, avisos, borrado en cascada) y recorrido con Playwright a 375 px como empleado y admin, en claro y oscuro. **Sin desplegar todavía.**

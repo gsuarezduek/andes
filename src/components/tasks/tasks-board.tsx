@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { completeTaskWithUndo, reopenTask, type TaskUndoToken } from "@/app/(app)/tasks/actions";
+import { completeTaskWithUndo, markTaskRead, reopenTask, type TaskUndoToken } from "@/app/(app)/tasks/actions";
 import { CheckIcon } from "@/components/ui/icons";
 import { normalizeSearch } from "@/lib/command-palette";
 import { groupPendingTasksByUrgency } from "@/lib/task-grouping";
@@ -68,6 +68,7 @@ function syncUrl(f: TaskBoardFilters) {
 export function TasksBoard({
   pending,
   scheduled,
+  unread,
   users,
   vehicles,
   rentalOptions,
@@ -78,6 +79,8 @@ export function TasksBoard({
 }: {
   pending: BoardRow[];
   scheduled: BoardRow[];
+  /** Tareas con devoluciones nuevas para mí, en cualquier estado (v227). */
+  unread: BoardRow[];
   users: UserOption[];
   vehicles: VehicleOption[];
   rentalOptions: RentalPickerOption[];
@@ -201,13 +204,22 @@ export function TasksBoard({
           rows: g.tasks,
         }));
 
-  const openRow = openId ? [...allPending, ...allScheduled].find((r) => r.task.id === openId) : undefined;
+  const unreadIds = new Set(unread.map((r) => r.task.id));
+  const openRow = openId ? [...allPending, ...allScheduled, ...unread].find((r) => r.task.id === openId) : undefined;
+
+  // Las devoluciones se marcan leídas al cerrar el detalle, no al abrirlo: si
+  // no, una tarea terminada (que solo llega por «Devoluciones nuevas») se iría
+  // de la lista —y se cerraría su ventana— mientras se la está leyendo.
+  function closeDetail() {
+    if (openId && unreadIds.has(openId)) void markTaskRead(openId);
+    setOpenId(null);
+  }
 
   function rowState(id: string): TaskRowState {
     return done[id]?.phase ?? "pending";
   }
 
-  function renderRows(rows: BoardRow[], list: ListKind) {
+  function renderRows(rows: BoardRow[], list: ListKind, anchor = true) {
     return (
       <ul className="flex flex-col divide-y divide-foreground/10 overflow-hidden rounded-xl border border-foreground/10">
         {rows.map((row) => (
@@ -221,6 +233,8 @@ export function TasksBoard({
             onComplete={() => complete(row, list)}
             onUndo={() => undo(row.task.id)}
             onOpen={() => setOpenId(row.task.id)}
+            unread={unreadIds.has(row.task.id)}
+            anchor={anchor}
           />
         ))}
       </ul>
@@ -261,6 +275,15 @@ export function TasksBoard({
 
   return (
     <div className="flex flex-col gap-5">
+      {unread.length > 0 && (
+        <section className="flex flex-col gap-2" aria-labelledby="unread-title">
+          <h2 id="unread-title" className="text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
+            Devoluciones nuevas ({unread.length})
+          </h2>
+          {renderRows(unread, "pending", false)}
+        </section>
+      )}
+
       <section className="flex flex-col gap-3" aria-label="Filtros">
         <div className="grid grid-cols-3 gap-2">
           {cards.map((card) => (
@@ -443,11 +466,15 @@ export function TasksBoard({
           vehicles={vehicles}
           rentalOptions={rentalOptions}
           currentUserId={currentUserId}
-          onClose={() => setOpenId(null)}
-          onComplete={() => {
-            setOpenId(null);
-            complete(openRow, allScheduled.some((r) => r.task.id === openRow.task.id) ? "scheduled" : "pending");
-          }}
+          onClose={closeDetail}
+          onComplete={
+            openRow.task.status === "done"
+              ? undefined
+              : () => {
+                  closeDetail();
+                  complete(openRow, allScheduled.some((r) => r.task.id === openRow.task.id) ? "scheduled" : "pending");
+                }
+          }
         />
       )}
     </div>

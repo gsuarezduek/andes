@@ -8,6 +8,7 @@
  */
 import { addDaysToKey } from "@/lib/rooms/ical";
 import { formatSpecialDateLabel } from "@/lib/special-dates";
+import type { TaskStatus } from "@prisma/client";
 import { placeCode, type PlaceCode } from "@/lib/place-code";
 import type { PaymentAccent } from "@/lib/rental-payments";
 
@@ -42,6 +43,8 @@ export type AgendaTaskItem = AgendaBase & {
   rentalId: string | null;
   rentalClientName: string | null;
   completedByName: string | null;
+  /** Estado de la tarea (v227): pendiente, en proceso, bloqueada o terminada. */
+  status: TaskStatus;
   state: AgendaState;
 };
 

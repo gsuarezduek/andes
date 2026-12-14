@@ -190,3 +190,12 @@ export function RepeatIcon({ className = "size-3.5" }: { className?: string }) {
     </svg>
   );
 }
+
+/** Globo de diálogo — devoluciones de una tarea. */
+export function CommentIcon({ className = "size-3.5" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+    </svg>
+  );
+}

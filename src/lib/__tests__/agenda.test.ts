@@ -92,6 +92,7 @@ function task(time: string, key = time): AgendaItem {
     rentalId: null,
     rentalClientName: null,
     completedByName: null,
+    status: "pending",
     state: "pendiente",
   };
 }

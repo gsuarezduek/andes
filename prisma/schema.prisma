@@ -368,6 +368,8 @@ model User {
   createdTasks                   Task[]                      @relation("TaskCreator")
   assignedTasks                  Task[]                      @relation("TaskAssignee")
   completedTasks                 Task[]                      @relation("TaskCompleter")
+  taskComments                   TaskComment[]               @relation("TaskCommentAuthor")
+  taskCommentNotices             TaskCommentNotice[]         @relation("TaskCommentNoticeUser")
   createdTaskRecurrences         TaskRecurrence[]            @relation("TaskRecurrenceCreator")
   assignedTaskRecurrences        TaskRecurrence[]            @relation("TaskRecurrenceAssignee")
   assignedWhatsappConversations  WhatsAppConversation[]
@@ -1427,9 +1429,21 @@ model MaintenanceLog {
 // Tareas
 // ---------------------------------------------------------------------------
 
+// Pendiente, en proceso y bloqueada son "abiertas" (v227): cuentan igual en
+// todos los listados, contadores y avisos (`OPEN_TASK_STATUSES`,
+// src/lib/task-status.ts). Solo `done` la saca de pendientes.
 enum TaskStatus {
   pending
+  in_progress
+  blocked
   done
+}
+
+// Línea del hilo de una tarea (v227): una devolución escrita a mano o un
+// cambio de estado (que al pasar a bloqueada lleva el motivo en `text`).
+enum TaskCommentKind {
+  comment
+  status_change
 }
 
 enum TaskPriority {
@@ -1485,10 +1499,16 @@ model Task {
   createdBy     User?   @relation("TaskCreator", fields: [createdById], references: [id])
   createdByName String  @map("created_by_name")
 
-  completedById   String?   @map("completed_by_id")
-  completedBy     User?     @relation("TaskCompleter", fields: [completedById], references: [id], onDelete: SetNull)
-  completedByName String?   @map("completed_by_name")
-  completedAt     DateTime? @map("completed_at")
+  completedById    String?     @map("completed_by_id")
+  completedBy      User?       @relation("TaskCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  completedByName  String?     @map("completed_by_name")
+  completedAt      DateTime?   @map("completed_at")
+  // Estado que tenía al marcarla terminada (v227), para que «Deshacer» la
+  // devuelva a ese estado (en proceso, bloqueada) y no siempre a pendiente.
+  statusBeforeDone TaskStatus? @map("status_before_done")
+
+  comments TaskComment[]
+  notices  TaskCommentNotice[]
 
   // Serie de la que esta tarea es una ocurrencia (v?? tareas recurrentes).
   // Null = tarea suelta, sin repetición.
@@ -1520,6 +1540,44 @@ model Task {
   @@index([recurrenceId])
   @@index([alertKey])
   @@map("tasks")
+}
+
+// Hilo de devoluciones de una tarea (v227): lo ven todos los usuarios. Inmutable
+// (no se edita ni se borra); se va con la tarea. `authorName` congelado (v34).
+model TaskComment {
+  id         String          @id @default(cuid())
+  taskId     String          @map("task_id")
+  task       Task            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  kind       TaskCommentKind @default(comment)
+  // Texto de la devolución, o el motivo al pasar a bloqueada. Null en un
+  // cambio de estado sin texto.
+  text       String?         @db.Text
+  fromStatus TaskStatus?     @map("from_status")
+  toStatus   TaskStatus?     @map("to_status")
+
+  authorId   String? @map("author_id")
+  author     User?   @relation("TaskCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  authorName String  @map("author_name")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([taskId, createdAt])
+  @@map("task_comments")
+}
+
+// Devolución sin leer (v227): una fila por tarea y por persona a avisar (el
+// creador y el asignado, menos quien la escribió). Suma al contador de Tareas
+// del menú y se borra al abrir la tarea.
+model TaskCommentNotice {
+  taskId    String   @map("task_id")
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  user      User     @relation("TaskCommentNoticeUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([taskId, userId])
+  @@index([userId])
+  @@map("task_comment_notices")
 }
 
 // Avisos automáticos ya generados (v211): la clave ("checks:day:2027-01-08:std")
@@ -2252,42 +2310,42 @@ model ChecklistItem {
 // sucursal con condiciones propias, esto necesita pasar de `id: 1` fijo a
 // una fila por sucursal (branchId) — no hay ningún atajo hoy para eso.
 model ConditionSettings {
-  id                       Int      @id @default(1)
-  insuranceAmount          Decimal? @map("insurance_amount") @db.Decimal(12, 2) // seguro
-  kmPerDay                 Int?     @map("km_per_day") // km incluidos por día
-  extraKmRate              Decimal? @map("extra_km_rate") @db.Decimal(12, 2) // $ por km extra
-  extraHourPercent         Int?     @map("extra_hour_percent") // % de la tarifa diaria por hora extra
+  id                       Int       @id @default(1)
+  insuranceAmount          Decimal?  @map("insurance_amount") @db.Decimal(12, 2) // seguro
+  kmPerDay                 Int?      @map("km_per_day") // km incluidos por día
+  extraKmRate              Decimal?  @map("extra_km_rate") @db.Decimal(12, 2) // $ por km extra
+  extraHourPercent         Int?      @map("extra_hour_percent") // % de la tarifa diaria por hora extra
   // Franquicia (deducible del seguro): la estándar y la reducida cuando el
   // alquiler lleva "Mejora de Seguro" (ej. 600.000 → 400.000).
-  deductible               Decimal? @map("deductible") @db.Decimal(12, 2) // franquicia estándar
-  deductibleReduced        Decimal? @map("deductible_reduced") @db.Decimal(12, 2) // franquicia con mejora de seguro
+  deductible               Decimal?  @map("deductible") @db.Decimal(12, 2) // franquicia estándar
+  deductibleReduced        Decimal?  @map("deductible_reduced") @db.Decimal(12, 2) // franquicia con mejora de seguro
   // Franquicia de las camionetas (Vehicle.isTruck), más alta que la de los
   // autos — mismo criterio que `kmPackPriceTruck`. Null = usa la de autos
   // (ver `deductiblesFor` en src/lib/contract.ts).
-  deductibleTruck          Decimal? @map("deductible_truck") @db.Decimal(12, 2)
-  deductibleReducedTruck   Decimal? @map("deductible_reduced_truck") @db.Decimal(12, 2)
+  deductibleTruck          Decimal?  @map("deductible_truck") @db.Decimal(12, 2)
+  deductibleReducedTruck   Decimal?  @map("deductible_reduced_truck") @db.Decimal(12, 2)
   // Pack de KM adicional (200 km c/u, de 1 a 20 packs por alquiler): precio de
   // referencia por pack, precargado en el paso "Condiciones" de la entrega.
   // Autos vs camionetas tienen precios distintos en VikRentCar (Opciones del
   // Vehículo) — `kmPackPrice` es el de autos (default), `kmPackPriceTruck` el
   // de camionetas; se precarga uno u otro según `Vehicle.isTruck`.
-  kmPackPrice              Decimal? @map("km_pack_price") @db.Decimal(12, 2)
-  kmPackPriceTruck         Decimal? @map("km_pack_price_truck") @db.Decimal(12, 2)
+  kmPackPrice              Decimal?  @map("km_pack_price") @db.Decimal(12, 2)
+  kmPackPriceTruck         Decimal?  @map("km_pack_price_truck") @db.Decimal(12, 2)
   // Envío del acta al cliente por email (el admin siempre la recibe). Apagar
   // para dejar de mandarle al cliente el acta de entrega o de devolución.
-  sendHandoverActa         Boolean  @default(true) @map("send_handover_acta")
-  sendReturnActa           Boolean  @default(true) @map("send_return_acta")
+  sendHandoverActa         Boolean   @default(true) @map("send_handover_acta")
+  sendReturnActa           Boolean   @default(true) @map("send_return_acta")
   // Alertas de service (dashboard): un auto vencido se muestra en ámbar
   // mientras el excedente sobre `nextServiceKm` no supere este % del
   // intervalo de service del auto; por encima, pasa a rojo. Null → default
   // 15 (ver DEFAULT_SERVICE_OVERDUE_RED_PERCENT en src/lib/service-alerts.ts).
-  serviceOverdueRedPercent Int?     @map("service_overdue_red_percent")
+  serviceOverdueRedPercent Int?      @map("service_overdue_red_percent")
   // Descuento por alquiler largo (v156): [{ fromDays, percent }], "desde N
   // días → %" (v221; antes [{ overDays }], "más de N"). Se aplica en todo lo
   // que cotiza (presupuestador, mensaje del presupuesto, bot) vía
   // quotePriceOptions y, con `webRatesFromRule`, arma la tabla de precios por
   // días de la web. Ver src/lib/long-rental-discount.ts.
-  longRentalTiers          Json     @default("[{\"fromDays\":7,\"percent\":10},{\"fromDays\":15,\"percent\":15},{\"fromDays\":30,\"percent\":20}]") @map("long_rental_tiers")
+  longRentalTiers          Json      @default("[{\"fromDays\":7,\"percent\":10},{\"fromDays\":15,\"percent\":15},{\"fromDays\":30,\"percent\":20}]") @map("long_rental_tiers")
   // La tabla de precios por días de la web sigue la regla de alquiler largo
   // (v221): cada sync la ajusta desde el precio de 1 día. Lo prende un admin
   // en Vehículos → Tarifas. `webRatesRuleSince`: desde cuándo (para restaurar
@@ -2296,7 +2354,7 @@ model ConditionSettings {
   webRatesRuleSince        DateTime? @map("web_rates_rule_since")
   webRatesAppliedAt        DateTime? @map("web_rates_applied_at")
   webRatesError            String?   @map("web_rates_error") @db.Text
-  updatedAt                DateTime @updatedAt @map("updated_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
 
   @@map("condition_settings")
 }

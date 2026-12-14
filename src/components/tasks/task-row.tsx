@@ -1,7 +1,9 @@
 "use client";
 
 import { Badge, toneClasses } from "@/components/ui/badge";
-import { CheckIcon, RepeatIcon } from "@/components/ui/icons";
+import { CheckIcon, CommentIcon, RepeatIcon } from "@/components/ui/icons";
+import { TaskStatusControl } from "@/components/tasks/task-status-control";
+import { isOpenTaskStatus } from "@/lib/task-status";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import { describeRecurrence } from "@/lib/task-recurrence";
 import { firstName, personInitials, personTone, relativeDueLabel } from "@/lib/task-display";
@@ -30,6 +32,11 @@ export function PersonAvatar({ id, name, className = "size-5 text-[10px]" }: { i
  * Recién completada (`state="done"`) queda en su lugar, tachada y con
  * "Deshacer", unos segundos: así la lista no se corre bajo el dedo (lo que
  * antes hacía que un segundo toque cayera en otra tarea, v60).
+ *
+ * v227: a la derecha, el estado (etiqueta que abre el menú); un punto azul
+ * marca devoluciones nuevas para mí y el globo, cuántas tiene. También se usa
+ * para una tarea ya terminada (en «Devoluciones nuevas»): círculo lleno y sin
+ * acciones más que abrirla.
  */
 export function TaskRow({
   task,
@@ -40,8 +47,13 @@ export function TaskRow({
   onComplete,
   onUndo,
   onOpen,
+  unread = false,
+  anchor = true,
 }: {
   task: TaskRowData;
+  unread?: boolean;
+  /** `id` para el link `#task-…` del Home; apagado en la copia de «Devoluciones nuevas». */
+  anchor?: boolean;
   overdue: boolean;
   dueToday: boolean;
   now: Date;
@@ -50,18 +62,20 @@ export function TaskRow({
   onUndo: () => void;
   onOpen: () => void;
 }) {
-  const done = state === "done";
+  const closed = !isOpenTaskStatus(task.status);
+  const done = state === "done" || closed;
+  const commentCount = task.comments.filter((c) => c.text).length;
   const dateTone = overdue ? "font-medium text-red-600 dark:text-red-400" : dueToday ? "font-medium text-amber-600 dark:text-amber-400" : "text-foreground/60";
 
   return (
     <li
-      id={`task-${task.id}`}
+      id={anchor ? `task-${task.id}` : undefined}
       className="flex scroll-mt-4 items-start gap-1 pr-3 [&:target]:bg-blue-500/5 [&:target]:ring-2 [&:target]:ring-inset [&:target]:ring-blue-500/50"
     >
       <button
         type="button"
         onClick={onComplete}
-        disabled={state !== "pending"}
+        disabled={state !== "pending" || closed}
         aria-label={done ? "Tarea hecha" : `Marcar como hecha: ${task.text}`}
         aria-pressed={done}
         className="group flex size-11 shrink-0 items-center justify-center disabled:cursor-default"
@@ -83,6 +97,12 @@ export function TaskRow({
         disabled={state !== "pending"}
         className="min-w-0 flex-1 py-2.5 text-left disabled:cursor-default"
       >
+        {unread && (
+          <span className="mb-1 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+            <span aria-hidden="true" className="size-2 rounded-full bg-blue-500" />
+            Devolución nueva
+          </span>
+        )}
         <span
           className={`block whitespace-pre-wrap break-words text-[15px] font-medium leading-snug ${
             done ? "text-foreground/60 line-through decoration-foreground/40" : ""
@@ -105,6 +125,12 @@ export function TaskRow({
             </span>
           )}
           {task.rental && <span className="truncate">{task.rental.clientName}</span>}
+          {commentCount > 0 && (
+            <span className="inline-flex items-center gap-0.5" aria-label={`${commentCount} ${commentCount === 1 ? "devolución" : "devoluciones"}`}>
+              <CommentIcon />
+              {commentCount}
+            </span>
+          )}
           {task.recurrenceId && task.recurrence?.active && (
             <span title={describeRecurrence(task.recurrence)} aria-label={describeRecurrence(task.recurrence)}>
               <RepeatIcon />
@@ -114,10 +140,13 @@ export function TaskRow({
       </button>
 
       <div className="flex shrink-0 flex-col items-end gap-1 py-2.5 text-xs">
-        {state === "pending" ? (
+        {closed ? (
+          <Badge tone="emerald">Terminada</Badge>
+        ) : state === "pending" ? (
           <>
             {task.dueDate && <span className={dateTone}>{relativeDueLabel(task.dueDate, task.scheduledTime, now)}</span>}
             {task.priority === "high" && <Badge tone="red">Alta</Badge>}
+            {isOpenTaskStatus(task.status) && <TaskStatusControl taskId={task.id} taskText={task.text} status={task.status} />}
           </>
         ) : done ? (
           <button
