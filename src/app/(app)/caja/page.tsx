@@ -33,8 +33,7 @@ import { MovementLauncher } from "@/components/cash/movement-launcher";
 import { getFrequentAccountIds } from "@/lib/cash-frequent-accounts";
 import { CashMovementSearch } from "@/components/cash/cash-movement-search";
 import { CashPeriodDetail } from "@/components/cash/cash-period-detail";
-import { IncomesBoard } from "@/components/cash/incomes-board";
-import { CashOwnList } from "@/components/cash/cash-own-list";
+import { EmployeeMovementsBoard } from "@/components/cash/employee-movements-board";
 import { ChangeRequestsSection } from "@/components/cash/change-requests-section";
 import { UnpaidFinishedRentalsSection } from "@/components/cash/unpaid-finished-rentals-section";
 import { MissedCashDiscountBanner } from "@/components/cash/missed-cash-discount-banner";
@@ -76,6 +75,7 @@ export default async function CajaPage({
     balGranularity?: string;
     tab?: string;
     sub?: string;
+    view?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -87,6 +87,7 @@ export default async function CajaPage({
     balGranularity: rawBalGranularity,
     tab: rawTab,
     sub: rawSub,
+    view: rawView,
   } = await searchParams;
   const section = resolveCajaSection(rawTab, rawSub);
   const period = parseCashPeriod(rawPeriod, rawFrom, rawTo);
@@ -154,23 +155,17 @@ export default async function CajaPage({
           period={period}
         />
       ) : (
-        <>
-          {/* Los ingresos se ven completos, sin restricción, para cualquier
-              rol — a diferencia de los egresos, que un no-admin sigue viendo
-              solo entre "Mis movimientos" (más abajo). En las dos, editar o
-              eliminar queda como pedido a aprobar (ver ChangeRequestsSection). */}
-          <IncomesBoard
-            incomes={periodDetail.incomes}
-            period={period}
-            paymentMethods={paymentMethods}
-            expenseCategories={expenseCategories}
-          />
-          <CashOwnList
-            items={await getOwnCashMovements(user.id, currentMonth())}
-            paymentMethods={paymentMethods}
-            expenseCategories={expenseCategories}
-          />
-        </>
+        // Un empleado (v217): «Ingresos · Mis movimientos». Ingresos de todos
+        // (sin totales) y lo que cargó él; los egresos de los demás siguen
+        // siendo solo para admin. Editar o eliminar queda como pedido a aprobar.
+        <EmployeeMovementsBoard
+          incomes={periodDetail.incomes}
+          own={await getOwnCashMovements(user.id, currentMonth())}
+          period={period}
+          paymentMethods={paymentMethods}
+          expenseCategories={expenseCategories}
+          initialView={rawView === "mine" ? "mine" : "incomes"}
+        />
       )}
     </div>
   );

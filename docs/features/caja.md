@@ -256,3 +256,11 @@ Tercera y última entrega del rediseño de Caja.
 - **Franja de totales** compacta en lugar de tres tarjetas: la del período o, con un filtro puesto, la de lo filtrado (Neto / Total entregado como antes); pesos y dólares nunca se suman.
 - **«+» flotante** en el celular cuando los botones «+ Ingreso / + Egreso» quedan fuera de la pantalla (abre el alta como ingreso; se cambia adentro).
 - Sin migración. tsc, lint, 1801 tests y build en verde; verificado con Playwright a 375px y 1280px (admin y empleado, claro y oscuro) con movimientos de varios días (datos de prueba borrados). **Desplegado** el 13/12/2026. No se probó en producción ni en un celular real.
+
+## v217 — Caja del empleado: selector «Ingresos · Mis movimientos»
+
+Pedido del dueño: en la vista de empleado de Caja → Movimientos no se veían los egresos ni había un selector como el del admin. **No cambia qué ve un empleado** (regla del dueño, v29 en `caja-cuentas.md` y v63): todos los ingresos, sin totales, más lo que cargó él mismo; los egresos de otros siguen siendo solo para admin.
+- Arriba de la lista, un selector «Ingresos N | Mis movimientos N» (mismo estilo que el Todos/Ingresos/Egresos del admin) en vez de dos listas una abajo de la otra. La vista queda en la URL (`?view=mine`).
+- «Ingresos»: selector de período y lista agrupada por día, sin totales. «Mis movimientos»: ingresos y egresos que cargó en el mes.
+- `MovementDayList` (`src/components/cash/movement-day-list.tsx`) es la lista agrupada por día de v215, ahora compartida con el admin (que muestra los totales por día). `EmployeeMovementsBoard` reemplaza a `IncomesBoard` y `CashOwnList` (borrados).
+- tsc, lint, 1801 tests y build en verde; verificado con Playwright a 375px como empleado (claro y oscuro) y que el admin no cambió, contra la base local (datos de prueba borrados). Sin migración.

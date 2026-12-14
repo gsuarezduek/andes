@@ -2,17 +2,14 @@
 
 import { useState } from "react";
 import type { PaymentMethodOwnership } from "@prisma/client";
-import { MovementRow } from "./movement-row";
-import { movementRowKey } from "./movement-row-key";
+import { MovementDayList } from "./movement-day-list";
 import { CashPeriodPicker } from "./cash-period-picker";
 import { CashExportButton } from "./cash-export-button";
 import { AccountMultiSelect } from "./account-multi-select";
 import { OffsetMovementsSection } from "./offset-movements-section";
 import { NO_CATEGORY, expandAccountIds, filterCashMovements } from "@/lib/cash-movement-filter";
 import { sumByCurrency, type CurrencyTotals } from "@/lib/currency";
-import { dayHeading, groupMovementsByDay } from "@/lib/cash-day-groups";
 import { formatMoney } from "@/lib/contract";
-import { formatDateInput } from "@/lib/datetime";
 import { filterChipClass } from "./filter-chip";
 import type { CashMovementRow, CashOffsetRow } from "@/lib/cash";
 import type { CashPeriod } from "@/lib/cash-period";
@@ -64,7 +61,6 @@ export function CashMovementsBoard({
   const [accountIds, setAccountIds] = useState<string[]>([]);
   const [categoryId, setCategoryId] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
-  const [todayKey] = useState(() => formatDateInput(new Date()));
 
   const expandedIds = expandAccountIds(accountIds, paymentMethods);
   const { incomes: filteredIncomes, expenses: filteredExpenses } = filterCashMovements(
@@ -86,7 +82,6 @@ export function CashMovementsBoard({
     ...(kind === "expense" ? [] : filteredIncomes),
     ...(kind === "income" ? [] : filteredExpenses),
   ];
-  const groups = groupMovementsByDay(visible);
   const categoryName =
     categoryId === NO_CATEGORY ? "Sin categoría" : expenseCategories.find((c) => c.id === categoryId)?.name;
 
@@ -183,34 +178,13 @@ export function CashMovementsBoard({
         ))}
       </div>
 
-      {groups.length === 0 ? (
-        <p className="rounded-xl border border-foreground/10 px-4 py-6 text-center text-sm text-foreground/50">
-          {filtered ? "Ningún movimiento con estos filtros." : "Sin movimientos en este período."}
-        </p>
-      ) : (
-        <div className="flex flex-col gap-5">
-          {groups.map((g) => (
-            <section key={g.dayKey} className="flex flex-col gap-2">
-              <div className="flex items-baseline justify-between gap-3 border-b border-foreground/10 pb-1.5">
-                <h3 className="text-sm font-semibold">{dayHeading(g.dayKey, todayKey)}</h3>
-                <DayTotals income={g.income} expense={g.expense} />
-              </div>
-              <ul className="flex flex-col gap-2">
-                {g.rows.map((r) => (
-                  <MovementRow
-                    key={movementRowKey(r)}
-                    movement={r}
-                    tone={r.type === "income" ? "emerald" : "red"}
-                    paymentMethods={paymentMethods}
-                    expenseCategories={expenseCategories}
-                    timeOnly
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      )}
+      <MovementDayList
+        rows={visible}
+        paymentMethods={paymentMethods}
+        expenseCategories={expenseCategories}
+        showTotals
+        emptyText={filtered ? "Ningún movimiento con estos filtros." : "Sin movimientos en este período."}
+      />
 
       <OffsetMovementsSection offsets={filteredOffsets} />
     </div>
@@ -278,23 +252,5 @@ function TotalsStrip({
         ))}
       </div>
     </div>
-  );
-}
-
-/** Lo que entró y salió un día, por moneda: «+$ 150.000 −$ 2.500». */
-function DayTotals({ income, expense }: { income: CurrencyTotals; expense: CurrencyTotals }) {
-  const parts: { text: string; tone: string }[] = [];
-  for (const currency of ["ars", "usd"] as const) {
-    if (income[currency]) parts.push({ text: `+${formatMoney(income[currency], currency)}`, tone: "text-emerald-600 dark:text-emerald-400" });
-    if (expense[currency]) parts.push({ text: `−${formatMoney(expense[currency], currency)}`, tone: "text-red-600 dark:text-red-400" });
-  }
-  return (
-    <p className="flex flex-wrap justify-end gap-x-2 text-xs font-medium tabular-nums">
-      {parts.map((p) => (
-        <span key={p.text} className={p.tone}>
-          {p.text}
-        </span>
-      ))}
-    </p>
   );
 }
