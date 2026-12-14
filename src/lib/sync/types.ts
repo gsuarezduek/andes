@@ -134,6 +134,9 @@ export type RawCar = {
  * 86400); `year` fija el año o es null (recurrente cada año). Ver
  * docs/wordpress-mapping.md.
  */
+/** Precio TOTAL de alquilar `days` días un modelo (`dispcost`, plugin v1.16.0). */
+export type RawCarRate = { idcar: number; days: number; cost: number };
+
 export type RawSeason = {
   from: number;
   to: number;
@@ -176,6 +179,8 @@ export interface BookingSource {
   fetchCars(): Promise<RawCar[]>;
   /** Temporadas de ajuste de tarifa (porcentaje). */
   fetchSeasons(): Promise<RawSeason[]>;
+  /** Precios por cantidad de días (v220). Null = sin dato (plugin < v1.16.0 o grupo "Tarifa" apagado). */
+  fetchRates?(): Promise<RawCarRate[] | null>;
   /** Catálogo de opcionales (packs de km, mejora de seguro, …). */
   fetchOptionals(): Promise<RawOptional[]>;
   /** Métodos de pago de VikRentCar. Null = sin dato (plugin viejo o grupo apagado). */

@@ -2,9 +2,12 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.15.0
+ * Version: 1.16.0
  * Author: MDZ Rent a Car
  *
+ * v1.16.0: nuevo endpoint /rates (solo lectura): la tabla de precios de cada
+ *          modelo por cantidad de días (`dispcost`), para la pantalla de
+ *          Tarifas de Andes. Va con el grupo "Tarifa y temporadas".
  * v1.15.0: Andes también cambia y cancela órdenes que entraron por la web
  *          (no las suyas): PUT /orders/{id} mueve fechas, modelo/unidad y
  *          total (lo que diga Andes) y DELETE /orders/{id} la cancela igual
@@ -192,7 +195,7 @@ function andes_sync_groups()
         'share_financial'     => ['Económico', 'orderTotal, totpaid (pagado), carCost, optionals (+ catálogo /optionals), paymentMethod (+ métodos de pago /payments), couponCode, receipts (comprobantes de pago + archivo en /receipts/{id})'],
         'share_custdata'      => ['Texto libre de la reserva', 'custData (la "Info de la reserva")'],
         'share_booking_extra' => ['Extras de la reserva', 'createdUnix, days, lang, carName, pickupPlace, returnPlace'],
-        'share_rates'         => ['Tarifa y temporadas', 'baseDailyRate en /cars, el endpoint /seasons y /places (lugares y costos de traslado)'],
+        'share_rates'         => ['Tarifa y temporadas', 'baseDailyRate en /cars, los endpoints /rates (precios por cantidad de días) y /seasons, y /places (lugares y costos de traslado)'],
     ];
 }
 
@@ -276,6 +279,12 @@ add_action('rest_api_init', function () {
     register_rest_route('andes/v1', '/seasons', [
         'methods'             => 'GET',
         'callback'            => 'andes_sync_seasons',
+        'permission_callback' => 'andes_sync_authorized',
+    ]);
+
+    register_rest_route('andes/v1', '/rates', [
+        'methods'             => 'GET',
+        'callback'            => 'andes_sync_rates',
         'permission_callback' => 'andes_sync_authorized',
     ]);
 
@@ -532,6 +541,42 @@ function andes_sync_cars(WP_REST_Request $request)
     }, $rows);
 
     return new WP_REST_Response(['cars' => $cars], 200);
+}
+
+/**
+ * Precios de cada modelo por cantidad de días (v1.16.0): `dispcost` guarda el
+ * costo TOTAL de alquilar N días. Con más de un plan de precios se toma el
+ * más barato, igual que baseDailyRate en /cars. `rates: null` si el grupo
+ * "Tarifa y temporadas" está apagado (Andes no toca lo guardado).
+ */
+function andes_sync_rates(WP_REST_Request $request)
+{
+    if (!andes_sync_share('share_rates')) {
+        return new WP_REST_Response(['rates' => null], 200);
+    }
+
+    global $wpdb;
+    $p = $wpdb->prefix . 'vikrentcar_';
+
+    $rows = $wpdb->get_results(
+        "SELECT idcar, days, MIN(cost) AS cost FROM {$p}dispcost
+         WHERE days > 0 GROUP BY idcar, days ORDER BY idcar, days",
+        ARRAY_A
+    );
+    if ($rows === null) {
+        return new WP_Error('andes_db', 'Error de base de datos', ['status' => 500]);
+    }
+
+    $rates = [];
+    foreach ($rows as $r) {
+        $cost = andes_sync_float_or_null($r['cost']);
+        if ($cost === null) {
+            continue;
+        }
+        $rates[] = ['idcar' => (int) $r['idcar'], 'days' => (int) $r['days'], 'cost' => $cost];
+    }
+
+    return new WP_REST_Response(['rates' => $rates], 200);
 }
 
 /**

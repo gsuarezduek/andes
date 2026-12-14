@@ -9,6 +9,7 @@ import type {
   RawLocationCatalog,
   RawOptional,
   RawPaymentGatewayCatalog,
+  RawCarRate,
   RawSeason,
   SyncWindow,
 } from "./types";
@@ -217,6 +218,17 @@ export class MysqlBookingSource implements BookingSource {
         diffPercent: num(r.diffcost) ?? 0,
         idcars: parseIdCars(r.idcars),
       }));
+  }
+
+  async fetchRates(): Promise<RawCarRate[] | null> {
+    // Mismo criterio que /rates del plugin: el plan de precios más barato.
+    const sql = `SELECT idcar, days, MIN(cost) AS cost FROM \`${PREFIX}dispcost\`
+      WHERE days > 0 GROUP BY idcar, days ORDER BY idcar, days`;
+    const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(sql);
+    return (rows as { idcar: number; days: number; cost: string | number | null }[]).flatMap((r) => {
+      const cost = num(r.cost);
+      return cost == null ? [] : [{ idcar: Number(r.idcar), days: Number(r.days), cost }];
+    });
   }
 
   async fetchOptionals(): Promise<RawOptional[]> {

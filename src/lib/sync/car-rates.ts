@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import type { BookingSource, RawCar, RawSeason } from "./types";
+import type { BookingSource, RawCar, RawCarRate, RawSeason } from "./types";
 import { createBookingSource } from "./source";
 import { computeDailyRate } from "./rates";
 import { carAttributes } from "./car-attributes";
@@ -15,6 +15,10 @@ import { carAttributes } from "./car-attributes";
  * recrean enteras en cada corrida — no hay id propio del lado de WP para
  * upsert, y es una tabla chica). Antes se calculaban y se descartaban; ahora
  * el Calendario las usa para marcar los días con un incremento vigente.
+ *
+ * Y los precios por cantidad de días (`WpCarRate`, v220, plugin v1.16.0) para
+ * Vehículos → Tarifas: se reemplazan enteros; sin dato (plugin viejo o grupo
+ * apagado) no se toca lo guardado.
  */
 export async function syncCarRates(
   source?: BookingSource,
@@ -22,8 +26,13 @@ export async function syncCarRates(
   const src = source ?? createBookingSource();
   let cars: RawCar[];
   let seasons: RawSeason[];
+  let rates: RawCarRate[] | null;
   try {
-    [cars, seasons] = await Promise.all([src.fetchCars(), src.fetchSeasons()]);
+    [cars, seasons, rates] = await Promise.all([
+      src.fetchCars(),
+      src.fetchSeasons(),
+      src.fetchRates ? src.fetchRates() : Promise.resolve(null),
+    ]);
   } finally {
     // Solo cerramos si creamos la fuente acá (si viene de runBookingSync, la
     // cierra el llamador).
@@ -63,6 +72,26 @@ export async function syncCarRates(
         ]
       : []),
   ]);
+
+  if (rates) {
+    // Una fila por (modelo, días): el plugin ya agrupa, pero por las dudas.
+    const unique = new Map<string, RawCarRate>();
+    for (const r of rates) {
+      if (Number.isInteger(r.idcar) && Number.isInteger(r.days) && r.days > 0 && Number.isFinite(r.cost)) {
+        unique.set(`${r.idcar}:${r.days}`, r);
+      }
+    }
+    await prisma.$transaction([
+      prisma.wpCarRate.deleteMany({}),
+      ...(unique.size > 0
+        ? [
+            prisma.wpCarRate.createMany({
+              data: [...unique.values()].map((r) => ({ wpCarId: r.idcar, days: r.days, cost: r.cost })),
+            }),
+          ]
+        : []),
+    ]);
+  }
 
   return { updated, models: cars.length };
 }

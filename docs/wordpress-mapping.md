@@ -100,6 +100,8 @@ Verificado sobre la **ventana de sync** (hoy−2d…hoy+60d, ~21 órdenes confir
 
 ### Tarifa por día del auto (ficha del auto) — `dispcost` + `seasons`
 
+> **v220:** además de `days = 1`, Andes copia la tabla `dispcost` entera (`/rates`, andes-sync 1.16.0) en `WpCarRate` para Vehículos → Tarifas. Según el dueño, MDZ carga precios distintos por cantidad de días.
+
 A diferencia del precio por reserva (arriba), la **tarifa del modelo** sí está estructurada:
 
 - **`wp_vikrentcar_dispcost`** (`idcar`, `days`, `idprice`, `cost`): costo total por cantidad de

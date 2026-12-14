@@ -85,7 +85,7 @@ export function AppNav({
     ...(isAdmin ? [{ href: "/settings", label: "Configuración" }] : []),
   ];
 
-  // Terceros, Permisos, GPS, Competencia y Habitaciones viven dentro de Vehículos (mismo
+  // Terceros, Permisos, GPS, Tarifas, Competencia y Habitaciones viven dentro de Vehículos (mismo
   // ítem del menú, pestañas de FleetTabs); Horarios y Accesos viven dentro de
   // Tareas (pestañas de TeamTabs).
   const isActive = (href: string) =>
@@ -97,6 +97,7 @@ export function AppNav({
           pathname.startsWith("/permits") ||
           pathname.startsWith("/gps") ||
           pathname.startsWith("/competitor-prices") ||
+          pathname.startsWith("/rates") ||
           pathname.startsWith("/rooms")
         : href === "/tasks"
           ? pathname.startsWith("/tasks") || pathname.startsWith("/horarios") || pathname.startsWith("/access")

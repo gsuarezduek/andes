@@ -8,6 +8,7 @@ import type {
   RawLocationCatalog,
   RawOptional,
   RawPaymentGatewayCatalog,
+  RawCarRate,
   RawSeason,
   SyncWindow,
 } from "./types";
@@ -89,6 +90,17 @@ export class RestBookingSource implements BookingSource {
       return data.seasons ?? [];
     } catch {
       return [];
+    }
+  }
+
+  async fetchRates(): Promise<RawCarRate[] | null> {
+    // Compat: plugin < v1.16.0 (sin /rates, 404) o grupo "Tarifa y
+    // temporadas" apagado (`rates: null`) → sin dato: no se toca lo guardado.
+    try {
+      const data = await this.get<{ rates: RawCarRate[] | null }>("rates");
+      return Array.isArray(data.rates) ? data.rates : null;
+    } catch {
+      return null;
     }
   }
 

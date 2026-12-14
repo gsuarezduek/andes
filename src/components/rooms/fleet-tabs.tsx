@@ -1,10 +1,10 @@
 import Link from "next/link";
 
-/** Alterna entre Vehículos, Terceros, Permisos, GPS, Competencia y Habitaciones (mismo lugar del menú, seis listados). En el celular pasa a dos líneas si no entra. */
+/** Alterna entre Vehículos, Terceros, Permisos, GPS, Tarifas, Competencia y Habitaciones (mismo lugar del menú, siete listados). En el celular pasa a dos líneas si no entra. */
 export function FleetTabs({
   active,
 }: {
-  active: "vehicles" | "thirdParty" | "permits" | "gps" | "competitors" | "rooms";
+  active: "vehicles" | "thirdParty" | "permits" | "gps" | "rates" | "competitors" | "rooms";
 }) {
   const tab = (href: string, label: string, isActive: boolean) => (
     <Link
@@ -23,6 +23,7 @@ export function FleetTabs({
       {tab("/third-party-vehicles", "Terceros", active === "thirdParty")}
       {tab("/permits", "Permisos", active === "permits")}
       {tab("/gps", "GPS", active === "gps")}
+      {tab("/rates", "Tarifas", active === "rates")}
       {tab("/competitor-prices", "Competencia", active === "competitors")}
       {tab("/rooms", "Habitaciones", active === "rooms")}
     </div>

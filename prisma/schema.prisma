@@ -1754,6 +1754,20 @@ model WpOptional {
   @@map("wp_optionals")
 }
 
+/// Precio TOTAL de alquilar `days` días cada modelo de la web
+/// (`wp_vikrentcar_dispcost`, plugin andes-sync v1.16.0), copiado en cada sync
+/// (v220). Solo lectura: lo muestra Vehículos → Tarifas. Sin filas (plugin
+/// viejo), la pantalla usa la tarifa de 1 día × días, como los cotizadores.
+model WpCarRate {
+  wpCarId  Int      @map("wp_car_id")
+  days     Int
+  cost     Decimal  @db.Decimal(12, 2)
+  syncedAt DateTime @default(now()) @updatedAt @map("synced_at")
+
+  @@id([wpCarId, days])
+  @@map("wp_car_rates")
+}
+
 /// Catálogo de nombres de método de pago vistos en VikRentCar (`orders.idpayment`,
 /// ej. "Stripe", "Transferencia de Banco"). Se completa solo, a medida que el sync
 /// ve nombres reales en las reservas, y desde el plugin v1.8.0 también con la
