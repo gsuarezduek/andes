@@ -37,6 +37,7 @@ export function CashExportButton({
   periodLabel,
   initialAccountIds,
   initialCategoryId,
+  buttonClassName,
 }: {
   incomes: CashMovementRow[];
   expenses: CashMovementRow[];
@@ -46,6 +47,8 @@ export function CashExportButton({
   periodLabel: string;
   initialAccountIds: string[];
   initialCategoryId: string;
+  /** Forma del botón (v215: chip en la fila de filtros de Movimientos). */
+  buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [accountIds, setAccountIds] = useState<string[]>([]);
@@ -70,7 +73,7 @@ export function CashExportButton({
 
   return (
     <>
-      <button type="button" onClick={openModal} className={buttonClass("secondary", "h-11")}>
+      <button type="button" onClick={openModal} className={buttonClassName ?? buttonClass("secondary", "h-11")}>
         Exportar CSV
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Exportar CSV" className="max-w-md">

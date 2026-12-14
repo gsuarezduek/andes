@@ -12,7 +12,7 @@ import { ChevronRightIcon } from "@/components/ui/icons";
 import { CurrencyToggle } from "@/components/cash/currency-toggle";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import { formatMoney } from "@/lib/contract";
-import { formatDate, formatDateTime } from "@/lib/datetime";
+import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
 import { updateCashMovement, deleteCashMovement, requestCashMovementDeletion } from "@/app/(app)/caja/actions";
 import { useCashViewer } from "@/components/cash/cash-viewer-context";
 import { ChangeRequestBox } from "@/components/cash/change-request-box";
@@ -48,11 +48,14 @@ export function MovementRow({
   tone,
   paymentMethods,
   expenseCategories,
+  timeOnly = false,
 }: {
   movement: CashMovementRowData;
   tone: "emerald" | "red";
   paymentMethods: PaymentMethodOption[];
   expenseCategories: ExpenseCategoryOption[];
+  /** Solo la hora (v215): dentro de una lista agrupada por día, la fecha ya está en el título. */
+  timeOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const amountToneClass = tone === "emerald" ? "text-emerald-600" : "text-red-600";
@@ -68,7 +71,7 @@ export function MovementRow({
             </span>
           )}
           <p className="mt-0.5 truncate text-xs text-foreground/50">
-            {movement.paymentMethodName} · {formatDateTime(movement.createdAt)}
+            {movement.paymentMethodName} · {timeOnly ? formatTime(movement.createdAt) : formatDateTime(movement.createdAt)}
           </p>
           {movement.debitDate && <DebitBadge movement={movement} />}
         </div>

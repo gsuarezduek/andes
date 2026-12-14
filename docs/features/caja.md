@@ -246,3 +246,13 @@ Segunda entrega del rediseño de Caja. Antes eran 7 pestañas chicas: a 375px Sa
 - **La pestaña queda en la URL** (`?tab=&sub=`, con `replaceState`): sobrevive a recargar y al Atrás. Los links viejos siguen andando (`?tab=garantias` → Pendientes › Garantías, `?tab=asociados`, Cheques).
 - Las páginas de detalle (proveedor, asociado, cuenta, Caja fuerte, Cheques) usan la misma barra con la sub-pestaña marcada (`CajaSectionNav`).
 - Subtítulo de Caja actualizado. Sin migración. tsc, lint, 1796 tests y build en verde; verificado con Playwright a 375px y 1280px (admin y empleado: el empleado ve 3 pestañas y Cuentas ctes. sin Asociados).
+
+## v215 — Caja: lista de movimientos por día, filtros en chips y «+» flotante
+
+Tercera y última entrega del rediseño de Caja.
+- **Una sola lista agrupada por día** («Hoy», «Ayer», «Jueves 10 de diciembre»; `groupMovementsByDay`/`dayHeading` en `src/lib/cash-day-groups.ts`, testeados), con lo que entró y salió cada día por moneda y arriba **Todos / Ingresos / Egresos** con la cantidad. Antes eran dos columnas que en el celular quedaban una abajo de la otra. Dentro de un día cada fila muestra solo la hora (`MovementRow timeOnly`).
+- **Empleado**: sus ingresos también por día, pero **sin totales** (regla del dueño: un empleado ve cada ingreso, no cuánto entró).
+- **Filtros en chips** en una fila: período (`<select>` nativo con forma de chip; el rango usa `DateField` en vez de `type="date"`), cuentas (mismo desplegable con casillas, variante chip), categoría de egresos, «Limpiar» y Exportar CSV (`filterChipClass`).
+- **Franja de totales** compacta en lugar de tres tarjetas: la del período o, con un filtro puesto, la de lo filtrado (Neto / Total entregado como antes); pesos y dólares nunca se suman.
+- **«+» flotante** en el celular cuando los botones «+ Ingreso / + Egreso» quedan fuera de la pantalla (abre el alta como ingreso; se cambia adentro).
+- Sin migración. tsc, lint, 1801 tests y build en verde; verificado con Playwright a 375px y 1280px (admin y empleado, claro y oscuro) con movimientos de varios días (datos de prueba borrados).

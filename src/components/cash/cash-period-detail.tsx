@@ -2,7 +2,6 @@ import { formatMoney } from "@/lib/contract";
 import { formatDateTime } from "@/lib/datetime";
 import { SectionTitle } from "@/components/ui/section-title";
 import { CashMovementsBoard, type PaymentMethodOption, type ExpenseCategoryOption } from "./cash-movements-board";
-import { CurrencyTotalsDisplay } from "./currency-totals-display";
 import type {
   CashPeriodDetail as CashPeriodDetailData,
   CashOffsetRow,
@@ -27,23 +26,7 @@ export function CashPeriodDetail({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">{data.periodLabel}</h2>
-
-      <div className="grid grid-cols-3 gap-3 text-center">
-        <div className="rounded-lg border border-foreground/10 p-3">
-          <p className="text-xs text-foreground/50">Ingresos</p>
-          <CurrencyTotalsDisplay totals={data.totalIncome} toneClass="text-emerald-600" />
-        </div>
-        <div className="rounded-lg border border-foreground/10 p-3">
-          <p className="text-xs text-foreground/50">Egresos</p>
-          <CurrencyTotalsDisplay totals={data.totalExpense} toneClass="text-red-600" />
-        </div>
-        <div className="rounded-lg border border-foreground/10 p-3">
-          <p className="text-xs text-foreground/50">Neto</p>
-          <CurrencyTotalsDisplay totals={data.net} />
-        </div>
-      </div>
-
+      {/* Período y totales van en la fila de filtros y la franja del tablero (v215). */}
       <CashMovementsBoard
         incomes={data.incomes}
         expenses={data.expenses}
@@ -52,6 +35,7 @@ export function CashPeriodDetail({
         expenseCategories={expenseCategories}
         period={period}
         periodLabel={data.periodLabel}
+        periodTotals={{ income: data.totalIncome, expense: data.totalExpense, net: data.net }}
       />
 
       <DeletedSection deleted={deleted} />

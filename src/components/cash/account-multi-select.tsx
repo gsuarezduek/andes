@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { groupSubaccounts } from "@/lib/subaccount-order";
 import type { PaymentMethodOption } from "./cash-movements-board";
+import { filterChipClass } from "./filter-chip";
 
 const GROUPS = [
   { ownership: "own", label: "Propias" },
@@ -86,10 +87,13 @@ export function AccountMultiSelect({
   paymentMethods,
   value,
   onChange,
+  variant = "field",
 }: {
   paymentMethods: PaymentMethodOption[];
   value: string[];
   onChange: (ids: string[]) => void;
+  /** `chip` (v215): sin título, con forma de chip, en la fila de filtros de Movimientos. */
+  variant?: "field" | "chip";
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -112,15 +116,20 @@ export function AccountMultiSelect({
 
   return (
     <div ref={ref} className="relative flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-foreground/80">Cuentas</span>
+      {variant === "field" && <span className="text-sm font-medium text-foreground/80">Cuentas</span>}
       <button
         type="button"
         aria-haspopup="true"
         aria-expanded={open}
+        aria-label={variant === "chip" ? "Cuentas" : undefined}
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-11 w-56 items-center justify-between gap-2 rounded-lg border bg-transparent px-3 text-left text-sm outline-none focus:border-foreground/40 ${
-          value.length > 0 ? "border-foreground/40 font-medium" : "border-foreground/15"
-        }`}
+        className={
+          variant === "chip"
+            ? filterChipClass(value.length > 0, "max-w-52")
+            : `flex h-11 w-56 items-center justify-between gap-2 rounded-lg border bg-transparent px-3 text-left text-sm outline-none focus:border-foreground/40 ${
+                value.length > 0 ? "border-foreground/40 font-medium" : "border-foreground/15"
+              }`
+        }
       >
         <span className="truncate">{accountSelectionLabel(value, paymentMethods)}</span>
         <span aria-hidden className="text-foreground/40">

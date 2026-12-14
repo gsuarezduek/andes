@@ -1,18 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { DateField } from "@/components/ui/fields";
 import { CASH_PERIOD_OPTIONS, type CashPeriod } from "@/lib/cash-period";
 import { formatDateInput } from "@/lib/datetime";
+import { filterChipClass } from "./filter-chip";
 
 type PeriodKind = CashPeriod["kind"];
 
 /**
- * Filtro de fecha de Caja (admin): Hoy / Esta semana / Este mes / rango de
- * fechas. Reemplaza la vieja navegación por mes — cada cambio navega
- * (`router.push`) para que el server traiga los movimientos de ese rango.
- * Al elegir "Rango de fechas" navega directo a hoy–hoy como valor inicial, y
- * los dos `<input type="date">` que aparecen al lado dejan ajustar el rango
- * (un solo día es el caso particular "desde" === "hasta").
+ * Filtro de fecha de Caja: Hoy / Esta semana / Este mes / Mes anterior /
+ * rango de fechas, como chip (v215: un `<select>` nativo con forma de chip,
+ * que en el celular abre la rueda del sistema). Cada cambio navega para que
+ * el server traiga los movimientos de ese rango. Con «Rango de fechas»
+ * aparecen dos fechas tipeables (`DateField`) abajo; cada una navega recién
+ * cuando está completa.
  */
 export function CashPeriodPicker({ period }: { period: CashPeriod }) {
   const router = useRouter();
@@ -26,15 +28,18 @@ export function CashPeriodPicker({ period }: { period: CashPeriod }) {
   }
 
   function updateRange(nextFrom: string, nextTo: string) {
+    // DateField avisa también mientras se tipea (con el valor anterior): solo un cambio real navega.
+    if (!nextFrom || !nextTo || (nextFrom === from && nextTo === to)) return;
     router.push(`/caja?period=date&from=${nextFrom}&to=${nextTo}`);
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       <select
+        aria-label="Período"
         value={period.kind}
         onChange={(e) => goTo(e.target.value as PeriodKind)}
-        className="h-11 rounded-lg border border-foreground/15 bg-transparent px-3 text-sm outline-none focus:border-foreground/40"
+        className={filterChipClass(period.kind !== "today")}
       >
         {CASH_PERIOD_OPTIONS.map((o) => (
           <option key={o.value} value={o.value}>
@@ -43,22 +48,17 @@ export function CashPeriodPicker({ period }: { period: CashPeriod }) {
         ))}
       </select>
       {period.kind === "date" && (
-        <div className="flex items-center gap-1.5">
-          <input
-            type="date"
+        <div className="grid w-full grid-cols-2 gap-2">
+          <DateField
+            key={`from-${from}`}
+            id="cashPeriodFrom"
+            label="Desde"
             value={from}
-            onChange={(e) => e.target.value && updateRange(e.target.value, to)}
-            className="h-11 rounded-lg border border-foreground/15 bg-transparent px-3 text-sm outline-none focus:border-foreground/40"
+            onChange={(v) => updateRange(v, to)}
           />
-          <span className="text-sm text-foreground/50">a</span>
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => e.target.value && updateRange(from, e.target.value)}
-            className="h-11 rounded-lg border border-foreground/15 bg-transparent px-3 text-sm outline-none focus:border-foreground/40"
-          />
+          <DateField key={`to-${to}`} id="cashPeriodTo" label="Hasta" value={to} onChange={(v) => updateRange(from, v)} />
         </div>
       )}
-    </div>
+    </>
   );
 }

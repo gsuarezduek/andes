@@ -126,8 +126,9 @@ export default async function CajaPage({
     canSeeFinanceOnly,
   );
 
+  // pb-20 en el celular: que el «+» flotante (v215) no tape lo último de la lista.
   const movimientos = (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 pb-20 md:pb-0">
       <CashMovementSearch
         index={await getCashSearchIndex(isAdmin, canSeeFinanceOnly)}
         paymentMethods={paymentMethods}

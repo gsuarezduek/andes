@@ -2,16 +2,18 @@
 
 import { useState } from "react";
 import type { PaymentMethodOwnership } from "@prisma/client";
-import { SectionTitle } from "@/components/ui/section-title";
 import { MovementRow } from "./movement-row";
 import { movementRowKey } from "./movement-row-key";
 import { CashPeriodPicker } from "./cash-period-picker";
-import { CurrencyTotalsDisplay } from "./currency-totals-display";
 import { CashExportButton } from "./cash-export-button";
 import { AccountMultiSelect } from "./account-multi-select";
 import { OffsetMovementsSection } from "./offset-movements-section";
 import { NO_CATEGORY, expandAccountIds, filterCashMovements } from "@/lib/cash-movement-filter";
-import { sumByCurrency } from "@/lib/currency";
+import { sumByCurrency, type CurrencyTotals } from "@/lib/currency";
+import { dayHeading, groupMovementsByDay } from "@/lib/cash-day-groups";
+import { formatMoney } from "@/lib/contract";
+import { formatDateInput } from "@/lib/datetime";
+import { filterChipClass } from "./filter-chip";
 import type { CashMovementRow, CashOffsetRow } from "@/lib/cash";
 import type { CashPeriod } from "@/lib/cash-period";
 
@@ -24,12 +26,19 @@ export type PaymentMethodOption = {
 };
 export type ExpenseCategoryOption = { id: string; name: string };
 
+type KindFilter = "all" | "income" | "expense";
+
 /**
- * Ingresos y egresos del período, con un filtro por cuenta (una o varias,
- * achicado a la izquierda) y el selector de fecha (Hoy/Semana/Mes/fecha
- * puntual, a la derecha) en la misma fila. El filtro de cuenta es
- * client-side sobre los datos ya traídos para el período; el de fecha
- * navega y trae datos nuevos del server (ver CashPeriodPicker).
+ * Movimientos del período (v215): una sola lista agrupada por día («Hoy»,
+ * «Ayer», «Jueves 10 de diciembre»), con lo que entró y salió cada día, y
+ * arriba Todos / Ingresos / Egresos. Antes eran dos columnas que en el
+ * celular quedaban una abajo de la otra: para ver los egresos había que
+ * bajar todos los ingresos.
+ *
+ * Filtros en chips en una sola fila: período (navega y trae datos nuevos),
+ * cuentas (una o varias, client-side) y categoría (egresos, client-side), y
+ * Exportar CSV. La franja de totales muestra lo del período o, con un filtro
+ * puesto, lo filtrado; pesos y dólares nunca se suman.
  */
 export function CashMovementsBoard({
   incomes,
@@ -39,6 +48,7 @@ export function CashMovementsBoard({
   expenseCategories,
   period,
   periodLabel,
+  periodTotals,
 }: {
   incomes: CashMovementRow[];
   expenses: CashMovementRow[];
@@ -48,22 +58,20 @@ export function CashMovementsBoard({
   expenseCategories: ExpenseCategoryOption[];
   period: CashPeriod;
   periodLabel: string;
+  /** Totales del período calculados en el servidor (sin filtros). */
+  periodTotals: { income: CurrencyTotals; expense: CurrencyTotals; net: CurrencyTotals };
 }) {
   const [accountIds, setAccountIds] = useState<string[]>([]);
-  // "" = todas, NO_CATEGORY = egresos sin categoría cargada.
   const [categoryId, setCategoryId] = useState("");
+  const [kind, setKind] = useState<KindFilter>("all");
+  const [todayKey] = useState(() => formatDateInput(new Date()));
 
-  // Elegir una cuenta principal (ver `PaymentMethod.parentId`) suma también
-  // sus subcuentas — misma entidad. Mismo filtro que usa el export CSV
-  // (`cash-movement-filter.ts`).
   const expandedIds = expandAccountIds(accountIds, paymentMethods);
   const { incomes: filteredIncomes, expenses: filteredExpenses } = filterCashMovements(
     { incomes, expenses },
     { accountIds: expandedIds, categoryId },
   );
   const selectedAccounts = paymentMethods.filter((m) => accountIds.includes(m.id));
-  // Con filtro de cuenta, una compensación aparece si toca cualquiera de sus
-  // dos cuentas. Con filtro de categoría no aplica (no son egresos): se ocultan.
   const filteredOffsets = categoryId
     ? []
     : expandedIds.length
@@ -71,30 +79,48 @@ export function CashMovementsBoard({
           (o) => expandedIds.includes(o.payee?.id ?? "") || expandedIds.includes(o.creditor?.id ?? ""),
         )
       : offsets;
-  // Subcuentas que entran solas por haber marcado su principal.
   const selectedSubaccounts = paymentMethods.filter((m) => expandedIds.includes(m.id) && !accountIds.includes(m.id));
+  const filtered = accountIds.length > 0 || categoryId !== "";
+
+  const visible = [
+    ...(kind === "expense" ? [] : filteredIncomes),
+    ...(kind === "income" ? [] : filteredExpenses),
+  ];
+  const groups = groupMovementsByDay(visible);
+  const categoryName =
+    categoryId === NO_CATEGORY ? "Sin categoría" : expenseCategories.find((c) => c.id === categoryId)?.name;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <AccountMultiSelect paymentMethods={paymentMethods} value={accountIds} onChange={setAccountIds} />
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-foreground/80">Categoría (egresos)</span>
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="h-11 w-48 rounded-lg border border-foreground/15 bg-transparent px-3 text-sm outline-none focus:border-foreground/40"
-          >
-            <option value="">Todas las categorías</option>
-            {expenseCategories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-            <option value={NO_CATEGORY}>Sin categoría</option>
-          </select>
-        </label>
+      <div className="flex flex-wrap items-center gap-2">
         <CashPeriodPicker period={period} />
+        <AccountMultiSelect paymentMethods={paymentMethods} value={accountIds} onChange={setAccountIds} variant="chip" />
+        <select
+          aria-label="Categoría de egresos"
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+          className={filterChipClass(categoryId !== "", "max-w-52")}
+        >
+          <option value="">Todas las categorías</option>
+          {expenseCategories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+          <option value={NO_CATEGORY}>Sin categoría</option>
+        </select>
+        {filtered && (
+          <button
+            type="button"
+            onClick={() => {
+              setAccountIds([]);
+              setCategoryId("");
+            }}
+            className="h-10 px-2 text-sm font-medium text-foreground/60 underline underline-offset-2"
+          >
+            Limpiar
+          </button>
+        )}
         <div className="ml-auto">
           <CashExportButton
             incomes={incomes}
@@ -105,6 +131,7 @@ export function CashMovementsBoard({
             periodLabel={periodLabel}
             initialAccountIds={accountIds}
             initialCategoryId={categoryId}
+            buttonClassName={filterChipClass(false)}
           />
         </div>
       </div>
@@ -116,112 +143,158 @@ export function CashMovementsBoard({
         </p>
       )}
 
-      {selectedAccounts.length > 0 &&
-        (() => {
-          const incomeTotals = sumByCurrency(filteredIncomes);
-          const expenseTotals = sumByCurrency(filteredExpenses);
-          const label =
-            selectedAccounts.length === 1 ? selectedAccounts[0].name : `${selectedAccounts.length} cuentas`;
-          // Para cuentas ajenas (asociado/proveedor), "Ingreso − Egreso" no
-          // significa nada — no es plata que entra/sale de una cuenta
-          // nuestra. Lo que importa ahí es cuánto le llegó en total, sea
-          // porque el cliente le pagó directo (Ingreso) o porque se le pagó
-          // (Egreso): las dos formas terminan en sus manos igual. Mezclando
-          // propias y ajenas ninguna de las dos cuentas tiene sentido, así
-          // que esa tarjeta no se muestra.
-          const allThirdParty = selectedAccounts.every((m) => m.ownership !== "own");
-          const allOwn = selectedAccounts.every((m) => m.ownership === "own");
-          const thirdLabel = allThirdParty ? "Total entregado" : "Neto";
-          const thirdTotals = allThirdParty
-            ? { ars: incomeTotals.ars + expenseTotals.ars, usd: incomeTotals.usd + expenseTotals.usd }
-            : { ars: incomeTotals.ars - expenseTotals.ars, usd: incomeTotals.usd - expenseTotals.usd };
-          const showThird = allOwn || allThirdParty;
-          return (
-            <div className={`grid gap-3 text-center ${showThird ? "grid-cols-3" : "grid-cols-2"}`}>
-              <div className="rounded-lg border border-foreground/10 p-3">
-                <p className="text-xs text-foreground/50">Ingresos · {label}</p>
-                <CurrencyTotalsDisplay totals={incomeTotals} toneClass="text-emerald-600" />
-              </div>
-              <div className="rounded-lg border border-foreground/10 p-3">
-                <p className="text-xs text-foreground/50">Egresos · {label}</p>
-                <CurrencyTotalsDisplay totals={expenseTotals} toneClass="text-red-600" />
-              </div>
-              {showThird && (
-                <div className="rounded-lg border border-foreground/10 p-3">
-                  <p className="text-xs text-foreground/50">
-                    {thirdLabel} · {label}
-                  </p>
-                  <CurrencyTotalsDisplay totals={thirdTotals} />
-                </div>
-              )}
-            </div>
-          );
-        })()}
+      <TotalsStrip
+        caption={
+          !filtered
+            ? periodLabel
+            : [
+                selectedAccounts.length === 1
+                  ? selectedAccounts[0].name
+                  : selectedAccounts.length > 1
+                    ? `${selectedAccounts.length} cuentas`
+                    : null,
+                categoryName ? `Categoría: ${categoryName}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+        }
+        {...stripTotals(filtered, periodTotals, filteredIncomes, filteredExpenses, selectedAccounts)}
+      />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <MovementColumn
-          title={`Ingresos (${filteredIncomes.length})`}
-          rows={filteredIncomes}
-          tone="emerald"
-          paymentMethods={paymentMethods}
-          expenseCategories={expenseCategories}
-        />
-        <MovementColumn
-          title={`Egresos (${filteredExpenses.length})`}
-          rows={filteredExpenses}
-          tone="red"
-          paymentMethods={paymentMethods}
-          expenseCategories={expenseCategories}
-          totals={categoryId ? sumByCurrency(filteredExpenses) : undefined}
-        />
+      <div role="group" aria-label="Tipo de movimiento" className="grid grid-cols-3 rounded-xl bg-foreground/5 p-1">
+        {(
+          [
+            ["all", "Todos", filteredIncomes.length + filteredExpenses.length],
+            ["income", "Ingresos", filteredIncomes.length],
+            ["expense", "Egresos", filteredExpenses.length],
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={kind === key}
+            onClick={() => setKind(key)}
+            className={`h-9 rounded-lg text-sm font-medium transition-colors ${
+              kind === key ? "bg-background text-foreground shadow-sm" : "text-foreground/60"
+            }`}
+          >
+            {label} <span className="text-foreground/45">{count}</span>
+          </button>
+        ))}
       </div>
+
+      {groups.length === 0 ? (
+        <p className="rounded-xl border border-foreground/10 px-4 py-6 text-center text-sm text-foreground/50">
+          {filtered ? "Ningún movimiento con estos filtros." : "Sin movimientos en este período."}
+        </p>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {groups.map((g) => (
+            <section key={g.dayKey} className="flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-3 border-b border-foreground/10 pb-1.5">
+                <h3 className="text-sm font-semibold">{dayHeading(g.dayKey, todayKey)}</h3>
+                <DayTotals income={g.income} expense={g.expense} />
+              </div>
+              <ul className="flex flex-col gap-2">
+                {g.rows.map((r) => (
+                  <MovementRow
+                    key={movementRowKey(r)}
+                    movement={r}
+                    tone={r.type === "income" ? "emerald" : "red"}
+                    paymentMethods={paymentMethods}
+                    expenseCategories={expenseCategories}
+                    timeOnly
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
 
       <OffsetMovementsSection offsets={filteredOffsets} />
     </div>
   );
 }
 
-function MovementColumn({
-  title,
-  rows,
-  tone,
-  paymentMethods,
-  expenseCategories,
-  totals,
+/**
+ * Totales de la franja. Sin filtros, los del período (servidor). Con
+ * cuentas elegidas: si son todas ajenas, el tercero es «Total entregado»
+ * (lo que pasó por ellas); si son todas propias, «Neto»; mezcladas, sin
+ * tercero. Con solo categoría, solo los egresos de la categoría.
+ */
+function stripTotals(
+  filtered: boolean,
+  periodTotals: { income: CurrencyTotals; expense: CurrencyTotals; net: CurrencyTotals },
+  incomes: CashMovementRow[],
+  expenses: CashMovementRow[],
+  selectedAccounts: PaymentMethodOption[],
+): { income?: CurrencyTotals; expense: CurrencyTotals; third?: { label: string; totals: CurrencyTotals } } {
+  if (!filtered) {
+    return { income: periodTotals.income, expense: periodTotals.expense, third: { label: "Neto", totals: periodTotals.net } };
+  }
+  const income = sumByCurrency(incomes);
+  const expense = sumByCurrency(expenses);
+  if (selectedAccounts.length === 0) return { expense };
+  const allThirdParty = selectedAccounts.every((m) => m.ownership !== "own");
+  const allOwn = selectedAccounts.every((m) => m.ownership === "own");
+  if (allThirdParty) {
+    return { income, expense, third: { label: "Total entregado", totals: { ars: income.ars + expense.ars, usd: income.usd + expense.usd } } };
+  }
+  if (allOwn) {
+    return { income, expense, third: { label: "Neto", totals: { ars: income.ars - expense.ars, usd: income.usd - expense.usd } } };
+  }
+  return { income, expense };
+}
+
+function TotalsStrip({
+  caption,
+  income,
+  expense,
+  third,
 }: {
-  title: string;
-  rows: CashMovementRow[];
-  tone: "emerald" | "red";
-  paymentMethods: PaymentMethodOption[];
-  expenseCategories: ExpenseCategoryOption[];
-  totals?: { ars: number; usd: number };
+  caption: string;
+  income?: CurrencyTotals;
+  expense: CurrencyTotals;
+  third?: { label: string; totals: CurrencyTotals };
 }) {
+  const cells: { label: string; totals: CurrencyTotals; tone: string }[] = [
+    ...(income ? [{ label: "Ingresos", totals: income, tone: "text-emerald-600 dark:text-emerald-400" }] : []),
+    { label: "Egresos", totals: expense, tone: "text-red-600 dark:text-red-400" },
+    ...(third ? [{ label: third.label, totals: third.totals, tone: "" }] : []),
+  ];
   return (
-    <section className="flex flex-col gap-2">
-      <SectionTitle>{title}</SectionTitle>
-      {totals && (
-        <div className="rounded-lg border border-foreground/10 p-3 text-center">
-          <p className="text-xs text-foreground/50">Total de la categoría</p>
-          <CurrencyTotalsDisplay totals={totals} toneClass="text-red-600" />
-        </div>
-      )}
-      {rows.length === 0 ? (
-        <p className="rounded-lg border border-foreground/10 px-3 py-2 text-sm text-foreground/50">
-          Sin movimientos.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {rows.map((r) => (
-            <MovementRow
-              key={movementRowKey(r)}
-              movement={r}
-              tone={tone}
-              paymentMethods={paymentMethods}
-              expenseCategories={expenseCategories}
-            />
-          ))}
-        </ul>
-      )}
-    </section>
+    <div className="rounded-xl border border-foreground/10 px-3 py-2.5">
+      <p className="mb-1.5 truncate text-xs text-foreground/50">{caption}</p>
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
+        {cells.map((c) => (
+          <div key={c.label} className="min-w-0">
+            <p className="text-xs text-foreground/50">{c.label}</p>
+            <p className={`truncate text-base font-semibold tabular-nums ${c.tone}`}>{formatMoney(c.totals.ars, "ars")}</p>
+            {c.totals.usd !== 0 && (
+              <p className={`truncate text-xs font-medium tabular-nums ${c.tone}`}>{formatMoney(c.totals.usd, "usd")}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Lo que entró y salió un día, por moneda: «+$ 150.000 −$ 2.500». */
+function DayTotals({ income, expense }: { income: CurrencyTotals; expense: CurrencyTotals }) {
+  const parts: { text: string; tone: string }[] = [];
+  for (const currency of ["ars", "usd"] as const) {
+    if (income[currency]) parts.push({ text: `+${formatMoney(income[currency], currency)}`, tone: "text-emerald-600 dark:text-emerald-400" });
+    if (expense[currency]) parts.push({ text: `−${formatMoney(expense[currency], currency)}`, tone: "text-red-600 dark:text-red-400" });
+  }
+  return (
+    <p className="flex flex-wrap justify-end gap-x-2 text-xs font-medium tabular-nums">
+      {parts.map((p) => (
+        <span key={p.text} className={p.tone}>
+          {p.text}
+        </span>
+      ))}
+    </p>
   );
 }

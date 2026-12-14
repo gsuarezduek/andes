@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import type { PaymentMethodOwnership } from "@prisma/client";
 import { SectionTitle } from "@/components/ui/section-title";
 import { CashPeriodPicker } from "./cash-period-picker";
@@ -5,6 +8,8 @@ import { MovementRow } from "./movement-row";
 import { movementRowKey } from "./movement-row-key";
 import type { CashMovementRow } from "@/lib/cash";
 import type { CashPeriod } from "@/lib/cash-period";
+import { dayHeading, groupMovementsByDay } from "@/lib/cash-day-groups";
+import { formatDateInput } from "@/lib/datetime";
 
 type PaymentMethodOption = { id: string; name: string; requiresNote?: boolean; ownership: PaymentMethodOwnership };
 type ExpenseCategoryOption = { id: string; name: string };
@@ -29,29 +34,40 @@ export function IncomesBoard({
   paymentMethods: PaymentMethodOption[];
   expenseCategories: ExpenseCategoryOption[];
 }) {
+  const [todayKey] = useState(() => formatDateInput(new Date()));
+  // Agrupados por día como la vista admin (v215), pero sin el total de cada día.
+  const groups = groupMovementsByDay(incomes);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle>Ingresos</SectionTitle>
         <CashPeriodPicker period={period} />
       </div>
 
-      {incomes.length === 0 ? (
-        <p className="rounded-lg border border-foreground/10 px-3 py-2 text-sm text-foreground/50">
+      {groups.length === 0 ? (
+        <p className="rounded-xl border border-foreground/10 px-4 py-6 text-center text-sm text-foreground/50">
           Sin ingresos en este período.
         </p>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {incomes.map((r) => (
-            <MovementRow
-              key={movementRowKey(r)}
-              movement={r}
-              tone="emerald"
-              paymentMethods={paymentMethods}
-              expenseCategories={expenseCategories}
-            />
+        <div className="flex flex-col gap-5">
+          {groups.map((g) => (
+            <section key={g.dayKey} className="flex flex-col gap-2">
+              <h3 className="border-b border-foreground/10 pb-1.5 text-sm font-semibold">{dayHeading(g.dayKey, todayKey)}</h3>
+              <ul className="flex flex-col gap-2">
+                {g.rows.map((r) => (
+                  <MovementRow
+                    key={movementRowKey(r)}
+                    movement={r}
+                    tone="emerald"
+                    paymentMethods={paymentMethods}
+                    expenseCategories={expenseCategories}
+                    timeOnly
+                  />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

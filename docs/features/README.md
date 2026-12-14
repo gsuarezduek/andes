@@ -252,4 +252,5 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v212 — Caja → +Ingreso con reserva de auto se carga como pago de la reserva (baja el saldo) y ofrece el 10% en efectivo | [caja](caja.md) |
 | v213 — Caja: alta de movimientos en una ventana, Ingreso/Egreso adentro, monto grande con miles, cuentas más usadas y opciones como chips; los errores ya no se tapan ni borran lo cargado | [caja](caja.md) |
 | v214 — Caja en cuatro pestañas (Movimientos · Pendientes con su número · Cuentas ctes. · Saldos) con sub-pestañas; la pestaña queda en la URL y los links viejos siguen andando | [caja](caja.md) |
+| v215 — Caja: movimientos en una sola lista por día (Todos/Ingresos/Egresos), filtros en chips, franja de totales y «+» flotante en el celular | [caja](caja.md) |
 | v216 — Los cambios de Andes a una reserva de la web (fechas, auto elegido por un empleado, total, cancelación con casilla) llegan a la orden de VikRentCar (andes-sync 1.15.0) | [sync-vikrentcar](sync-vikrentcar.md) |
