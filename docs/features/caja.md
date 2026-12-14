@@ -263,4 +263,4 @@ Pedido del dueño: en la vista de empleado de Caja → Movimientos no se veían 
 - Arriba de la lista, un selector «Ingresos N | Mis movimientos N» (mismo estilo que el Todos/Ingresos/Egresos del admin) en vez de dos listas una abajo de la otra. La vista queda en la URL (`?view=mine`).
 - «Ingresos»: selector de período y lista agrupada por día, sin totales. «Mis movimientos»: ingresos y egresos que cargó en el mes.
 - `MovementDayList` (`src/components/cash/movement-day-list.tsx`) es la lista agrupada por día de v215, ahora compartida con el admin (que muestra los totales por día). `EmployeeMovementsBoard` reemplaza a `IncomesBoard` y `CashOwnList` (borrados).
-- tsc, lint, 1801 tests y build en verde; verificado con Playwright a 375px como empleado (claro y oscuro) y que el admin no cambió, contra la base local (datos de prueba borrados). Sin migración.
+- tsc, lint, 1801 tests y build en verde; verificado con Playwright a 375px como empleado (claro y oscuro) y que el admin no cambió, contra la base local (datos de prueba borrados). Sin migración. **Desplegado en Railway el 13/12/2026** (commit `15afbd9`). No se probó en producción ni en un celular real.
