@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ChangeEvent, type ReactNode, type WheelEvent } from "react";
+import { useState, type ChangeEvent, type MouseEvent, type ReactNode, type WheelEvent } from "react";
+import { CalendarIcon } from "@/components/ui/icons";
 import { digitsToDisplay, digitsToIso, isoToDigits } from "@/lib/date-mask";
 import type { ComponentProps } from "react";
 
@@ -147,20 +148,54 @@ export function DateField({
     onChange(digitsToIso(newDigits) ?? (newDigits.length === 0 ? "" : value));
   }
 
+  // Calendario: un `<input type="date">` nativo invisible encima del ícono.
+  // En el celular, tocarlo abre el selector del sistema; en la compu,
+  // `showPicker()` abre el calendario (un click sobre el input no alcanza).
+  // El campo de texto sigue siendo tipeable (por eso no es el input nativo).
+  function handlePickerChange(e: ChangeEvent<HTMLInputElement>) {
+    const iso = e.target.value;
+    setDigits(isoToDigits(iso));
+    onChange(iso);
+  }
+
+  function openPicker(e: MouseEvent<HTMLInputElement>) {
+    try {
+      e.currentTarget.showPicker();
+    } catch {
+      // Navegador sin showPicker o selector ya abierto: queda el comportamiento nativo.
+    }
+  }
+
+  const pickerValue = digitsToIso(digits) ?? "";
+
   return (
     <FieldShell label={label} htmlFor={id} hint={hint} error={error}>
-      <input
-        id={id}
-        name={id}
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        placeholder="DD/MM/AAAA"
-        aria-invalid={error ? true : undefined}
-        className={`${inputBase} ${error ? inputErrorClass : ""} ${className}`}
-        value={digitsToDisplay(digits)}
-        onChange={handleChange}
-      />
+      <div className="relative">
+        <input
+          id={id}
+          name={id}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="DD/MM/AAAA"
+          aria-invalid={error ? true : undefined}
+          className={`${inputBase} pr-10 ${error ? inputErrorClass : ""} ${className}`}
+          value={digitsToDisplay(digits)}
+          onChange={handleChange}
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-center text-foreground/50">
+          <CalendarIcon />
+        </span>
+        <input
+          type="date"
+          tabIndex={-1}
+          aria-label={`${label}: elegir en el calendario`}
+          className="absolute inset-y-0 right-0 w-10 cursor-pointer opacity-0"
+          value={pickerValue}
+          onChange={handlePickerChange}
+          onClick={openPicker}
+        />
+      </div>
     </FieldShell>
   );
 }

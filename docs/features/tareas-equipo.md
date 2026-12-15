@@ -109,3 +109,10 @@ Pedido del dueño: que la línea simplificada de alta muestre «Va a agenda», p
 - **Decisiones del dueño:** cualquiera cambia el estado; una devolución nueva (o el motivo de un bloqueo) suma al contador de Tareas del menú del creador y del asignado, menos de quien la escribió (`TaskCommentNotice`), y aparece en «Devoluciones nuevas» arriba de /tasks hasta que cierran la tarea; una terminada no se reabre desde el menú (sigue el «Deshacer» de 10 min).
 - **API:** `list_tasks` con `status` `open` por defecto, cada estado por separado y las últimas devoluciones (ver `api-mcp.md`).
 - Migración `20261214180000_task_states_and_comments`, aplicada solo en local (con `db execute`: la base local no tiene historial de migraciones). Tests nuevos en `task-status.test.ts` y `tasks.test.ts`; lógica de servidor probada contra la base local (completar desde en proceso, deshacer, copias de un aviso, avisos, borrado en cascada) y recorrido con Playwright a 375 px como empleado y admin, en claro y oscuro. **Desplegado** el 2026-12-15 (9820ef6, migración aplicada en Railway). Falta probarlo en un celular real.
+
+## v232 — Calendario en los campos de fecha
+
+- **Pedido del dueño:** al elegir la fecha de una tarea no aparecía el calendario y había que escribirla a mano.
+- `DateField` (`src/components/ui/fields.tsx`) suma un ícono de calendario a la derecha: encima hay un `<input type="date">` invisible que abre el selector del sistema (en la compu, con `showPicker()`). El texto DD/MM/AAAA sigue siendo tipeable con teclado numérico (por eso no se pasa al input nativo, ver v65 en `entrega-devolucion.md`). Lo elegido en el calendario se copia al texto y al revés.
+- Al ser el componente compartido, el calendario aparece en todos los `DateField` (tareas, Caja, permisos, bloqueos, entrega, etc.).
+- Sin migraciones. Probado en local con Playwright a 375 px (elegir en el calendario, tipear). En el modal de tareas el ejemplo «DD/MM/AAAA» se corta un poco por el ancho; las fechas cargadas entran enteras.
