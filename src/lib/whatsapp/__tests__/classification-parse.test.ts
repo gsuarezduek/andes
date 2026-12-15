@@ -59,6 +59,8 @@ describe("parseClassification", () => {
     expect(parseClassification({ source: "repeat_customer", courtesyOnly: true }, TODAY)).toMatchObject({ source: null, courtesyOnly: true });
     expect(parseClassification({ startDate: "2026-12-10", endDate: "2026-12-08" }, TODAY).inquiry.endDate).toBeNull();
     expect(parseClassification(null, TODAY).category).toBeNull();
+    // "Equipo" lo pone solo una persona (v231).
+    expect(parseClassification({ category: "team" }, TODAY).category).toBeNull();
   });
 });
 

@@ -4,7 +4,7 @@ const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     whatsAppConversation: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     whatsAppBotConfig: { findUnique: vi.fn() },
-    whatsAppInquiry: { findMany: vi.fn().mockResolvedValue([]) },
+    whatsAppInquiry: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
     $queryRaw: vi.fn().mockResolvedValue([]),
     rental: { findMany: vi.fn().mockResolvedValue([]) },
   },
@@ -21,6 +21,8 @@ import {
   bulkUpdateConversations,
   closeInactiveConversations,
   autoCloseInactiveConversations,
+  chatAlerts,
+  setCategories,
 } from "@/lib/whatsapp/conversations";
 import { awaitsClient, isMarkedUnread, owesReply } from "@/lib/whatsapp/triage";
 import { isFollowUpStale } from "@/lib/whatsapp/follow-up";
@@ -161,6 +163,18 @@ describe("applyAutoStatus", () => {
     prismaMock.whatsAppConversation.findUnique.mockResolvedValue({ status: "new", statusManual: true });
     expect(await applyAutoStatus("c1", "to_confirm")).toBeNull();
     expect(await applyAutoStatus("c1", "confirmed", { fromRental: true })).toBe("confirmed");
+  });
+
+  it("un chat interno no tiene estado comercial: ninguna regla lo mueve", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue({
+      status: "new",
+      statusManual: false,
+      category: "team",
+      categoryManual: true,
+    });
+    expect(await applyAutoStatus("c1", "quoted")).toBeNull();
+    expect(await applyAutoStatus("c1", "confirmed", { fromRental: true })).toBeNull();
+    expect(prismaMock.whatsAppConversation.updateMany).not.toHaveBeenCalled();
   });
 
   it("con la regla apagada no cambia nada", async () => {
@@ -311,7 +325,15 @@ describe("owesReply / awaitsClient", () => {
     lastOutboundAt: d("2026-12-06T10:00:00Z"),
     handledAt: null,
     archivedAt: null,
+    category: null,
+    categoryManual: false,
   };
+
+  it("chat interno (Equipo o Proveedor elegido a mano): nunca cuenta; Proveedor puesto por la IA sí", () => {
+    expect(owesReply({ ...base, category: "team" as const, categoryManual: true }, now)).toBe(false);
+    expect(owesReply({ ...base, category: "vendor" as const, categoryManual: true }, now)).toBe(false);
+    expect(owesReply({ ...base, category: "vendor" as const }, now)).toBe(true);
+  });
 
   it("lo último lo escribió el cliente hace menos de 30 días: le debemos respuesta", () => {
     expect(owesReply(base, now)).toBe(true);
@@ -360,9 +382,55 @@ describe("owesReply / awaitsClient", () => {
   });
 
   it("sin mensajes de nadie no está en ninguno de los dos", () => {
-    const empty = { lastInboundAt: null, lastOutboundAt: null, handledAt: null, archivedAt: null };
+    const empty = { lastInboundAt: null, lastOutboundAt: null, handledAt: null, archivedAt: null, category: null, categoryManual: false };
     expect(owesReply(empty, now)).toBe(false);
     expect(awaitsClient(empty)).toBe(false);
+  });
+});
+
+describe("chats internos (v231)", () => {
+  const now = d("2026-12-08T12:00:00Z");
+  const conversation = {
+    transferredAt: d("2026-12-08T10:00:00Z"),
+    lastOutboundAt: null,
+    followUpAt: d("2026-12-08T10:00:00Z"),
+    followUpByTeam: true,
+    lastInboundAt: d("2026-12-08T09:00:00Z"),
+    status: "new" as const,
+    urgentAt: d("2026-12-08T10:00:00Z"),
+    urgentDismissedAt: null,
+    alertAt: d("2026-12-08T09:00:00Z"),
+    category: "vendor" as const,
+    categoryManual: true,
+  };
+  const ctx = { now, pickupAt: null, urgentHours: 12, owesReply: true };
+
+  it("Equipo o Proveedor a mano no tiene alertas; Proveedor de la IA conserva las suyas", () => {
+    expect(chatAlerts(conversation, ctx)).toEqual({ transfer: false, followUp: false, urgent: null });
+    expect(chatAlerts({ ...conversation, category: "team" }, ctx)).toEqual({ transfer: false, followUp: false, urgent: null });
+    expect(chatAlerts({ ...conversation, categoryManual: false }, ctx)).toEqual({ transfer: true, followUp: true, urgent: "manual" });
+  });
+
+  it("al marcarlo interno se apagan las alertas guardadas y se borra la consulta abierta", async () => {
+    prismaMock.whatsAppConversation.updateMany.mockReset().mockResolvedValue({ count: 1 });
+    await setCategories(["a"], "team");
+    const calls = prismaMock.whatsAppConversation.updateMany.mock.calls.map((c) => c[0].data);
+    expect(calls[0]).toEqual({ category: "team", categoryManual: true });
+    expect(calls[1]).toEqual({
+      followUpAt: null,
+      followUpByTeam: false,
+      urgentAt: null,
+      alertAt: null,
+      alertTerm: null,
+      transferredAt: null,
+    });
+    expect(prismaMock.whatsAppInquiry.deleteMany).toHaveBeenCalled();
+  });
+
+  it("otro tema a mano no toca las alertas", async () => {
+    prismaMock.whatsAppConversation.updateMany.mockReset().mockResolvedValue({ count: 1 });
+    await setCategories(["a"], "claim");
+    expect(prismaMock.whatsAppConversation.updateMany).toHaveBeenCalledTimes(1);
   });
 });
 

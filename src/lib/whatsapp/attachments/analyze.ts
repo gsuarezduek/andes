@@ -31,6 +31,7 @@ import {
   type AttachmentAnalysis,
 } from "@/lib/whatsapp/attachments/analysis";
 import { compareReceipt, type OwnAccount, type ReceiptExpectation } from "@/lib/whatsapp/attachments/receipt";
+import { isInternalChat } from "@/lib/whatsapp/categories";
 import { applyAutoStatus, autoLinkRentalIfUnambiguous, labelRules, setFollowUp } from "@/lib/whatsapp/conversations";
 
 export const BOT_NOTE_AUTHOR = "Bot de IA";
@@ -267,7 +268,7 @@ async function applyReceiptEffects(conversationId: string, messageId: string, an
   }
   const conversation = await prisma.whatsAppConversation.findUnique({
     where: { id: conversationId },
-    select: { rentalId: true, categoryManual: true },
+    select: { rentalId: true, category: true, categoryManual: true },
   });
   if (conversation?.rentalId) {
     await prisma.rentalNote.create({
@@ -277,6 +278,8 @@ async function applyReceiptEffects(conversationId: string, messageId: string, an
   if (conversation && !conversation.categoryManual) {
     await prisma.whatsAppConversation.update({ where: { id: conversationId }, data: { category: "receipt", courtesyOnly: false } });
   }
+  // Chat interno (v231): queda la nota, pero sin estado ni seguimiento.
+  if (conversation && isInternalChat(conversation)) return;
   await applyAutoStatus(conversationId, "to_confirm");
   await setFollowUp(conversationId, true, true);
 }

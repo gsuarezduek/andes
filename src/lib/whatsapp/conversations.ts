@@ -28,6 +28,7 @@ import {
   type ChatAlerts,
 } from "@/lib/whatsapp/labels";
 import { dateToKey } from "@/lib/rooms/dates";
+import { isInternalChat } from "@/lib/whatsapp/categories";
 import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
 
 export function isSessionWindowOpen(lastInboundAt: Date | null): boolean {
@@ -49,13 +50,15 @@ export function needsReply(c: { lastInboundAt: Date | null; lastOutboundAt: Date
   return !answered && !viewed;
 }
 
-/** Alertas del chat (v175), ver `labels.ts`. */
+/** Alertas del chat (v175), ver `labels.ts`. Un chat interno (v231) no tiene ninguna. */
 export function chatAlerts(
   c: Parameters<typeof transferActive>[0] &
     Parameters<typeof followUpActive>[0] &
-    Parameters<typeof urgency>[0],
+    Parameters<typeof urgency>[0] &
+    Parameters<typeof isInternalChat>[0],
   ctx: Parameters<typeof urgency>[1],
 ): ChatAlerts {
+  if (isInternalChat(c)) return { transfer: false, followUp: false, urgent: null };
   return { transfer: transferActive(c), followUp: followUpActive(c), urgent: urgency(c, ctx) };
 }
 
@@ -142,11 +145,12 @@ export async function applyAutoStatus(
   const [conversation, rules] = await Promise.all([
     prisma.whatsAppConversation.findUnique({
       where: { id: conversationId },
-      select: { status: true, statusManual: true },
+      select: { status: true, statusManual: true, category: true, categoryManual: true },
     }),
     labelRules(),
   ]);
-  if (!conversation) return null;
+  // Un chat interno (v231) no tiene estado comercial: ninguna regla lo mueve.
+  if (!conversation || isInternalChat(conversation)) return null;
   const ruleOn =
     target === "quoted" ? rules.ruleQuoted : target === "to_confirm" ? rules.ruleToConfirm : target === "confirmed" ? rules.ruleConfirmed : false;
   if (!ruleOn) return null;
@@ -282,6 +286,8 @@ const NOT_JOB = { OR: [{ category: null }, { category: { not: "job" as const } }
 
 /** Campos que necesita `owesReply` (incluida la reserva vinculada, v181). */
 const OWES_REPLY_SELECT = {
+  category: true,
+  categoryManual: true,
   lastInboundAt: true,
   lastOutboundAt: true,
   handledAt: true,
@@ -628,7 +634,9 @@ export async function bulkUpdateConversations(ids: string[], op: BulkOp, seenUnt
 /**
  * Etiqueta puesta por una persona: la IA no la pisa. `"none"` = sin tema, a
  * mano (v179). Con `null` vuelve a "Automática" y se analiza de nuevo
- * (`classifiedAt: null`, lo toma el cron).
+ * (`classifiedAt: null`, lo toma el cron). Equipo o Proveedor a mano = chat
+ * interno (v231): se apagan las alertas que tenía, así no vuelven si después
+ * se le cambia el tema.
  */
 export async function setCategories(ids: string[], category: WhatsAppCategory | "none" | null): Promise<void> {
   await prisma.whatsAppConversation.updateMany({
@@ -640,8 +648,14 @@ export async function setCategories(ids: string[], category: WhatsAppCategory | 
           ? { category, categoryManual: true }
           : { categoryManual: false, classifiedAt: null },
   });
+  if (category && category !== "none" && isInternalChat({ category, categoryManual: true })) {
+    await prisma.whatsAppConversation.updateMany({
+      where: { id: { in: ids } },
+      data: { followUpAt: null, followUpByTeam: false, urgentAt: null, alertAt: null, alertTerm: null, transferredAt: null },
+    });
+  }
   // No era una consulta de alquiler: que no quede como consulta abierta ni en las métricas.
-  if (category === "job" || category === "vendor") {
+  if (category === "job" || category === "vendor" || category === "team") {
     await prisma.whatsAppInquiry.deleteMany({ where: { conversationId: { in: ids }, ...OPEN_INQUIRY } });
   }
 }

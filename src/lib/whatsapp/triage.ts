@@ -2,6 +2,7 @@ import type { WhatsAppCategory } from "@prisma/client";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { keyToDate } from "@/lib/rooms/dates";
 import type { ChatAlerts } from "@/lib/whatsapp/labels";
+import { isInternalChat } from "@/lib/whatsapp/categories";
 
 /**
  * Reglas puras del inbox de WhatsApp. Sin `server-only`: las usan el listado
@@ -78,7 +79,7 @@ export function businessMinutesBetween(from: Date, to: Date, openHour: number, c
 }
 
 /** Temas que no esperan una respuesta con apuro (y un "gracias" suelto, `courtesyOnly`). */
-const NO_SLA: ReadonlySet<WhatsAppCategory> = new Set(["job", "vendor"]);
+const NO_SLA: ReadonlySet<WhatsAppCategory> = new Set(["job", "vendor", "team"]);
 
 export type SlaStatus = { minutes: number; level: "ok" | "warn" | "late" };
 
@@ -127,7 +128,7 @@ function closedRentalCovers(lastInboundAt: Date, rental: LinkedRental | undefine
 /** Texto del tooltip de la pestaña: tiene que decir lo mismo que `owesReply`. */
 export const OWES_REPLY_HELP =
   `Lo último lo escribió el cliente hace menos de ${INACTIVE_DAYS} días y nadie contestó. ` +
-  "No cuentan las cerradas, las marcadas como respondidas o leídas a mano (hasta que el cliente vuelva a escribir) " +
+  "No cuentan las cerradas, los chats internos (Equipo o Proveedor elegidos a mano), las marcadas como respondidas o leídas a mano (hasta que el cliente vuelva a escribir) " +
   "ni las que tienen la reserva vinculada Finalizada o Cancelada, salvo que el cliente haya escrito después de la fecha de devolución.";
 
 /**
@@ -136,10 +137,14 @@ export const OWES_REPLY_HELP =
  * respondida o leída a mano después (`handledAt`: "Marcar como respondido" y
  * "Marcar leída", v147/v181). Tampoco cuenta si la reserva vinculada terminó
  * y el cliente no escribió después de la devolución (`closedRentalCovers`).
+ * Un chat interno (Equipo o Proveedor a mano, v231) nunca cuenta.
  * La usan el listado, el chat y `getWhatsAppReminders`.
  */
-export function owesReply(c: LastMessages & { rental?: LinkedRental }, now: Date): boolean {
-  if (c.archivedAt || !clientWroteLast(c)) return false;
+export function owesReply(
+  c: LastMessages & { rental?: LinkedRental } & Parameters<typeof isInternalChat>[0],
+  now: Date,
+): boolean {
+  if (c.archivedAt || isInternalChat(c) || !clientWroteLast(c)) return false;
   const lastInboundAt = c.lastInboundAt!;
   if (c.handledAt && c.handledAt.getTime() >= lastInboundAt.getTime()) return false;
   if (closedRentalCovers(lastInboundAt, c.rental)) return false;

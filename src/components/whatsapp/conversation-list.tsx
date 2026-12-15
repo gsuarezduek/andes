@@ -15,7 +15,16 @@ import {
 } from "@/app/(app)/whatsapp/actions";
 import { mediaLabel, messagePreview } from "@/lib/whatsapp/message-preview";
 import { formatMinutes } from "@/lib/whatsapp/triage";
-import { CATEGORIES, JOB_STATUSES, NO_TOPIC, STATUSES, categoryInfo, statusInfo } from "@/lib/whatsapp/categories";
+import {
+  CATEGORIES,
+  INTERNAL_CHAT_HELP,
+  JOB_STATUSES,
+  NO_TOPIC,
+  STATUSES,
+  categoryInfo,
+  isInternalChat,
+  statusInfo,
+} from "@/lib/whatsapp/categories";
 import { URGENT_REASON_LABEL } from "@/lib/whatsapp/labels";
 import { dateToKey } from "@/lib/rooms/dates";
 import { LostInquiryModal } from "@/components/whatsapp/lost-inquiry-modal";
@@ -371,7 +380,13 @@ export function ConversationList({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className={`truncate ${isUnread(c) ? "font-bold" : "font-medium"}`}>{c.customer?.name || c.phoneE164}</p>
-                    {c.category !== "job" ? <Badge tone={status.tone}>{status.label}</Badge> : null}
+                    {isInternalChat(c) ? (
+                      <span title={INTERNAL_CHAT_HELP}>
+                        <Badge tone="neutral">Interno</Badge>
+                      </span>
+                    ) : c.category !== "job" ? (
+                      <Badge tone={status.tone}>{status.label}</Badge>
+                    ) : null}
                     {c.alerts.urgent ? (
                       <Badge tone="red">
                         ⚠ Urgente

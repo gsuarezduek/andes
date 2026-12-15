@@ -1,5 +1,5 @@
 import type { WhatsAppCategory, WhatsAppSource } from "@prisma/client";
-import { parseCategory, SOURCES } from "@/lib/whatsapp/categories";
+import { parseAiCategory, SOURCES } from "@/lib/whatsapp/categories";
 import { mediaLabel } from "@/lib/whatsapp/message-preview";
 import { formatDateTime } from "@/lib/datetime";
 import { isDateKey } from "@/lib/rooms/dates";
@@ -64,7 +64,7 @@ export function cleanInquiry(raw: unknown, minKey = ""): InquiryData {
 export function parseClassification(raw: unknown, todayKey: string): Classification {
   const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return {
-    category: parseCategory(input.category),
+    category: parseAiCategory(input.category),
     courtesyOnly: input.courtesyOnly === true,
     // "Cliente repetido" no lo elige la IA: sale de las reservas anteriores (classify.ts).
     source: SOURCES.find((s) => s.value === input.source && s.value !== "repeat_customer")?.value ?? null,

@@ -5,6 +5,7 @@ const base: BotGate = {
   globalEnabled: true,
   botEnabled: true,
   delegated: false,
+  internal: false,
   trainingPhone: false,
   withinSchedule: true,
   onlyNewConversations: true,
@@ -34,5 +35,12 @@ describe("botGate", () => {
     const training = { ...base, trainingPhone: true, withinSchedule: false };
     expect(botGate(training)).toBe("reply");
     expect(botGate({ ...training, globalEnabled: false })).toBe("skip");
+  });
+
+  it("chat interno (Equipo o Proveedor a mano): nunca contesta, ni de entrenamiento; solo si se lo delega", () => {
+    const internal = { ...base, internal: true, onlyNewConversations: false };
+    expect(botGate(internal)).toBe("skip");
+    expect(botGate({ ...internal, trainingPhone: true })).toBe("skip");
+    expect(botGate({ ...internal, delegated: true })).toBe("reply");
   });
 });

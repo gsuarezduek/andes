@@ -14,6 +14,7 @@ import {
   CATEGORIES,
   SOURCES,
   STATUSES,
+  isInternalChat,
   parseAlert,
   parseCategory,
   parseStatus,
@@ -91,7 +92,8 @@ function listHref(filter: FilterValue, labels: LabelFilters): string {
 type Row = Awaited<ReturnType<typeof listConversations>>[number];
 
 function matches(c: Row, f: LabelFilters, skip?: keyof LabelFilters): boolean {
-  if (skip !== "status" && f.status && c.status !== f.status) return false;
+  // Un chat interno (v231) no tiene estado comercial: no entra en ningún filtro de estado.
+  if (skip !== "status" && f.status && (c.status !== f.status || isInternalChat(c))) return false;
   if (skip !== "alert" && f.alert && !hasAlert(c.alerts, f.alert)) return false;
   if (skip !== "category" && f.category && c.category !== f.category) return false;
   if (skip !== "source" && f.source && (c.source ?? "direct") !== f.source) return false;

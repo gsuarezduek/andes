@@ -247,6 +247,7 @@ enum WhatsAppCategory {
   receipt // comprobante de pago
   job // postulación laboral (CV)
   vendor // proveedor / spam
+  team // persona del equipo: solo a mano, la IA nunca lo elige (v231)
   other
 }
 

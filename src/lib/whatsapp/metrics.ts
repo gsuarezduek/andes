@@ -25,7 +25,7 @@ export const NEW_CONTACT_HOURS = 24;
 export const INQUIRIES_TRACKED_SINCE = mendozaWallTimeToUtc("2026-11-04T00:00");
 
 /** No son clientes: no cuentan como chats ni como consultas. */
-const NOT_A_CUSTOMER: ReadonlySet<WhatsAppCategory> = new Set(["job", "vendor"]);
+const NOT_A_CUSTOMER: ReadonlySet<WhatsAppCategory> = new Set(["job", "vendor", "team"]);
 
 /** Canal de origen; null en la base = directo. */
 export type SourceKey = WhatsAppSource | "direct";

@@ -62,6 +62,16 @@ describe("classifyConversation", () => {
     expect(prismaMock.whatsAppInquiry.create).not.toHaveBeenCalled();
   });
 
+  it("un chat interno (Equipo a mano) no se analiza con la IA: solo se marca como visto", async () => {
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(
+      chat([msg("in", "mañana llego tarde, abogado", inboundAt)], { category: "team", categoryManual: true }),
+    );
+    await classifyConversation("c1");
+    expect(create).not.toHaveBeenCalled();
+    expect(written()).toEqual({ classifiedAt: inboundAt });
+    expect(prismaMock.whatsAppInquiry.create).not.toHaveBeenCalled();
+  });
+
   it("marca leída la cortesía solo si lo último nuestro no fue una pregunta", async () => {
     const before = new Date(inboundAt.getTime() - 60_000);
     answer({ category: "other", courtesyOnly: true });

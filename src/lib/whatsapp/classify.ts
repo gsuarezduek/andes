@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { client, MODEL } from "@/lib/competitor-prices/llm";
 import { formatDateInput } from "@/lib/datetime";
-import { CATEGORIES, SOURCES } from "@/lib/whatsapp/categories";
+import { AI_CATEGORIES, isInternalChat, SOURCES } from "@/lib/whatsapp/categories";
 import { findAlertTerm } from "@/lib/whatsapp/triage";
 import { saveInquiry } from "@/lib/whatsapp/inquiries";
 import { rentalIdsByPhone, rentedBefore } from "@/lib/whatsapp/conversations";
@@ -58,7 +58,7 @@ const TOOL = {
   input_schema: {
     type: "object" as const,
     properties: {
-      category: { type: "string", enum: [...CATEGORIES.map((c) => c.value), "unclear"] },
+      category: { type: "string", enum: [...AI_CATEGORIES.map((c) => c.value), "unclear"] },
       courtesyOnly: { type: "boolean", description: "Lo último del cliente es solo cortesía." },
       startDate: { type: "string", description: "Fecha de retiro, YYYY-MM-DD." },
       endDate: { type: "string", description: "Fecha de devolución, YYYY-MM-DD." },
@@ -103,13 +103,19 @@ async function inboxConfig() {
 
 /**
  * Marca la alerta apenas llega el mensaje, sin depender de la IA. Nunca pisa
- * una alerta abierta: importa la primera palabra que nadie atendió.
+ * una alerta abierta: importa la primera palabra que nadie atendió. Un chat
+ * interno (v231) no tiene alertas.
  */
 export async function flagAlertTerm(conversationId: string, body: string | null | undefined, at: Date): Promise<void> {
   if (!body) return;
   const config = await inboxConfig();
   const term = findAlertTerm(body, config.alertWords as string[]);
   if (!term) return;
+  const conversation = await prisma.whatsAppConversation.findUnique({
+    where: { id: conversationId },
+    select: { category: true, categoryManual: true },
+  });
+  if (!conversation || isInternalChat(conversation)) return;
   await prisma.whatsAppConversation.updateMany({
     where: { id: conversationId, alertAt: null },
     data: { alertTerm: term, alertAt: at },
@@ -145,6 +151,15 @@ export async function classifyConversation(conversationId: string): Promise<void
   const seenUntil = conversation?.lastInboundAt;
   if (!conversation || !seenUntil) return;
   if (conversation.classifiedAt && conversation.classifiedAt >= seenUntil) return;
+  // Chat interno (v231): la IA no lo analiza (ni tema, ni consulta, ni alertas).
+  // Se marca como visto para que el cron no lo vuelva a tomar.
+  if (isInternalChat(conversation)) {
+    await prisma.whatsAppConversation.updateMany({
+      where: { id: conversationId, lastInboundAt: seenUntil },
+      data: { classifiedAt: seenUntil },
+    });
+    return;
+  }
   const messages = [...conversation.messages].reverse();
 
   const currentRental = await prisma.rental.findFirst({

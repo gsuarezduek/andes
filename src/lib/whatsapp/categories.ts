@@ -14,13 +14,17 @@ import type { AlertKey } from "@/lib/whatsapp/labels";
 
 export type Tone = "neutral" | "emerald" | "amber" | "red" | "blue" | "orange" | "violet";
 
-/** Tema del chat. */
-export const CATEGORIES: { value: WhatsAppCategory; label: string; short: string; tone: Tone }[] = [
+/**
+ * Tema del chat. `manualOnly`: la IA nunca lo elige, lo pone solo una persona
+ * ("Equipo", v231).
+ */
+export const CATEGORIES: { value: WhatsAppCategory; label: string; short: string; tone: Tone; manualOnly?: true }[] = [
   { value: "new_booking", label: "Reserva nueva", short: "Reserva nueva", tone: "blue" },
   { value: "booking_change", label: "Cambio de reserva", short: "Cambio", tone: "emerald" },
   { value: "receipt", label: "Comprobante", short: "Comprobante", tone: "violet" },
   { value: "claim", label: "Reclamo o daño", short: "Reclamo", tone: "red" },
   { value: "vendor", label: "Proveedor", short: "Proveedor", tone: "neutral" },
+  { value: "team", label: "Equipo", short: "Equipo", tone: "neutral", manualOnly: true },
   { value: "job", label: "Postulación", short: "Postulación", tone: "orange" },
   { value: "other", label: "Otro", short: "Otro", tone: "neutral" },
 ];
@@ -33,6 +37,34 @@ export const NO_TOPIC = "none";
 export function parseCategory(value: unknown): WhatsAppCategory | null {
   return CATEGORIES.find((c) => c.value === value)?.value ?? null;
 }
+
+/** Los temas que puede elegir la IA al clasificar. */
+export const AI_CATEGORIES = CATEGORIES.filter((c) => !c.manualOnly);
+
+/** Tema devuelto por la IA: uno de `AI_CATEGORIES` o null. */
+export function parseAiCategory(value: unknown): WhatsAppCategory | null {
+  return AI_CATEGORIES.find((c) => c.value === value)?.value ?? null;
+}
+
+/**
+ * Temas de un chat interno (v231): gente del equipo o proveedores. Solo
+ * cuentan si los eligió una persona (`categoryManual`): un "Proveedor" puesto
+ * por la IA puede ser un cliente mal clasificado y no pierde sus alertas.
+ */
+const INTERNAL_CATEGORIES: ReadonlySet<WhatsAppCategory> = new Set(["team", "vendor"]);
+
+/**
+ * Chat interno: sin alertas (Urgente, Hacer seguimiento, Transferido), sin
+ * estados automáticos, fuera de «Por responder» y del aviso del Inicio, sin
+ * análisis de la IA y sin respuestas del bot salvo «Bot a cargo».
+ */
+export function isInternalChat(c: { category: WhatsAppCategory | null; categoryManual: boolean }): boolean {
+  return c.categoryManual && c.category != null && INTERNAL_CATEGORIES.has(c.category);
+}
+
+export const INTERNAL_CHAT_HELP =
+  "Chat interno (Equipo o Proveedor elegido a mano): sin alertas ni estados automáticos, " +
+  "no cuenta en «Por responder» y el bot no contesta salvo con «Bot a cargo».";
 
 /** Estado del chat: uno solo por chat. */
 export const STATUSES: { value: WhatsAppChatStatus; label: string; hint: string; tone: Tone }[] = [

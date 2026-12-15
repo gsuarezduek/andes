@@ -14,6 +14,7 @@ import { isWithinBotSchedule } from "@/lib/whatsapp/bot/schedule";
 import { botGate } from "@/lib/whatsapp/bot/gate";
 import { applyAutoStatus } from "@/lib/whatsapp/conversations";
 import { directReceiptReply } from "@/lib/whatsapp/attachments/turn";
+import { isInternalChat } from "@/lib/whatsapp/categories";
 
 const DEFAULT_HANDOFF_MESSAGE =
   "Gracias por escribirnos. Ya le paso tu consulta a alguien del equipo para que te ayude en breve.";
@@ -34,6 +35,7 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
     globalEnabled: config.enabled,
     botEnabled: conversation.botEnabled,
     delegated: conversation.botDelegatedAt != null,
+    internal: isInternalChat(conversation),
     trainingPhone: (config.trainingPhones as string[]).some(
       (p) => normalizePhone(p) === normalizePhone(conversation.phoneE164),
     ),
@@ -114,7 +116,7 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
       console.error("whatsapp bot: to_confirm rule failed", err);
     });
   }
-  if (result.outcome === "awaiting_client") {
+  if (result.outcome === "awaiting_client" && !isInternalChat(conversation)) {
     // El seguimiento del bot no pisa uno pedido por el equipo (un comprobante a verificar).
     await prisma.whatsAppConversation
       .updateMany({ where: { id: conversationId, followUpByTeam: false }, data: { followUpAt: new Date() } })

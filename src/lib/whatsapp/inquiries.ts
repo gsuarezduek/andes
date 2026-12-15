@@ -128,8 +128,8 @@ export async function recordMissingWonInquiries(now = new Date()): Promise<numbe
   const conversations = await prisma.whatsAppConversation.findMany({
     where: {
       lastInboundAt: { gte: chatsFrom },
-      // Postulaciones y proveedores no son consultas. `OR null`: un `notIn` solo descartaría los sin etiqueta.
-      OR: [{ category: null }, { category: { notIn: ["job", "vendor"] } }],
+      // Postulaciones, proveedores y equipo no son consultas. `OR null`: un `notIn` solo descartaría los sin etiqueta.
+      OR: [{ category: null }, { category: { notIn: ["job", "vendor", "team"] } }],
     },
     select: { id: true, phoneE164: true, rentalId: true },
   });
