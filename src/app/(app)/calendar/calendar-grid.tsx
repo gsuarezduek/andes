@@ -18,6 +18,7 @@ import { RoomRow } from "./room-calendar-row";
 import { Tooltip, type Hover } from "./calendar-tooltip";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import type { LongRentalTier } from "@/lib/long-rental-discount";
+import type { WebExtra } from "@/lib/rental-price";
 import { QuoteFormModal, type InitialQuote } from "./quote-form-modal";
 import { QuoteDetailModal } from "./quote-detail-modal";
 import { BlockFormModal } from "./block-form-modal";
@@ -39,6 +40,7 @@ export function CalendarGrid({
   priceAdjustments,
   longRentalTiers,
   locationCatalog,
+  webExtras,
   userId,
   isAdmin,
   initialQuote,
@@ -53,6 +55,8 @@ export function CalendarGrid({
   priceAdjustments: PaymentPriceAdjustment[];
   longRentalTiers: LongRentalTier[];
   locationCatalog: LocationCatalog;
+  /** Opcionales de la web para el checklist de extras del presupuesto (v230). */
+  webExtras: WebExtra[];
   userId: string;
   isAdmin: boolean;
   /** Presupuesto precargado desde un chat de WhatsApp. */
@@ -515,6 +519,7 @@ export function CalendarGrid({
           priceAdjustments={priceAdjustments}
           longRentalTiers={longRentalTiers}
           locationCatalog={locationCatalog}
+          webExtras={webExtras}
           initial={prefill}
           onBlockInstead={() => {
             setBlockDraft(draftRange);
@@ -563,6 +568,8 @@ export function CalendarGrid({
           longRentalTiers={longRentalTiers}
           locationCatalog={locationCatalog}
           wpCarId={[...rows, ...thirdPartyRows].find((r) => r.id === quoteDetail.vehicleId)?.wpCarId ?? null}
+          isTruck={[...rows, ...thirdPartyRows].find((r) => r.id === quoteDetail.vehicleId)?.isTruck ?? false}
+          webExtras={webExtras}
           onClose={() => setQuoteDetail(null)}
         />
       ) : null}

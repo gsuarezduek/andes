@@ -266,3 +266,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v226 — El botón «Hecha» de las tareas del Home y de la Agenda se nota como botón (borde, tilde y verde al pasar el mouse) | [tareas-equipo](tareas-equipo.md) |
 | v227 — Tareas con estados (pendiente, en proceso, bloqueada, terminada) y devoluciones que ve todo el equipo | [tareas-equipo](tareas-equipo.md) |
 | v229 — Editar precio y extras de una reserva ya creada (también de la web y con el auto entregado), con historial | [reservas](reservas.md) |
+| v230 — Crear reservas desde el Calendario, «Pasar a reserva» desde un presupuesto y extras en el presupuesto | [calendario](calendario.md) |

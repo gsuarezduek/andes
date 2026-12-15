@@ -8,6 +8,7 @@ import { OptionOrTextField } from "@/components/ui/option-or-text-field";
 import { languageLabels } from "@/lib/labels";
 import type { FormState } from "./actions/schemas";
 import { RentalPriceFields, type PriceVehicle, type RentalPriceCatalog } from "./rental-price-fields";
+import type { ExtraChoice } from "@/lib/rental-price";
 
 type VehicleOption = { id: string; label: string } & PriceVehicle;
 
@@ -28,12 +29,25 @@ const EMPTY_VALUES = {
   teamNote: "",
 };
 
-/** Alta desde un chat de WhatsApp: datos precargados y el chat a vincular. */
+/**
+ * Alta precargada: desde un chat de WhatsApp (datos y chat a vincular), desde
+ * el rango marcado en el Calendario o desde un presupuesto (v230, «Pasar a
+ * reserva»: además el precio, y al guardar el presupuesto queda reservado).
+ */
 export type RentalFormInitial = {
-  conversationId: string;
+  source: "chat" | "calendar" | "quote";
+  conversationId: string | null;
+  quoteId?: string;
   values: Partial<typeof EMPTY_VALUES>;
   /** El cliente no dijo alguna de las horas: la precargada hay que confirmarla. */
   timesAssumed: boolean;
+  price?: { rent: number | null; deliveryFee: number | null; extras: ExtraChoice[] };
+};
+
+const SOURCE_NOTE: Record<RentalFormInitial["source"], string> = {
+  chat: "Datos tomados del chat de WhatsApp: revisalos antes de guardar. La reserva queda vinculada a ese chat.",
+  calendar: "Auto y fechas del Calendario: completá el resto antes de guardar.",
+  quote: "Datos del presupuesto: revisalos antes de guardar. Al guardar, el presupuesto queda como reservado.",
 };
 
 export function RentalForm({
@@ -113,9 +127,11 @@ export function RentalForm({
     <form action={formAction} className="flex flex-col gap-4">
       {initial ? (
         <>
-          <input type="hidden" name="conversationId" value={initial.conversationId} />
+          {initial.conversationId ? <input type="hidden" name="conversationId" value={initial.conversationId} /> : null}
+          {initial.quoteId ? <input type="hidden" name="quoteId" value={initial.quoteId} /> : null}
           <p className="rounded-lg bg-foreground/5 px-3 py-2 text-sm">
-            Datos tomados del chat de WhatsApp: revisalos antes de guardar. La reserva queda vinculada a ese chat.
+            {SOURCE_NOTE[initial.source]}
+            {initial.source !== "chat" && initial.conversationId ? " Queda vinculada al chat de WhatsApp." : ""}
           </p>
         </>
       ) : null}
@@ -249,6 +265,7 @@ export function RentalForm({
         endAt={values.endAt}
         catalog={priceCatalog}
         initialPlaces={initial ? { pickup: values.pickupPlace, return: values.returnPlace } : undefined}
+        initialPrice={values.vehicleId === initial?.values.vehicleId ? initial?.price : undefined}
         submitState={state}
       />
 
@@ -266,7 +283,7 @@ export function RentalForm({
         ))}
       </SelectField>
 
-      {initial ? (
+      {initial && initial.source !== "calendar" ? (
         <TextareaField
           id="teamNote"
           label="Nota para el equipo"

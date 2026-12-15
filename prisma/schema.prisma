@@ -1082,6 +1082,10 @@ model RentalQuote {
   returnPlaceId   Int?     @map("return_place_id")
   returnPlaceName String?  @map("return_place_name")
   deliveryFee     Decimal? @map("delivery_fee") @db.Decimal(12, 2)
+  // Extras de la web elegidos (v230): [{ wpId, name, qty, amount }], con el
+  // nombre y el importe congelados al guardar (los días del presupuesto). Se
+  // suman al total como el traslado y pasan a la reserva con «Pasar a reserva».
+  extras          Json?    @map("extras")
 
   conversationId String?               @map("conversation_id")
   conversation   WhatsAppConversation? @relation(fields: [conversationId], references: [id])
@@ -1092,7 +1096,8 @@ model RentalQuote {
   // `/r/<bookingToken>` lleva a la web con todo precargado. Vencido, el link
   // dice que venció y el auto queda libre, sin que nada tenga que correr.
   // Cuando la orden de la web entra por el sync (mismo modelo y mismas
-  // fechas), `bookedRentalId` la vincula y el bloqueo se libera.
+  // fechas), `bookedRentalId` la vincula y el bloqueo se libera. Un
+  // presupuesto común también lo lleva al pasar a reserva (v230).
   bookingToken   String?   @unique @map("booking_token")
   bookingUrl     String?   @map("booking_url") @db.Text // URL de la web que se mandó, congelada
   bookingLang    String?   @map("booking_lang") // "es" | "en": idioma de la página de link vencido

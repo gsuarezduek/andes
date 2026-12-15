@@ -9,6 +9,7 @@ import { quoteBillableDays, quotePricePerDay } from "@/lib/quote-estimate";
 import { buildConditionLines } from "@/lib/condition-lines";
 import { deductibleConditions, deductiblesFor } from "@/lib/contract";
 import { renderQuoteMessage } from "@/lib/whatsapp/quote-message";
+import { formatExtrasLine, parseQuoteExtras, quoteExtrasTotal } from "@/lib/quote-extras";
 import { DEFAULT_LONG_RENTAL_TIERS, parseLongRentalTiers } from "@/lib/long-rental-discount";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
 import {
@@ -75,8 +76,15 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
   const deliveryFee = quote.deliveryFee != null ? Number(quote.deliveryFee) : 0;
   // Descuento por alquiler largo (Configuración → Condiciones): ya entra en cada opción.
   const longRentalTiers = conditions ? parseLongRentalTiers(conditions.longRentalTiers) : DEFAULT_LONG_RENTAL_TIERS;
-  const priceOptions = total != null ? quotePriceOptions(total, days, priceAdjustments, deliveryFee, longRentalTiers) : [];
-  const deliveryLines = formatDeliveryLines(quote.pickupPlaceName, quote.returnPlaceName, deliveryFee);
+  // Extras de la web (v230): como el traslado, una línea y dentro de cada total.
+  const extras = parseQuoteExtras(quote.extras);
+  const charges = deliveryFee + quoteExtrasTotal(extras);
+  const priceOptions = total != null ? quotePriceOptions(total, days, priceAdjustments, charges, longRentalTiers) : [];
+  const extrasLine = formatExtrasLine(extras);
+  const deliveryLines = [
+    ...formatDeliveryLines(quote.pickupPlaceName, quote.returnPlaceName, deliveryFee),
+    ...(extrasLine ? [extrasLine] : []),
+  ];
   const conditionLines = buildConditionLines(
     conditions
       ? {

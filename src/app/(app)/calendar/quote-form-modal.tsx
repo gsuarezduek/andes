@@ -17,6 +17,10 @@ import type { LongRentalTier } from "@/lib/long-rental-discount";
 import { QuotePriceBox } from "./quote-per-day-box";
 import { matchPlaceId, placesForCar, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
+import { extrasForVehicle, type WebExtra } from "@/lib/rental-price";
+import { ExtrasChecklist, extrasTotalFor, type ExtraQty } from "@/components/rentals/price-parts";
+import { ButtonLink } from "@/components/ui/button";
+import { newRentalHref } from "@/lib/new-rental-link";
 
 /** Horario por defecto al abrir el presupuestador: retiro y devolución a la
  *  misma hora al día siguiente ya facturan 1 día, no 2 — el caso más común.
@@ -64,6 +68,7 @@ export function QuoteFormModal({
   priceAdjustments,
   longRentalTiers,
   locationCatalog,
+  webExtras,
   initial,
   onBlockInstead,
   onClose,
@@ -81,6 +86,8 @@ export function QuoteFormModal({
   longRentalTiers: LongRentalTier[];
   /** Lugares y costos de traslado de VikRentCar (ver `quoteDeliveryFee`). */
   locationCatalog: LocationCatalog;
+  /** Opcionales de la web (v230), el mismo checklist que el alta de una reserva. */
+  webExtras: WebExtra[];
   initial?: InitialQuote | null;
   /** "Bloquear auto" (v198): cambia a un bloqueo con los mismos días. */
   onBlockInstead?: () => void;
@@ -121,6 +128,10 @@ export function QuoteFormModal({
         }
       : undefined,
   );
+  // Extras de la web (v230): opcionales, se suman como el traslado.
+  const extras = extrasForVehicle(webExtras, row.isTruck);
+  const [extraQty, setExtraQty] = useState<ExtraQty>({});
+  const extrasTotal = extrasTotalFor(extras, extraQty, breakdown.days);
   const suggested = estimateQuoteTotal(row.dailyRate, row.todaySeasons, daySeasons, breakdown, extraHourPercent);
   const seasonDaysInRange = rangeDays
     .map((c, i) => ({ key: c.key, seasons: daySeasons[i]! }))
@@ -217,10 +228,24 @@ export function QuoteFormModal({
             <button
               type="button"
               onClick={onBlockInstead}
-              className="mt-2 text-xs font-semibold text-slate-700 underline underline-offset-2 dark:text-slate-300"
+              className="mt-2 block text-xs font-semibold text-slate-700 underline underline-offset-2 dark:text-slate-300"
             >
               🔒 No es un presupuesto: bloquear el auto en estos días
             </button>
+          ) : null}
+          {!timesInvalid ? (
+            <ButtonLink
+              href={newRentalHref({
+                vehicleId,
+                start: `${startKey}T${pickupTime || DEFAULT_TIME}`,
+                end: `${endKey}T${returnTime || pickupTime || DEFAULT_TIME}`,
+                conversationId: conversation?.id ?? null,
+              })}
+              variant="secondary"
+              className="mt-2 w-full"
+            >
+              📝 Crear la reserva con estos días
+            </ButtonLink>
           ) : null}
         </div>
 
@@ -263,6 +288,8 @@ export function QuoteFormModal({
 
         <QuotePlaceFields places={places} />
 
+        <ExtrasChecklist extras={extras} qty={extraQty} onChange={setExtraQty} days={breakdown.days} label="Extras (opcional)" />
+
         {/* Ya guardado: el calendario se refresca con este mismo presupuesto
             adentro y el aviso lo contaría como una superposición consigo mismo. */}
         {conflicts.length > 0 && !savedUnsent ? (
@@ -301,6 +328,7 @@ export function QuoteFormModal({
             longRentalTiers={longRentalTiers}
             extra={suggested && suggested.extraAmount > 0 ? { hours: breakdown.extraHours, amount: suggested.extraAmount } : null}
             deliveryFee={places.fee}
+            extrasTotal={extrasTotal}
           />
         ) : null}
         <TextField id="clientName" label="Cliente" hint="Opcional" type="text" defaultValue={initial?.clientName ?? undefined} />

@@ -8,6 +8,11 @@ import { RentalForm, type RentalFormInitial } from "../rental-form";
 import { createRental } from "../actions/create";
 import { getBookingPlaceOptions } from "@/lib/booking-options";
 import { getRentalPriceCatalog } from "@/lib/rental-price-catalog";
+import { formatDateTimeInput } from "@/lib/datetime";
+import { quoteBillableDays } from "@/lib/quote-estimate";
+import { longRentalTierFor } from "@/lib/long-rental-discount";
+import { parseQuoteExtras, quoteExtraChoices } from "@/lib/quote-extras";
+import { wallTimeParam } from "@/lib/new-rental-link";
 
 export const metadata: Metadata = { title: "Nuevo alquiler — Andes" };
 
@@ -17,10 +22,18 @@ const DEFAULT_TIME = "09:00";
 export default async function NewRentalPage({
   searchParams,
 }: {
-  searchParams: Promise<{ chat?: string; vehicle?: string }>;
+  searchParams: Promise<{ chat?: string; vehicle?: string; from?: string; to?: string; quote?: string }>;
 }) {
   await requireUser();
-  const { chat, vehicle } = await searchParams;
+  const params = await searchParams;
+  // «Pasar a reserva» (v230): el presupuesto trae auto, fechas, lugares,
+  // precio, cliente y chat. Uno ya reservado o un link del bot no se usa.
+  const quote = params.quote
+    ? await prisma.rentalQuote.findFirst({
+        where: { id: params.quote, bookedRentalId: null, bookingToken: null },
+      })
+    : null;
+  const chat = quote ? (quote.conversationId ?? undefined) : params.chat;
 
   const [vehicles, placeOptions, prefill, priceCatalog] = await Promise.all([
     prisma.vehicle.findMany({
@@ -42,25 +55,68 @@ export default async function NewRentalPage({
     getChatPrefill(chat),
     getRentalPriceCatalog(),
   ]);
+  const knownVehicle = (id: string | null | undefined) => (id && vehicles.some((v) => v.id === id) ? id : "");
   const asked = prefill?.inquiry;
-  const initial: RentalFormInitial | undefined =
-    prefill && asked
-      ? {
-          conversationId: prefill.conversationId,
-          values: {
-            clientName: prefill.name ?? "",
-            clientEmail: prefill.email ?? "",
-            clientPhone: prefill.phone,
-            vehicleId: vehicles.some((v) => v.id === vehicle) ? vehicle! : "",
-            startAt: asked.startDate ? `${asked.startDate}T${asked.pickupTime ?? DEFAULT_TIME}` : "",
-            endAt: asked.endDate ? `${asked.endDate}T${asked.returnTime ?? asked.pickupTime ?? DEFAULT_TIME}` : "",
-            pickupPlace: asked.pickupPlace ?? "",
-            returnPlace: asked.returnPlace ?? asked.pickupPlace ?? "",
-            teamNote: inquiryNote(asked) ?? "",
-          },
-          timesAssumed: Boolean(asked.startDate && (!asked.pickupTime || !asked.returnTime)),
-        }
-      : undefined;
+  const contact = prefill
+    ? { clientName: prefill.name ?? "", clientEmail: prefill.email ?? "", clientPhone: prefill.phone }
+    : {};
+
+  let initial: RentalFormInitial | undefined;
+  if (quote) {
+    const days = quoteBillableDays(quote.startAt, quote.endAt);
+    // El presupuesto guarda el alquiler a precio de lista; el alta, con el
+    // descuento por alquiler largo ya aplicado (como la web).
+    const long = longRentalTierFor(days, priceCatalog.longRentalTiers);
+    const listRent = quote.estimatedTotal != null ? Number(quote.estimatedTotal) : null;
+    initial = {
+      source: "quote",
+      conversationId: quote.conversationId,
+      quoteId: quote.id,
+      values: {
+        ...contact,
+        clientName: quote.clientName?.trim() || prefill?.name || "",
+        vehicleId: knownVehicle(quote.vehicleId),
+        startAt: formatDateTimeInput(quote.startAt),
+        endAt: formatDateTimeInput(quote.endAt),
+        pickupPlace: quote.pickupPlaceName ?? "",
+        returnPlace: quote.returnPlaceName ?? "",
+        teamNote: quote.note ?? "",
+      },
+      timesAssumed: false,
+      price: {
+        rent: listRent != null ? Math.round(listRent * (1 - (long?.percent ?? 0) / 100)) : null,
+        deliveryFee: quote.deliveryFee != null ? Number(quote.deliveryFee) : null,
+        extras: quoteExtraChoices(parseQuoteExtras(quote.extras)),
+      },
+    };
+  } else if (prefill && asked) {
+    initial = {
+      source: "chat",
+      conversationId: prefill.conversationId,
+      values: {
+        ...contact,
+        vehicleId: knownVehicle(params.vehicle),
+        startAt: asked.startDate ? `${asked.startDate}T${asked.pickupTime ?? DEFAULT_TIME}` : "",
+        endAt: asked.endDate ? `${asked.endDate}T${asked.returnTime ?? asked.pickupTime ?? DEFAULT_TIME}` : "",
+        pickupPlace: asked.pickupPlace ?? "",
+        returnPlace: asked.returnPlace ?? asked.pickupPlace ?? "",
+        teamNote: inquiryNote(asked) ?? "",
+      },
+      timesAssumed: Boolean(asked.startDate && (!asked.pickupTime || !asked.returnTime)),
+    };
+  }
+  // «Crear la reserva con estos días» desde el Calendario (v230): auto y
+  // fechas del rango marcado (con un chat vinculado, además sus datos).
+  const from = wallTimeParam(params.from);
+  const to = wallTimeParam(params.to);
+  if (!quote && from && to) {
+    initial = {
+      source: initial ? "chat" : "calendar",
+      conversationId: initial?.conversationId ?? null,
+      values: { ...initial?.values, vehicleId: knownVehicle(params.vehicle), startAt: from, endAt: to },
+      timesAssumed: false,
+    };
+  }
 
   const options = vehicles.map((v) => ({
     id: v.id,

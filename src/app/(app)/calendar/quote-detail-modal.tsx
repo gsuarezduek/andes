@@ -19,6 +19,21 @@ import { QuotePriceBox } from "./quote-per-day-box";
 import { deliveryFeeToQuote, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
 import { BookingLinkPanel } from "./booking-link-panel";
+import { ButtonLink } from "@/components/ui/button";
+import { extrasForVehicle, type WebExtra } from "@/lib/rental-price";
+import { ExtrasChecklist, extrasTotalFor, qtyFromChoices, type ExtraQty } from "@/components/rentals/price-parts";
+import { quoteExtraChoices, quoteExtrasLabel, quoteExtrasTotal } from "@/lib/quote-extras";
+import { newRentalHref } from "@/lib/new-rental-link";
+
+/** «Pasar a reserva» (v230): abre el alta con todo lo del presupuesto. Los
+ *  links del bot no: esos se reservan en la web y el sync los vincula. */
+function ToRentalButton({ quoteId }: { quoteId: string }) {
+  return (
+    <ButtonLink href={newRentalHref({ quoteId })} className="w-full">
+      📝 Pasar a reserva
+    </ButtonLink>
+  );
+}
 
 /** Botón "Enviar por WhatsApp" del presupuesto — se muestra en la vista de
  *  solo lectura y en la editable por igual (mandar el mensaje no modifica el
@@ -69,6 +84,8 @@ export function QuoteDetailModal({
   longRentalTiers,
   locationCatalog,
   wpCarId,
+  isTruck,
+  webExtras,
   onClose,
 }: {
   quote: CalendarQuoteBar;
@@ -82,6 +99,10 @@ export function QuoteDetailModal({
   locationCatalog: LocationCatalog;
   /** Modelo de VikRentCar del auto: define qué lugares ofrece. */
   wpCarId: number | null;
+  /** Camioneta: qué pack de km se ofrece en los extras. */
+  isTruck: boolean;
+  /** Opcionales de la web (v230). */
+  webExtras: WebExtra[];
   onClose: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -121,6 +142,11 @@ export function QuoteDetailModal({
   // edite: no se sabe dónde era.
   const showPlaces = editing || quote.pickupPlaceId != null;
   const liveFee = showPlaces ? places.fee : 0;
+  // Extras (v230): guardados con su importe; al editar se recalculan con los días.
+  const extras = extrasForVehicle(webExtras, isTruck);
+  const [extraQty, setExtraQty] = useState<ExtraQty>(() => qtyFromChoices(quoteExtraChoices(quote.extras)));
+  const savedExtras = quoteExtrasTotal(quote.extras);
+  const liveExtras = editing ? extrasTotalFor(extras, extraQty, Math.max(1, liveDays)) : savedExtras;
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -174,6 +200,9 @@ export function QuoteDetailModal({
                   : ""}
             </p>
           ) : null}
+          {quote.extras.length > 0 ? (
+            <p className="text-foreground/60">Extras: {quoteExtrasLabel(quote.extras)} · {formatArs(savedExtras)}</p>
+          ) : null}
           {savedPerDay != null && quote.estimatedTotal != null ? (
             <QuotePriceBox
               total={quote.estimatedTotal}
@@ -181,6 +210,7 @@ export function QuoteDetailModal({
               adjustments={priceAdjustments}
               longRentalTiers={longRentalTiers}
               deliveryFee={savedFee}
+              extrasTotal={savedExtras}
             />
           ) : null}
           {saved.pickupTime || saved.returnTime ? (
@@ -198,6 +228,7 @@ export function QuoteDetailModal({
           ) : null}
           {quote.note ? <p className="whitespace-pre-wrap border-t border-foreground/10 pt-2 text-foreground/80">{quote.note}</p> : null}
           {quote.conversationId ? <SendQuoteWhatsAppButton quoteId={quote.quoteId} /> : null}
+          {!quote.link ? <ToRentalButton quoteId={quote.quoteId} /> : null}
           {error && <p className="text-sm text-red-600">{error}</p>}
           {/* Borrar un presupuesto está abierto a cualquier usuario (a
               diferencia de editarlo, que sigue siendo solo de quien lo creó
@@ -267,6 +298,19 @@ export function QuoteDetailModal({
             ) : null}
           </details>
           {showPlaces ? <QuotePlaceFields places={places} /> : null}
+          {editing ? (
+            <ExtrasChecklist
+              extras={extras}
+              qty={extraQty}
+              onChange={setExtraQty}
+              days={Math.max(1, liveDays)}
+              label="Extras (opcional)"
+            />
+          ) : quote.extras.length > 0 ? (
+            <p className="text-sm text-foreground/70">
+              Extras: {quoteExtrasLabel(quote.extras)} · {formatArs(savedExtras)}
+            </p>
+          ) : null}
           <TextField
             id="estimatedTotal"
             label={`${liveFee > 0 ? "Alquiler del auto" : "Total estimado"}${priceAdjustments.length > 0 || longRentalTiers.length > 0 ? " (precio de lista)" : ""}`}
@@ -283,6 +327,7 @@ export function QuoteDetailModal({
               adjustments={priceAdjustments}
               longRentalTiers={longRentalTiers}
               deliveryFee={liveFee}
+              extrasTotal={liveExtras}
             />
           ) : null}
           <TextField id="clientName" label="Cliente" hint="Opcional" type="text" defaultValue={quote.clientName ?? ""} />
@@ -300,6 +345,7 @@ export function QuoteDetailModal({
         </fieldset>
 
         {!editing && quote.conversationId ? <SendQuoteWhatsAppButton quoteId={quote.quoteId} /> : null}
+        {!editing ? <ToRentalButton quoteId={quote.quoteId} /> : null}
 
         <p className="text-xs text-foreground/45">
           {quote.createdByName ? `Cargado por ${quote.createdByName}` : "Cargado por un compañero"}

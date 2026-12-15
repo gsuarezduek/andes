@@ -138,6 +138,16 @@ export async function createRental(
     revalidatePath("/whatsapp", "layout");
   }
 
+  // «Pasar a reserva» (v230): el presupuesto queda reservado (deja de
+  // dibujarse en el Calendario). Solo si nadie lo reservó antes.
+  const quoteId = String(formData.get("quoteId") ?? "");
+  if (quoteId) {
+    await prisma.rentalQuote
+      .updateMany({ where: { id: quoteId, bookedRentalId: null }, data: { bookedRentalId: rental.id, bookedAt: new Date() } })
+      .catch((err) => console.error("mark quote as booked failed", err));
+    revalidatePath("/calendar");
+  }
+
   scheduleRentalWebHold(rental.id, displayName(user));
 
   revalidatePath("/rentals");

@@ -1,4 +1,5 @@
 import { deliveryFeeToQuote } from "@/lib/location-fees";
+import { quoteExtrasLabel, quoteExtrasTotal } from "@/lib/quote-extras";
 import type { CalendarBar, CalendarBlockBar, CalendarColumnSeason, CalendarNote, CalendarQuoteBar, RoomCalendarBar } from "@/lib/calendar";
 import { formatBlockRange, webBlockStatusLabel } from "@/lib/vehicle-blocks/core";
 import { formatDateTime } from "@/lib/datetime";
@@ -92,8 +93,9 @@ function QuoteTooltipBody({ quote }: { quote: CalendarQuoteBar }) {
       ) : null}
       {quote.estimatedTotal != null ? (
         <p className="mt-1 font-medium text-orange-700 dark:text-orange-400">
-          Estimado: {formatArs(quote.estimatedTotal + (quote.deliveryFee ?? 0))}
+          Estimado: {formatArs(quote.estimatedTotal + (quote.deliveryFee ?? 0) + quoteExtrasTotal(quote.extras))}
           {quote.deliveryFee ? ` (incluye traslado de ${formatArs(quote.deliveryFee)})` : ""}
+          {quote.extras.length > 0 ? ` (incluye extras: ${quoteExtrasLabel(quote.extras)})` : ""}
         </p>
       ) : null}
       {quote.pickupPlaceName || quote.returnPlaceName ? (

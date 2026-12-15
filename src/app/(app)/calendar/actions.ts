@@ -6,6 +6,10 @@ import { displayName } from "@/lib/user-display";
 import { buildQuoteRange } from "@/lib/quote-estimate";
 import { prisma } from "@/lib/prisma";
 import { createRentalQuote, updateRentalQuote, deleteRentalQuote, type QuoteInput } from "@/lib/rental-quotes";
+import { quoteBillableDays } from "@/lib/quote-estimate";
+import { parseExtraChoices } from "@/lib/rental-price";
+import { getWebExtras } from "@/lib/rental-price-catalog";
+import { quoteExtrasFromChoices } from "@/lib/quote-extras";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
 
 function emptyToNull(v: FormDataEntryValue | null): string | null {
@@ -44,6 +48,9 @@ async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
     : [];
   const placeName = (id: number | null) => places.find((p) => p.id === id)?.name ?? null;
   const fee = parseAmount(formData.get("deliveryFee"));
+  // Extras (v230): importe con los días del presupuesto, nombre congelado.
+  const choices = parseExtraChoices(formData.get("extras"));
+  const extras = choices.length > 0 ? quoteExtrasFromChoices(choices, await getWebExtras(), quoteBillableDays(startAt, endAt)) : [];
   return {
     vehicleId,
     startAt,
@@ -56,6 +63,7 @@ async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
     returnPlaceId: placeName(returnPlaceId) != null ? returnPlaceId : null,
     returnPlaceName: placeName(returnPlaceId),
     deliveryFee: fee != null && fee > 0 ? fee : null,
+    extras,
     conversationId: emptyToNull(formData.get("conversationId")),
   };
 }

@@ -19,6 +19,7 @@ import { placeCode, type PlaceCode } from "@/lib/place-code";
 import { env } from "@/lib/env";
 import { bookingLinkStatus } from "@/lib/booking-links/web";
 import { parseBookingReceipts } from "@/lib/booking-receipts";
+import { parseQuoteExtras, type QuoteExtra } from "@/lib/quote-extras";
 
 /** Un link de reserva vencido se sigue dibujando este tiempo, para hacer el seguimiento (v172). */
 const EXPIRED_LINK_VISIBLE_MS = 24 * 60 * 60 * 1000;
@@ -126,6 +127,8 @@ export type CalendarQuoteBar = {
   returnPlaceId: number | null;
   returnPlaceName: string | null;
   deliveryFee: number | null;
+  /** Extras de la web (v230), con nombre e importe congelados. */
+  extras: QuoteExtra[];
   createdByName: string | null;
   createdById: string | null;
   conversationId: string | null;
@@ -180,6 +183,8 @@ export type CalendarRow = {
    *  el resto) — se muestra en vez de la tarifa, que casi siempre va vacía
    *  para un auto que no sincroniza con VikRentCar. */
   ownerName: string | null;
+  /** Camioneta: qué pack de km de la web se le ofrece en el presupuesto (v230). */
+  isTruck: boolean;
   /** Auto en service / fuera de servicio → fila resaltada en rosa claro. */
   outOfService: boolean;
   bars: CalendarBar[];
@@ -432,6 +437,7 @@ type QuoteRow = {
   returnPlaceId: number | null;
   returnPlaceName: string | null;
   deliveryFee: unknown; // Prisma Decimal | null
+  extras: unknown; // Json
   createdById: string | null;
   createdByName: string | null;
   conversationId: string | null;
@@ -468,6 +474,7 @@ function toQuoteBar(q: QuoteRow, windowStart: Date, days: number): CalendarQuote
     returnPlaceId: q.returnPlaceId,
     returnPlaceName: q.returnPlaceName,
     deliveryFee: q.deliveryFee == null ? null : Number(q.deliveryFee),
+    extras: parseQuoteExtras(q.extras),
     createdByName: q.createdByName,
     createdById: q.createdById,
     conversationId: q.conversationId,
@@ -622,6 +629,7 @@ export async function getCalendarData(opts?: {
         wpCarId: true,
         ownership: true,
         ownerName: true,
+        isTruck: true,
       },
     }),
     prisma.vehicleNote.findMany({
@@ -677,9 +685,10 @@ export async function getCalendarData(opts?: {
         startAt: { lt: windowEnd },
         endAt: { gt: windowStart },
         // Links de reserva: el ya reservado no se dibuja (está la reserva), el
-        // vencido solo un día (v172). Los presupuestos de siempre, todos.
+        // vencido solo un día (v172). Los presupuestos de siempre, todos menos
+        // los que ya pasaron a reserva (v230, «Pasar a reserva»).
         OR: [
-          { bookingToken: null },
+          { bookingToken: null, bookedRentalId: null },
           { bookedRentalId: null, holdUntil: { gt: new Date(Date.now() - EXPIRED_LINK_VISIBLE_MS) } },
         ],
       },
@@ -696,6 +705,7 @@ export async function getCalendarData(opts?: {
         returnPlaceId: true,
         returnPlaceName: true,
         deliveryFee: true,
+        extras: true,
         createdById: true,
         createdByName: true,
         conversationId: true,
@@ -801,6 +811,7 @@ export async function getCalendarData(opts?: {
         dailyRate: null,
         wpCarId: null,
         ownerName: null,
+        isTruck: false,
         label: bar.bookingModel ? `${bar.bookingModel} · sin unidad` : "Sin unidad asignada",
         outOfService: false,
         bars: [bar],
@@ -857,6 +868,7 @@ export async function getCalendarData(opts?: {
       dailyRate: v.dailyRate == null ? null : Number(v.dailyRate),
       wpCarId: v.wpCarId,
       ownerName: v.ownership === "third_party" ? v.ownerName : null,
+      isTruck: v.isTruck,
       label: `${v.brand} ${v.model}`,
       outOfService: v.status === "out_of_service",
       bars,

@@ -7,8 +7,8 @@ import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { quoteBillableDays } from "@/lib/quote-estimate";
 import { matchPlaceId, placesForCar } from "@/lib/location-fees";
-import { estimateRent, extrasForVehicle, type RentalPriceCatalog } from "@/lib/rental-price";
-import { ExtrasChecklist, PriceTotalBox, extrasTotalFor, type ExtraQty } from "@/components/rentals/price-parts";
+import { estimateRent, extrasForVehicle, type ExtraChoice, type RentalPriceCatalog } from "@/lib/rental-price";
+import { ExtrasChecklist, PriceTotalBox, extrasTotalFor, qtyFromChoices, type ExtraQty } from "@/components/rentals/price-parts";
 import { QuotePlaceFields, useQuotePlaces } from "../calendar/quote-place-fields";
 
 export type { RentalPriceCatalog };
@@ -26,6 +26,7 @@ export function RentalPriceFields({
   endAt,
   catalog,
   initialPlaces,
+  initialPrice,
   submitState,
 }: {
   /** null = todavía sin auto asignado. */
@@ -35,6 +36,8 @@ export function RentalPriceFields({
   catalog: RentalPriceCatalog;
   /** Lugares como los dijo el cliente (alta desde un chat). */
   initialPlaces?: { pickup: string; return: string };
+  /** Precio que trae un presupuesto (v230, «Pasar a reserva»): alquiler, traslado y extras. */
+  initialPrice?: { rent: number | null; deliveryFee: number | null; extras: ExtraChoice[] };
   /** Resultado del último envío del formulario (ver el efecto de abajo). */
   submitState?: unknown;
 }) {
@@ -54,7 +57,7 @@ export function RentalPriceFields({
       ? {
           pickupPlaceId: matchPlaceId(placesForCar(catalog.location, wpCarId, "pickup"), initialPlaces.pickup || null),
           returnPlaceId: matchPlaceId(placesForCar(catalog.location, wpCarId, "return"), initialPlaces.return || null),
-          deliveryFee: null,
+          deliveryFee: initialPrice?.deliveryFee ?? null,
         }
       : undefined,
   );
@@ -88,12 +91,14 @@ export function RentalPriceFields({
       })
     : null;
   // El alquiler sigue a lo calculado mientras el empleado no lo escriba.
-  const [rentOverride, setRentOverride] = useState<string | null>(null);
+  const [rentOverride, setRentOverride] = useState<string | null>(
+    initialPrice?.rent != null ? String(initialPrice.rent) : null,
+  );
   const rentInput = rentOverride ?? (estimate ? String(estimate.rent) : "");
   const rent = parseAmount(rentInput) ?? 0;
 
   const extras = extrasForVehicle(catalog.extras, vehicle ? vehicle.isTruck : null);
-  const [qty, setQty] = useState<ExtraQty>({});
+  const [qty, setQty] = useState<ExtraQty>(() => qtyFromChoices(initialPrice?.extras ?? []));
   const extrasTotal = extrasTotalFor(extras, qty, days);
 
   const rentHint = !datesOk

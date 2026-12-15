@@ -15,8 +15,8 @@ export function PerDayBox({
   perDay: number;
   days: number;
   extra?: { hours: number; amount: number } | null;
-  /** Traslado y total con traslado (solo si hay traslado). */
-  delivery?: { fee: number; total: number } | null;
+  /** Traslado y extras, y el total con ellos (solo si hay alguno). */
+  delivery?: { fee: number; extras?: number; total: number } | null;
 }) {
   return (
     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
@@ -28,17 +28,18 @@ export function PerDayBox({
           ? ` + ${extra.hours} hora${extra.hours === 1 ? "" : "s"} extra (${formatArs(extra.amount)})`
           : ""}
       </p>
-      {delivery ? <DeliveryNote fee={delivery.fee} total={delivery.total} /> : null}
+      {delivery ? <DeliveryNote fee={delivery.fee} extras={delivery.extras ?? 0} total={delivery.total} /> : null}
     </div>
   );
 }
 
-function DeliveryNote({ fee, total }: { fee: number; total?: number }) {
+function DeliveryNote({ fee, extras = 0, total }: { fee: number; extras?: number; total?: number }) {
+  const parts = [fee > 0 ? `traslado de ${formatArs(fee)}` : null, extras > 0 ? `extras por ${formatArs(extras)}` : null]
+    .filter(Boolean)
+    .join(" y ");
   return (
     <p className="mt-1 text-xs text-foreground/60">
-      {total != null
-        ? `Total ${formatArs(total)} · incluye traslado de ${formatArs(fee)}`
-        : `Los totales incluyen el traslado (${formatArs(fee)} a precio de lista)`}
+      {total != null ? `Total ${formatArs(total)} · incluye ${parts}` : `Los totales incluyen ${parts} (a precio de lista)`}
     </p>
   );
 }
@@ -53,6 +54,7 @@ export function QuotePriceBox({
   adjustments,
   extra,
   deliveryFee = 0,
+  extrasTotal = 0,
   longRentalTiers = [],
 }: {
   total: number;
@@ -62,10 +64,13 @@ export function QuotePriceBox({
   /** Traslado (lugar de retiro/devolución): entra en el total de cada forma
    *  de pago, con su descuento; el precio por día es solo el del auto. */
   deliveryFee?: number;
+  /** Extras de la web (v230): igual que el traslado, entran en el total con el descuento del medio de pago. */
+  extrasTotal?: number;
   /** Tramos de descuento por alquiler largo: ya aplicados en cada opción. */
   longRentalTiers?: LongRentalTier[];
 }) {
-  const options = quotePriceOptions(total, days, adjustments, deliveryFee, longRentalTiers);
+  const charges = deliveryFee + extrasTotal;
+  const options = quotePriceOptions(total, days, adjustments, charges, longRentalTiers);
   const longRental = options[0]?.longRental ?? null;
   const longNote = longRental ? (
     <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🏷️ {longRentalLabel(longRental)} (ya aplicado)</p>
@@ -78,7 +83,7 @@ export function QuotePriceBox({
           perDay={option.perDay}
           days={days}
           extra={extra}
-          delivery={deliveryFee > 0 ? { fee: deliveryFee, total: option.total } : null}
+          delivery={charges > 0 ? { fee: deliveryFee, extras: extrasTotal, total: option.total } : null}
         />
         {longNote}
       </div>
@@ -116,7 +121,7 @@ export function QuotePriceBox({
           ? ` + ${extra.hours} hora${extra.hours === 1 ? "" : "s"} extra (${formatArs(extra.amount)}, a precio de lista)`
           : ""}
       </p>
-      {deliveryFee > 0 ? <DeliveryNote fee={deliveryFee} /> : null}
+      {charges > 0 ? <DeliveryNote fee={deliveryFee} extras={extrasTotal} /> : null}
     </div>
   );
 }

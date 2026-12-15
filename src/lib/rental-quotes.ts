@@ -1,5 +1,6 @@
 import "server-only";
-import type { UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "@prisma/client";
+import type { QuoteExtra } from "@/lib/quote-extras";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 
@@ -15,12 +16,18 @@ export type QuoteInput = {
   returnPlaceId: number | null;
   returnPlaceName: string | null;
   deliveryFee: number | null;
+  /** Extras de la web (v230), con importe congelado. */
+  extras: QuoteExtra[];
   conversationId: string | null;
 };
 
+function quoteData(input: QuoteInput) {
+  return { ...input, extras: input.extras.length > 0 ? (input.extras as Prisma.InputJsonValue) : Prisma.DbNull };
+}
+
 export async function createRentalQuote(input: QuoteInput, createdById: string, createdByName: string) {
   return prisma.rentalQuote.create({
-    data: { ...input, createdById, createdByName },
+    data: { ...quoteData(input), createdById, createdByName },
   });
 }
 
@@ -39,7 +46,7 @@ export async function updateRentalQuote(
   user: { id: string; role: UserRole },
 ) {
   await assertCanEditQuote(id, user);
-  return prisma.rentalQuote.update({ where: { id }, data: input });
+  return prisma.rentalQuote.update({ where: { id }, data: quoteData(input) });
 }
 
 /** Borrar un presupuesto es más laxo que editarlo (decisión del dueño):
