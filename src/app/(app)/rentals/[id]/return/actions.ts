@@ -154,7 +154,7 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
           returnKm: data.km,
           handoverFuel: handover.fuelLevel,
           returnFuel: data.fuelLevel,
-          // Con los días de las extensiones (v244), igual que el wizard.
+          // Con los días de las extensiones (v245), igual que el wizard.
           pricing: withExtensionDays(rental.pricing as ContractPricing | null, rental.extensions ?? []),
           // El atraso se mide contra la devolución pactada que hay en la base,
           // no contra una fecha que venga del cliente.

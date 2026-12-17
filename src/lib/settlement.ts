@@ -121,7 +121,7 @@ export function rollupSettlement(s: Settlement): Settlement {
 }
 
 /**
- * Contrato con los días de las extensiones sumados (v244), para los km
+ * Contrato con los días de las extensiones sumados (v245), para los km
  * incluidos y el control de km de la devolución: la extensión no
  * toca `pricing.days` (figura aparte en el acta), pero el cliente tuvo el auto
  * esos días. Cuentan también las que detectó el sync con el cargo pendiente.

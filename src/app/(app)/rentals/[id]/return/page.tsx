@@ -114,7 +114,7 @@ export default async function ReturnPage({
           // avisó y se extendió antes (`extendRental`), `endAt` ya se movió y
           // no hay atraso que cobrar.
           endAt: rental.endAt,
-          // Con los días de las extensiones (v244): suman km incluidos.
+          // Con los días de las extensiones (v245): suman km incluidos.
           pricing: withExtensionDays(rental.pricing as ContractPricing | null, rental.extensions) ?? undefined,
         }}
       />
