@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { deductibleConditions, deductiblesFor, formatArs, type ContractPricing } from "@/lib/contract";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { quoteBillableDays } from "@/lib/quote-estimate";
-import { extrasForVehicle, parseExtraChoices, resolveExtras, type WebExtra } from "@/lib/rental-price";
+import { dayRentFor, extrasForVehicle, parseExtraChoices, resolveExtras, type WebExtra } from "@/lib/rental-price";
 import { getWebExtras } from "@/lib/rental-price-catalog";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import {
@@ -101,7 +101,7 @@ export async function preparePriceEdit(
   ]);
   const { extras, initial } = priceEditFormData(rental, catalog);
   const choices = parseExtraChoices(formData.get("extras"));
-  const resolved = resolveExtras(choices, extras, days);
+  const resolved = resolveExtras(choices, extras, days, dayRentFor(rent, days));
   const total = Math.round((rent + other + resolved.total) * 100) / 100;
 
   const oldDays = quoteBillableDays(rental.startAt, rental.endAt);
@@ -109,7 +109,7 @@ export async function preparePriceEdit(
   const rentChanged = Math.abs(rent - initial.rent) >= 1 || days !== oldDays;
   const extrasChanged =
     !sameChoices(choices, initial.choices) ||
-    Math.abs(resolved.total - extrasAmount(initial.choices, extras, oldDays)) >= 0.01;
+    Math.abs(resolved.total - extrasAmount(initial.choices, extras, oldDays, dayRentFor(initial.rent, oldDays))) >= 0.01;
   const otherChanged = Math.abs(other - initial.other) >= 1;
   const totalChanged = initial.total == null || Math.abs(total - initial.total) >= 0.01;
   if (!rentChanged && !extrasChanged && !otherChanged && !totalChanged) return { unchanged: true };

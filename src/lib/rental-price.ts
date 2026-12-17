@@ -14,11 +14,13 @@ import { seasonsForDayAndCar, type SeasonRateRow } from "@/lib/season-days";
 import { estimateQuoteTotal, quoteBillableDays, quoteDaysBreakdown } from "@/lib/quote-estimate";
 import { longRentalTierFor, type LongRentalTier } from "@/lib/long-rental-discount";
 import { kmPackKind } from "@/lib/km-pack-web";
-import { isInsuranceUpgrade, kmPackTotals } from "@/lib/sync/optionals";
+import { isInsuranceUpgrade, kmPackTotals, optionalLineAmount } from "@/lib/sync/optionals";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import type { LocationCatalog } from "@/lib/location-fees";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export { dayRentFor, isDayRentOptional } from "@/lib/sync/optionals";
 
 /** Opcional de la web tal como se guarda en `WpOptional`. */
 export type WebExtra = { wpId: number; name: string; cost: number | null; perDay: boolean; hasMany: boolean };
@@ -56,10 +58,12 @@ export function extrasForVehicle(catalog: WebExtra[], isTruck: boolean | null): 
   });
 }
 
-/** Importe de un opcional: costo × días (si es por día) × cantidad. */
-export function extraLineAmount(extra: WebExtra, qty: number, days: number): number {
-  const d = days > 0 ? days : 1;
-  return Math.round((extra.cost ?? 0) * (extra.perDay ? d : 1) * qty);
+/**
+ * Importe de un opcional: costo × días (si es por día) × cantidad. El permiso
+ * de cruce a Chile vale un día de alquiler: `dayRent` (`dayRentFor`).
+ */
+export function extraLineAmount(extra: WebExtra, qty: number, days: number, dayRent: number | null = null): number {
+  return optionalLineAmount(extra, qty, days, dayRent);
 }
 
 export type ResolvedExtras = {
@@ -79,8 +83,14 @@ export type ResolvedExtras = {
  * Extras elegidos → datos de la reserva, igual que una orden de la web
  * (`resolveOptionals`): la mejora de seguro es un flag, los packs de km van
  * aparte (cantidad y precio por pack) y el resto como accesorios con su importe. Los ids que no están en el catálogo se ignoran.
+ * `dayRent` = un día de alquiler, para el permiso de Chile (`dayRentFor`).
  */
-export function resolveExtras(choices: ExtraChoice[], catalog: WebExtra[], days: number): ResolvedExtras {
+export function resolveExtras(
+  choices: ExtraChoice[],
+  catalog: WebExtra[],
+  days: number,
+  dayRent: number | null = null,
+): ResolvedExtras {
   const byId = new Map(catalog.map((o) => [o.wpId, o]));
   const desc: string[] = [];
   let accessories = 0;
@@ -96,7 +106,7 @@ export function resolveExtras(choices: ExtraChoice[], catalog: WebExtra[], days:
     const qty = extra.hasMany ? Math.min(EXTRA_MAX_QTY, Math.max(0, Math.floor(c.qty))) : c.qty > 0 ? 1 : 0;
     if (qty === 0) continue;
     seen.add(c.wpId);
-    const amount = extraLineAmount(extra, qty, days);
+    const amount = extraLineAmount(extra, qty, days, dayRent);
     total += amount;
     if (isInsuranceUpgrade(extra.name)) {
       insuranceUpgrade = true;

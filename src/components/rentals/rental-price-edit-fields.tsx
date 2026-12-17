@@ -5,7 +5,7 @@ import { TextField } from "@/components/ui/fields";
 import { formatArs } from "@/lib/contract";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { parseSignedAmount, type PriceEditInitial } from "@/lib/rental-price-edit";
-import type { RentalPriceCatalog, WebExtra } from "@/lib/rental-price";
+import { dayRentFor, type RentalPriceCatalog, type WebExtra } from "@/lib/rental-price";
 import { ExtrasChecklist, PriceTotalBox, extrasTotalFor, qtyFromChoices, type ExtraQty } from "./price-parts";
 
 /** Lo que el servidor le pasa al bloque (ver `priceEditFormData`). */
@@ -33,7 +33,8 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
 
   const rent = parseAmount(rentInput) ?? 0;
   const other = parseSignedAmount(otherInput, parseAmount) ?? 0;
-  const extrasTotal = extrasTotalFor(extras, qty, days);
+  const dayRent = dayRentFor(rent, days);
+  const extrasTotal = extrasTotalFor(extras, qty, days, dayRent);
   const total = Math.round(rent + other + extrasTotal);
   const delta = initial.total != null ? total - initial.total : null;
 
@@ -62,7 +63,7 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
         }
       />
 
-      <ExtrasChecklist extras={extras} qty={qty} onChange={setQty} days={days} />
+      <ExtrasChecklist extras={extras} qty={qty} onChange={setQty} days={days} dayRent={dayRent} />
 
       <TextField
         id="otherAmount"

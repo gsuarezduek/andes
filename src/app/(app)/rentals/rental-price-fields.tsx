@@ -7,7 +7,7 @@ import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { quoteBillableDays } from "@/lib/quote-estimate";
 import { matchPlaceId, placesForCar } from "@/lib/location-fees";
-import { estimateRent, extrasForVehicle, type ExtraChoice, type RentalPriceCatalog } from "@/lib/rental-price";
+import { dayRentFor, estimateRent, extrasForVehicle, type ExtraChoice, type RentalPriceCatalog } from "@/lib/rental-price";
 import { ExtrasChecklist, PriceTotalBox, extrasTotalFor, qtyFromChoices, type ExtraQty } from "@/components/rentals/price-parts";
 import { QuotePlaceFields, useQuotePlaces } from "../calendar/quote-place-fields";
 
@@ -99,7 +99,9 @@ export function RentalPriceFields({
 
   const extras = extrasForVehicle(catalog.extras, vehicle ? vehicle.isTruck : null);
   const [qty, setQty] = useState<ExtraQty>(() => qtyFromChoices(initialPrice?.extras ?? []));
-  const extrasTotal = extrasTotalFor(extras, qty, days);
+  // El permiso de cruce a Chile vale un día del alquiler que figura arriba.
+  const dayRent = dayRentFor(rent, days);
+  const extrasTotal = extrasTotalFor(extras, qty, days, dayRent);
 
   const rentHint = !datesOk
     ? "Elegí el retiro y la devolución para calcularlo"
@@ -142,7 +144,7 @@ export function RentalPriceFields({
         hint={rentHint}
       />
 
-      <ExtrasChecklist extras={extras} qty={qty} onChange={setQty} days={days} />
+      <ExtrasChecklist extras={extras} qty={qty} onChange={setQty} days={days} dayRent={dayRent} />
 
       <PriceTotalBox
         rent={rent}

@@ -24,8 +24,16 @@ export function parseQuoteExtras(raw: unknown): QuoteExtra[] {
   });
 }
 
-/** Elección del checklist → extras del presupuesto, con el importe para esos días. */
-export function quoteExtrasFromChoices(choices: ExtraChoice[], catalog: WebExtra[], days: number): QuoteExtra[] {
+/**
+ * Elección del checklist → extras del presupuesto, con el importe para esos
+ * días. `dayRent` = un día de alquiler, para el permiso de cruce a Chile.
+ */
+export function quoteExtrasFromChoices(
+  choices: ExtraChoice[],
+  catalog: WebExtra[],
+  days: number,
+  dayRent: number | null = null,
+): QuoteExtra[] {
   const byId = new Map(catalog.map((e) => [e.wpId, e]));
   const seen = new Set<number>();
   return choices.flatMap((c) => {
@@ -34,7 +42,7 @@ export function quoteExtrasFromChoices(choices: ExtraChoice[], catalog: WebExtra
     const qty = e.hasMany ? Math.min(EXTRA_MAX_QTY, Math.max(0, Math.floor(c.qty))) : c.qty > 0 ? 1 : 0;
     if (qty === 0) return [];
     seen.add(c.wpId);
-    return [{ wpId: e.wpId, name: e.name, qty, amount: extraLineAmount(e, qty, days) }];
+    return [{ wpId: e.wpId, name: e.name, qty, amount: extraLineAmount(e, qty, days, dayRent) }];
   });
 }
 

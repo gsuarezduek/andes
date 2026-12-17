@@ -16,7 +16,7 @@
  */
 import { roundMoney, computeBalance, type ContractPricing } from "@/lib/contract";
 import { kmPackKind } from "@/lib/km-pack-web";
-import { isInsuranceUpgrade } from "@/lib/sync/optionals";
+import { dayRentFor, isInsuranceUpgrade } from "@/lib/sync/optionals";
 import { EXTRA_MAX_QTY, extraLineAmount, type ExtraChoice, type ResolvedExtras, type WebExtra } from "@/lib/rental-price";
 
 /** Lo que tiene que leer de la reserva. Montos ya en número (no Decimal). */
@@ -102,12 +102,15 @@ export function extraChoicesFromStored(
   return extras.filter((e) => choices.has(e.wpId)).map((e) => ({ wpId: e.wpId, qty: choices.get(e.wpId)! }));
 }
 
-/** Suma de los extras elegidos (los que no están en `extras` no suman). */
-export function extrasAmount(choices: ExtraChoice[], extras: WebExtra[], days: number): number {
+/**
+ * Suma de los extras elegidos (los que no están en `extras` no suman).
+ * `dayRent` = un día de alquiler, para el permiso de cruce a Chile.
+ */
+export function extrasAmount(choices: ExtraChoice[], extras: WebExtra[], days: number, dayRent: number | null = null): number {
   const byId = new Map(extras.map((e) => [e.wpId, e]));
   return choices.reduce((sum, c) => {
     const e = byId.get(c.wpId);
-    return e && c.qty > 0 ? sum + extraLineAmount(e, c.qty, days) : sum;
+    return e && c.qty > 0 ? sum + extraLineAmount(e, c.qty, days, dayRent) : sum;
   }, 0);
 }
 
@@ -123,7 +126,8 @@ export type PriceEditInitial = {
 /** Valores con los que abre el formulario. `days` = días de la reserva hoy. */
 export function initialPriceEdit(stored: StoredPrice, extras: WebExtra[], days: number): PriceEditInitial {
   const choices = extraChoicesFromStored(stored, extras);
-  const extrasTotal = extrasAmount(choices, extras, days);
+  // Sin alquiler guardado, el permiso de Chile no suma: lo que falta queda en el alquiler.
+  const extrasTotal = extrasAmount(choices, extras, days, dayRentFor(stored.rent, days));
   if (stored.total == null) return { rent: stored.rent ?? 0, other: 0, choices, total: null };
   const rent = stored.rent ?? Math.max(0, roundMoney(stored.total - extrasTotal));
   return { rent, other: roundMoney(stored.total - rent - extrasTotal), choices, total: stored.total };

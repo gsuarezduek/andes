@@ -17,7 +17,7 @@ import type { LongRentalTier } from "@/lib/long-rental-discount";
 import { QuotePriceBox } from "./quote-per-day-box";
 import { matchPlaceId, placesForCar, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
-import { extrasForVehicle, type WebExtra } from "@/lib/rental-price";
+import { dayRentFor, extrasForVehicle, type WebExtra } from "@/lib/rental-price";
 import { ExtrasChecklist, extrasTotalFor, type ExtraQty } from "@/components/rentals/price-parts";
 import { ButtonLink } from "@/components/ui/button";
 import { newRentalHref } from "@/lib/new-rental-link";
@@ -131,7 +131,6 @@ export function QuoteFormModal({
   // Extras de la web (v230): opcionales, se suman como el traslado.
   const extras = extrasForVehicle(webExtras, row.isTruck);
   const [extraQty, setExtraQty] = useState<ExtraQty>({});
-  const extrasTotal = extrasTotalFor(extras, extraQty, breakdown.days);
   const suggested = estimateQuoteTotal(row.dailyRate, row.todaySeasons, daySeasons, breakdown, extraHourPercent);
   const seasonDaysInRange = rangeDays
     .map((c, i) => ({ key: c.key, seasons: daySeasons[i]! }))
@@ -157,6 +156,9 @@ export function QuoteFormModal({
   const total = totalOverride ?? (suggested != null ? String(suggested.total) : "");
   const totalNumber = Number(total.replace(",", "."));
   const perDay = quotePricePerDay(totalNumber, breakdown.days);
+  // El permiso de cruce a Chile vale un día del alquiler del presupuesto.
+  const dayRent = dayRentFor(Number.isFinite(totalNumber) ? totalNumber : null, breakdown.days);
+  const extrasTotal = extrasTotalFor(extras, extraQty, breakdown.days, dayRent);
   const hasPriceAdjustments = priceAdjustments.length > 0 || longRentalTiers.length > 0;
   const [conversation, setConversation] = useState<ConversationPickerOption | null>(initial?.conversation ?? null);
   const [pending, start] = useTransition();
@@ -288,7 +290,14 @@ export function QuoteFormModal({
 
         <QuotePlaceFields places={places} />
 
-        <ExtrasChecklist extras={extras} qty={extraQty} onChange={setExtraQty} days={breakdown.days} label="Extras (opcional)" />
+        <ExtrasChecklist
+          extras={extras}
+          qty={extraQty}
+          onChange={setExtraQty}
+          days={breakdown.days}
+          dayRent={dayRent}
+          label="Extras (opcional)"
+        />
 
         {/* Ya guardado: el calendario se refresca con este mismo presupuesto
             adentro y el aviso lo contaría como una superposición consigo mismo. */}

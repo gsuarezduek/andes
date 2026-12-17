@@ -7,7 +7,7 @@ import { buildQuoteRange } from "@/lib/quote-estimate";
 import { prisma } from "@/lib/prisma";
 import { createRentalQuote, updateRentalQuote, deleteRentalQuote, type QuoteInput } from "@/lib/rental-quotes";
 import { quoteBillableDays } from "@/lib/quote-estimate";
-import { parseExtraChoices } from "@/lib/rental-price";
+import { dayRentFor, parseExtraChoices } from "@/lib/rental-price";
 import { getWebExtras } from "@/lib/rental-price-catalog";
 import { quoteExtrasFromChoices } from "@/lib/quote-extras";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
@@ -50,14 +50,18 @@ async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
   const fee = parseAmount(formData.get("deliveryFee"));
   // Extras (v230): importe con los días del presupuesto, nombre congelado.
   const choices = parseExtraChoices(formData.get("extras"));
-  const extras = choices.length > 0 ? quoteExtrasFromChoices(choices, await getWebExtras(), quoteBillableDays(startAt, endAt)) : [];
+  // El permiso de cruce a Chile vale un día del alquiler del presupuesto.
+  const estimatedTotal = parseAmount(formData.get("estimatedTotal"));
+  const days = quoteBillableDays(startAt, endAt);
+  const extras =
+    choices.length > 0 ? quoteExtrasFromChoices(choices, await getWebExtras(), days, dayRentFor(estimatedTotal, days)) : [];
   return {
     vehicleId,
     startAt,
     endAt,
     clientName: emptyToNull(formData.get("clientName")),
     note: emptyToNull(formData.get("note")),
-    estimatedTotal: parseAmount(formData.get("estimatedTotal")),
+    estimatedTotal,
     pickupPlaceId: placeName(pickupPlaceId) != null ? pickupPlaceId : null,
     pickupPlaceName: placeName(pickupPlaceId),
     returnPlaceId: placeName(returnPlaceId) != null ? returnPlaceId : null,

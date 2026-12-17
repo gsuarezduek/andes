@@ -83,6 +83,21 @@ describe("resolveExtras", () => {
   });
 });
 
+describe("resolveExtras — permiso de cruce a Chile (v247)", () => {
+  const chile: WebExtra = { wpId: 7, name: "Permiso cruce a Chile", cost: 1, perDay: false, hasMany: false };
+
+  it("vale un día de alquiler, aunque VikRentCar lo tenga con costo 1", () => {
+    const r = resolveExtras([{ wpId: 7, qty: 1 }], [...CATALOG, chile], 5, 90000);
+    expect(r.accessoriesDesc).toBe("Permiso cruce a Chile");
+    expect(r.accessoriesAmount).toBe(90000);
+    expect(r.total).toBe(90000);
+  });
+
+  it("sin alquiler cargado no suma", () => {
+    expect(resolveExtras([{ wpId: 7, qty: 1 }], [chile], 5).total).toBe(0);
+  });
+});
+
 describe("parseExtraChoices", () => {
   it("lee el JSON del formulario y descarta lo inválido", () => {
     expect(parseExtraChoices('[{"wpId":1,"qty":2},{"wpId":"x","qty":1},{"wpId":3,"qty":0}]')).toEqual([

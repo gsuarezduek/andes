@@ -283,3 +283,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v244 — WhatsApp: buscador de mensajes del chat en la barra de la derecha | [whatsapp](whatsapp.md) |
 | v245 — Las extensiones suman km incluidos en la devolución | [entrega-devolucion](entrega-devolucion.md) |
 | v246 — La orden de una reserva manual publicada, en listados y buscadores | [sync-vikrentcar](sync-vikrentcar.md) |
+| v247 — El permiso de cruce a Chile vale un día de alquiler, no $1 | [reservas](reservas.md) |

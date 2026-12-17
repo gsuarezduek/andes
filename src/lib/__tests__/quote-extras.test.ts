@@ -41,6 +41,15 @@ describe("quoteExtrasFromChoices", () => {
   });
 });
 
+describe("quoteExtrasFromChoices — permiso de cruce a Chile (v247)", () => {
+  it("vale un día del alquiler del presupuesto", () => {
+    const chile: WebExtra = { wpId: 7, name: "Permiso cruce a Chile", cost: 1, perDay: false, hasMany: false };
+    expect(quoteExtrasFromChoices([{ wpId: 7, qty: 1 }], [chile], 4, 85000)).toEqual([
+      { wpId: 7, name: "Permiso cruce a Chile", qty: 1, amount: 85000 },
+    ]);
+  });
+});
+
 describe("parseQuoteExtras", () => {
   it("descarta lo inválido", () => {
     expect(parseQuoteExtras(null)).toEqual([]);

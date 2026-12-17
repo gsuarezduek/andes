@@ -8,7 +8,8 @@
  *     pack, aparte: la entrega los pasa a `pricing.kmPacks`.
  *   - **Resto** (silla de bebé, etc.) → *accesorios*: descripción + importe.
  *
- * El importe contempla `perday × días` y la cantidad. Es una **precarga** que el
+ * El importe contempla `perday × días` y la cantidad; el permiso de cruce a
+ * Chile vale un día de alquiler (`isDayRentOptional`). Es una **precarga** que el
  * empleado ajusta; el sync nunca pisa `pricing`. Lógica pura (sin I/O) para testear.
  * Ver docs/wordpress-mapping.md.
  */
@@ -58,21 +59,53 @@ export function isInsuranceUpgrade(name: string): boolean {
 }
 
 /**
+ * ¿El opcional es el permiso de cruce a Chile? Cuesta **un día de alquiler**:
+ * en VikRentCar figura con costo 1 y la web de MDZ lo reemplaza al cotizar por
+ * el alquiler ÷ días (parche `MDZ-CHILE`, `mdz_chile_opt`). Se identifica por
+ * el nombre (v247).
+ */
+export function isDayRentOptional(name: string): boolean {
+  return /chile/i.test(name);
+}
+
+/** Valor de un día de alquiler (alquiler ÷ días), o null si no hay alquiler. */
+export function dayRentFor(rent: number | null | undefined, days: number | null | undefined): number | null {
+  return rent != null && rent > 0 && days != null && days > 0 ? rent / days : null;
+}
+
+/**
+ * Importe de un opcional: costo × días (si es por día) × cantidad. El permiso
+ * de cruce a Chile, un día de alquiler × cantidad (0 si no hay alquiler).
+ */
+export function optionalLineAmount(
+  opt: { name: string; cost: number | null; perDay: boolean },
+  qty: number,
+  days: number | null,
+  dayRent: number | null,
+): number {
+  if (isDayRentOptional(opt.name)) return Math.round((dayRent ?? 0) * qty);
+  const d = days && days > 0 ? days : 1;
+  return Math.round((opt.cost ?? 0) * (opt.perDay ? d : 1) * qty);
+}
+
+/**
  * Clasifica los opcionales de una reserva. `catalog` es `wp_vikrentcar_optionals`;
- * `days` los días del alquiler (para los opcionales por-día). Los ids sin match en
- * el catálogo se ignoran.
+ * `days` los días del alquiler (para los opcionales por-día) y `carCost` el
+ * alquiler de la orden (para el permiso de Chile). Los ids sin match en el
+ * catálogo se ignoran.
  */
 export function resolveOptionals(
   raw: string | null | undefined,
   catalog: RawOptional[],
   days: number | null,
+  carCost: number | null = null,
 ): ResolvedOptionals {
   const parsed = parseOptionals(raw);
   if (parsed.length === 0) {
     return { insuranceUpgrade: false, accessoriesDesc: null, accessoriesAmount: null, kmPacks: null, kmPackPrice: null };
   }
   const byId = new Map(catalog.map((o) => [o.id, o]));
-  const d = days && days > 0 ? days : 1;
+  const dayRent = dayRentFor(carCost, days);
 
   let insuranceUpgrade = false;
   const descParts: string[] = [];
@@ -88,7 +121,7 @@ export function resolveOptionals(
       insuranceUpgrade = true;
       continue;
     }
-    const line = (opt.cost ?? 0) * (opt.perDay ? d : 1) * qty;
+    const line = optionalLineAmount(opt, qty, days, dayRent);
     if (kmPackKind(opt.name)) {
       packs += qty;
       if (Number.isFinite(line)) packsAmount += line;

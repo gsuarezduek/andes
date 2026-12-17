@@ -465,7 +465,7 @@ function bookingFacts(b: RawBooking, optionals: RawOptional[] = []) {
       ? Math.round((b.carCost / b.days) * 100) / 100
       : null;
   // Opcionales: packs de km → accesorios (desc + importe), mejora de seguro → flag.
-  const opt = resolveOptionals(b.optionals, optionals, b.days);
+  const opt = resolveOptionals(b.optionals, optionals, b.days, b.carCost);
   return {
     // `standby` entra sin confirmar (naranja); `confirmed` confirmada. Si el dueño
     // confirma en VikRentCar, el próximo sync la actualiza a true.

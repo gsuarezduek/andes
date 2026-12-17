@@ -12,7 +12,7 @@ import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap
 import { rentalSchema, zodFieldErrors, type FormState } from "./schemas";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { quoteBillableDays } from "@/lib/quote-estimate";
-import { parseExtraChoices, resolveExtras } from "@/lib/rental-price";
+import { dayRentFor, parseExtraChoices, resolveExtras } from "@/lib/rental-price";
 import { getWebExtras } from "@/lib/rental-price-catalog";
 
 export async function createRental(
@@ -192,7 +192,7 @@ async function bookingPriceFromForm(
 
   const days = quoteBillableDays(startAt, endAt);
   const choices = parseExtraChoices(formData.get("extras"));
-  const extras = choices.length > 0 ? resolveExtras(choices, await getWebExtras(), days) : null;
+  const extras = choices.length > 0 ? resolveExtras(choices, await getWebExtras(), days, dayRentFor(rent, days)) : null;
   const pickupPlace = thirdParty ? null : text("pickupPlaceName") || null;
   const returnPlace = thirdParty ? null : text("returnPlaceName") || null;
 

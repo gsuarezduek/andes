@@ -5,6 +5,7 @@ import { joinMethods } from "@/lib/quote-price-options";
 import {
   EXTRA_MAX_QTY,
   extraLineAmount,
+  isDayRentOptional,
   optionalDiscountLines,
   paymentDiscountLines,
   type ExtraChoice,
@@ -19,6 +20,7 @@ import {
  */
 
 function priceLabel(extra: WebExtra): string {
+  if (isDayRentOptional(extra.name)) return `1 día de alquiler${extra.hasMany ? " c/u" : ""}`;
   if (extra.cost == null) return "sin precio en la web";
   return `${formatArs(extra.cost)}${extra.perDay ? " por día" : ""}${extra.hasMany ? " c/u" : ""}`;
 }
@@ -34,10 +36,11 @@ export function choicesFromQty(extras: WebExtra[], qty: ExtraQty): ExtraChoice[]
   return extras.filter((e) => (qty[e.wpId] ?? 0) > 0).map((e) => ({ wpId: e.wpId, qty: qty[e.wpId]! }));
 }
 
-export function extrasTotalFor(extras: WebExtra[], qty: ExtraQty, days: number): number {
+/** `dayRent` = un día de alquiler (`dayRentFor`), para el permiso de cruce a Chile. */
+export function extrasTotalFor(extras: WebExtra[], qty: ExtraQty, days: number, dayRent: number | null = null): number {
   return extras.reduce((sum, e) => {
     const n = qty[e.wpId] ?? 0;
-    return n > 0 ? sum + extraLineAmount(e, n, days) : sum;
+    return n > 0 ? sum + extraLineAmount(e, n, days, dayRent) : sum;
   }, 0);
 }
 
@@ -51,6 +54,7 @@ export function ExtrasChecklist({
   qty,
   onChange,
   days,
+  dayRent = null,
   name = "extras",
   label = "Extras",
 }: {
@@ -58,6 +62,8 @@ export function ExtrasChecklist({
   qty: ExtraQty;
   onChange: (next: ExtraQty) => void;
   days: number;
+  /** Un día de alquiler (`dayRentFor`): el permiso de cruce a Chile vale eso. */
+  dayRent?: number | null;
   name?: string;
   label?: string;
 }) {
@@ -77,7 +83,7 @@ export function ExtrasChecklist({
                     <p className="text-sm">{e.name}</p>
                     <p className="text-xs text-foreground/60">
                       {priceLabel(e)}
-                      {n > 0 ? ` · ${formatArs(extraLineAmount(e, n, days))}` : ""}
+                      {n > 0 ? ` · ${formatArs(extraLineAmount(e, n, days, dayRent))}` : ""}
                     </p>
                   </div>
                   {e.hasMany ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseOptionals, isInsuranceUpgrade, resolveOptionals } from "@/lib/sync/optionals";
+import { parseOptionals, isInsuranceUpgrade, resolveOptionals, isDayRentOptional, dayRentFor } from "@/lib/sync/optionals";
 import type { RawOptional } from "@/lib/sync/types";
 
 const CATALOG: RawOptional[] = [
@@ -62,5 +62,31 @@ describe("resolveOptionals", () => {
 
   it("sin opcionales → todo vacío", () => {
     expect(resolveOptionals(null, CATALOG, 3)).toEqual({ ...NONE, insuranceUpgrade: false });
+  });
+
+  it("permiso de cruce a Chile = un día de alquiler, no el costo 1 de la tabla (v247)", () => {
+    const catalog = [...CATALOG, { id: 7, name: "Permiso cruce a Chile", cost: 1, perDay: false, hasMany: false }];
+    expect(resolveOptionals("7:1;", catalog, 4, 400000)).toEqual({
+      ...NONE,
+      insuranceUpgrade: false,
+      accessoriesDesc: "Permiso cruce a Chile",
+      accessoriesAmount: 100000,
+    });
+    // Sin alquiler en la orden no se inventa un importe.
+    expect(resolveOptionals("7:1;", catalog, 4).accessoriesAmount).toBe(0);
+  });
+});
+
+describe("isDayRentOptional / dayRentFor", () => {
+  it("reconoce el permiso de Chile por el nombre", () => {
+    expect(isDayRentOptional("Permiso de cruce a CHILE")).toBe(true);
+    expect(isDayRentOptional("Silla de bebé")).toBe(false);
+  });
+
+  it("alquiler ÷ días; null sin alquiler o sin días", () => {
+    expect(dayRentFor(300000, 3)).toBe(100000);
+    expect(dayRentFor(null, 3)).toBeNull();
+    expect(dayRentFor(0, 3)).toBeNull();
+    expect(dayRentFor(300000, 0)).toBeNull();
   });
 });
