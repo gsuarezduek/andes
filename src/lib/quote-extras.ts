@@ -7,7 +7,8 @@
  * Pura y sin `server-only`.
  */
 import { formatArs } from "@/lib/contract";
-import { EXTRA_MAX_QTY, extraLineAmount, type ExtraChoice, type WebExtra } from "@/lib/rental-price";
+import { EXTRA_MAX_QTY, dayRentFor, extraLineAmount, type ExtraChoice, type WebExtra } from "@/lib/rental-price";
+import { longRentalTierFor, type LongRentalTier } from "@/lib/long-rental-discount";
 
 export type QuoteExtra = { wpId: number; name: string; qty: number; amount: number };
 
@@ -22,6 +23,18 @@ export function parseQuoteExtras(raw: unknown): QuoteExtra[] {
     }
     return qty > 0 ? [{ wpId, name, qty, amount }] : [];
   });
+}
+
+/**
+ * Un día de alquiler del presupuesto, para el permiso de cruce a Chile: el
+ * «Total estimado» es el alquiler de lista, así que se le aplica el descuento
+ * por alquiler largo (como en `quotePriceOptions`) antes de dividir por los
+ * días (v247). Sin extras, traslado ni descuento acordado.
+ */
+export function quoteDayRent(listRent: number | null, days: number, tiers: LongRentalTier[]): number | null {
+  if (listRent == null || !Number.isFinite(listRent)) return null;
+  const pct = longRentalTierFor(days, tiers)?.percent ?? 0;
+  return dayRentFor(listRent * (1 - pct / 100), days);
 }
 
 /**

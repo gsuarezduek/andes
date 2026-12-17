@@ -170,7 +170,7 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 
 - **Pedido del dueño:** en el alta manual el permiso de cruce a Chile figuraba a $1. En VikRentCar el opcional está cargado con costo 1 y la web de MDZ lo reemplaza al cotizar por el valor de un día (parche `MDZ-CHILE`, `mdz_chile_opt($opt, costo del alquiler, días)`, definido en el servidor de WordPress); Andes leía el 1 crudo de la tabla.
 - **Regla** (`src/lib/sync/optionals.ts`): un opcional con «Chile» en el nombre (`isDayRentOptional`) vale **alquiler ÷ días × cantidad** (`dayRentFor` + `optionalLineAmount`); sin alquiler cargado, 0. El checklist lo muestra como «1 día de alquiler» y el importe sigue al alquiler que figura arriba.
-- **Dónde:** alta manual (alquiler del formulario), «Editar precio y extras» (v229), presupuestos del Calendario (v230, con el «Total estimado») y el sync de las órdenes de la web (`car_cost` de la orden → `bookingAccessoriesAmount`).
+- **Dónde:** alta manual (alquiler del formulario), «Editar precio y extras» (v229), presupuestos del Calendario (v230: el «Total estimado» es de lista, así que se le aplica el descuento por alquiler largo antes de dividir, `quoteDayRent` en `src/lib/quote-extras.ts`, pedido del dueño) y el sync de las órdenes de la web (`car_cost` de la orden → `bookingAccessoriesAmount`).
 - Sin migración. **Verificado:** tsc, lint y 1914 tests (+ casos de Chile en `optionals`, `rental-price` y `quote-extras`). El dueño confirmó el nombre en producción: «Permiso de Cruce a Chile». El «día de alquiler» es solo el alquiler del auto: no incluye packs de km, otros extras ni traslado. **Sin verificar:** la pantalla en el navegador.
 
 ## v248 — Descuento acordado en la reserva (comprobante con el precio cerrado)

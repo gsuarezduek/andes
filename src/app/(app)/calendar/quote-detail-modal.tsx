@@ -20,9 +20,9 @@ import { deliveryFeeToQuote, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
 import { BookingLinkPanel } from "./booking-link-panel";
 import { ButtonLink } from "@/components/ui/button";
-import { dayRentFor, extrasForVehicle, type WebExtra } from "@/lib/rental-price";
+import { extrasForVehicle, type WebExtra } from "@/lib/rental-price";
 import { ExtrasChecklist, extrasTotalFor, qtyFromChoices, type ExtraQty } from "@/components/rentals/price-parts";
-import { quoteExtraChoices, quoteExtrasLabel, quoteExtrasTotal } from "@/lib/quote-extras";
+import { quoteDayRent, quoteExtraChoices, quoteExtrasLabel, quoteExtrasTotal } from "@/lib/quote-extras";
 import { newRentalHref } from "@/lib/new-rental-link";
 import { DiscountField, EMPTY_DISCOUNT, type DiscountState } from "@/components/rentals/discount-field";
 import { discountInputFromRaw } from "@/lib/agreed-discount";
@@ -151,7 +151,7 @@ export function QuoteDetailModal({
   const [extraQty, setExtraQty] = useState<ExtraQty>(() => qtyFromChoices(quoteExtraChoices(quote.extras)));
   const savedExtras = quoteExtrasTotal(quote.extras);
   const liveTotal = Number(totalValue.replace(",", "."));
-  const dayRent = dayRentFor(Number.isFinite(liveTotal) ? liveTotal : null, Math.max(1, liveDays));
+  const dayRent = quoteDayRent(liveTotal, Math.max(1, liveDays), longRentalTiers);
   const liveExtras = editing ? extrasTotalFor(extras, extraQty, Math.max(1, liveDays), dayRent) : savedExtras;
   // Descuento acordado (v249).
   const [discountState, setDiscountState] = useState<DiscountState>(() =>

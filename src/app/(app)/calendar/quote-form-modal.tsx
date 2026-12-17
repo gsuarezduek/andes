@@ -17,7 +17,8 @@ import type { LongRentalTier } from "@/lib/long-rental-discount";
 import { QuotePriceBox, QuoteRentWithTotal } from "./quote-per-day-box";
 import { matchPlaceId, placesForCar, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
-import { dayRentFor, extrasForVehicle, type WebExtra } from "@/lib/rental-price";
+import { extrasForVehicle, type WebExtra } from "@/lib/rental-price";
+import { quoteDayRent } from "@/lib/quote-extras";
 import { ExtrasChecklist, extrasTotalFor, type ExtraQty } from "@/components/rentals/price-parts";
 import { ButtonLink } from "@/components/ui/button";
 import { newRentalHref } from "@/lib/new-rental-link";
@@ -160,8 +161,8 @@ export function QuoteFormModal({
   const total = totalOverride ?? (suggested != null ? String(suggested.total) : "");
   const totalNumber = Number(total.replace(",", "."));
   const perDay = quotePricePerDay(totalNumber, breakdown.days);
-  // El permiso de cruce a Chile vale un día del alquiler del presupuesto.
-  const dayRent = dayRentFor(Number.isFinite(totalNumber) ? totalNumber : null, breakdown.days);
+  // El permiso de cruce a Chile vale un día del alquiler, con el descuento por alquiler largo.
+  const dayRent = quoteDayRent(totalNumber, breakdown.days, longRentalTiers);
   const extrasTotal = extrasTotalFor(extras, extraQty, breakdown.days, dayRent);
   const hasPriceAdjustments = priceAdjustments.length > 0 || longRentalTiers.length > 0;
   // Descuento acordado (v249): % o $ sobre alquiler + traslado + extras.

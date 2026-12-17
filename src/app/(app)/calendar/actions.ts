@@ -7,9 +7,10 @@ import { buildQuoteRange } from "@/lib/quote-estimate";
 import { prisma } from "@/lib/prisma";
 import { createRentalQuote, updateRentalQuote, deleteRentalQuote, type QuoteInput } from "@/lib/rental-quotes";
 import { quoteBillableDays } from "@/lib/quote-estimate";
-import { dayRentFor, parseExtraChoices } from "@/lib/rental-price";
+import { parseExtraChoices } from "@/lib/rental-price";
 import { getWebExtras } from "@/lib/rental-price-catalog";
-import { quoteExtrasFromChoices } from "@/lib/quote-extras";
+import { quoteDayRent, quoteExtrasFromChoices } from "@/lib/quote-extras";
+import { getLongRentalTiers } from "@/lib/long-rental-settings";
 import { discountInputFromForm } from "@/lib/agreed-discount";
 import { parseAmount as parseMoney } from "@/lib/competitor-prices/quote-input";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
@@ -52,11 +53,16 @@ async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
   const fee = parseAmount(formData.get("deliveryFee"));
   // Extras (v230): importe con los días del presupuesto, nombre congelado.
   const choices = parseExtraChoices(formData.get("extras"));
-  // El permiso de cruce a Chile vale un día del alquiler del presupuesto.
+  // El permiso de cruce a Chile vale un día del alquiler del presupuesto, con el descuento por alquiler largo.
   const estimatedTotal = parseAmount(formData.get("estimatedTotal"));
   const days = quoteBillableDays(startAt, endAt);
   const extras =
-    choices.length > 0 ? quoteExtrasFromChoices(choices, await getWebExtras(), days, dayRentFor(estimatedTotal, days)) : [];
+    choices.length > 0 ? quoteExtrasFromChoices(
+          choices,
+          await getWebExtras(),
+          days,
+          quoteDayRent(estimatedTotal, days, await getLongRentalTiers()),
+        ) : [];
   // Descuento acordado (v249): un valor inválido no llega acá (el formulario
   // no deja guardar), así que se toma como «sin descuento».
   const discount = discountInputFromForm(formData, parseMoney);

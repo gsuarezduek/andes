@@ -4,6 +4,7 @@ import {
   formatExtrasLine,
   parseQuoteExtras,
   quoteExtraChoices,
+  quoteDayRent,
   quoteExtrasFromChoices,
   quoteExtrasLabel,
   quoteExtrasTotal,
@@ -47,6 +48,24 @@ describe("quoteExtrasFromChoices — permiso de cruce a Chile (v247)", () => {
     expect(quoteExtrasFromChoices([{ wpId: 7, qty: 1 }], [chile], 4, 85000)).toEqual([
       { wpId: 7, name: "Permiso cruce a Chile", qty: 1, amount: 85000 },
     ]);
+  });
+});
+
+describe("quoteDayRent", () => {
+  const tiers = [
+    { fromDays: 7, percent: 10 },
+    { fromDays: 15, percent: 15 },
+  ];
+
+  it("aplica el descuento por alquiler largo al alquiler de lista antes de dividir", () => {
+    expect(quoteDayRent(700000, 7, tiers)).toBe(90000);
+    expect(quoteDayRent(1500000, 15, tiers)).toBe(85000);
+  });
+
+  it("sin tramo alcanzado, alquiler ÷ días; sin alquiler, null", () => {
+    expect(quoteDayRent(400000, 4, tiers)).toBe(100000);
+    expect(quoteDayRent(null, 4, tiers)).toBeNull();
+    expect(quoteDayRent(Number.NaN, 4, tiers)).toBeNull();
   });
 });
 
