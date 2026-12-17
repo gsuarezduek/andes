@@ -16,6 +16,7 @@ import { botGate } from "@/lib/whatsapp/bot/gate";
 import { applyAutoStatus } from "@/lib/whatsapp/conversations";
 import { directReceiptReply } from "@/lib/whatsapp/attachments/turn";
 import { isInternalChat } from "@/lib/whatsapp/categories";
+import { linkAccountContact } from "@/lib/whatsapp/account-contacts";
 
 const DEFAULT_HANDOFF_MESSAGE =
   "Gracias por escribirnos. Ya le paso tu consulta a alguien del equipo para que te ayude en breve.";
@@ -24,8 +25,10 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
   const config = await prisma.whatsAppBotConfig.findUnique({ where: { id: 1 } });
   if (!config) return;
 
-  const conversation = await prisma.whatsAppConversation.findUnique({ where: { id: conversationId } });
-  if (!conversation) return;
+  const found = await prisma.whatsAppConversation.findUnique({ where: { id: conversationId } });
+  if (!found) return;
+  // El teléfono de un proveedor o asociado de Caja lo vuelve interno (v241).
+  const conversation = await linkAccountContact(found);
 
   // Quién contesta y cuándo: ver `botGate`. Los teléfonos de entrenamiento
   // ignoran el horario y `onlyNewConversations` (probar a cualquier hora); un

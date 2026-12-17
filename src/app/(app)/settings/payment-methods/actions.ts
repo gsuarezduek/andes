@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { PaymentMethodOwnership, CommissionMode } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
+import { linkAccountContacts } from "@/lib/whatsapp/account-contacts";
 import { parseDecimal } from "@/lib/number-input";
 
 /** Modo de comisión por egreso: `none` por default si llega algo raro. */
@@ -296,6 +298,8 @@ export async function updatePaymentMethods(updates: PaymentMethodUpdateInput[]) 
   revalidatePath("/caja");
   // La categoría del gasto de una cuenta corriente cambia la torta de Reportes (cacheado).
   revalidateTag("reports", "max");
+  // Un teléfono de WhatsApp nuevo en un proveedor o asociado vuelve internos sus chats (v241).
+  after(() => linkAccountContacts().catch((err) => console.error("whatsapp account contacts failed", err)));
 }
 
 export async function togglePaymentMethod(id: string) {

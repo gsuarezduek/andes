@@ -8,6 +8,7 @@ import { runCheckDebitAlerts, type CheckAlertRunSummary } from "@/lib/check-aler
 import { classifyPending } from "@/lib/whatsapp/classify";
 import { closeWonInquiries, recordMissingWonInquiries } from "@/lib/whatsapp/inquiries";
 import { autoCloseInactiveConversations, syncConfirmedStatuses } from "@/lib/whatsapp/conversations";
+import { linkAccountContacts } from "@/lib/whatsapp/account-contacts";
 
 export const runtime = "nodejs";
 // El sync puede tardar unos segundos; no lo cachees.
@@ -59,6 +60,8 @@ export async function POST(req: NextRequest) {
   // Chats de WhatsApp sin etiquetar (viejos, o que fallaron al llegar). Después
   // de responder: son llamadas a la IA y no tienen que demorar al cron.
   after(async () => {
+    // Antes de clasificar: los chats de proveedores y asociados de Caja pasan a internos y la IA no los analiza (v241).
+    await linkAccountContacts().catch((err) => console.error("whatsapp account contacts failed", err));
     await classifyPending().catch((err) => console.error("whatsapp classify pending failed", err));
     // Después de clasificar: las consultas cuyo cliente ya reservó se cierran solas.
     await closeWonInquiries().catch((err) => console.error("whatsapp close won inquiries failed", err));

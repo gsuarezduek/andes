@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { requireUser } from "@/lib/auth-helpers";
+import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 import {
   chatAlerts,
@@ -24,6 +25,7 @@ import { PinToggle } from "@/components/whatsapp/pin-toggle";
 import { MarkAnsweredButton } from "@/components/whatsapp/mark-answered-button";
 import { ChatRentalCard, OtherRentals, todayLabel } from "@/components/whatsapp/chat-rental-card";
 import { ChatLabelsPanel } from "@/components/whatsapp/chat-labels-panel";
+import { findAccountContact, linkAccountContact } from "@/lib/whatsapp/account-contacts";
 import { ChatNotes } from "@/components/whatsapp/chat-notes";
 import { InquiryPanel } from "@/components/whatsapp/inquiry-panel";
 import { inquiryData } from "@/lib/whatsapp/inquiries";
@@ -40,8 +42,11 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const user = await requireUser();
   const { id } = await params;
 
-  const conversation = await getConversation(id);
-  if (!conversation) notFound();
+  const found = await getConversation(id);
+  if (!found) notFound();
+  // Teléfono cargado en un proveedor o asociado de Caja: chat interno y link a su cuenta (v241).
+  const accountContact = await findAccountContact(found.phoneE164);
+  const conversation = await linkAccountContact(found, accountContact);
 
   // Fire-and-forget: no bloquea el render, y no hace falta esperar a
   // confirmarlo para mostrar la página.
@@ -123,6 +128,16 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             source: conversation.source,
             sourceManual: conversation.sourceManual,
           }}
+          account={
+            accountContact
+              ? {
+                  label: accountContact.ownership === "associate" ? "Asociado" : "Proveedor",
+                  name: accountContact.name,
+                  // La página de un asociado es solo para admin.
+                  href: accountContact.ownership === "provider" || hasAdminAccess(user.role) ? accountContact.href : null,
+                }
+              : null
+          }
         />
       </section>
       <section className={PANEL}>

@@ -4,6 +4,7 @@ const { prismaMock, generateBotReply, sendBotTextMessage } = vi.hoisted(() => ({
   prismaMock: {
     whatsAppBotConfig: { findUnique: vi.fn() },
     whatsAppConversation: { findUnique: vi.fn(), updateMany: vi.fn() },
+    paymentMethod: { findMany: vi.fn().mockResolvedValue([]) },
     whatsAppMessage: { findFirst: vi.fn(), findMany: vi.fn() },
   },
   generateBotReply: vi.fn(),

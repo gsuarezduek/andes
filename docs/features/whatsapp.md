@@ -417,3 +417,12 @@ Pedido del dueño: mandarle al cliente el PDF de la confirmación (v173) sin sal
 - tsc, lint y 1891 tests (nuevos: parseo de la cita entrante y del eco, `context` en texto y adjunto, texto de la cita, cita en la charla del bot). Probado en local a 375 px y en compu con un chat de prueba (datos borrados después). **Sin verificar** contra Chakra: que pase el `context` a Meta y la forma de `context` en el webhook.
 - **Desplegado** (bd54cf6): la migración corrió en Railway y la app arrancó sin errores.
 - **Falta:** responder citando desde Andes a un teléfono propio y confirmar que la cita se ve en el celular; citar desde el celular un mensaje nuestro y ver que aparezca en Andes. Si Chakra rechaza el `context`, el error sale en el chat al enviar.
+
+## v241 — Chats de proveedores y asociados internos por su teléfono en Caja
+
+- Pedido del dueño: los proveedores y asociados ya tienen el teléfono de WhatsApp cargado en su cuenta (`PaymentMethod.whatsappPhone`, Configuración → Medios de pago); que sus chats queden internos (v231) sin marcarlos a mano.
+- **Cruce** (`src/lib/whatsapp/account-contacts.ts`): compara el teléfono del chat con todas las formas en que se pudo tipear el de la cuenta (`phoneDigitForms`: con 0, 15, 54, 9…). Asociado → «Equipo», proveedor → «Proveedor», como elegido a mano (así es interno) y con `setCategories`, que apaga las alertas y borra la consulta abierta. Una subcuenta lleva a su cuenta principal.
+- **Cuándo:** cron de `/api/sync` antes de clasificar (así se marcan los chats viejos en la primera corrida), al guardar Medios de pago, antes de que la IA analice un chat o de marcar una palabra sensible, antes de que conteste el bot y al abrir el chat.
+- **No pisa un tema elegido a mano:** si alguien le pone otro tema, queda el suyo; con «Que lo elija la IA» vuelve a mandar la cuenta.
+- **En el chat:** «Proveedor en Caja: <nombre>» (o «Asociado…») con link a su cuenta; la de un asociado solo es link para admin (su página es solo admin).
+- Sin migración. tsc, lint, build y 1896 tests (nuevos: `account-contacts.test.ts`, caso en classify). Probado en local a 375 px con un proveedor de prueba con «0261 15 444-9999» y un chat de +5492614449999 etiquetado por la IA como Reserva nueva y con seguimiento (borrados después): al abrirlo pasó a Proveedor a mano, se apagó el seguimiento en la base, muestra el link a la cuenta y la nota de chat interno, «Por responder» en 0 y sin desborde.

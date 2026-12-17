@@ -13,6 +13,7 @@ import { client, MODEL } from "@/lib/competitor-prices/llm";
 import { recordMessageUsage } from "@/lib/llm-usage/record";
 import { formatDateInput } from "@/lib/datetime";
 import { AI_CATEGORIES, isInternalChat, SOURCES } from "@/lib/whatsapp/categories";
+import { linkAccountContact } from "@/lib/whatsapp/account-contacts";
 import { findAlertTerm } from "@/lib/whatsapp/triage";
 import { saveInquiry } from "@/lib/whatsapp/inquiries";
 import { rentalIdsByPhone, rentedBefore } from "@/lib/whatsapp/conversations";
@@ -115,9 +116,10 @@ export async function flagAlertTerm(conversationId: string, body: string | null 
   if (!term) return;
   const conversation = await prisma.whatsAppConversation.findUnique({
     where: { id: conversationId },
-    select: { category: true, categoryManual: true },
+    select: { id: true, phoneE164: true, category: true, categoryManual: true },
   });
-  if (!conversation || isInternalChat(conversation)) return;
+  // El teléfono de un proveedor o asociado de Caja lo vuelve interno (v241).
+  if (!conversation || isInternalChat(await linkAccountContact(conversation))) return;
   await prisma.whatsAppConversation.updateMany({
     where: { id: conversationId, alertAt: null },
     data: { alertTerm: term, alertAt: at },
@@ -153,9 +155,10 @@ export async function classifyConversation(conversationId: string): Promise<void
   const seenUntil = conversation?.lastInboundAt;
   if (!conversation || !seenUntil) return;
   if (conversation.classifiedAt && conversation.classifiedAt >= seenUntil) return;
-  // Chat interno (v231): la IA no lo analiza (ni tema, ni consulta, ni alertas).
-  // Se marca como visto para que el cron no lo vuelva a tomar.
-  if (isInternalChat(conversation)) {
+  // Chat interno (v231), también por ser el teléfono de un proveedor o
+  // asociado de Caja (v241): la IA no lo analiza (ni tema, ni consulta, ni
+  // alertas). Se marca como visto para que el cron no lo vuelva a tomar.
+  if (isInternalChat(await linkAccountContact(conversation))) {
     await prisma.whatsAppConversation.updateMany({
       where: { id: conversationId, lastInboundAt: seenUntil },
       data: { classifiedAt: seenUntil },

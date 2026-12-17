@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
 import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
 import { toneClasses } from "@/components/ui/badge";
@@ -43,7 +44,18 @@ const NO_ALERTS: ChatAlerts = { transfer: false, followUp: false, urgent: null }
  * confirma con la acción del servidor. Un chat interno (Equipo o Proveedor a
  * mano, v231) no muestra estado ni alertas: no tiene.
  */
-export function ChatLabelsPanel({ conversationId, labels }: { conversationId: string; labels: Labels }) {
+/** Cuenta de Caja con este teléfono (v241); `href` null si el usuario no puede abrirla. */
+type AccountLink = { label: string; name: string; href: string | null };
+
+export function ChatLabelsPanel({
+  conversationId,
+  labels,
+  account = null,
+}: {
+  conversationId: string;
+  labels: Labels;
+  account?: AccountLink | null;
+}) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
   const [view, apply] = useOptimistic(labels, (current: Labels, patch: Patch) => ({ ...current, ...patch }));
@@ -68,6 +80,18 @@ export function ChatLabelsPanel({ conversationId, labels }: { conversationId: st
 
   return (
     <div className="flex flex-col gap-3">
+      {account ? (
+        <p className="text-xs text-foreground/60">
+          {account.label} en Caja:{" "}
+          {account.href ? (
+            <Link href={account.href} className="font-medium text-foreground underline underline-offset-2">
+              {account.name}
+            </Link>
+          ) : (
+            <span className="font-medium text-foreground">{account.name}</span>
+          )}
+        </p>
+      ) : null}
       {internal ? (
         <p className="rounded-lg bg-foreground/5 px-3 py-2 text-xs text-foreground/60">
           {INTERNAL_CHAT_HELP}

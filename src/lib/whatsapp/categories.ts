@@ -63,7 +63,7 @@ export function isInternalChat(c: { category: WhatsAppCategory | null; categoryM
 }
 
 export const INTERNAL_CHAT_HELP =
-  "Chat interno (Equipo o Proveedor elegido a mano): sin alertas ni estados automáticos, " +
+  "Chat interno (Equipo o Proveedor, a mano o por el teléfono de su cuenta en Caja): sin alertas ni estados automáticos, " +
   "no cuenta en «Por responder» y el bot no contesta salvo con «Bot a cargo».";
 
 /** Estado del chat: uno solo por chat. */

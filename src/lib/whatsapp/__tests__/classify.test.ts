@@ -4,7 +4,8 @@ const { prismaMock, create } = vi.hoisted(() => ({
   prismaMock: {
     whatsAppBotConfig: { upsert: vi.fn() },
     whatsAppConversation: { findUnique: vi.fn(), updateMany: vi.fn() },
-    whatsAppInquiry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    paymentMethod: { findMany: vi.fn() },
+    whatsAppInquiry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
     rental: { findFirst: vi.fn() },
     $queryRaw: vi.fn().mockResolvedValue([]),
   },
@@ -36,6 +37,7 @@ beforeEach(() => {
   prismaMock.whatsAppConversation.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.whatsAppInquiry.findFirst.mockResolvedValue(null);
   prismaMock.rental.findFirst.mockResolvedValue(null);
+  prismaMock.paymentMethod.findMany.mockResolvedValue([]);
 });
 
 describe("classifyConversation", () => {
@@ -71,6 +73,18 @@ describe("classifyConversation", () => {
     expect(create).not.toHaveBeenCalled();
     expect(written()).toEqual({ classifiedAt: inboundAt });
     expect(prismaMock.whatsAppInquiry.create).not.toHaveBeenCalled();
+  });
+
+  it("el teléfono de un proveedor de Caja lo vuelve interno sin llamar a la IA (v241)", async () => {
+    prismaMock.paymentMethod.findMany.mockResolvedValue([
+      { id: "p1", name: "Gomería Pérez", ownership: "provider", whatsappPhone: "0261 15 000-0000", parent: null },
+    ]);
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(chat([msg("in", "te paso el presupuesto", inboundAt)]));
+    await classifyConversation("c1");
+    expect(create).not.toHaveBeenCalled();
+    const writes = prismaMock.whatsAppConversation.updateMany.mock.calls.map((c) => c[0].data);
+    expect(writes[0]).toEqual({ category: "vendor", categoryManual: true });
+    expect(writes.at(-1)).toEqual({ classifiedAt: inboundAt });
   });
 
   it("marca leída la cortesía solo si lo último nuestro no fue una pregunta", async () => {
