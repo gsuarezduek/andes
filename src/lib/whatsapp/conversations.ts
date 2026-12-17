@@ -29,7 +29,7 @@ import {
 } from "@/lib/whatsapp/labels";
 import { dateToKey } from "@/lib/rooms/dates";
 import { isInternalChat } from "@/lib/whatsapp/categories";
-import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
+import { Prisma, type WhatsAppCategory, type WhatsAppChatStatus, type WhatsAppSource } from "@prisma/client";
 
 export function isSessionWindowOpen(lastInboundAt: Date | null): boolean {
   return Boolean(lastInboundAt && Date.now() - lastInboundAt.getTime() < SESSION_WINDOW_MS);
@@ -217,7 +217,8 @@ type InboundStats = { id: string; unread: number; awaitingSince: Date | null };
  * última salida o al "leído" a mano; abrir el chat no corta la espera). Una
  * sola consulta para todo el listado.
  */
-async function inboundStats(): Promise<Map<string, InboundStats>> {
+async function inboundStats(ids?: string[]): Promise<Map<string, InboundStats>> {
+  const onlyIds = ids ? Prisma.sql`AND c.id IN (${ids.length ? Prisma.join(ids) : Prisma.sql`NULL`})` : Prisma.empty;
   const rows = await prisma.$queryRaw<InboundStats[]>`
     SELECT c.id,
       COUNT(m.id) FILTER (
@@ -229,6 +230,7 @@ async function inboundStats(): Promise<Map<string, InboundStats>> {
     FROM whatsapp_conversations c
     JOIN whatsapp_messages m ON m.conversation_id = c.id AND m.direction = 'in'
       AND m.created_at > COALESCE(c.last_outbound_at, 'epoch'::timestamp)
+    WHERE TRUE ${onlyIds}
     GROUP BY c.id`;
   return new Map(rows.map((r) => [r.id, r]));
 }
@@ -400,10 +402,13 @@ const DEFAULT_CONFIG = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour
 export async function listConversations(
   config: SlaConfig & { urgentHours: number } = DEFAULT_CONFIG,
   sort: ChatSort = "recent",
+  /** v250: solo estos chats (resultados del buscador de la bandeja). */
+  filter: { ids?: string[] } = {},
 ) {
   const now = new Date();
   const [conversations, stats, todayEventOf, pickupOf] = await Promise.all([
     prisma.whatsAppConversation.findMany({
+      where: filter.ids ? { id: { in: filter.ids } } : undefined,
       orderBy: { lastMessageAt: "desc" },
       include: {
         customer: true,
@@ -422,7 +427,7 @@ export async function listConversations(
         rental: { select: { status: true, endAt: true } },
       },
     }),
-    inboundStats(),
+    inboundStats(filter.ids),
     todayEventFinder(now),
     upcomingPickupFinder(now, config.urgentHours),
   ]);

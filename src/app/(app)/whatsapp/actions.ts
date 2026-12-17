@@ -18,6 +18,8 @@ import { hasBlank } from "@/lib/whatsapp/quick-reply-base";
 import { hasUnresolvedMarker } from "@/lib/whatsapp/template-vars";
 import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
 import { getChatRentals } from "@/lib/whatsapp/chat-rentals";
+import { searchInbox, type InboxSearchResult } from "@/lib/whatsapp/inbox-search";
+import { INBOX_SEARCH_PAGE } from "@/lib/whatsapp/inbox-search-query";
 import { renderBookingConfirmation } from "@/lib/booking-confirmation/server";
 import { CONFIRMATION_LINK_DAYS, getConfirmationDictionary, isConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
 import {
@@ -335,22 +337,23 @@ export async function linkRental(conversationId: string, rentalId: string | null
 }
 
 /**
- * IDs de conversaciones con al menos un mensaje que contiene `query` — para
- * sumar al buscador del listado (`ConversationList`), que filtra nombre/
- * teléfono en el navegador pero no tiene el texto de los mensajes cargado.
- * Se corta en 2 caracteres para no hacer un `contains` disparado por cada
- * tecla de una búsqueda de una sola letra.
+ * v250: buscador de la bandeja (`ConversationList`). Busca en todos los chats
+ * — abiertos, cerrados y postulaciones —, por nombre, teléfono y texto de los
+ * mensajes, sin mayúsculas ni tildes. Ruta de un botón/tecla, no se pollea.
+ * `limit` > una tanda solo para refrescar lo que ya se ve después de una acción.
  */
-export async function searchConversationIdsByMessage(query: string): Promise<string[]> {
+export async function searchConversations(
+  query: string,
+  offset = 0,
+  limit = INBOX_SEARCH_PAGE,
+): Promise<{ results: InboxSearchResult[]; hasMore: boolean }> {
   await requireUser();
-  const q = query.trim();
-  if (q.length < 2) return [];
-  const matches = await prisma.whatsAppConversation.findMany({
-    where: { messages: { some: { body: { contains: q, mode: "insensitive" } } } },
-    select: { id: true },
-    take: 50,
-  });
-  return matches.map((m) => m.id);
+  const config = await prisma.whatsAppBotConfig.findUnique({ where: { id: 1 } });
+  return searchInbox(
+    query,
+    { offset: Math.max(0, Math.floor(offset)), limit: Math.min(200, Math.max(1, Math.floor(limit))) },
+    config ?? undefined,
+  );
 }
 
 export async function updateCustomer(customerId: string, conversationId: string, formData: FormData) {

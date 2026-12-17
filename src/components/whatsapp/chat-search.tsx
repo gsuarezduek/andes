@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { SearchIcon } from "@/components/ui/icons";
 import { scrollToMessage } from "@/components/whatsapp/message-bubble";
 import { searchSnippet } from "@/lib/whatsapp/chat-search";
@@ -26,11 +26,29 @@ type Result = { message: SearchableMessage; snippet: HighlightPart[] };
  * de WhatsApp Web: la lista de coincidencias, del más nuevo al más viejo;
  * tocar una lleva al mensaje en el hilo. Enter va al siguiente resultado.
  * Busca en el texto y en el nombre de los archivos, sin tildes.
+ * v250: viniendo del buscador de la bandeja, arranca con lo buscado
+ * (`initialQuery`) y lleva al mensaje que coincidió (`focusMessageId`).
  */
-export function ChatSearch({ messages }: { messages: SearchableMessage[] }) {
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState<number | null>(null);
+export function ChatSearch({
+  messages,
+  initialQuery,
+  focusMessageId,
+}: {
+  messages: SearchableMessage[];
+  initialQuery?: string;
+  focusMessageId?: string;
+}) {
+  const [query, setQuery] = useState(initialQuery ?? "");
+  // Por id y no por posición: la lista cambia cuando llega un mensaje nuevo.
+  const [activeId, setActiveId] = useState<string | null>(focusMessageId ?? null);
   const q = query.trim();
+
+  // Después del salto al final del hilo al abrir el chat (`ScrollToBottom`, a los 200 ms).
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const t = setTimeout(() => scrollToMessage(focusMessageId), 400);
+    return () => clearTimeout(t);
+  }, [focusMessageId]);
 
   const results = useMemo((): Result[] => {
     if (q.length < 2) return [];
@@ -43,20 +61,22 @@ export function ChatSearch({ messages }: { messages: SearchableMessage[] }) {
       .reverse();
   }, [messages, q]);
 
+  const active = results.findIndex((r) => r.message.id === activeId);
+
   function go(index: number) {
     const result = results[index];
     if (!result) return;
-    setActive(index);
+    setActiveId(result.message.id);
     scrollToMessage(result.message.id);
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
       e.preventDefault();
-      if (results.length > 0) go(active === null ? 0 : (active + 1) % results.length);
+      if (results.length > 0) go(active === -1 ? 0 : (active + 1) % results.length);
     } else if (e.key === "Escape") {
       setQuery("");
-      setActive(null);
+      setActiveId(null);
     }
   }
 
@@ -69,7 +89,7 @@ export function ChatSearch({ messages }: { messages: SearchableMessage[] }) {
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setActive(null);
+            setActiveId(null);
           }}
           onKeyDown={handleKeyDown}
           placeholder="Buscar en este chat…"

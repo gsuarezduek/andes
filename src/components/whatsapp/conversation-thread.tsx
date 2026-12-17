@@ -6,6 +6,7 @@ import { SendForm } from "@/components/whatsapp/send-form";
 import { ReopenForm } from "@/components/whatsapp/reopen-form";
 import { ScrollToBottom } from "@/components/whatsapp/scroll-to-bottom";
 import { SearchIcon } from "@/components/ui/icons";
+import { findMatches } from "@/lib/whatsapp/chat-search";
 import type { QuickReplySetup } from "@/lib/whatsapp/quick-replies";
 
 type TemplateOption = { id: string; name: string; language: string; variableCount: number };
@@ -45,7 +46,7 @@ export function ConversationThread({
   const [query, setQuery] = useState("");
   const q = query.trim();
   const filtered = useMemo(
-    () => (q ? messages.filter((m) => m.body?.toLowerCase().includes(q.toLowerCase())) : messages),
+    () => (q ? messages.filter((m) => m.body != null && findMatches(m.body, q).length > 0) : messages),
     [messages, q],
   );
   // v240: mensajes por id de Meta, para mostrar lo que cita cada respuesta.

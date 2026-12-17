@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { formatDateInput, formatDateTime, formatTime } from "@/lib/datetime";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +8,7 @@ import { PinToggle } from "@/components/whatsapp/pin-toggle";
 import { useDebouncedCallback } from "@/lib/client/use-debounced-callback";
 import {
   bulkConversations,
-  searchConversationIdsByMessage,
+  searchConversations,
   setConversationStatus,
   setJobStatus,
   tagConversations,
@@ -32,6 +32,9 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { isFollowUpStale } from "@/lib/whatsapp/follow-up";
 import type { BulkOp, listConversations, listJobAttachments } from "@/lib/whatsapp/conversations";
+import type { InboxSearchResult } from "@/lib/whatsapp/inbox-search";
+import { INBOX_SEARCH_MIN, MESSAGE_SEARCH_MIN, matchesNameOrPhone } from "@/lib/whatsapp/inbox-search-query";
+import type { HighlightPart } from "@/lib/highlight-match";
 
 type Conversation = Awaited<ReturnType<typeof listConversations>>[number];
 type JobAttachment = Awaited<ReturnType<typeof listJobAttachments>>[number];
@@ -60,12 +63,20 @@ function rowBackground(c: Conversation): string {
 
 const isUnread = (c: Conversation) => c.unread;
 
+/** Una fila: el chat y, si vino del buscador por un mensaje, cuál y el pedazo que coincide. */
+type Item = { c: Conversation; messageId?: string | null; snippet?: HighlightPart[] | null };
+
+/** Resultados del servidor para `q` (v250): de todos los chats, no solo de la pestaña. */
+type Remote = { q: string; results: InboxSearchResult[]; hasMore: boolean };
+
 /**
- * Busca por nombre del cliente o teléfono en el momento (sin ida y vuelta al
- * servidor, ya están cargados) y, en paralelo, por texto de los mensajes
- * contra el servidor (con debounce) — el resultado es la unión de ambos, en
- * el mismo buscador. `filters` (los tabs Todas/No leídas) se renderiza en la
- * misma fila para no sumar una fila aparte.
+ * Buscador (v250): mientras se tipea filtra al instante la pestaña por nombre
+ * o teléfono (ya están cargados); desde 2 letras busca en el servidor en
+ * todos los chats — abiertos, cerrados y postulaciones, sin mirar la pestaña
+ * ni los filtros — por nombre, teléfono y mensajes, y muestra eso. Sin
+ * mayúsculas ni tildes. Un resultado por mensaje abre el chat en ese mensaje.
+ * `filters` (los tabs Todas/No leídas) se renderiza en la misma fila para no
+ * sumar una fila aparte.
  */
 export function ConversationList({
   conversations,
@@ -91,9 +102,11 @@ export function ConversationList({
   jobAttachments?: JobAttachment[];
 }) {
   const [query, setQuery] = useState("");
-  const [messageMatchIds, setMessageMatchIds] = useState<Set<string> | null>(null);
+  const [remote, setRemote] = useState<Remote | null>(null);
   const [searching, setSearching] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const requestIdRef = useRef(0);
+  const q = query.trim();
 
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -106,41 +119,70 @@ export function ConversationList({
   // envuelve la navegación de un <Link> en su propia transición, y React
   // encola una transición async nueva detrás de una que ya está pendiente en
   // la misma raíz. Con esto en un `startTransition`, un click para entrar a
-  // una conversación quedaba pegado hasta que esta búsqueda (lenta contra
-  // muchos mensajes) terminaba — a veces varios segundos. Un estado plano no
-  // compite con la transición de navegación.
-  const searchMessages = useDebouncedCallback((q: string) => {
-    if (q.trim().length < 2) {
-      setMessageMatchIds(null);
+  // una conversación quedaba pegado hasta que esta búsqueda terminaba. Un
+  // estado plano no compite con la transición de navegación.
+  // Se dispara desde el `onChange`, no desde un efecto: hasta v249 un efecto
+  // que dependía del debounce volvía a buscar en loop con cada respuesta.
+  function search(term: string, limit?: number) {
+    const requestId = ++requestIdRef.current;
+    if (term.length < INBOX_SEARCH_MIN) {
+      setRemote(null);
       setSearching(false);
       return;
     }
-    const requestId = ++requestIdRef.current;
     setSearching(true);
-    searchConversationIdsByMessage(q)
-      .then((ids) => {
+    searchConversations(term, 0, limit)
+      .then((res) => {
         if (requestIdRef.current !== requestId) return; // respuesta vieja, ya hay una búsqueda más nueva
-        setMessageMatchIds(new Set(ids));
+        setRemote({ q: term, ...res });
       })
+      .catch(() => {})
       .finally(() => {
         if (requestIdRef.current === requestId) setSearching(false);
       });
-  }, 300);
+  }
+  const searchLater = useDebouncedCallback((term: string) => search(term), 300);
 
-  useEffect(() => {
-    searchMessages(query);
-  }, [query, searchMessages]);
+  function changeQuery(value: string) {
+    setQuery(value);
+    searchLater(value.trim());
+  }
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter(
-      (c) =>
-        (c.customer?.name?.toLowerCase().includes(q) ?? false) ||
-        c.phoneE164.toLowerCase().includes(q) ||
-        (messageMatchIds?.has(c.id) ?? false),
-    );
-  }, [query, conversations, messageMatchIds]);
+  function loadMore() {
+    if (!remote) return;
+    const requestId = requestIdRef.current;
+    setLoadingMore(true);
+    searchConversations(remote.q, remote.results.length)
+      .then((res) => {
+        if (requestIdRef.current !== requestId) return;
+        setRemote((prev) => {
+          if (!prev || prev.q !== remote.q) return prev;
+          const seen = new Set(prev.results.map((r) => r.conversation.id));
+          return { q: prev.q, results: [...prev.results, ...res.results.filter((r) => !seen.has(r.conversation.id))], hasMore: res.hasMore };
+        });
+      })
+      .catch(() => {})
+      .finally(() => setLoadingMore(false));
+  }
+
+  const remoteActive = remote != null && q.length >= INBOX_SEARCH_MIN && remote.q === q;
+  // Los chats de la pestaña llegan frescos con cada auto-refresco: si un
+  // resultado está en la pestaña, manda esa versión.
+  const items = useMemo((): Item[] => {
+    if (remoteActive) {
+      const fresh = new Map(conversations.map((c) => [c.id, c]));
+      return remote.results.map((r) => ({
+        c: fresh.get(r.conversation.id) ?? r.conversation,
+        messageId: r.messageId,
+        snippet: r.snippet,
+      }));
+    }
+    if (!q) return conversations.map((c) => ({ c }));
+    return conversations.filter((c) => matchesNameOrPhone(c.customer?.name, c.phoneE164, q)).map((c) => ({ c }));
+  }, [remoteActive, remote, conversations, q]);
+  const filtered = useMemo(() => items.map((i) => i.c), [items]);
+  // Buscando todavía en todos los chats (lo que se ve es solo la pestaña).
+  const waitingRemote = q.length >= INBOX_SEARCH_MIN && !remoteActive;
 
   // "Marcar todos" no toca los chats con una palabra sensible: un reclamo se
   // resuelve contestando o de a uno, nunca barriendo la lista.
@@ -165,6 +207,7 @@ export function ConversationList({
       }
       setConfirmAll(false);
       stopSelecting();
+      refreshRemote();
     });
   }
 
@@ -173,7 +216,10 @@ export function ConversationList({
     startBulk(async () => {
       const result = await tagConversations(chosen.map((c) => c.id), value === "auto" ? null : value);
       if (result.error) setBulkError(result.error);
-      else stopSelecting();
+      else {
+        stopSelecting();
+        refreshRemote();
+      }
     });
   }
 
@@ -182,8 +228,16 @@ export function ConversationList({
     startBulk(async () => {
       const result = await setConversationStatus(chosen.map((c) => c.id), value === "auto" ? null : value);
       if (result.error) setBulkError(result.error);
-      else stopSelecting();
+      else {
+        stopSelecting();
+        refreshRemote();
+      }
     });
+  }
+
+  /** Después de una acción, los resultados de fuera de la pestaña se vuelven a pedir (el auto-refresco no los trae). */
+  function refreshRemote() {
+    if (remoteActive) search(remote.q, Math.max(remote.results.length, 1));
   }
 
   function stopSelecting() {
@@ -221,9 +275,13 @@ export function ConversationList({
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => changeQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") changeQuery("");
+              }}
               placeholder="Buscar por nombre, teléfono o mensaje…"
-              className="h-9 w-full rounded-lg border border-foreground/15 bg-transparent pl-9 pr-3 text-sm outline-none focus:border-foreground/40"
+              aria-label="Buscar en todos los chats"
+              className="h-9 w-full rounded-lg border border-foreground/15 bg-transparent pl-9 pr-3 text-base outline-none focus:border-foreground/40 sm:text-sm"
             />
             {searching ? (
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-foreground/40">Buscando…</span>
@@ -330,8 +388,9 @@ export function ConversationList({
 
       <Modal open={confirmAll} onClose={() => setConfirmAll(false)} title="Marcar todos como leídos">
         <p className="text-sm text-foreground/70">
-          Se marca{unread.length === 1 ? " 1 conversación" : `n ${unread.length} conversaciones`} de la vista actual
-          {query.trim() ? " (con la búsqueda aplicada)" : ""} y dejan de contar como sin responder, para todo el equipo.
+          Se marca{unread.length === 1 ? " 1 conversación" : `n ${unread.length} conversaciones`}{" "}
+          {remoteActive ? "de los resultados de la búsqueda (en todos los chats)" : q ? "de la vista actual (con la búsqueda aplicada)" : "de la vista actual"}{" "}
+          y dejan de contar como sin responder, para todo el equipo.
           Si el cliente vuelve a escribir, aparecen de nuevo. Los que tienen una alerta (⚠) no se tocan.
         </p>
         {bulkError ? <p className="mt-2 text-sm text-red-600">{bulkError}</p> : null}
@@ -345,19 +404,33 @@ export function ConversationList({
         </div>
       </Modal>
 
-      {filtered.length === 0 ? (
-        <p className="rounded-lg border border-foreground/10 px-4 py-3 text-sm text-foreground/50">
-          Sin coincidencias.
+      {remoteActive ? (
+        <p className="-mb-1 text-xs text-foreground/50">
+          {remote.results.length === 0
+            ? `Sin coincidencias para «${remote.q}» en ningún chat.${remote.q.length < MESSAGE_SEARCH_MIN ? " Con 3 letras o más busca también en los mensajes." : ""}`
+            : `${remote.results.length}${remote.hasMore ? "+" : ""} chat${remote.results.length === 1 ? "" : "s"} para «${remote.q}» en todas las bandejas (también cerradas y postulaciones).`}
         </p>
+      ) : null}
+
+      {filtered.length === 0 ? (
+        remoteActive ? null : (
+          <p className="rounded-lg border border-foreground/10 px-4 py-3 text-sm text-foreground/50">
+            {waitingRemote ? "Buscando en todos los chats…" : "Sin coincidencias."}
+          </p>
+        )
       ) : (
         <ul className="flex flex-col divide-y divide-foreground/10 overflow-hidden rounded-xl border border-foreground/10">
-          {filtered.map((c) => {
+          {items.map(({ c, messageId, snippet }) => {
             const stale = c.alerts.followUp && !c.followUpByTeam && isFollowUpStale(c.followUpAt, followUpStaleDays);
             const status = statusInfo(c.status);
             return (
             <li key={c.id}>
               <Link
-                href={`/whatsapp/${c.id}`}
+                href={
+                  messageId
+                    ? `/whatsapp/${c.id}?q=${encodeURIComponent(q)}&m=${encodeURIComponent(messageId)}`
+                    : `/whatsapp/${c.id}`
+                }
                 onClick={(e) => {
                   if (!selecting) return;
                   e.preventDefault();
@@ -413,13 +486,30 @@ export function ConversationList({
                         {c.openInquiry.endDate ? ` al ${shortDate(c.openInquiry.endDate)}` : ""}
                       </span>
                     ) : null}
-                    {archivedView && c.archivedReason === "inactive" ? <Badge tone="neutral">Inactiva</Badge> : null}
+                    {remoteActive && c.archivedAt ? <Badge tone="neutral">Cerrada</Badge> : null}
+                    {(archivedView || remoteActive) && c.archivedAt && c.archivedReason === "inactive" ? (
+                      <Badge tone="neutral">Inactiva</Badge>
+                    ) : null}
                     {c.botEnabled && c.botDelegatedAt ? <Badge tone="emerald">🤖 Bot a cargo</Badge> : null}
                     {globalBotEnabled && !c.botEnabled && !c.alerts.transfer ? (
                       <Badge tone="red">Bot apagado</Badge>
                     ) : null}
                   </div>
-                  <p className="truncate text-sm text-foreground/60">{messagePreview(c.lastMessage)}</p>
+                  {snippet ? (
+                    <p className="line-clamp-2 break-words text-sm text-foreground/70">
+                      {snippet.map((part, j) =>
+                        part.match ? (
+                          <mark key={j} className="rounded bg-yellow-300/80 text-black dark:bg-yellow-500/50 dark:text-inherit">
+                            {part.text}
+                          </mark>
+                        ) : (
+                          <span key={j}>{part.text}</span>
+                        ),
+                      )}
+                    </p>
+                  ) : (
+                    <p className="truncate text-sm text-foreground/60">{messagePreview(c.lastMessage)}</p>
+                  )}
                   {openView && c.openInquiry ? (
                     <p className="text-xs text-foreground/60" suppressHydrationWarning>
                       Consultó hace {formatAge(c.openInquiry.openedAt)}
@@ -468,7 +558,7 @@ export function ConversationList({
                   {c.assignedTo ? <span className="text-xs text-foreground/50">{c.assignedTo.name}</span> : null}
                 </div>
               </Link>
-              {jobAttachments ? (
+              {jobAttachments && c.category === "job" ? (
                 <JobRow
                   conversationId={c.id}
                   status={c.jobStatus ?? "new"}
@@ -480,6 +570,11 @@ export function ConversationList({
           })}
         </ul>
       )}
+      {remoteActive && remote.hasMore ? (
+        <button type="button" className={`${bulkButton} self-center`} disabled={loadingMore} onClick={loadMore}>
+          {loadingMore ? "Buscando…" : "Ver más resultados"}
+        </button>
+      ) : null}
     </div>
   );
 }

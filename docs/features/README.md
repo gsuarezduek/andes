@@ -286,3 +286,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v247 — El permiso de cruce a Chile vale un día de alquiler, no $1 | [reservas](reservas.md) |
 | v248 — Descuento acordado en la reserva (comprobante con el precio cerrado) | [reservas](reservas.md) |
 | v249 — Presupuesto: total con traslado al lado del campo y descuento | [calendario](calendario.md) |
+| v250 — Buscador de la bandeja en todos los chats, sin tildes y con índice | [whatsapp](whatsapp.md) |

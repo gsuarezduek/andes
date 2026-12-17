@@ -23,6 +23,18 @@ describe("splitByMatch", () => {
     ]);
   });
 
+  it("marca sin tildes, sobre el texto original (v250)", () => {
+    expect(splitByMatch("¿Cuánto sale?", "cuanto")).toEqual([
+      { text: "¿", match: false },
+      { text: "Cuánto", match: true },
+      { text: " sale?", match: false },
+    ]);
+    expect(splitByMatch("Hola cuanto", "CUÁNTO")).toEqual([
+      { text: "Hola ", match: false },
+      { text: "cuanto", match: true },
+    ]);
+  });
+
   it("sin coincidencias, devuelve el texto entero sin match", () => {
     expect(splitByMatch("Hola mundo", "xyz")).toEqual([{ text: "Hola mundo", match: false }]);
   });

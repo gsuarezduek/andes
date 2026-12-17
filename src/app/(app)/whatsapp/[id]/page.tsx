@@ -39,9 +39,17 @@ const PANEL_TITLE = "text-sm font-semibold";
 
 export const metadata: Metadata = { title: "WhatsApp — Andes" };
 
-export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ConversationPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  /** v250: desde el buscador de la bandeja, lo buscado y el mensaje que coincidió. */
+  searchParams: Promise<{ q?: string | string[]; m?: string | string[] }>;
+}) {
   const user = await requireUser();
   const { id } = await params;
+  const { q: searchQuery, m: focusMessageId } = await searchParams;
 
   const found = await getConversation(id);
   if (!found) notFound();
@@ -119,6 +127,9 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     <aside className="flex flex-col gap-4 lg:sticky lg:top-36 lg:max-h-[calc(100dvh-10rem)] lg:self-start lg:overflow-y-auto">
       <section className={PANEL} aria-label="Buscar en este chat">
         <ChatSearch
+          key={`${conversation.id}:${typeof focusMessageId === "string" ? focusMessageId : ""}`}
+          initialQuery={typeof searchQuery === "string" ? searchQuery : undefined}
+          focusMessageId={typeof focusMessageId === "string" ? focusMessageId : undefined}
           messages={conversation.messages.map((m) => ({
             id: m.id,
             direction: m.direction,
