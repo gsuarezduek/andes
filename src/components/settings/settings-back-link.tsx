@@ -2,13 +2,15 @@ import Link from "next/link";
 
 /**
  * «‹ Configuración» arriba del título de cada pantalla de Configuración (v234),
- * en el mismo lugar en todas, en vez de un botón «Volver» al final.
+ * en el mismo lugar en todas, en vez de un botón «Volver» al final. En
+ * computadora, el que vuelve a la lista se esconde: ya está el menú de la
+ * izquierda (`SettingsShell`, v236).
  */
 export function SettingsBackLink({ href = "/settings", label = "Configuración" }: { href?: string; label?: string }) {
   return (
     <Link
       href={href}
-      className="-ml-1 mb-1 flex w-fit items-center gap-0.5 rounded-md px-1 py-0.5 text-sm text-foreground/60 transition-colors hover:text-foreground"
+      className={`-ml-1 mb-1 ${href === "/settings" ? "lg:hidden" : ""} flex w-fit items-center gap-0.5 rounded-md px-1 py-0.5 text-sm text-foreground/60 transition-colors hover:text-foreground`}
     >
       <svg
         viewBox="0 0 20 20"

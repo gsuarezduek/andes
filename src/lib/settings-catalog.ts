@@ -184,3 +184,14 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 
 export const SETTINGS_ITEMS: SettingsItem[] = SETTINGS_SECTIONS.flatMap((s) => s.items);
+
+/** La pantalla de Configuración que corresponde a una ruta: la de href más largo que la contiene (`/settings/cloud/cleanup` → Nube). */
+export function activeSettingsHref(pathname: string): string | null {
+  let best: string | null = null;
+  for (const item of SETTINGS_ITEMS) {
+    if ((pathname === item.href || pathname.startsWith(`${item.href}/`)) && item.href.length > (best?.length ?? 0)) {
+      best = item.href;
+    }
+  }
+  return best;
+}

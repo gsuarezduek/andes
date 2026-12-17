@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SETTINGS_ITEMS } from "@/lib/settings-catalog";
+import { SETTINGS_ITEMS, activeSettingsHref } from "@/lib/settings-catalog";
 import { getCommands } from "@/lib/command-palette";
 
 describe("SETTINGS_SECTIONS (v234)", () => {
@@ -16,5 +16,19 @@ describe("SETTINGS_SECTIONS (v234)", () => {
     const commands = getCommands(true);
     expect(new Set(commands.map((c) => c.id)).size).toBe(commands.length);
     expect(new Set(commands.map((c) => c.href)).size).toBe(commands.length);
+  });
+});
+
+describe("activeSettingsHref (v236)", () => {
+  it("elige la pantalla más específica que contiene la ruta", () => {
+    expect(activeSettingsHref("/settings/whatsapp/bot")).toBe("/settings/whatsapp/bot");
+    expect(activeSettingsHref("/settings/whatsapp")).toBe("/settings/whatsapp");
+    expect(activeSettingsHref("/settings/cloud/cleanup")).toBe("/settings/cloud");
+    expect(activeSettingsHref("/users/abc/edit")).toBe("/users");
+  });
+
+  it("no confunde prefijos de texto ni marca nada en la lista", () => {
+    expect(activeSettingsHref("/settings/contracts-extra")).toBeNull();
+    expect(activeSettingsHref("/settings")).toBeNull();
   });
 });

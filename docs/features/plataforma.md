@@ -139,3 +139,11 @@ Pedido del dueño (segunda tanda; queda el modo de dos paneles en computadora).
 - Lógica pura y testeada en `buildSettingsOverview` (`src/lib/settings-overview.ts`); consultas en `getSettingsOverview` (`settings-overview-server.ts`), cada una por separado: si una falla, esa fila queda sin estado y no inventa un aviso. El tamaño de R2 se cachea una hora (`unstable_cache`).
 - Verificado: tsc, lint, tests (+6 en `settings-overview.test.ts`), Playwright a 375px y 1280px contra la base local (sin desborde ni errores, link a Etiquetas probado; usuario de prueba borrado). Sin migración.
 - **Desplegado** en Railway el 17/12/2026.
+
+## v236 — Configuración en dos paneles en computadora
+
+Pedido del dueño (tercera tanda de la propuesta, con esto quedó completa).
+- Desde `lg` (1024px), dentro de cada pantalla de Configuración y de Usuarios: el menú fijo a la izquierda con las secciones de `SETTINGS_SECTIONS` y la pantalla actual marcada (`activeSettingsHref`: la de ruta más larga que la contiene, así Limpiar archivos marca Nube y el bot no marca Cuenta de WhatsApp). `SettingsShell` en los `layout.tsx` de `/settings` y `/users`.
+- En `/settings` no hay menú lateral: esa página ya es el menú, con estados y avisos. En el celular no cambia nada.
+- Con el menú al lado, el «‹ Configuración» de arriba se esconde en computadora (`lg:hidden` en `SettingsBackLink` cuando vuelve a `/settings`; «‹ Nube» se sigue viendo) y las pantallas se alinean a la izquierda en vez de centrarse.
+- Verificado: tsc, lint, build, tests (+2 en `settings-catalog.test.ts`), Playwright a 1280, 1024 y 375px (sin desborde ni errores, navegación desde el menú lateral probada; usuario de prueba borrado). Sin migración.
