@@ -427,3 +427,10 @@ Pedido del dueño: mandarle al cliente el PDF de la confirmación (v173) sin sal
 - **En el chat:** «Proveedor en Caja: <nombre>» (o «Asociado…») con link a su cuenta; la de un asociado solo es link para admin (su página es solo admin).
 - Sin migración. tsc, lint, build y 1896 tests (nuevos: `account-contacts.test.ts`, caso en classify). Probado en local a 375 px con un proveedor de prueba con «0261 15 444-9999» y un chat de +5492614449999 etiquetado por la IA como Reserva nueva y con seguimiento (borrados después): al abrirlo pasó a Proveedor a mano, se apagó el seguimiento en la base, muestra el link a la cuenta y la nota de chat interno, «Por responder» en 0 y sin desborde.
 - **Desplegado** (fc587e1): la app arrancó sin errores. Los chats viejos de proveedores y asociados se marcan en la primera corrida del cron (cada 15 min); falta mirar en producción que hayan quedado como Equipo/Proveedor.
+
+## v244 — Buscador del chat en la barra de la derecha
+
+- Pedido del dueño: buscar dentro de un chat desde la barra de la derecha.
+- `ChatSearch` (`src/components/whatsapp/chat-search.tsx`), arriba de todo en la barra de `/whatsapp/[id]` (en el celular, arriba del hilo): como en WhatsApp Web, lista los mensajes que coinciden, del más nuevo al más viejo, con el fragmento y la coincidencia marcada; tocar uno lleva al mensaje en el hilo y lo marca (`scrollToMessage`, el mismo de la cita de v240). Enter va al siguiente, Escape limpia. Busca desde 2 letras, en el texto y en el nombre de los archivos, sin mayúsculas ni tildes («cuanto» encuentra «Cuánto»: `src/lib/whatsapp/chat-search.ts`).
+- En esa pantalla el hilo ya no muestra su buscador viejo (el que filtraba los mensajes, `searchable={false}`); la pestaña WhatsApp de una reserva lo sigue teniendo.
+- Sin migración. tsc, lint y 1905 tests (nuevos: plegado de tildes, coincidencias y fragmento). Probado en local a 375 px y en compu con un chat de 24 mensajes (datos borrados después).

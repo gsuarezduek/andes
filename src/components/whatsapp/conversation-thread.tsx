@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { MessageBubble, messageElementId, type MessageData } from "@/components/whatsapp/message-bubble";
+import { MessageBubble, scrollToMessage, type MessageData } from "@/components/whatsapp/message-bubble";
 import { SendForm } from "@/components/whatsapp/send-form";
 import { ReopenForm } from "@/components/whatsapp/reopen-form";
 import { ScrollToBottom } from "@/components/whatsapp/scroll-to-bottom";
@@ -30,6 +30,7 @@ export function ConversationThread({
   templates,
   quickReplies,
   notice,
+  searchable = true,
 }: {
   conversationId: string;
   messages: MessageData[];
@@ -38,6 +39,8 @@ export function ConversationThread({
   quickReplies: QuickReplySetup;
   /** Aviso fijo arriba del cuadro de texto: se abre el chat por abajo y lo del encabezado no se ve. */
   notice?: ReactNode;
+  /** false: el buscador va aparte (barra de la derecha de /whatsapp/[id], v244). */
+  searchable?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const q = query.trim();
@@ -55,19 +58,13 @@ export function ConversationThread({
   const [reply, setReply] = useState<{ conversationId: string; message: MessageData } | null>(null);
   const replyTo = reply?.conversationId === conversationId ? reply.message : null;
 
-  /** Lleva al mensaje citado y lo marca un momento. */
-  function goToMessage(target: MessageData) {
-    const el = document.getElementById(messageElementId(target.id));
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 700, iterations: 2 });
-  }
+  const goToMessage = (target: MessageData) => scrollToMessage(target.id);
 
   return (
     <section className="flex flex-1 flex-col gap-3 rounded-xl border border-foreground/10 p-4">
       <ScrollToBottom />
 
-      {messages.length >= MIN_MESSAGES_TO_SEARCH ? (
+      {searchable && messages.length >= MIN_MESSAGES_TO_SEARCH ? (
         <div className="flex flex-col gap-1">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground/40" />

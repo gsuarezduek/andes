@@ -39,8 +39,16 @@ type MediaInfo = {
   deletedAt?: Date | null;
 };
 
-/** id del elemento de cada mensaje, para ir al citado. */
+/** id del elemento de cada mensaje, para ir al citado o a un resultado del buscador. */
 export const messageElementId = (id: string) => `wa-msg-${id}`;
+
+/** Lleva al mensaje en el hilo y lo marca un momento. Solo en el navegador. */
+export function scrollToMessage(id: string) {
+  const el = document.getElementById(messageElementId(id));
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 700, iterations: 2 });
+}
 
 export function MessageBubble({
   message,

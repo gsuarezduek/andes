@@ -32,6 +32,7 @@ import { inquiryData } from "@/lib/whatsapp/inquiries";
 import { getInquiryFleet } from "@/lib/whatsapp/inquiry-fleet";
 import { getChatRentals } from "@/lib/whatsapp/chat-rentals";
 import { RentalLinkPicker } from "@/components/whatsapp/rental-link-picker";
+import { ChatSearch } from "@/components/whatsapp/chat-search";
 
 const PANEL = "flex flex-col gap-3 rounded-xl border border-foreground/10 p-4";
 const PANEL_TITLE = "text-sm font-semibold";
@@ -113,9 +114,23 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     </section>
   ) : null;
 
-  // Etiquetas arriba de todo: en la compu la barra queda fija y se ven sin scroll.
+  // Buscador y etiquetas arriba de todo: en la compu la barra queda fija y se ven sin scroll.
   const side = (
     <aside className="flex flex-col gap-4 lg:sticky lg:top-36 lg:max-h-[calc(100dvh-10rem)] lg:self-start lg:overflow-y-auto">
+      <section className={PANEL} aria-label="Buscar en este chat">
+        <ChatSearch
+          messages={conversation.messages.map((m) => ({
+            id: m.id,
+            direction: m.direction,
+            body: m.body,
+            fileName: m.media?.fileName ?? null,
+            createdAt: m.createdAt,
+            sentByName: m.sentByName,
+            sentByBot: m.sentByBot,
+            sentViaApp: m.sentViaApp,
+          }))}
+        />
+      </section>
       <section className={PANEL} aria-label="Etiquetas">
         <ChatLabelsPanel
           conversationId={conversation.id}
@@ -222,6 +237,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             windowOpen={windowOpen}
             templates={approvedTemplates}
             quickReplies={quickReplies}
+            searchable={false}
             notice={
               conversation.alertAt || today ? (
                 <div className="flex flex-col gap-2 text-sm font-medium">
