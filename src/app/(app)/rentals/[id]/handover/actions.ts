@@ -32,6 +32,7 @@ import type { InspectionInput, SaveResult } from "@/lib/inspection-input";
 import { resolveSignedContractVersionId } from "@/lib/contract-version";
 import { logVehicleChange } from "@/lib/rental-vehicle-changes";
 import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
+import { readAgreedDiscount } from "@/lib/agreed-discount";
 
 const optNum = z.number().nonnegative().optional();
 const pricingSchema = z
@@ -233,15 +234,31 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
       const payments = mergedPayments.map((p) =>
         p.cashMovementId ? p : { ...p, cashMovementId: incomeRows[rowIdx++]!.id },
       );
-      let pricingToSave = data.pricing;
-      if (hasPricing && data.pricing && payments.length) {
+      let pricingToSave: ContractPricing | undefined = data.pricing;
+      // Descuento acordado (v248): el wizard no lo edita, así que se conserva
+      // el guardado mientras el total siga siendo el mismo. Si en la entrega
+      // cambiaron el total, el descuento de antes ya no describe el precio.
+      const savedPricing = (current?.pricing ?? {}) as ContractPricing;
+      const savedDiscount = readAgreedDiscount(savedPricing);
+      const savedTotal = savedPricing.total ?? (rental.bookingTotal != null ? Number(rental.bookingTotal) : null);
+      if (
+        hasPricing &&
+        data.pricing &&
+        savedDiscount &&
+        savedTotal != null &&
+        data.pricing.total != null &&
+        Math.abs(data.pricing.total - savedTotal) < 1
+      ) {
+        pricingToSave = { ...data.pricing, discount: savedDiscount };
+      }
+      if (hasPricing && pricingToSave && payments.length) {
         const paid = paidTotal(payments);
-        pricingToSave = { ...data.pricing, payments, paid };
+        pricingToSave = { ...pricingToSave, payments, paid };
         // Se restauró (o descartó) alguna línea que ya estaba en Caja: el
         // saldo que mandó el wizard quedó viejo.
-        if (!sameLinkedPayments(savedPayments, incomingPayments) && data.pricing.total != null) {
+        if (!sameLinkedPayments(savedPayments, incomingPayments) && pricingToSave.total != null) {
           pricingToSave.balance =
-            computeBalance({ total: data.pricing.total, sena: data.pricing.sena, paid }) ?? undefined;
+            computeBalance({ total: pricingToSave.total, sena: pricingToSave.sena, paid }) ?? undefined;
         }
       }
 

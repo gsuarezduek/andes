@@ -155,6 +155,40 @@ describe("buildConfirmationData", () => {
     expect(norm(d.balance!)).toBe("$ 0");
   });
 
+  it("descuento acordado (v248): línea propia, desglose que cierra y saldo con el descuento", () => {
+    // Alta manual: 3 días × 100.000 + traslado 27.500, −5 % por transferencia.
+    const d = buildConfirmationData(
+      rental3427({
+        wpBookingId: null,
+        bookingDays: 3,
+        bookingPricePerDay: dec(100000),
+        bookingTotal: dec(311125),
+        pricing: { total: 311125, discount: { amount: 16375, percent: 5, label: "Transferencia o Cripto" } },
+      }),
+      "es",
+    );
+    // El traslado no se guarda aparte: el desglose no cierra y no se muestra.
+    expect(d.priceLines).toEqual([]);
+    expect(d.discount).toEqual({ label: "Descuento (Transferencia o Cripto, 5 %)", amount: expect.stringContaining("16.375") });
+    expect(norm(d.total!)).toBe("$ 311.125");
+    expect(norm(d.balance!)).toBe("$ 311.125");
+
+    // Sin traslado: alquiler − descuento = total, así que detalla.
+    const closes = buildConfirmationData(
+      rental3427({
+        bookingDays: 3,
+        bookingPricePerDay: dec(100000),
+        bookingTotal: dec(280000),
+        pricing: { total: 280000, discount: { amount: 20000 } },
+      }),
+      "en",
+    );
+    expect(closes.priceLines).toHaveLength(1);
+    expect(closes.priceLines[0]!.label).toContain("Rental: 3 days");
+    expect(closes.discount?.label).toBe("Discount");
+    expect(norm(closes.total!)).toBe("$ 280.000");
+  });
+
   it("antes de la entrega con extras que cierran: detalla con los datos de VikRentCar", () => {
     const d = buildConfirmationData(
       rental3427({

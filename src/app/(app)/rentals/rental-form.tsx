@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
+import type { DiscountInput } from "@/lib/agreed-discount";
 import { TextField, TextareaField, SelectField, FormError } from "@/components/ui/fields";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ButtonLink } from "@/components/ui/button";
@@ -41,7 +42,7 @@ export type RentalFormInitial = {
   values: Partial<typeof EMPTY_VALUES>;
   /** El cliente no dijo alguna de las horas: la precargada hay que confirmarla. */
   timesAssumed: boolean;
-  price?: { rent: number | null; deliveryFee: number | null; extras: ExtraChoice[] };
+  price?: { rent: number | null; deliveryFee: number | null; extras: ExtraChoice[]; discount?: DiscountInput | null };
 };
 
 const SOURCE_NOTE: Record<RentalFormInitial["source"], string> = {

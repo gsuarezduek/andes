@@ -85,6 +85,7 @@ export function BookingConfirmationDocument({ data, logoDataUri }: { data: Confi
             {data.priceLines.map((l, i) => (
               <PriceRow key={i} label={l.label} amount={l.amount} />
             ))}
+            {data.discount ? <PriceRow label={data.discount.label} amount={data.discount.amount} /> : null}
             {data.total != null ? <PriceRow label={t.total} amount={data.total} bold /> : null}
             {data.paid != null ? <PriceRow label={t.paid} amount={`– ${data.paid}`} /> : null}
             {data.balance != null ? (

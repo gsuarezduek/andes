@@ -49,6 +49,9 @@ export type ContractPricing = {
   payments?: RentalPayment[];
   // Saldo que la empresa decidió no cobrar (ver `RentalWriteOff`).
   writeOff?: RentalWriteOff;
+  // Descuento acordado con el cliente (v248, `src/lib/agreed-discount.ts`):
+  // `total` ya lo trae restado; esto es para mostrarlo y volver a editarlo.
+  discount?: { amount: number; percent?: number; label?: string };
 };
 
 /**

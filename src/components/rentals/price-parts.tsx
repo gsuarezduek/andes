@@ -140,6 +140,7 @@ export function PriceTotalBox({
   other,
   otherLabel = "traslado",
   extrasTotal,
+  discount = 0,
   catalog,
   footer,
 }: {
@@ -147,25 +148,33 @@ export function PriceTotalBox({
   other: number;
   otherLabel?: string;
   extrasTotal: number;
+  /** Descuento acordado (v248), en pesos: se resta del total. */
+  discount?: number;
   catalog: Pick<RentalPriceCatalog, "adjustments" | "cashDiscounts">;
   footer?: React.ReactNode;
 }) {
-  const total = Math.round(rent + other + extrasTotal);
-  const discounts = total > 0 ? paymentDiscountLines({ total, adjustments: catalog.adjustments }) : [];
-  const cashLines = total > 0 ? optionalDiscountLines(total, catalog.cashDiscounts) : [];
+  const total = Math.round(rent + other + extrasTotal - discount);
+  // Con descuento acordado, el total ya es el precio cerrado con el cliente:
+  // no se ofrecen los de cada medio de pago (se descontaría dos veces).
+  const discounts = total > 0 && discount <= 0 ? paymentDiscountLines({ total, adjustments: catalog.adjustments }) : [];
+  const cashLines = total > 0 && discount <= 0 ? optionalDiscountLines(total, catalog.cashDiscounts) : [];
   return (
     <div className="rounded-lg bg-foreground/5 px-3 py-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-medium">Total</span>
         <span className="text-lg font-semibold tabular-nums">{total > 0 ? formatArs(total) : "—"}</span>
       </div>
-      {total > 0 && (other !== 0 || extrasTotal > 0) && (
+      {total > 0 && (other !== 0 || extrasTotal > 0 || discount > 0) && (
         <p className="text-xs text-foreground/60">
           Alquiler {formatArs(rent)}
           {other > 0 ? ` + ${otherLabel} ${formatArs(other)}` : ""}
           {other < 0 ? ` − ${otherLabel} ${formatArs(-other)}` : ""}
           {extrasTotal > 0 ? ` + extras ${formatArs(extrasTotal)}` : ""}
+          {discount > 0 ? ` − descuento ${formatArs(discount)}` : ""}
         </p>
+      )}
+      {total > 0 && discount > 0 && (
+        <p className="text-xs text-foreground/60">Es el total que ve el cliente en el comprobante.</p>
       )}
       {discounts.map((d) => (
         <p key={d.label} className="text-xs text-foreground/60">

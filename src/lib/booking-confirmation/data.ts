@@ -21,6 +21,7 @@ import { APP_TIME_ZONE, formatDate, formatTime } from "@/lib/datetime";
 import { computeRentalPayments } from "@/lib/rental-payments";
 import { KM_PACK_SIZE, formatArs, kmPackAmount, roundMoney, type ContractPricing } from "@/lib/contract";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
+import { readAgreedDiscount } from "@/lib/agreed-discount";
 import {
   getConfirmationDictionary,
   type ConfirmationDictionary,
@@ -96,6 +97,8 @@ export type ConfirmationData = {
   days: string | null;
   /** Desglose (vacío si no cierra contra el total). */
   priceLines: ConfirmationMoneyLine[];
+  /** Descuento acordado (v248), ya restado del total. Va arriba del total, haya desglose o no. */
+  discount: ConfirmationMoneyLine | null;
   total: string | null;
   paid: string | null;
   balance: string | null;
@@ -136,8 +139,10 @@ export function buildConfirmationData(rental: ConfirmationRentalInput, locale: C
   const extensionDays = extensions.reduce((a, e) => a + e.extraDays, 0);
 
   // Con contrato cargado en la entrega manda el contrato; antes, la referencia de VikRentCar.
-  const baseDays = hasContract ? (pricing!.days ?? null) : rental.bookingDays;
-  const dailyRate = hasContract ? (pricing!.dailyRate ?? null) : num(rental.bookingPricePerDay);
+  // Un contrato cargado antes de la entrega («Editar precio», alta con
+  // descuento) puede no traer días ni tarifa: se completan con la reserva.
+  const baseDays = hasContract ? (pricing!.days ?? rental.bookingDays) : rental.bookingDays;
+  const dailyRate = hasContract ? (pricing!.dailyRate ?? num(rental.bookingPricePerDay)) : num(rental.bookingPricePerDay);
   const days = hasContract && pricing!.days != null ? pricing!.days + extensionDays : (rental.bookingDays ?? pricing?.days ?? null);
 
   const lines: { label: string; amount: number }[] = [];
@@ -165,8 +170,16 @@ export function buildConfirmationData(rental: ConfirmationRentalInput, locale: C
       if (acc != null && acc > 0) lines.push({ label: rental.bookingAccessories?.trim() || t.extras, amount: acc });
     }
   }
-  const linesSum = lines.reduce((a, l) => a + l.amount, 0);
+  // Descuento acordado (v248): el total ya lo trae restado.
+  const agreed = readAgreedDiscount(rental.pricing);
+  const discountAmount = agreed?.amount ?? 0;
+  const linesSum = lines.reduce((a, l) => a + l.amount, 0) - discountAmount;
   const breakdownCloses = totalRef != null && lines.length > 0 && Math.abs(linesSum - totalRef) < 1;
+  const discountDetail = agreed
+    ? [agreed.label, agreed.percent != null ? `${agreed.percent.toLocaleString(t.weekdayLocale)} %` : null]
+        .filter(Boolean)
+        .join(", ") || null
+    : null;
 
   const status = rental.status === "reserved" ? (rental.bookingConfirmed ? "confirmed" : "pending") : rental.status;
 
@@ -182,6 +195,7 @@ export function buildConfirmationData(rental: ConfirmationRentalInput, locale: C
     dropoff: { when: formatWhen(rental.endAt, t), place: rental.bookingReturnPlace },
     days: days != null && days > 0 ? t.daysValue(days) : null,
     priceLines: breakdownCloses ? lines.map((l) => ({ label: l.label, amount: formatArs(l.amount) })) : [],
+    discount: agreed && totalRef != null ? { label: t.discountLine(discountDetail), amount: `– ${formatArs(discountAmount)}` } : null,
     total: totalRef != null ? formatArs(totalRef) : null,
     paid: paidSoFar != null && paidSoFar > 0 ? formatArs(paidSoFar) : null,
     // Un saldo a favor del cliente no se imprime como "pendiente" negativo.

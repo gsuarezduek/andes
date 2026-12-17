@@ -7,6 +7,8 @@ import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { parseSignedAmount, type PriceEditInitial } from "@/lib/rental-price-edit";
 import { dayRentFor, type RentalPriceCatalog, type WebExtra } from "@/lib/rental-price";
 import { ExtrasChecklist, PriceTotalBox, extrasTotalFor, qtyFromChoices, type ExtraQty } from "./price-parts";
+import { DiscountField, EMPTY_DISCOUNT, type DiscountState } from "./discount-field";
+import { discountAmountFor, discountInputFrom, discountInputFromRaw, discountPresets } from "@/lib/agreed-discount";
 
 /** Lo que el servidor le pasa al bloque (ver `priceEditFormData`). */
 export type PriceEditProps = {
@@ -35,7 +37,17 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
   const other = parseSignedAmount(otherInput, parseAmount) ?? 0;
   const dayRent = dayRentFor(rent, days);
   const extrasTotal = extrasTotalFor(extras, qty, days, dayRent);
-  const total = Math.round(rent + other + extrasTotal);
+  // Descuento acordado (v248): abre con el guardado.
+  const [discountState, setDiscountState] = useState<DiscountState>(() => {
+    const d = discountInputFrom(initial.discount);
+    return d ? { mode: d.mode, raw: money(d.value), label: d.label ?? null } : EMPTY_DISCOUNT;
+  });
+  const parsedDiscount = discountInputFromRaw(discountState.mode, discountState.raw, discountState.label, parseAmount);
+  const discountAmount = discountAmountFor(
+    Math.max(0, rent + other + extrasTotal),
+    parsedDiscount === "invalid" ? null : parsedDiscount,
+  );
+  const total = Math.round(rent + other + extrasTotal - discountAmount);
   const delta = initial.total != null ? total - initial.total : null;
 
   return (
@@ -76,11 +88,21 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
         hint="Traslado, cupón u otros ajustes. Con «-» adelante descuenta."
       />
 
+      <DiscountField
+        value={discountState}
+        onChange={setDiscountState}
+        amount={discountAmount}
+        presets={discountPresets(catalog)}
+        error={parsedDiscount === "invalid" ? "Un número (el % entre 0 y 100)." : undefined}
+        hint="El precio que cerraste con el cliente. Sale en el comprobante."
+      />
+
       <PriceTotalBox
         rent={rent}
         other={other}
         otherLabel="traslado y otros"
         extrasTotal={extrasTotal}
+        discount={discountAmount}
         catalog={catalog}
         footer={
           delta != null && Math.abs(delta) >= 1

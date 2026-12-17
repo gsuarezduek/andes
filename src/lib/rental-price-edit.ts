@@ -15,6 +15,7 @@
  * guardar sin tocar nada no cambia el total.
  */
 import { roundMoney, computeBalance, type ContractPricing } from "@/lib/contract";
+import { agreedDiscountLabel, readAgreedDiscount, type AgreedDiscount } from "@/lib/agreed-discount";
 import { kmPackKind } from "@/lib/km-pack-web";
 import { dayRentFor, isInsuranceUpgrade } from "@/lib/sync/optionals";
 import { EXTRA_MAX_QTY, extraLineAmount, type ExtraChoice, type ResolvedExtras, type WebExtra } from "@/lib/rental-price";
@@ -40,6 +41,8 @@ export type StoredPrice = {
   accessoriesDesc: string | null;
   insuranceUpgrade: boolean;
   kmPacks: number;
+  /** Descuento acordado (v248), ya restado de `total`. */
+  discount: AgreedDiscount | null;
 };
 
 export function storedRentalPrice(r: PriceEditRental): StoredPrice {
@@ -54,6 +57,7 @@ export function storedRentalPrice(r: PriceEditRental): StoredPrice {
       accessoriesDesc: p.accessoriesDesc !== undefined ? p.accessoriesDesc || null : r.bookingAccessories,
       insuranceUpgrade: p.insuranceUpgrade ?? r.bookingInsuranceUpgrade,
       kmPacks: p.kmPacks ?? r.bookingKmPacks ?? 0,
+      discount: readAgreedDiscount(p),
     };
   }
   return {
@@ -64,6 +68,7 @@ export function storedRentalPrice(r: PriceEditRental): StoredPrice {
     accessoriesDesc: r.bookingAccessories,
     insuranceUpgrade: r.bookingInsuranceUpgrade,
     kmPacks: r.bookingKmPacks ?? 0,
+    discount: readAgreedDiscount(r.pricing),
   };
 }
 
@@ -119,8 +124,10 @@ export type PriceEditInitial = {
   /** Traslado, cupón y ajustes: lo que falta para llegar al total guardado (puede ser negativo). */
   other: number;
   choices: ExtraChoice[];
-  /** Total guardado (null = la reserva no tenía precio). */
+  /** Total guardado (null = la reserva no tenía precio). Ya con el descuento restado. */
   total: number | null;
+  /** Descuento acordado guardado (v248), para abrir el campo. */
+  discount: AgreedDiscount | null;
 };
 
 /** Valores con los que abre el formulario. `days` = días de la reserva hoy. */
@@ -128,9 +135,12 @@ export function initialPriceEdit(stored: StoredPrice, extras: WebExtra[], days: 
   const choices = extraChoicesFromStored(stored, extras);
   // Sin alquiler guardado, el permiso de Chile no suma: lo que falta queda en el alquiler.
   const extrasTotal = extrasAmount(choices, extras, days, dayRentFor(stored.rent, days));
-  if (stored.total == null) return { rent: stored.rent ?? 0, other: 0, choices, total: null };
-  const rent = stored.rent ?? Math.max(0, roundMoney(stored.total - extrasTotal));
-  return { rent, other: roundMoney(stored.total - rent - extrasTotal), choices, total: stored.total };
+  const discount = stored.discount;
+  if (stored.total == null) return { rent: stored.rent ?? 0, other: 0, choices, total: null, discount };
+  // El descuento se suma de vuelta: «Traslado y otros» es lo que falta para el total antes del descuento.
+  const gross = stored.total + (discount?.amount ?? 0);
+  const rent = stored.rent ?? Math.max(0, roundMoney(gross - extrasTotal));
+  return { rent, other: roundMoney(gross - rent - extrasTotal), choices, total: stored.total, discount };
 }
 
 export function sameChoices(a: ExtraChoice[], b: ExtraChoice[]): boolean {
@@ -157,6 +167,8 @@ export type PriceEditInput = {
   other: number;
   days: number;
   extras: ResolvedExtras;
+  /** Descuento acordado (v248); null o sin dar = sin descuento (se saca el guardado). */
+  discount?: AgreedDiscount | null;
   /** Cambió el alquiler o los días: se reescriben precio por día y días. */
   rentChanged: boolean;
   /** Cambiaron los extras (o su importe, por los días): se reescriben. */
@@ -174,8 +186,10 @@ export type PriceEditInput = {
  * porque si no la entrega lo volvería a precargar desde `booking_*`.
  */
 export function planContractPriceEdit(pricing: ContractPricing, input: PriceEditInput): ContractPricing {
-  const total = roundMoney(input.rent + input.other + input.extras.total);
+  const total = roundMoney(input.rent + input.other + input.extras.total - (input.discount?.amount ?? 0));
   const next: ContractPricing = { ...pricing, total };
+  if (input.discount) next.discount = input.discount;
+  else delete next.discount;
   const balance = computeBalance({ total, sena: pricing.sena, paid: pricing.paid });
   if (balance != null) next.balance = balance;
 
@@ -220,6 +234,8 @@ export function priceEditSummary(input: {
   extrasAfter: string[];
   otherBefore: number;
   otherAfter: number;
+  discountBefore?: AgreedDiscount | null;
+  discountAfter?: AgreedDiscount | null;
   format: (n: number) => string;
 }): string {
   const parts: string[] = [];
@@ -230,6 +246,12 @@ export function priceEditSummary(input: {
   if (before !== after) parts.push(`Extras: ${before} → ${after}`);
   if (Math.abs(input.otherBefore - input.otherAfter) >= 0.01)
     parts.push(`Traslado y otros ${f(input.otherBefore)} → ${f(input.otherAfter)}`);
+  const db = input.discountBefore?.amount ?? 0;
+  const da = input.discountAfter?.amount ?? 0;
+  if (Math.abs(db - da) >= 0.01) {
+    const show = (d: AgreedDiscount | null | undefined) => (d ? `${agreedDiscountLabel(d)} ${f(d.amount)}` : "sin descuento");
+    parts.push(`${show(input.discountBefore)} → ${show(input.discountAfter)}`);
+  }
   return parts.join(" · ") || "Sin cambios de detalle";
 }
 

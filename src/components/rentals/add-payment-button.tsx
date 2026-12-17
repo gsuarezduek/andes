@@ -42,8 +42,11 @@ export function AddPaymentButton({
   paymentMethods,
   usdRate = null,
   pendingBalance = null,
+  agreedDiscount = null,
 }: {
   rentalId: string;
+  /** Descuento acordado de la reserva (v248), para avisar en la casilla del descuento opcional. */
+  agreedDiscount?: string | null;
   paymentMethods: PaymentMethodOption[];
   /** Saldo pendiente de la reserva: se precarga al marcar el descuento opcional. */
   pendingBalance?: number | null;
@@ -143,6 +146,7 @@ export function AddPaymentButton({
               percent={selectedMethod?.optionalDiscountPercent}
               checked={applyDiscount}
               onChange={toggleDiscount}
+              agreedDiscount={agreedDiscount}
             />
           </div>
         )}

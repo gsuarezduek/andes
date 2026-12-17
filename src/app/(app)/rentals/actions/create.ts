@@ -14,6 +14,9 @@ import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { quoteBillableDays } from "@/lib/quote-estimate";
 import { dayRentFor, parseExtraChoices, resolveExtras } from "@/lib/rental-price";
 import { getWebExtras } from "@/lib/rental-price-catalog";
+import type { Prisma } from "@prisma/client";
+import type { ContractPricing } from "@/lib/contract";
+import { agreedDiscountFor, discountInputFromForm } from "@/lib/agreed-discount";
 
 export async function createRental(
   _prev: FormState,
@@ -167,6 +170,8 @@ type BookingPrice =
         bookingInsuranceUpgrade?: boolean;
         bookingKmPacks?: number | null;
         bookingKmPackPrice?: number | null;
+        /** Solo con descuento acordado (v248): contrato con el total neto y el descuento. */
+        pricing?: Prisma.InputJsonValue;
       };
     }
   | { error: string; field: string };
@@ -196,8 +201,13 @@ async function bookingPriceFromForm(
   const pickupPlace = thirdParty ? null : text("pickupPlaceName") || null;
   const returnPlace = thirdParty ? null : text("returnPlaceName") || null;
 
-  const total = Math.round((rent ?? 0) + (fee ?? 0) + (extras?.total ?? 0));
-  if (total <= 0 && !extras?.insuranceUpgrade) return { pickupPlace, returnPlace, data: {} };
+  const subtotal = Math.round((rent ?? 0) + (fee ?? 0) + (extras?.total ?? 0));
+  // Descuento acordado (v248): sobre alquiler + traslado + extras.
+  const discountInput = discountInputFromForm(formData, parseAmount);
+  if (discountInput === "invalid") return { error: "Revisá el descuento.", field: "discountValue" };
+  const discount = agreedDiscountFor(subtotal, discountInput);
+  const total = Math.round(subtotal - (discount?.amount ?? 0));
+  if (subtotal <= 0 && !extras?.insuranceUpgrade) return { pickupPlace, returnPlace, data: {} };
   return {
     pickupPlace,
     returnPlace,
@@ -210,6 +220,11 @@ async function bookingPriceFromForm(
       bookingInsuranceUpgrade: extras?.insuranceUpgrade ?? false,
       bookingKmPacks: extras?.kmPacks ?? null,
       bookingKmPackPrice: extras?.kmPackPrice ?? null,
+      // Con descuento, el total va también al contrato (como «Editar precio»,
+      // v229): el sync nunca lo pisa y el descuento queda para el comprobante.
+      ...(discount
+        ? { pricing: { total, discount } satisfies Pick<ContractPricing, "total" | "discount"> }
+        : {}),
     },
   };
 }

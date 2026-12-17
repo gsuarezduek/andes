@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { agreedDiscountLabel, readAgreedDiscount } from "@/lib/agreed-discount";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth-helpers";
@@ -172,6 +173,8 @@ export default async function RentalDetailPage({
   const payments = computeRentalPayments(rental);
   const { hasContract, hasRealPaid, totalRef, paidSoFar, balance, writeOff, showPayments } = payments;
   const accent = paymentAccent(rental.status, rental.bookingConfirmed, payments);
+  const agreedDiscount = readAgreedDiscount(rental.pricing);
+  const agreedDiscountText = agreedDiscount ? agreedDiscountLabel(agreedDiscount) : null;
 
   // Descuento en efectivo que no se marcó al cargar el pago (v200): el admin
   // lo aplica después. Lo ya aplicado lo ven todos.
@@ -330,7 +333,7 @@ export default async function RentalDetailPage({
               costOptions={serviceCostOptions ?? undefined}
             />
           )}
-          {canAddPayment && <AddPaymentButton rentalId={rental.id} paymentMethods={paymentMethods} usdRate={usdRate} pendingBalance={balance} />}
+          {canAddPayment && <AddPaymentButton rentalId={rental.id} paymentMethods={paymentMethods} usdRate={usdRate} pendingBalance={balance} agreedDiscount={agreedDiscountText} />}
           {canExtendRental && (
             <ExtendRentalButton
               rentalId={rental.id}
@@ -522,6 +525,7 @@ export default async function RentalDetailPage({
                   balance={balance}
                   fromWeb={rental.origin === "vikrentcar"}
                   extras={extrasSummary}
+                  discount={agreedDiscount}
                 />
               )}
             </div>

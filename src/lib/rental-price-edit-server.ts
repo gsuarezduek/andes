@@ -7,6 +7,7 @@ import { quoteBillableDays } from "@/lib/quote-estimate";
 import { dayRentFor, extrasForVehicle, parseExtraChoices, resolveExtras, type WebExtra } from "@/lib/rental-price";
 import { getWebExtras } from "@/lib/rental-price-catalog";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
+import { agreedDiscountFor, discountInputFromForm, sameDiscount } from "@/lib/agreed-discount";
 import {
   choiceLabels,
   extrasAmount,
@@ -102,7 +103,11 @@ export async function preparePriceEdit(
   const { extras, initial } = priceEditFormData(rental, catalog);
   const choices = parseExtraChoices(formData.get("extras"));
   const resolved = resolveExtras(choices, extras, days, dayRentFor(rent, days));
-  const total = Math.round((rent + other + resolved.total) * 100) / 100;
+  // Descuento acordado (v248): sobre alquiler + traslado y otros + extras.
+  const discountInput = discountInputFromForm(formData, parseAmount);
+  if (discountInput === "invalid") return { error: "Revisá el descuento.", field: "discountValue" };
+  const discount = agreedDiscountFor(Math.max(0, rent + other + resolved.total), discountInput);
+  const total = Math.round((rent + other + resolved.total - (discount?.amount ?? 0)) * 100) / 100;
 
   const oldDays = quoteBillableDays(rental.startAt, rental.endAt);
   // Con tolerancia de $1: el alquiler guardado es precio por día × días, con centavos de redondeo.
@@ -112,7 +117,8 @@ export async function preparePriceEdit(
     Math.abs(resolved.total - extrasAmount(initial.choices, extras, oldDays, dayRentFor(initial.rent, oldDays))) >= 0.01;
   const otherChanged = Math.abs(other - initial.other) >= 1;
   const totalChanged = initial.total == null || Math.abs(total - initial.total) >= 0.01;
-  if (!rentChanged && !extrasChanged && !otherChanged && !totalChanged) return { unchanged: true };
+  const discountChanged = !sameDiscount(discount, initial.discount);
+  if (!rentChanged && !extrasChanged && !otherChanged && !totalChanged && !discountChanged) return { unchanged: true };
   if (initial.total == null && total <= 0) return { unchanged: true };
 
   const d = deductiblesFor(rental.vehicle?.isTruck ?? false, deductibleConditions(conditions));
@@ -121,6 +127,7 @@ export async function preparePriceEdit(
     other,
     days,
     extras: resolved,
+    discount,
     rentChanged,
     extrasChanged,
     deductibles:
@@ -142,6 +149,8 @@ export async function preparePriceEdit(
         extrasAfter: choiceLabels(choices, extras),
         otherBefore: initial.other,
         otherAfter: other,
+        discountBefore: initial.discount,
+        discountAfter: discount,
         format: formatArs,
       }),
     },

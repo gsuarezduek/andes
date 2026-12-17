@@ -53,6 +53,8 @@ export type ConfirmationDictionary = {
   extensionLine: (days: number) => string;
   /** Etiqueta de los extras cuando no tienen descripción cargada. */
   extras: string;
+  /** Descuento acordado (v248): «Descuento (Transferencia, 5 %)». */
+  discountLine: (detail: string | null) => string;
   total: string;
   paid: string;
   balance: string;
@@ -96,6 +98,7 @@ const es: ConfirmationDictionary = {
   rentalLine: (days, rate) => `Alquiler: ${days} ${days === 1 ? "día" : "días"} × ${rate}`,
   kmPacksLine: (packs, km) => `Km adicionales: ${packs} × ${km} km`,
   extras: "Extras",
+  discountLine: (detail) => (detail ? `Descuento (${detail})` : "Descuento"),
   extensionLine: (days) => `Extensión (+${days} ${days === 1 ? "día" : "días"})`,
   total: "Total",
   paid: "Pagado",
@@ -139,6 +142,7 @@ const pt: ConfirmationDictionary = {
   rentalLine: (days, rate) => `Aluguel: ${days} ${days === 1 ? "dia" : "dias"} × ${rate}`,
   kmPacksLine: (packs, km) => `Km adicionais: ${packs} × ${km} km`,
   extras: "Extras",
+  discountLine: (detail) => (detail ? `Desconto (${detail})` : "Desconto"),
   extensionLine: (days) => `Prorrogação (+${days} ${days === 1 ? "dia" : "dias"})`,
   total: "Total",
   paid: "Pago",
@@ -182,6 +186,7 @@ const en: ConfirmationDictionary = {
   rentalLine: (days, rate) => `Rental: ${days} ${days === 1 ? "day" : "days"} × ${rate}`,
   kmPacksLine: (packs, km) => `Additional km: ${packs} × ${km} km`,
   extras: "Extras",
+  discountLine: (detail) => (detail ? `Discount (${detail})` : "Discount"),
   extensionLine: (days) => `Extension (+${days} ${days === 1 ? "day" : "days"})`,
   total: "Total",
   paid: "Paid",

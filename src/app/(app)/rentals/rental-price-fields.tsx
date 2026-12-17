@@ -10,6 +10,8 @@ import { matchPlaceId, placesForCar } from "@/lib/location-fees";
 import { dayRentFor, estimateRent, extrasForVehicle, type ExtraChoice, type RentalPriceCatalog } from "@/lib/rental-price";
 import { ExtrasChecklist, PriceTotalBox, extrasTotalFor, qtyFromChoices, type ExtraQty } from "@/components/rentals/price-parts";
 import { QuotePlaceFields, useQuotePlaces } from "../calendar/quote-place-fields";
+import { DiscountField, EMPTY_DISCOUNT, type DiscountState } from "@/components/rentals/discount-field";
+import { discountAmountFor, discountInputFromRaw, discountPresets, type DiscountInput } from "@/lib/agreed-discount";
 
 export type { RentalPriceCatalog };
 
@@ -36,8 +38,8 @@ export function RentalPriceFields({
   catalog: RentalPriceCatalog;
   /** Lugares como los dijo el cliente (alta desde un chat). */
   initialPlaces?: { pickup: string; return: string };
-  /** Precio que trae un presupuesto (v230, «Pasar a reserva»): alquiler, traslado y extras. */
-  initialPrice?: { rent: number | null; deliveryFee: number | null; extras: ExtraChoice[] };
+  /** Precio que trae un presupuesto (v230, «Pasar a reserva»): alquiler, traslado, extras y descuento (v248). */
+  initialPrice?: { rent: number | null; deliveryFee: number | null; extras: ExtraChoice[]; discount?: DiscountInput | null };
   /** Resultado del último envío del formulario (ver el efecto de abajo). */
   submitState?: unknown;
 }) {
@@ -103,6 +105,14 @@ export function RentalPriceFields({
   const dayRent = dayRentFor(rent, days);
   const extrasTotal = extrasTotalFor(extras, qty, days, dayRent);
 
+  // Descuento acordado (v248): el total que se guarda ya lo trae restado.
+  const [discountState, setDiscountState] = useState<DiscountState>(() => {
+    const d = initialPrice?.discount;
+    return d ? { mode: d.mode, raw: String(d.value), label: d.label ?? null } : EMPTY_DISCOUNT;
+  });
+  const parsedDiscount = discountInputFromRaw(discountState.mode, discountState.raw, discountState.label, parseAmount);
+  const discountAmount = discountAmountFor(rent + fee + extrasTotal, parsedDiscount === "invalid" ? null : parsedDiscount);
+
   const rentHint = !datesOk
     ? "Elegí el retiro y la devolución para calcularlo"
     : rentOverride != null
@@ -146,10 +156,20 @@ export function RentalPriceFields({
 
       <ExtrasChecklist extras={extras} qty={qty} onChange={setQty} days={days} dayRent={dayRent} />
 
+      <DiscountField
+        value={discountState}
+        onChange={setDiscountState}
+        amount={discountAmount}
+        presets={discountPresets(catalog)}
+        error={parsedDiscount === "invalid" ? "Un número (el % entre 0 y 100)." : undefined}
+        hint="Opcional: el precio que cerraste con el cliente. Sobre alquiler, traslado y extras."
+      />
+
       <PriceTotalBox
         rent={rent}
         other={fee}
         extrasTotal={extrasTotal}
+        discount={discountAmount}
         catalog={catalog}
         footer="La seña se carga después, con «Agregar pago» en la reserva."
       />

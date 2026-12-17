@@ -104,11 +104,14 @@ export function OptionalDiscountCheckbox({
   percent,
   checked,
   onChange,
+  agreedDiscount,
 }: {
   idPrefix: string;
   percent: number | undefined;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** La reserva ya tiene un descuento acordado (v248): se avisa para no descontar dos veces. */
+  agreedDiscount?: string | null;
 }) {
   if (!percent) return null;
   return (
@@ -125,6 +128,12 @@ export function OptionalDiscountCheckbox({
         <span className="block text-xs text-foreground/50">
           El importe cancela el saldo; se cobra y entra a Caja con el descuento.
         </span>
+        {agreedDiscount ? (
+          <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400">
+            Ojo: la reserva ya tiene {agreedDiscount.charAt(0).toLowerCase()}
+            {agreedDiscount.slice(1)} en el total. Marcala solo si este descuento va además de ese.
+          </span>
+        ) : null}
       </span>
     </label>
   );

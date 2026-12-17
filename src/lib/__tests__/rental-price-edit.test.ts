@@ -79,7 +79,7 @@ describe("initialPriceEdit", () => {
       CAR_EXTRAS,
       3,
     );
-    expect(init).toEqual({ rent: 0, other: 0, choices: [], total: null });
+    expect(init).toEqual({ rent: 0, other: 0, choices: [], total: null, discount: null });
   });
 
   it("sin precio por día, el alquiler es el total menos los extras", () => {
@@ -89,6 +89,54 @@ describe("initialPriceEdit", () => {
       5,
     );
     expect(init).toMatchObject({ rent: 490000, other: 0 });
+  });
+});
+
+describe("descuento acordado (v248)", () => {
+  const discount = { amount: 50000, percent: 10, label: "Efectivo" };
+
+  it("abre con el descuento y «Traslado y otros» sin absorberlo", () => {
+    // Contrato: total 450.000 = 500.000 − 10 %.
+    const init = initialPriceEdit(
+      storedRentalPrice(webRental({ pricing: { total: 450000, discount } })),
+      CAR_EXTRAS,
+      5,
+    );
+    expect(init).toMatchObject({ rent: 400000, other: -20000, total: 450000, discount });
+  });
+
+  it("guarda el total con el descuento restado y lo saca si se borra", () => {
+    const resolved = resolveExtras([], CAR_EXTRAS, 5);
+    const base = {
+      rent: 400000,
+      other: 0,
+      days: 5,
+      extras: resolved,
+      rentChanged: false,
+      extrasChanged: false,
+      deductibles: null,
+      booking: { accessoriesAmount: null, kmPacks: null },
+    };
+    const withDiscount = planContractPriceEdit({ total: 400000, paid: 100000 }, { ...base, discount: { amount: 40000, percent: 10 } });
+    expect(withDiscount).toMatchObject({ total: 360000, balance: 260000, discount: { amount: 40000, percent: 10 } });
+    const without = planContractPriceEdit(withDiscount, { ...base, discount: null });
+    expect(without.total).toBe(400000);
+    expect(without.discount).toBeUndefined();
+  });
+
+  it("el historial dice el descuento de antes y el de ahora", () => {
+    const summary = priceEditSummary({
+      rentBefore: 100,
+      rentAfter: 100,
+      extrasBefore: [],
+      extrasAfter: [],
+      otherBefore: 0,
+      otherAfter: 0,
+      discountBefore: null,
+      discountAfter: { amount: 5, percent: 5, label: "Transferencia" },
+      format: (n) => `$${n}`,
+    });
+    expect(summary).toBe("sin descuento → Descuento (Transferencia, −5 %) $5");
   });
 });
 
