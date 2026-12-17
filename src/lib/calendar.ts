@@ -20,6 +20,7 @@ import { env } from "@/lib/env";
 import { bookingLinkStatus } from "@/lib/booking-links/web";
 import { parseBookingReceipts } from "@/lib/booking-receipts";
 import { parseQuoteExtras, type QuoteExtra } from "@/lib/quote-extras";
+import { quoteDiscountInput, type DiscountInput } from "@/lib/agreed-discount";
 
 /** Un link de reserva vencido se sigue dibujando este tiempo, para hacer el seguimiento (v172). */
 const EXPIRED_LINK_VISIBLE_MS = 24 * 60 * 60 * 1000;
@@ -129,6 +130,8 @@ export type CalendarQuoteBar = {
   deliveryFee: number | null;
   /** Extras de la web (v230), con nombre e importe congelados. */
   extras: QuoteExtra[];
+  /** Descuento acordado (v249), o null. */
+  discount: DiscountInput | null;
   createdByName: string | null;
   createdById: string | null;
   conversationId: string | null;
@@ -438,6 +441,8 @@ type QuoteRow = {
   returnPlaceName: string | null;
   deliveryFee: unknown; // Prisma Decimal | null
   extras: unknown; // Json
+  discountPercent: unknown; // Prisma Decimal | null
+  discountAmount: unknown; // Prisma Decimal | null
   createdById: string | null;
   createdByName: string | null;
   conversationId: string | null;
@@ -475,6 +480,7 @@ function toQuoteBar(q: QuoteRow, windowStart: Date, days: number): CalendarQuote
     returnPlaceName: q.returnPlaceName,
     deliveryFee: q.deliveryFee == null ? null : Number(q.deliveryFee),
     extras: parseQuoteExtras(q.extras),
+    discount: quoteDiscountInput(q.discountPercent, q.discountAmount),
     createdByName: q.createdByName,
     createdById: q.createdById,
     conversationId: q.conversationId,
@@ -706,6 +712,8 @@ export async function getCalendarData(opts?: {
         returnPlaceName: true,
         deliveryFee: true,
         extras: true,
+        discountPercent: true,
+        discountAmount: true,
         createdById: true,
         createdByName: true,
         conversationId: true,

@@ -18,6 +18,9 @@ export type QuoteInput = {
   deliveryFee: number | null;
   /** Extras de la web (v230), con importe congelado. */
   extras: QuoteExtra[];
+  /** Descuento acordado (v249): un % o un monto fijo, nunca los dos. */
+  discountPercent?: number | null;
+  discountAmount?: number | null;
   conversationId: string | null;
 };
 

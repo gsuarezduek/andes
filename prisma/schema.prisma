@@ -1087,6 +1087,11 @@ model RentalQuote {
   // nombre y el importe congelados al guardar (los días del presupuesto). Se
   // suman al total como el traslado y pasan a la reserva con «Pasar a reserva».
   extras          Json?    @map("extras")
+  // Descuento acordado (v249): un % o un monto fijo (uno solo de los dos),
+  // sobre alquiler + traslado + extras, antes del ajuste del medio de pago.
+  // Pasa a la reserva con «Pasar a reserva».
+  discountPercent Decimal? @map("discount_percent") @db.Decimal(5, 2)
+  discountAmount  Decimal? @map("discount_amount") @db.Decimal(12, 2)
 
   conversationId String?               @map("conversation_id")
   conversation   WhatsAppConversation? @relation(fields: [conversationId], references: [id])

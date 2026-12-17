@@ -10,6 +10,8 @@ import { quoteBillableDays } from "@/lib/quote-estimate";
 import { dayRentFor, parseExtraChoices } from "@/lib/rental-price";
 import { getWebExtras } from "@/lib/rental-price-catalog";
 import { quoteExtrasFromChoices } from "@/lib/quote-extras";
+import { discountInputFromForm } from "@/lib/agreed-discount";
+import { parseAmount as parseMoney } from "@/lib/competitor-prices/quote-input";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
 
 function emptyToNull(v: FormDataEntryValue | null): string | null {
@@ -55,6 +57,10 @@ async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
   const days = quoteBillableDays(startAt, endAt);
   const extras =
     choices.length > 0 ? quoteExtrasFromChoices(choices, await getWebExtras(), days, dayRentFor(estimatedTotal, days)) : [];
+  // Descuento acordado (v249): un valor inválido no llega acá (el formulario
+  // no deja guardar), así que se toma como «sin descuento».
+  const discount = discountInputFromForm(formData, parseMoney);
+  const validDiscount = discount !== "invalid" ? discount : null;
   return {
     vehicleId,
     startAt,
@@ -68,6 +74,8 @@ async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
     returnPlaceName: placeName(returnPlaceId),
     deliveryFee: fee != null && fee > 0 ? fee : null,
     extras,
+    discountPercent: validDiscount?.mode === "percent" ? validDiscount.value : null,
+    discountAmount: validDiscount?.mode === "amount" ? validDiscount.value : null,
     conversationId: emptyToNull(formData.get("conversationId")),
   };
 }

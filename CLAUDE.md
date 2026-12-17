@@ -91,6 +91,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Textos firmados:** el diccionario `legal` (`src/lib/i18n/dictionaries.ts`) y `ORIGINAL_OWNER_CONTRACT_TEXT` no se editan más (los firmaron inspecciones y contratos viejos). Las condiciones nuevas se cargan como versión desde Configuración → Contrato.
 - **Borrar una reserva** (`src/app/(app)/rentals/actions/delete.ts`): todo modelo nuevo con FK obligatoria a `Rental` se suma a la transacción de borrado.
 - **Precio de una reserva:** el contrato (`Rental.pricing`, con total) manda sobre los `booking_*` de la orden en todo lo que muestre o sume precio o extras. Editarlo después del alta va por `preparePriceEdit`/`savePriceEdit` (`src/lib/rental-price-edit-server.ts`, v229), que deja historial y desverifica.
+- **Descuento acordado** (v248, `pricing.discount`): `pricing.total` ya viene neto. Un lugar nuevo que arme el total de una reserva desde sus partes resta `discount.amount`; uno que reescriba `pricing` entero (como la entrega) lo conserva.
 - **Líneas de pago vinculadas a Caja** (`RentalPayment.cashMovementId`): la versión guardada en la reserva manda sobre la de cualquier borrador o formulario (`mergeLinkedPayments` en `src/lib/contract.ts`), y solo se anulan eliminando el movimiento en Caja (v144).
 - **Saldo de una cuenta propia** = movimientos + traspasos + ajuste manual + **ajustes de arqueo vigentes + rendimientos de fondos** (los dos vienen de `getAdjustmentEvents`, `src/lib/cash-count-adjustments.ts`). Un cálculo nuevo de saldo o de su evolución los suma; Reportes los incluye en el Neto, no en Ingresos/Egresos (v157, v159). El saldo deja afuera el ingreso de lo retenido de una garantía (`BALANCE_MOVEMENT_WHERE`, `src/lib/guarantee-balance.ts`): ya está en toma − devolución (v199). Un cheque diferido (v205) mueve el saldo en su `debitDate`, no en `createdAt`: un cálculo nuevo de saldo filtra con `debitedWhere(now)` y fecha cada movimiento con `balanceDate` (`src/lib/deferred-check.ts`); Reportes y Movimientos siguen con `createdAt` (emisión).
 - **Garantías** (`CashMovement.isGuarantee`) vinculadas a una reserva o estadía nunca cuentan como cobrado: toda suma de lo pagado filtra `isGuarantee: false`.
@@ -150,7 +151,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v248.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v250.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

@@ -14,6 +14,7 @@ import { formatArs } from "@/lib/contract";
 import { quotePricePerDay } from "@/lib/quote-estimate";
 import { deliveryFeeToQuote } from "@/lib/location-fees";
 import { longRentalLabel, longRentalTierFor, type LongRentalTier } from "@/lib/long-rental-discount";
+import { discountAmountFor, discountValueLabel, type DiscountInput } from "@/lib/agreed-discount";
 
 /** Descuento/recargo de un método de pago activo. `value` con signo: negativo = descuento. */
 export type PaymentPriceAdjustment = { name: string; value: number; unit: "percent" | "fixed" };
@@ -29,6 +30,8 @@ export type QuotePriceOption = {
   perDay: number | null;
   /** Descuento por alquiler largo ya aplicado en `total`/`perDay` (igual en todas las opciones), o null. */
   longRental: LongRentalTier | null;
+  /** Descuento acordado del presupuesto (v249) ya aplicado, en pesos (0 = sin descuento). Igual en todas las opciones. */
+  manualDiscount: number;
   /**
    * % de descuento del medio de pago, explícito (5 = −5 %), para que el bot y
    * las plantillas den el mismo número. null en el de lista, en los recargos
@@ -64,6 +67,7 @@ export function quotePriceOptions(
   adjustments: PaymentPriceAdjustment[],
   deliveryFee = 0,
   longRentalTiers: LongRentalTier[] = [],
+  discount: DiscountInput | null = null,
 ): QuotePriceOption[] {
   // Alquiler largo: solo sobre el alquiler (no el traslado). Un ajuste
   // porcentual del medio de pago va después, sobre el alquiler ya rebajado,
@@ -79,8 +83,16 @@ export function quotePriceOptions(
     groups.set(key, g);
   }
 
-  const fee = Number.isFinite(deliveryFee) && deliveryFee > 0 ? deliveryFee : 0;
-  const rentalAfterLong = longPct > 0 ? total * (1 - longPct / 100) : total;
+  const feeList = Number.isFinite(deliveryFee) && deliveryFee > 0 ? deliveryFee : 0;
+  const rentalListAfterLong = longPct > 0 ? total * (1 - longPct / 100) : total;
+  // Descuento acordado (v249): sobre alquiler (ya con alquiler largo) +
+  // traslado y extras, antes del ajuste del medio de pago. Se reparte en
+  // proporción, así el precio por día del auto también baja.
+  const subtotal = rentalListAfterLong + feeList;
+  const manualDiscount = discountAmountFor(subtotal, discount);
+  const keep = subtotal > 0 ? (subtotal - manualDiscount) / subtotal : 1;
+  const fee = feeList * keep;
+  const rentalAfterLong = rentalListAfterLong * keep;
   const options: QuotePriceOption[] = [...groups.values()].map((g) => {
     // El ajuste va una sola vez sobre el total con traslado (un monto fijo no
     // se cobra dos veces); el precio por día, sobre el alquiler solo.
@@ -94,6 +106,7 @@ export function quotePriceOptions(
       total: Math.max(0, Math.round(rental + feeAdjusted)),
       perDay: quotePricePerDay(Math.round(rental), days),
       longRental,
+      manualDiscount,
       paymentDiscountPercent: g.unit === "percent" && g.value < 0 ? -g.value : null,
     };
   });
@@ -104,6 +117,7 @@ export function quotePriceOptions(
     total: Math.round(rentalAfterLong + fee),
     perDay: quotePricePerDay(Math.round(rentalAfterLong), days),
     longRental,
+    manualDiscount,
     paymentDiscountPercent: null,
   });
 
@@ -138,9 +152,14 @@ export function formatPriceOptionsInline(options: QuotePriceOption[], field: "to
 }
 
 /** Bloque de precios del mensaje de WhatsApp (placeholder `{precios}`). */
-export function formatPriceOptionsBlock(options: QuotePriceOption[]): string {
+export function formatPriceOptionsBlock(options: QuotePriceOption[], discount: DiscountInput | null = null): string {
   const longRental = options[0]?.longRental;
-  const longLine = longRental ? `🏷️ ${longRentalLabel(longRental)} (ya aplicado)` : null;
+  const longLine = [
+    longRental ? `🏷️ ${longRentalLabel(longRental)} (ya aplicado)` : null,
+    manualDiscountLine(options, discount),
+  ]
+    .filter(Boolean)
+    .join("\n") || null;
   if (options.length <= 1) {
     const o = options[0];
     if (!o) return "";
@@ -174,4 +193,13 @@ export function formatDeliveryLines(pickup: string | null, dropoff: string | nul
   if (fee > 0) lines.push(`🚗 Traslado: ${formatArs(fee)} (incluido en el total)`);
   else if (deliveryFeeToQuote(pickup, dropoff, fee)) lines.push("🚗 Traslado: a cotizar (no incluido en el total)");
   return lines;
+}
+
+/** «🏷️ Descuento −10 % (ya aplicado)» / «🏷️ Descuento de $ 20.000 (ya aplicado)» para el mensaje. null sin descuento. */
+export function manualDiscountLine(options: QuotePriceOption[], discount: DiscountInput | null): string | null {
+  const amount = options[0]?.manualDiscount ?? 0;
+  if (!discount || amount <= 0) return null;
+  return discount.mode === "percent"
+    ? `🏷️ Descuento ${discountValueLabel(discount)} (ya aplicado)`
+    : `🏷️ Descuento de ${formatArs(amount)} (ya aplicado)`;
 }

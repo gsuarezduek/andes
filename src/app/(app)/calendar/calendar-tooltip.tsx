@@ -1,5 +1,6 @@
 import { deliveryFeeToQuote } from "@/lib/location-fees";
 import { quoteExtrasLabel, quoteExtrasTotal } from "@/lib/quote-extras";
+import { discountAmountFor, discountValueLabel } from "@/lib/agreed-discount";
 import type { CalendarBar, CalendarBlockBar, CalendarColumnSeason, CalendarNote, CalendarQuoteBar, RoomCalendarBar } from "@/lib/calendar";
 import { formatBlockRange, webBlockStatusLabel } from "@/lib/vehicle-blocks/core";
 import { formatDateTime } from "@/lib/datetime";
@@ -93,9 +94,10 @@ function QuoteTooltipBody({ quote }: { quote: CalendarQuoteBar }) {
       ) : null}
       {quote.estimatedTotal != null ? (
         <p className="mt-1 font-medium text-orange-700 dark:text-orange-400">
-          Estimado: {formatArs(quote.estimatedTotal + (quote.deliveryFee ?? 0) + quoteExtrasTotal(quote.extras))}
+          Estimado: {formatArs(quoteTooltipTotal(quote))}
           {quote.deliveryFee ? ` (incluye traslado de ${formatArs(quote.deliveryFee)})` : ""}
           {quote.extras.length > 0 ? ` (incluye extras: ${quoteExtrasLabel(quote.extras)})` : ""}
+          {quote.discount ? ` (con descuento ${discountValueLabel(quote.discount)})` : ""}
         </p>
       ) : null}
       {quote.pickupPlaceName || quote.returnPlaceName ? (
@@ -270,4 +272,15 @@ function NotesTooltipBody({ title, notes }: { title: string; notes: CalendarNote
       </ul>
     </>
   );
+}
+
+/** Alquiler de lista + traslado + extras, menos el descuento acordado (v249). */
+function quoteTooltipTotal(quote: {
+  estimatedTotal: number | null;
+  deliveryFee: number | null;
+  extras: Parameters<typeof quoteExtrasTotal>[0];
+  discount: Parameters<typeof discountAmountFor>[1];
+}): number {
+  const subtotal = (quote.estimatedTotal ?? 0) + (quote.deliveryFee ?? 0) + quoteExtrasTotal(quote.extras);
+  return subtotal - discountAmountFor(subtotal, quote.discount);
 }

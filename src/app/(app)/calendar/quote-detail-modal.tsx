@@ -15,7 +15,7 @@ import { updateQuote, deleteQuote } from "./actions";
 import { sendQuoteWhatsApp } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import type { LongRentalTier } from "@/lib/long-rental-discount";
-import { QuotePriceBox } from "./quote-per-day-box";
+import { QuotePriceBox, QuoteRentWithTotal } from "./quote-per-day-box";
 import { deliveryFeeToQuote, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
 import { BookingLinkPanel } from "./booking-link-panel";
@@ -24,6 +24,10 @@ import { dayRentFor, extrasForVehicle, type WebExtra } from "@/lib/rental-price"
 import { ExtrasChecklist, extrasTotalFor, qtyFromChoices, type ExtraQty } from "@/components/rentals/price-parts";
 import { quoteExtraChoices, quoteExtrasLabel, quoteExtrasTotal } from "@/lib/quote-extras";
 import { newRentalHref } from "@/lib/new-rental-link";
+import { DiscountField, EMPTY_DISCOUNT, type DiscountState } from "@/components/rentals/discount-field";
+import { discountInputFromRaw } from "@/lib/agreed-discount";
+import { quotePriceOptions } from "@/lib/quote-price-options";
+import { parseAmount as parseMoney } from "@/lib/competitor-prices/quote-input";
 
 /** «Pasar a reserva» (v230): abre el alta con todo lo del presupuesto. Los
  *  links del bot no: esos se reservan en la web y el sync los vincula. */
@@ -149,9 +153,27 @@ export function QuoteDetailModal({
   const liveTotal = Number(totalValue.replace(",", "."));
   const dayRent = dayRentFor(Number.isFinite(liveTotal) ? liveTotal : null, Math.max(1, liveDays));
   const liveExtras = editing ? extrasTotalFor(extras, extraQty, Math.max(1, liveDays), dayRent) : savedExtras;
+  // Descuento acordado (v249).
+  const [discountState, setDiscountState] = useState<DiscountState>(() =>
+    quote.discount
+      ? { mode: quote.discount.mode, raw: String(quote.discount.value), label: null }
+      : EMPTY_DISCOUNT,
+  );
+  const parsedDiscount = discountInputFromRaw(discountState.mode, discountState.raw, null, parseMoney);
+  const liveDiscount = parsedDiscount === "invalid" ? null : parsedDiscount;
+  const liveRent = Number(totalValue.replace(",", "."));
+  const discountPreview =
+    Number.isFinite(liveRent) && liveRent > 0
+      ? (quotePriceOptions(liveRent, Math.max(1, liveDays), [], liveFee + liveExtras, longRentalTiers, liveDiscount)[0]
+          ?.manualDiscount ?? 0)
+      : 0;
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (parsedDiscount === "invalid") {
+      setError("Revisá el descuento.");
+      return;
+    }
     setError(undefined);
     const data = new FormData(e.currentTarget);
     data.set("vehicleId", quote.vehicleId);
@@ -213,6 +235,7 @@ export function QuoteDetailModal({
               longRentalTiers={longRentalTiers}
               deliveryFee={savedFee}
               extrasTotal={savedExtras}
+              discount={quote.discount}
             />
           ) : null}
           {saved.pickupTime || saved.returnTime ? (
@@ -314,15 +337,34 @@ export function QuoteDetailModal({
               Extras: {quoteExtrasLabel(quote.extras)} · {formatArs(savedExtras)}
             </p>
           ) : null}
-          <TextField
-            id="estimatedTotal"
-            label={`${liveFee > 0 ? "Alquiler del auto" : "Total estimado"}${priceAdjustments.length > 0 || longRentalTiers.length > 0 ? " (precio de lista)" : ""}`}
-            type="text"
-            inputMode="decimal"
-            prefix="$"
-            value={totalValue}
-            onChange={(e) => setTotalValue(e.target.value)}
+          <QuoteRentWithTotal
+            field={
+              <TextField
+                id="estimatedTotal"
+                label={`${liveFee > 0 || liveExtras > 0 || liveDiscount ? "Alquiler del auto" : "Total estimado"}${priceAdjustments.length > 0 || longRentalTiers.length > 0 ? " (precio de lista)" : ""}`}
+                type="text"
+                inputMode="decimal"
+                prefix="$"
+                value={totalValue}
+                onChange={(e) => setTotalValue(e.target.value)}
+              />
+            }
+            rent={liveRent}
+            days={liveDays}
+            deliveryFee={liveFee}
+            extrasTotal={liveExtras}
+            longRentalTiers={longRentalTiers}
+            discount={liveDiscount}
           />
+          {editing || quote.discount ? (
+            <DiscountField
+              value={discountState}
+              onChange={setDiscountState}
+              amount={discountPreview}
+              error={parsedDiscount === "invalid" ? "Un número (el % entre 0 y 100)." : undefined}
+              hint={editing ? "Opcional. Sobre todo lo que paga (alquiler, traslado y extras)." : undefined}
+            />
+          ) : null}
           {perDay != null ? (
             <QuotePriceBox
               total={Number(totalValue.replace(",", "."))}
@@ -331,6 +373,7 @@ export function QuoteDetailModal({
               longRentalTiers={longRentalTiers}
               deliveryFee={liveFee}
               extrasTotal={liveExtras}
+              discount={liveDiscount}
             />
           ) : null}
           <TextField id="clientName" label="Cliente" hint="Opcional" type="text" defaultValue={quote.clientName ?? ""} />

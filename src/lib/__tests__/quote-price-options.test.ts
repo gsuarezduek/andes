@@ -151,3 +151,34 @@ describe("quotePriceOptions con alquiler largo (v156)", () => {
     expect(block).toContain(`💵 Total: ${formatArs(720_000)}`);
   });
 });
+
+describe("quotePriceOptions con descuento acordado (v249)", () => {
+  it("un % va sobre alquiler + traslado, antes del descuento del medio de pago", () => {
+    const options = quotePriceOptions(210_000, 3, [transfer], 25_000, [], { mode: "percent", value: 10 });
+    // 235.000 − 10 % = 211.500; con −5 %: 200.925. Precio por día: 189.000 / 3.
+    expect(options).toMatchObject([
+      { kind: "discount", total: 200_925, perDay: 59_850, manualDiscount: 23_500 },
+      { kind: "list", total: 211_500, perDay: 63_000, manualDiscount: 23_500 },
+    ]);
+  });
+
+  it("un monto fijo se resta una vez, repartido entre alquiler y traslado", () => {
+    const [list] = quotePriceOptions(200_000, 2, [], 50_000, [], { mode: "amount", value: 25_000 });
+    expect(list).toMatchObject({ total: 225_000, perDay: 90_000, manualDiscount: 25_000 });
+  });
+
+  it("nunca deja el total negativo", () => {
+    const [list] = quotePriceOptions(10_000, 1, [], 0, [], { mode: "amount", value: 50_000 });
+    expect(list).toMatchObject({ total: 0, manualDiscount: 10_000 });
+  });
+
+  it("el mensaje lo aclara arriba de los precios", () => {
+    const discount = { mode: "percent" as const, value: 10 };
+    const block = formatPriceOptionsBlock(quotePriceOptions(100_000, 2, [], 0, [], discount), discount);
+    expect(block.split("\n")[0]).toBe("🏷️ Descuento −10 % (ya aplicado)");
+    const fixed = { mode: "amount" as const, value: 20_000 };
+    expect(formatPriceOptionsBlock(quotePriceOptions(100_000, 2, [], 0, [], fixed), fixed)).toContain(
+      `🏷️ Descuento de ${formatArs(20_000)} (ya aplicado)`,
+    );
+  });
+});

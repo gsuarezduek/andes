@@ -14,13 +14,17 @@ import { createQuote } from "./actions";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import type { LongRentalTier } from "@/lib/long-rental-discount";
-import { QuotePriceBox } from "./quote-per-day-box";
+import { QuotePriceBox, QuoteRentWithTotal } from "./quote-per-day-box";
 import { matchPlaceId, placesForCar, type LocationCatalog } from "@/lib/location-fees";
 import { QuotePlaceFields, useQuotePlaces } from "./quote-place-fields";
 import { dayRentFor, extrasForVehicle, type WebExtra } from "@/lib/rental-price";
 import { ExtrasChecklist, extrasTotalFor, type ExtraQty } from "@/components/rentals/price-parts";
 import { ButtonLink } from "@/components/ui/button";
 import { newRentalHref } from "@/lib/new-rental-link";
+import { DiscountField, EMPTY_DISCOUNT, type DiscountState } from "@/components/rentals/discount-field";
+import { discountInputFromRaw } from "@/lib/agreed-discount";
+import { quotePriceOptions } from "@/lib/quote-price-options";
+import { parseAmount as parseMoney } from "@/lib/competitor-prices/quote-input";
 
 /** Horario por defecto al abrir el presupuestador: retiro y devolución a la
  *  misma hora al día siguiente ya facturan 1 día, no 2 — el caso más común.
@@ -160,6 +164,15 @@ export function QuoteFormModal({
   const dayRent = dayRentFor(Number.isFinite(totalNumber) ? totalNumber : null, breakdown.days);
   const extrasTotal = extrasTotalFor(extras, extraQty, breakdown.days, dayRent);
   const hasPriceAdjustments = priceAdjustments.length > 0 || longRentalTiers.length > 0;
+  // Descuento acordado (v249): % o $ sobre alquiler + traslado + extras.
+  const [discountState, setDiscountState] = useState<DiscountState>(EMPTY_DISCOUNT);
+  const parsedDiscount = discountInputFromRaw(discountState.mode, discountState.raw, null, parseMoney);
+  const discount = parsedDiscount === "invalid" ? null : parsedDiscount;
+  const discountPreview =
+    Number.isFinite(totalNumber) && totalNumber > 0
+      ? (quotePriceOptions(totalNumber, breakdown.days, [], places.fee + extrasTotal, longRentalTiers, discount)[0]
+          ?.manualDiscount ?? 0)
+      : 0;
   const [conversation, setConversation] = useState<ConversationPickerOption | null>(initial?.conversation ?? null);
   const [pending, start] = useTransition();
   const [retrying, startRetry] = useTransition();
@@ -183,6 +196,10 @@ export function QuoteFormModal({
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (savedUnsent) return;
+    if (parsedDiscount === "invalid") {
+      setError("Revisá el descuento.");
+      return;
+    }
     setError(undefined);
     const send = sendIntent.current && conversation != null;
     sendIntent.current = false;
@@ -315,19 +332,36 @@ export function QuoteFormModal({
           </p>
         ) : null}
 
-        <TextField
-          id="estimatedTotal"
-          label={`${places.fee > 0 ? "Alquiler del auto" : "Total estimado"}${hasPriceAdjustments ? " (precio de lista)" : ""}`}
+        <QuoteRentWithTotal
+          field={
+            <TextField
+              id="estimatedTotal"
+              label={`${places.fee > 0 || extrasTotal > 0 || discount ? "Alquiler del auto" : "Total estimado"}${hasPriceAdjustments ? " (precio de lista)" : ""}`}
+              type="text"
+              inputMode="decimal"
+              prefix="$"
+              value={total}
+              onChange={(e) => setTotalOverride(e.target.value)}
+            />
+          }
           hint={
             suggested != null
               ? `Sugerido: ${formatArs(suggested.total)} (tarifa × días${seasonDaysInRange.length > 0 ? ", con temporada" : ""})`
               : "Sin tarifa cargada para este auto"
           }
-          type="text"
-          inputMode="decimal"
-          prefix="$"
-          value={total}
-          onChange={(e) => setTotalOverride(e.target.value)}
+          rent={totalNumber}
+          days={breakdown.days}
+          deliveryFee={places.fee}
+          extrasTotal={extrasTotal}
+          longRentalTiers={longRentalTiers}
+          discount={discount}
+        />
+        <DiscountField
+          value={discountState}
+          onChange={setDiscountState}
+          amount={discountPreview}
+          error={parsedDiscount === "invalid" ? "Un número (el % entre 0 y 100)." : undefined}
+          hint="Opcional. Sobre todo lo que paga (alquiler, traslado y extras)."
         />
         {perDay != null ? (
           <QuotePriceBox
@@ -338,6 +372,7 @@ export function QuoteFormModal({
             extra={suggested && suggested.extraAmount > 0 ? { hours: breakdown.extraHours, amount: suggested.extraAmount } : null}
             deliveryFee={places.fee}
             extrasTotal={extrasTotal}
+            discount={discount}
           />
         ) : null}
         <TextField id="clientName" label="Cliente" hint="Opcional" type="text" defaultValue={initial?.clientName ?? undefined} />

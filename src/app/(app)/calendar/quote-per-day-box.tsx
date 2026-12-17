@@ -1,6 +1,7 @@
 import { formatArs } from "@/lib/contract";
 import { priceOptionLabel, quotePriceOptions, type PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import { longRentalLabel, type LongRentalTier } from "@/lib/long-rental-discount";
+import { discountValueLabel, type DiscountInput } from "@/lib/agreed-discount";
 
 /** Precio por día de un presupuesto (total ÷ días completos), destacado
  *  para poder decírselo al cliente de un vistazo. Compartido por el alta y
@@ -44,6 +45,74 @@ function DeliveryNote({ fee, extras = 0, total }: { fee: number; extras?: number
   );
 }
 
+/**
+ * Campo del alquiler con el total a su lado (traslado y extras sumados, ya
+ * con el descuento por alquiler largo, sin el del medio de pago). Así no
+ * hace falta bajar al recuadro para saber cuánto da todo. Sin traslado ni
+ * extras el campo ya es el total y va solo. `hint` va abajo de los dos, para
+ * que las cajas queden alineadas.
+ */
+export function QuoteRentWithTotal({
+  field,
+  hint,
+  rent,
+  days,
+  deliveryFee = 0,
+  extrasTotal = 0,
+  longRentalTiers = [],
+  discount = null,
+}: {
+  field: React.ReactNode;
+  hint?: React.ReactNode;
+  rent: number;
+  days: number;
+  deliveryFee?: number;
+  extrasTotal?: number;
+  longRentalTiers?: LongRentalTier[];
+  /** Descuento acordado (v249): entra en el total de al lado. */
+  discount?: DiscountInput | null;
+}) {
+  const charges = (deliveryFee > 0 ? deliveryFee : 0) + (extrasTotal > 0 ? extrasTotal : 0);
+  const hintNode = hint ? <p className="text-xs text-foreground/50">{hint}</p> : null;
+  if (charges <= 0 && !(discount && discount.value > 0)) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        {field}
+        {hintNode}
+      </div>
+    );
+  }
+  const option =
+    Number.isFinite(rent) && rent > 0 ? quotePriceOptions(rent, days, [], charges, longRentalTiers, discount)[0] : null;
+  const label = deliveryFee > 0 ? "Total con traslado" : extrasTotal > 0 ? "Total con extras" : "Total con descuento";
+  const parts = [
+    option?.longRental ? `alquiler −${option.longRental.percent.toLocaleString("es-AR")} % por alquiler largo` : "alquiler",
+    deliveryFee > 0 ? `traslado ${formatArs(deliveryFee)}` : null,
+    extrasTotal > 0 ? `extras ${formatArs(extrasTotal)}` : null,
+  ].filter(Boolean);
+  const discountNote = option && option.manualDiscount > 0 ? ` − descuento ${formatArs(option.manualDiscount)}` : "";
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-2 items-end gap-2">
+        {field}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-foreground/80">{label}</span>
+          <div className="flex h-11 items-center rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 text-base font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+            {option ? formatArs(option.total) : "—"}
+          </div>
+        </div>
+      </div>
+      {hintNode}
+      {option ? (
+        <p className="text-xs text-foreground/50">
+          {parts.join(" + ")}
+          {discountNote}. Antes del descuento por medio de pago.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Precio del presupuesto según la forma de pago (descuentos de VikRentCar,
  *  ver `quotePriceOptions`): primero el precio con descuento, aclarando con
  *  qué medios, y después el de lista para el resto. Sin descuentos cargados,
@@ -56,6 +125,7 @@ export function QuotePriceBox({
   deliveryFee = 0,
   extrasTotal = 0,
   longRentalTiers = [],
+  discount = null,
 }: {
   total: number;
   days: number;
@@ -68,13 +138,26 @@ export function QuotePriceBox({
   extrasTotal?: number;
   /** Tramos de descuento por alquiler largo: ya aplicados en cada opción. */
   longRentalTiers?: LongRentalTier[];
+  /** Descuento acordado (v249): ya aplicado en cada opción. */
+  discount?: DiscountInput | null;
 }) {
   const charges = deliveryFee + extrasTotal;
-  const options = quotePriceOptions(total, days, adjustments, charges, longRentalTiers);
+  const options = quotePriceOptions(total, days, adjustments, charges, longRentalTiers, discount);
   const longRental = options[0]?.longRental ?? null;
-  const longNote = longRental ? (
-    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🏷️ {longRentalLabel(longRental)} (ya aplicado)</p>
-  ) : null;
+  const manualDiscount = options[0]?.manualDiscount ?? 0;
+  const longNote =
+    longRental || manualDiscount > 0 ? (
+      <>
+        {longRental ? (
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🏷️ {longRentalLabel(longRental)} (ya aplicado)</p>
+        ) : null}
+        {discount && manualDiscount > 0 ? (
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            🏷️ Descuento {discount.mode === "percent" ? `${discountValueLabel(discount)}: ${formatArs(manualDiscount)} menos` : `de ${formatArs(manualDiscount)}`} (ya aplicado)
+          </p>
+        ) : null}
+      </>
+    ) : null;
   if (options.length <= 1) {
     const option = options[0];
     return option?.perDay != null ? (

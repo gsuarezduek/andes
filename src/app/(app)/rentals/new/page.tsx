@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { quoteDiscountInput } from "@/lib/agreed-discount";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
@@ -87,6 +88,7 @@ export default async function NewRentalPage({
         rent: listRent != null ? Math.round(listRent * (1 - (long?.percent ?? 0) / 100)) : null,
         deliveryFee: quote.deliveryFee != null ? Number(quote.deliveryFee) : null,
         extras: quoteExtraChoices(parseQuoteExtras(quote.extras)),
+        discount: quoteDiscountInput(quote.discountPercent, quote.discountAmount),
       },
     };
   } else if (prefill && asked) {

@@ -19,6 +19,7 @@ import {
   quotePriceOptions,
 } from "@/lib/quote-price-options";
 import { isSessionWindowOpen } from "@/lib/whatsapp/conversations";
+import { quoteDiscountInput } from "@/lib/agreed-discount";
 import { sendTextMessage } from "@/lib/whatsapp/send";
 
 /** `kind` distingue "avisá al cliente a mano" (sin vincular / ventana cerrada,
@@ -79,7 +80,10 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
   // Extras de la web (v230): como el traslado, una línea y dentro de cada total.
   const extras = parseQuoteExtras(quote.extras);
   const charges = deliveryFee + quoteExtrasTotal(extras);
-  const priceOptions = total != null ? quotePriceOptions(total, days, priceAdjustments, charges, longRentalTiers) : [];
+  // Descuento acordado (v249): ya va dentro de cada opción, con su línea.
+  const discount = quoteDiscountInput(quote.discountPercent, quote.discountAmount);
+  const priceOptions =
+    total != null ? quotePriceOptions(total, days, priceAdjustments, charges, longRentalTiers, discount) : [];
   const extrasLine = formatExtrasLine(extras);
   const deliveryLines = [
     ...formatDeliveryLines(quote.pickupPlaceName, quote.returnPlaceName, deliveryFee),
@@ -103,7 +107,7 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
     total: formatPriceOptionsInline(priceOptions, "total") ?? "a confirmar",
     precios: [
       ...deliveryLines,
-      priceOptions.length > 0 ? formatPriceOptionsBlock(priceOptions) : "💵 Total: a confirmar",
+      priceOptions.length > 0 ? formatPriceOptionsBlock(priceOptions, discount) : "💵 Total: a confirmar",
     ].join("\n"),
     condiciones: conditionLines.length > 0 ? `Condiciones:\n${conditionLines.join("\n")}` : "",
     cliente: quote.clientName ? ` ${quote.clientName}` : "",
