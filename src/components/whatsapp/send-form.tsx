@@ -15,6 +15,8 @@ import { EmojiPicker } from "@/components/whatsapp/emoji-picker";
 import { AttachmentPreview } from "@/components/whatsapp/attachment-preview";
 import { HOLD_REFRESH_ATTR } from "@/components/auto-refresh";
 import { readDraft, writeDraft } from "@/lib/client/local-draft";
+import { quoteAuthor, quoteText } from "@/lib/whatsapp/reply-quote";
+import type { MessageData } from "@/components/whatsapp/message-bubble";
 
 const initialState: MessageActionState = {};
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024; // 16 MB — mismo tope que valida el servidor (ver whatsapp/actions.ts)
@@ -24,7 +26,20 @@ const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024; // 16 MB — mismo tope que valid
 // vaciar el cuadro.
 const draftKey = (conversationId: string) => `andes:wa-draft:${conversationId}`;
 
-export function SendForm({ conversationId, setup }: { conversationId: string; setup: QuickReplySetup }) {
+export function SendForm({
+  conversationId,
+  setup,
+  replyTo,
+  onCancelReply,
+  onQuoteClick,
+}: {
+  conversationId: string;
+  setup: QuickReplySetup;
+  /** v240: mensaje elegido con «Responder»: se manda como respuesta citada. */
+  replyTo?: MessageData | null;
+  onCancelReply?: () => void;
+  onQuoteClick?: (message: MessageData) => void;
+}) {
   const action = sendMessage.bind(null, conversationId);
   const [state, formAction] = useActionState(action, initialState);
   const formRef = useRef<HTMLFormElement>(null);
@@ -82,6 +97,12 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
       autoResize();
     }
   }, [state, autoResize]);
+
+  // Al elegir «Responder», el cursor va al cuadro de texto (sin setState).
+  const replyToId = replyTo?.id;
+  useEffect(() => {
+    if (replyToId) textRef.current?.focus();
+  }, [replyToId]);
 
   // Recupera el borrador guardado de este chat. Depende de la conversación:
   // al pasar de un chat a otro, la página no remonta este formulario.
@@ -232,7 +253,13 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!dropdownOpen) return;
+    if (!dropdownOpen) {
+      if (e.key === "Escape" && replyTo) {
+        e.preventDefault();
+        onCancelReply?.();
+      }
+      return;
+    }
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((i) => Math.min(i + 1, Math.max(filtered.length - 1, 0)));
@@ -266,13 +293,32 @@ export function SendForm({ conversationId, setup }: { conversationId: string; se
           setAttachment(null);
           setAttachmentError(undefined);
           updateText("");
+          onCancelReply?.();
         }}
         // Con algo escrito o adjunto, AutoRefresh no refresca si hubo un deploy
         // (Next recargaría la página entera y lo borraría).
-        {...(composerText.trim() || attachedFile ? { [HOLD_REFRESH_ATTR]: "1" } : {})}
+        {...(composerText.trim() || attachedFile || replyTo ? { [HOLD_REFRESH_ATTR]: "1" } : {})}
         className="flex flex-col gap-2 border-t border-foreground/10 pt-3"
       >
         <FormError>{composerError ?? state.error ?? attachmentError}</FormError>
+        {replyTo ? (
+          <div className="flex items-stretch gap-2 rounded-lg border-l-4 border-foreground/40 bg-foreground/[0.06] py-1.5 pl-2.5 pr-1 text-sm">
+            <input type="hidden" name="replyToId" value={replyTo.id} />
+            <button type="button" onClick={() => onQuoteClick?.(replyTo)} className="min-w-0 flex-1 text-left">
+              <span className="block text-xs font-medium text-foreground/70">Respondiendo a {quoteAuthor(replyTo)}</span>
+              <span className="line-clamp-2 break-words text-foreground/60">{quoteText(replyTo)}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onCancelReply}
+              title="Sacar la cita"
+              aria-label="Sacar la cita"
+              className="flex w-9 shrink-0 items-center justify-center rounded-md text-foreground/50 hover:bg-foreground/5 hover:text-foreground"
+            >
+              ✕
+            </button>
+          </div>
+        ) : null}
         {attachedFile && (
           <AttachmentPreview file={attachedFile} previewUrl={attachedPreviewUrl} onRemove={removeAttachment} />
         )}

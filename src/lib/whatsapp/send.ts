@@ -54,14 +54,30 @@ async function requireOpenWindow(conversationId: string) {
   return conversation;
 }
 
+/**
+ * v240: el `waMessageId` del mensaje que se cita ("Responder"), a partir del
+ * id de Andes. Tiene que ser de esta misma conversación y tener id de Meta.
+ */
+async function resolveReplyTo(conversationId: string, replyToMessageId: string | undefined): Promise<string | undefined> {
+  if (!replyToMessageId) return undefined;
+  const quoted = await prisma.whatsAppMessage.findFirst({
+    where: { id: replyToMessageId, conversationId },
+    select: { waMessageId: true },
+  });
+  if (!quoted?.waMessageId) throw new Error("No se encontró el mensaje que querés responder. Sacá la cita y probá de nuevo.");
+  return quoted.waMessageId;
+}
+
 async function sendOutboundText(
   conversationId: string,
   text: string,
   sender: { sentById?: string; sentByName?: string; sentByBot?: boolean },
+  replyToMessageId?: string,
 ) {
   const conversation = await requireOpenWindow(conversationId);
   const account = await requireAccount();
-  const { waMessageId } = await sendSessionTextMessage(account, conversation.phoneE164, text);
+  const replyToWaId = await resolveReplyTo(conversationId, replyToMessageId);
+  const { waMessageId } = await sendSessionTextMessage(account, conversation.phoneE164, text, replyToWaId);
 
   const now = new Date();
   await prisma.$transaction([
@@ -74,6 +90,7 @@ async function sendOutboundText(
         sentById: sender.sentById,
         sentByName: sender.sentByName,
         sentByBot: sender.sentByBot ?? false,
+        replyToWaId,
       },
     }),
     prisma.whatsAppConversation.update({
@@ -84,9 +101,18 @@ async function sendOutboundText(
   await markQuotedIfPrice(conversationId, text);
 }
 
-/** Mensaje de texto libre de un miembro del equipo. Solo dentro de la ventana de 24hs. */
-export async function sendTextMessage(conversationId: string, text: string, userId: string, userName: string) {
-  await sendOutboundText(conversationId, text, { sentById: userId, sentByName: userName });
+/**
+ * Mensaje de texto libre de un miembro del equipo. Solo dentro de la ventana
+ * de 24hs. `replyToMessageId` (id de Andes): lo manda como respuesta citada.
+ */
+export async function sendTextMessage(
+  conversationId: string,
+  text: string,
+  userId: string,
+  userName: string,
+  replyToMessageId?: string,
+) {
+  await sendOutboundText(conversationId, text, { sentById: userId, sentByName: userName }, replyToMessageId);
 }
 
 /** Respuesta automática del bot de IA. Mismas reglas de ventana que un mensaje humano. */
@@ -121,9 +147,11 @@ export async function sendMediaMessage(
   userId: string,
   userName: string,
   publicLink?: { until: Date; caption: (url: string) => string },
+  replyToMessageId?: string,
 ) {
   const conversation = await requireOpenWindow(conversationId);
   const account = await requireAccount();
+  const replyToWaId = await resolveReplyTo(conversationId, replyToMessageId);
   const { waType, kind } = classifyOutboundAttachment(file.mimeType);
 
   const id = randomUUID();
@@ -148,7 +176,7 @@ export async function sendMediaMessage(
       mediaUrl,
       caption: body,
       filename: file.filename,
-    }));
+    }, replyToWaId));
   } catch (err) {
     if (publicLink) {
       await prisma.whatsAppMedia.delete({ where: { id } }).catch(() => undefined);
@@ -171,6 +199,7 @@ export async function sendMediaMessage(
         mediaId: id,
         sentById: userId,
         sentByName: userName,
+        replyToWaId,
       },
     }),
     prisma.whatsAppConversation.update({

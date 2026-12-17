@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { MessageBubble, type MessageData } from "@/components/whatsapp/message-bubble";
+import { MessageBubble, messageElementId, type MessageData } from "@/components/whatsapp/message-bubble";
 import { SendForm } from "@/components/whatsapp/send-form";
 import { ReopenForm } from "@/components/whatsapp/reopen-form";
 import { ScrollToBottom } from "@/components/whatsapp/scroll-to-bottom";
@@ -45,6 +45,23 @@ export function ConversationThread({
     () => (q ? messages.filter((m) => m.body?.toLowerCase().includes(q.toLowerCase())) : messages),
     [messages, q],
   );
+  // v240: mensajes por id de Meta, para mostrar lo que cita cada respuesta.
+  const byWaId = useMemo(
+    () => new Map(messages.flatMap((m) => (m.waMessageId ? [[m.waMessageId, m] as const] : []))),
+    [messages],
+  );
+  // Mensaje elegido con «Responder». Guarda el chat: al pasar a otro, la
+  // página no remonta este componente y la cita no tiene que viajar con él.
+  const [reply, setReply] = useState<{ conversationId: string; message: MessageData } | null>(null);
+  const replyTo = reply?.conversationId === conversationId ? reply.message : null;
+
+  /** Lleva al mensaje citado y lo marca un momento. */
+  function goToMessage(target: MessageData) {
+    const el = document.getElementById(messageElementId(target.id));
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 700, iterations: 2 });
+  }
 
   return (
     <section className="flex flex-1 flex-col gap-3 rounded-xl border border-foreground/10 p-4">
@@ -78,14 +95,29 @@ export function ConversationThread({
             {q ? "No se encontraron mensajes." : "Todavía no hay mensajes."}
           </p>
         ) : (
-          filtered.map((m) => <MessageBubble key={m.id} message={m} highlightQuery={q || undefined} />)
+          filtered.map((m) => (
+            <MessageBubble
+              key={m.id}
+              message={m}
+              highlightQuery={q || undefined}
+              quoted={m.replyToWaId ? (byWaId.get(m.replyToWaId) ?? null) : undefined}
+              onReply={windowOpen && m.waMessageId ? () => setReply({ conversationId, message: m }) : undefined}
+              onQuoteClick={goToMessage}
+            />
+          ))
         )}
       </div>
 
       {notice ? <div>{notice}</div> : null}
 
       {windowOpen ? (
-        <SendForm conversationId={conversationId} setup={quickReplies} />
+        <SendForm
+          conversationId={conversationId}
+          setup={quickReplies}
+          replyTo={replyTo}
+          onCancelReply={() => setReply(null)}
+          onQuoteClick={goToMessage}
+        />
       ) : (
         <ReopenForm conversationId={conversationId} templates={templates} />
       )}

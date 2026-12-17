@@ -12,10 +12,12 @@ import { getTemplateContext } from "@/lib/whatsapp/template-values";
 import { fillBotTexts, logBotVariableMisses } from "@/lib/whatsapp/bot/variables";
 import type { generateBotReply, TranscriptTurn } from "@/lib/whatsapp/bot/reply";
 import { clientTurnText, type TurnMedia } from "@/lib/whatsapp/attachments/turn";
+import { quoteText } from "@/lib/whatsapp/reply-quote";
 
 export const TRANSCRIPT_LIMIT = 20;
 
-type Message = Pick<WhatsAppMessage, "direction" | "body"> & { media?: TurnMedia | null };
+type Message = Pick<WhatsAppMessage, "direction" | "body"> &
+  Partial<Pick<WhatsAppMessage, "waMessageId" | "replyToWaId">> & { media?: TurnMedia | null };
 
 /** Para leer los mensajes con lo que la IA leyó de cada adjunto (v175). */
 export const TRANSCRIPT_MEDIA_INCLUDE = {
@@ -30,10 +32,25 @@ export const TRANSCRIPT_MEDIA_INCLUDE = {
  */
 export function toTranscript(messages: Message[], now: Date = new Date()): TranscriptTurn[] {
   const lastOut = messages.map((m) => m.direction).lastIndexOf("out");
+  const byWaId = new Map(messages.flatMap((m) => (m.waMessageId ? [[m.waMessageId, m] as const] : [])));
   return messages.flatMap((m, i): TranscriptTurn[] => {
-    if (m.direction === "in") return [{ role: "user", content: clientTurnText(m, { suggestReply: i > lastOut, now }) }];
+    if (m.direction === "in") {
+      const text = clientTurnText(m, { suggestReply: i > lastOut, now });
+      return [{ role: "user", content: `${quotedPrefix(m, byWaId)}${text}` }];
+    }
     return m.body ? [{ role: "assistant", content: m.body }] : [];
   });
+}
+
+/**
+ * v240: el cliente respondió citando un mensaje ("Responder" de WhatsApp).
+ * Solo si el citado está en lo que ve la IA; si no, no hay nada útil que decir.
+ */
+function quotedPrefix(m: Message, byWaId: Map<string, Message>): string {
+  const quoted = m.replyToWaId ? byWaId.get(m.replyToWaId) : undefined;
+  if (!quoted) return "";
+  const whose = quoted.direction === "out" ? "a nuestro mensaje" : "a su mensaje";
+  return `[Responde ${whose}: «${quoteText({ ...quoted, media: quoted.media ?? null })}»]\n`;
 }
 
 /**

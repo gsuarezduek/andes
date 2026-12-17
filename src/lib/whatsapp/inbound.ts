@@ -183,6 +183,7 @@ async function handleInboundMessage(account: ChakraAccount, event: InboundMessag
       direction: "in",
       body: event.text,
       mediaId,
+      replyToWaId: event.replyToWaId,
       createdAt: event.timestamp,
     },
   });
@@ -252,6 +253,7 @@ async function handleOutboundEcho(account: ChakraAccount, event: OutboundEchoEve
       body: event.text,
       mediaId,
       sentViaApp: true,
+      replyToWaId: event.replyToWaId,
       createdAt: event.timestamp,
     },
   });

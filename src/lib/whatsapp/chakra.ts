@@ -102,11 +102,21 @@ interface ChakraSendResponse {
   _data: { whatsappMessageId: string };
 }
 
+/**
+ * v240: "Responder" a un mensaje puntual. Es el `context` de la Cloud API de
+ * Meta (el cliente ve la cita arriba de la respuesta). Chakra reenvía el body
+ * tal cual a Meta en esta ruta; sin verificar todavía con un envío real.
+ */
+function replyContext(replyToWaId: string | undefined) {
+  return replyToWaId ? { context: { message_id: replyToWaId } } : {};
+}
+
 /** Manda un mensaje de texto libre. Solo válido dentro de la ventana de 24hs. */
 export async function sendSessionTextMessage(
   account: ChakraAccount,
   toE164: string,
   text: string,
+  replyToWaId?: string,
 ): Promise<SendResult> {
   const res = await chakraRequest<ChakraSendResponse>(
     `${EXT_BASE}/plugin/whatsapp/${account.pluginId}/api/${API_VERSION}/${account.phoneNumberId}/messages`,
@@ -116,6 +126,7 @@ export async function sendSessionTextMessage(
       body: {
         messaging_product: "whatsapp",
         to: toE164.replace(/^\+/, ""),
+        ...replyContext(replyToWaId),
         type: "text",
         text: { body: text },
       },
@@ -209,6 +220,7 @@ export async function sendMediaByLink(
   account: ChakraAccount,
   toE164: string,
   media: { waType: "image" | "video" | "document"; mediaUrl: string; caption?: string; filename?: string },
+  replyToWaId?: string,
 ): Promise<SendResult> {
   const mediaObject: Record<string, string> = { link: media.mediaUrl };
   if (media.caption) mediaObject.caption = media.caption;
@@ -222,6 +234,7 @@ export async function sendMediaByLink(
       body: {
         messaging_product: "whatsapp",
         to: toE164.replace(/^\+/, ""),
+        ...replyContext(replyToWaId),
         type: media.waType,
         [media.waType]: mediaObject,
       },
@@ -323,6 +336,8 @@ export interface InboundMessageEvent {
   referral?: InboundReferral;
   text?: string;
   media?: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind; fileName?: string };
+  /** v240: el cliente citó este mensaje ("Responder" en WhatsApp). */
+  replyToWaId?: string;
 }
 
 interface MetaMessage {
@@ -341,6 +356,8 @@ interface MetaMessage {
   button?: { text?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   referral?: { source_url?: string; headline?: string };
+  /** Mensaje citado. Forma de la referencia de Meta (`context.id`), sin verificar contra un payload real. */
+  context?: { id?: string; from?: string };
 }
 
 /**
@@ -378,6 +395,7 @@ export function parseInboundEvent(payload: unknown): InboundMessageEvent[] {
           timestamp: new Date(Number(m.timestamp) * 1000),
           contactName,
           ...(m.referral ? { referral: { sourceUrl: m.referral.source_url, headline: m.referral.headline } } : {}),
+          ...(m.context?.id ? { replyToWaId: m.context.id } : {}),
         };
         const mediaField = m.image ?? m.audio ?? m.video ?? m.document ?? m.sticker;
         if (m.type === "text" && m.text) {
@@ -419,6 +437,7 @@ export interface OutboundEchoEvent {
   timestamp: Date;
   text?: string;
   media?: { mediaId: string; mimeType: string | null; kind: WhatsAppMediaKind; fileName?: string };
+  replyToWaId?: string;
 }
 
 interface MetaMessageEcho extends Omit<MetaMessage, "from"> {
@@ -459,7 +478,12 @@ export function parseOutboundEchoEvents(payload: unknown): OutboundEchoEvent[] {
 
       for (const m of echoes) {
         if (m.type === "edit" || m.type === "revoke") continue;
-        const base = { waMessageId: m.id, toE164: `+${m.to}`, timestamp: new Date(Number(m.timestamp) * 1000) };
+        const base = {
+          waMessageId: m.id,
+          toE164: `+${m.to}`,
+          timestamp: new Date(Number(m.timestamp) * 1000),
+          ...(m.context?.id ? { replyToWaId: m.context.id } : {}),
+        };
         const mediaField = m.image ?? m.audio ?? m.video ?? m.document ?? m.sticker;
         if (m.type === "text" && m.text) {
           events.push({ ...base, text: m.text.body });

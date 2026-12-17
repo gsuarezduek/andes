@@ -2,10 +2,15 @@ import { formatDateTime } from "@/lib/datetime";
 import { linkifyText } from "@/lib/linkify";
 import { splitByMatch } from "@/lib/highlight-match";
 import { mediaLabel } from "@/lib/whatsapp/message-preview";
+import { quoteAuthor, quoteText } from "@/lib/whatsapp/reply-quote";
 import type { WhatsAppDeliveryStatus, WhatsAppDirection } from "@prisma/client";
 
 export type MessageData = {
   id: string;
+  /** Id de Meta: sin él no se puede citar el mensaje. */
+  waMessageId: string | null;
+  /** v240: id de Meta del mensaje que este cita ("Responder"). */
+  replyToWaId?: string | null;
   direction: WhatsAppDirection;
   body: string | null;
   viaTemplate: boolean;
@@ -34,15 +39,48 @@ type MediaInfo = {
   deletedAt?: Date | null;
 };
 
-export function MessageBubble({ message, highlightQuery }: { message: MessageData; highlightQuery?: string }) {
+/** id del elemento de cada mensaje, para ir al citado. */
+export const messageElementId = (id: string) => `wa-msg-${id}`;
+
+export function MessageBubble({
+  message,
+  highlightQuery,
+  quoted,
+  onReply,
+  onQuoteClick,
+}: {
+  message: MessageData;
+  highlightQuery?: string;
+  /** El mensaje citado, si está en el hilo. Solo se usa si `message.replyToWaId`. */
+  quoted?: MessageData | null;
+  /** Sin esto no se muestra «Responder» (ventana cerrada o mensaje sin id de Meta). */
+  onReply?: () => void;
+  onQuoteClick?: (quoted: MessageData) => void;
+}) {
   const out = message.direction === "out";
   return (
-    <div className={`flex flex-col ${out ? "items-end" : "items-start"}`}>
+    <div id={messageElementId(message.id)} className={`flex flex-col ${out ? "items-end" : "items-start"}`}>
       <div
         className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm ${
           out ? "bg-foreground text-background" : "bg-foreground/[0.06]"
         }`}
       >
+        {message.replyToWaId ? (
+          quoted ? (
+            <button
+              type="button"
+              onClick={() => onQuoteClick?.(quoted)}
+              className="mb-1.5 block w-full rounded-md border-l-4 border-current/40 bg-current/10 px-2 py-1 text-left text-xs"
+            >
+              <span className="block font-medium opacity-80">{quoteAuthor(quoted)}</span>
+              <span className="line-clamp-2 break-words opacity-70">{quoteText(quoted)}</span>
+            </button>
+          ) : (
+            <p className="mb-1.5 rounded-md border-l-4 border-current/40 bg-current/10 px-2 py-1 text-xs opacity-70">
+              ↩ Respuesta a un mensaje que no está en Andes
+            </p>
+          )
+        ) : null}
         {message.media ? <MediaPreview media={message.media} /> : null}
         {message.body ? (
           <p className="whitespace-pre-wrap break-words">
@@ -86,7 +124,8 @@ export function MessageBubble({ message, highlightQuery }: { message: MessageDat
           ⚠ No le llegó al cliente. Motivo de WhatsApp: {message.deliveryError ?? "sin detalle"}
         </p>
       ) : null}
-      <span className="mt-1 px-1 text-xs text-foreground/40">
+      <span className="mt-1 flex flex-wrap items-center gap-x-1 px-1 text-xs text-foreground/40">
+        <span>
         {formatDateTime(message.createdAt)}
         {out && message.sentByBot
           ? " · 🤖 Bot"
@@ -98,6 +137,16 @@ export function MessageBubble({ message, highlightQuery }: { message: MessageDat
         {out && message.deliveryStatus && message.deliveryStatus !== "failed"
           ? ` · ${DELIVERY_LABEL[message.deliveryStatus]}`
           : ""}
+        </span>
+        {onReply ? (
+          <button
+            type="button"
+            onClick={onReply}
+            className="-my-1 rounded px-1.5 py-1 font-medium text-foreground/55 hover:bg-foreground/5 hover:text-foreground"
+          >
+            ↩ Responder
+          </button>
+        ) : null}
       </span>
     </div>
   );

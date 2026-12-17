@@ -276,3 +276,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v237 — Estados de entrega de WhatsApp en el chat (fallido con el motivo de Meta) y comprobante por un link propio de 30 días | [whatsapp](whatsapp.md) |
 | v238 — El bot no contestaba si la charla terminaba en un mensaje nuestro; no manda respuestas vacías | [whatsapp](whatsapp.md) |
 | v239 — Aviso «sin CBU/alias» con los nombres de las cuentas y casilla «No usa CBU/CVU ni alias» para excluirlas | [plataforma](plataforma.md) |
+| v240 — WhatsApp: responder citando un mensaje, y ver lo que cita el cliente | [whatsapp](whatsapp.md) |

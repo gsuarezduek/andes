@@ -3336,6 +3336,12 @@ model WhatsAppMessage {
   deliveryStatus WhatsAppDeliveryStatus? @map("delivery_status")
   deliveryError  String?                 @map("delivery_error") @db.Text
 
+  // v240: mensaje citado ("Responder" de WhatsApp), por el `waMessageId` de
+  // Meta. Sin FK a propósito: el cliente puede citar un mensaje que Andes no
+  // tiene (anterior a Andes o mandado desde el teléfono sin eco). El hilo lo
+  // resuelve contra los mensajes ya cargados de la conversación.
+  replyToWaId String? @map("reply_to_wa_id")
+
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([conversationId, createdAt])

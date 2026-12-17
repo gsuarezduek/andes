@@ -54,6 +54,7 @@ export async function sendMessage(
   const user = await requireUser();
   const text = String(formData.get("text") ?? "").trim();
   const file = formData.get("file");
+  const replyToId = String(formData.get("replyToId") ?? "") || undefined;
   if (hasBlank(text)) return { error: "Falta completar lo que está entre corchetes." };
   if (hasUnresolvedMarker(text)) return { error: "Hay datos de la plantilla sin valor ({{…}}): reemplazalos a mano antes de enviar." };
 
@@ -62,10 +63,18 @@ export async function sendMessage(
       if (file.size > MAX_ATTACHMENT_BYTES) return { error: "El archivo es demasiado grande (máximo 16 MB)." };
       const buffer = Buffer.from(await file.arrayBuffer());
       const mimeType = sniffBinaryType(buffer) ?? file.type ?? "application/octet-stream";
-      await sendMediaMessage(conversationId, { buffer, mimeType, filename: file.name || "archivo" }, text || undefined, user.id, displayName(user));
+      await sendMediaMessage(
+        conversationId,
+        { buffer, mimeType, filename: file.name || "archivo" },
+        text || undefined,
+        user.id,
+        displayName(user),
+        undefined,
+        replyToId,
+      );
     } else {
       if (!text) return { error: "Escribí un mensaje." };
-      await sendTextMessage(conversationId, text, user.id, displayName(user));
+      await sendTextMessage(conversationId, text, user.id, displayName(user), replyToId);
     }
   } catch (err) {
     return { error: err instanceof Error ? err.message : "No se pudo enviar el mensaje." };
