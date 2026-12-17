@@ -13,6 +13,7 @@ import { cleanInboxPatch, inboxSettings, type InboxSettings } from "@/lib/whatsa
 import { uploadDocument } from "@/lib/whatsapp/bot/documents";
 import { buildKnowledgeBlock } from "@/lib/whatsapp/bot/knowledge";
 import { generateBotReply, type BotTools, type BotUsage, type TranscriptTurn } from "@/lib/whatsapp/bot/reply";
+import { recordLlmUsage } from "@/lib/llm-usage/record";
 import { checkAvailability } from "@/lib/whatsapp/bot/availability";
 import { createBookingLink } from "@/lib/booking-links/create";
 import { todayContextLine } from "@/lib/whatsapp/bot/rental-context";
@@ -402,6 +403,7 @@ export async function testBotPlayground(
       tools,
       examplesMode: examplesMode === "all" ? "all" : "relevant",
       bookingLinkMinutes: config.bookingLinkMinutes,
+      recordUsage: (model, usage) => recordLlmUsage("whatsapp_playground", model, usage),
     });
     // Mismas reglas que en un chat real: el precio enviado lo marca Cotizado
     // (send.ts) y el link o "cliente aceptó" lo pasan a A confirmar (respond.ts).

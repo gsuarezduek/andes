@@ -320,6 +320,12 @@ export async function generateBotReply(input: {
   examplesMode?: "relevant" | "all";
   /** Minutos del link de reserva, para la instrucción del prompt (v172). Solo cuenta si `tools.createBookingLink` existe. */
   bookingLinkMinutes?: number | null;
+  /**
+   * Guarda el consumo de la respuesta (v233), también si el modelo se negó o
+   * falló a mitad de camino. Inyectado por el llamador para que este módulo
+   * siga sin tocar Prisma.
+   */
+  recordUsage?: (model: string, usage: BotUsage) => Promise<void>;
 }): Promise<BotReplyResult> {
   const model = resolveBotModel(input.config.model);
   const usage = emptyUsage();
@@ -345,6 +351,8 @@ export async function generateBotReply(input: {
       examplesUsed,
       bookingLinkCreated: trace.bookingLinkCreated,
     };
+  } finally {
+    if (usage.calls > 0) await input.recordUsage?.(model.id, usage);
   }
 }
 

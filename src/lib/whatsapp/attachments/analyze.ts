@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { storage } from "@/lib/storage";
 import { client } from "@/lib/competitor-prices/llm";
+import { recordMessageUsage } from "@/lib/llm-usage/record";
 import { resolveBotModel, type BotModelOption } from "@/lib/whatsapp/bot/models";
 import { computeRentalPayments } from "@/lib/rental-payments";
 import {
@@ -129,6 +130,7 @@ async function askModel(
       tool_choice: { type: "tool", name: TOOL_NAME },
       messages: [{ role: "user", content }],
     });
+    await recordMessageUsage("whatsapp_attachment", msg);
     const use = msg.content.find((c) => c.type === "tool_use");
     if (!use || use.type !== "tool_use") throw new Error("El modelo no devolvió la lectura.");
     return parseAnalysis(use.input);
@@ -141,6 +143,7 @@ async function askModel(
     system: SYSTEM,
     messages: [{ role: "user", content }],
   });
+  await recordMessageUsage("whatsapp_attachment", msg);
   if (msg.stop_reason === "refusal") throw new Error("El modelo no quiso leer el archivo.");
   const text = msg.content
     .filter((c): c is Anthropic.TextBlock => c.type === "text")

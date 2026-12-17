@@ -10,6 +10,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { client, MODEL } from "@/lib/competitor-prices/llm";
+import { recordMessageUsage } from "@/lib/llm-usage/record";
 import { formatDateInput } from "@/lib/datetime";
 import { AI_CATEGORIES, isInternalChat, SOURCES } from "@/lib/whatsapp/categories";
 import { findAlertTerm } from "@/lib/whatsapp/triage";
@@ -92,6 +93,7 @@ async function askModel(transcript: string, context: string, todayKey: string): 
     tool_choice: { type: "tool", name: TOOL.name },
     messages: [{ role: "user", content: `Hoy es ${todayKey}. ${context}\n\n<chat>\n${transcript}\n</chat>` }],
   });
+  await recordMessageUsage("whatsapp_classify", msg);
   const use = msg.content.find((c) => c.type === "tool_use");
   return parseClassification(use?.type === "tool_use" ? use.input : null, todayKey);
 }

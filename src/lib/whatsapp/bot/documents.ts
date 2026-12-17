@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { storage } from "@/lib/storage";
 import { prisma } from "@/lib/prisma";
 import { client, MODEL } from "@/lib/competitor-prices/llm";
+import { recordMessageUsage } from "@/lib/llm-usage/record";
 
 export const MAX_DOCUMENTS = 5;
 export const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -67,6 +68,7 @@ async function summarizeText(text: string): Promise<string> {
     tool_choice: { type: "tool", name: "summarize" },
     messages: [{ role: "user", content: text.slice(0, MAX_SUMMARY_INPUT_CHARS) }],
   });
+  await recordMessageUsage("bot_documents", msg);
   const toolUse = msg.content.find((c) => c.type === "tool_use");
   if (!toolUse || toolUse.type !== "tool_use") throw new Error("El modelo no devolvió un resumen.");
   return (toolUse.input as { summary: string }).summary;

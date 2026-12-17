@@ -365,3 +365,53 @@ describe("generateBotReply — ejemplos y tokens (v171)", () => {
     });
   });
 });
+
+describe("generateBotReply — registro del consumo (v233)", () => {
+  const input = () => ({
+    config: { ...baseConfig, model: "claude-sonnet-5-5" },
+    knowledgeBlock: null,
+    contextLine: "contexto",
+    transcript: [{ role: "user" as const, content: "Hola" }],
+    tools: makeTools(),
+  });
+
+  it("registra una vez el total de la respuesta, con el modelo elegido", async () => {
+    createMock
+      .mockResolvedValueOnce({ ...textOnly("listo"), usage: { input_tokens: 100, cache_creation_input_tokens: 50, output_tokens: 5 } })
+      .mockResolvedValueOnce({
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: JSON.stringify({ reply: "Hola!", escalate: false, escalateReason: "", outcome: "none" }) }],
+        usage: { input_tokens: 10, output_tokens: 20 },
+      });
+    const recordUsage = vi.fn().mockResolvedValue(undefined);
+
+    await generateBotReply({ ...input(), recordUsage });
+
+    expect(recordUsage).toHaveBeenCalledTimes(1);
+    expect(recordUsage).toHaveBeenCalledWith("claude-sonnet-5-5", {
+      calls: 2,
+      inputTokens: 110,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 50,
+      outputTokens: 25,
+    });
+  });
+
+  it("también registra cuando el modelo se niega", async () => {
+    createMock.mockResolvedValueOnce({ stop_reason: "refusal", content: [], usage: { input_tokens: 30, output_tokens: 0 } });
+    const recordUsage = vi.fn().mockResolvedValue(undefined);
+
+    const result = await generateBotReply({ ...input(), recordUsage });
+
+    expect(result.escalate).toBe(true);
+    expect(recordUsage).toHaveBeenCalledWith("claude-sonnet-5-5", expect.objectContaining({ calls: 1, inputTokens: 30 }));
+  });
+
+  it("no registra nada si la API falla antes de responder", async () => {
+    createMock.mockRejectedValueOnce(new Error("529 overloaded"));
+    const recordUsage = vi.fn();
+
+    await expect(generateBotReply({ ...input(), recordUsage })).rejects.toThrow("529");
+    expect(recordUsage).not.toHaveBeenCalled();
+  });
+});

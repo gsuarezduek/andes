@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { generateBotReply } from "@/lib/whatsapp/bot/reply";
+import { recordLlmUsage } from "@/lib/llm-usage/record";
 import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT, TRANSCRIPT_MEDIA_INCLUDE } from "@/lib/whatsapp/bot/context";
 
 export type ReplyDraft = { text: string; warning: string | null };
@@ -31,7 +32,11 @@ export async function draftReply(conversationId: string): Promise<ReplyDraft> {
   if (transcript.at(-1)!.role === "assistant") transcript.push({ role: "user", content: FOLLOW_UP_TURN });
 
   const input = await buildReplyInput(config, conversation, transcript);
-  const result = await generateBotReply({ ...input, contextLine: `${input.contextLine}\n\n${DRAFT_INSTRUCTIONS}` });
+  const result = await generateBotReply({
+    ...input,
+    contextLine: `${input.contextLine}\n\n${DRAFT_INSTRUCTIONS}`,
+    recordUsage: (model, usage) => recordLlmUsage("whatsapp_draft", model, usage),
+  });
   const text = result.reply?.trim();
   if (!text) throw new Error(result.escalateReason ?? "La IA no pudo armar una respuesta.");
   return { text, warning: result.escalate ? (result.escalateReason ?? "La IA no está segura de esta respuesta.") : null };

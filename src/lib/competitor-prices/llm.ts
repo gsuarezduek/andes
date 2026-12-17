@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { env } from "@/lib/env";
 import type { LlmCitation } from "./grounding";
+import { recordMessageUsage } from "@/lib/llm-usage/record";
 
 // Haiku alcanza y sale barato para clasificación/extracción acotada — no
 // hace falta un modelo más grande para "¿a qué categoría se parece este
@@ -57,6 +58,7 @@ export async function suggestCategory(
       },
     ],
   });
+  await recordMessageUsage("competitor_prices", msg);
 
   const toolUse = msg.content.find((c) => c.type === "tool_use");
   if (!toolUse || toolUse.type !== "tool_use") return null;
@@ -111,6 +113,7 @@ export async function extractPriceCitation(rawText: string): Promise<LlmCitation
       },
     ],
   });
+  await recordMessageUsage("competitor_prices", msg);
 
   const toolUse = msg.content.find((c) => c.type === "tool_use");
   if (!toolUse || toolUse.type !== "tool_use") return null;

@@ -51,6 +51,11 @@ const options: { href: string; title: string; description: string }[] = [
     description: "Cuenta conectada (Chakra), webhook y plantillas aprobadas.",
   },
   {
+    href: "/settings/ai-usage",
+    title: "Consumo de IA",
+    description: "Tokens y costo estimado de la IA por mes: bot de WhatsApp, analizador de precios y demás.",
+  },
+  {
     href: "/settings/cloud",
     title: "Nube",
     description: "Espacio usado por la base de datos y los archivos (Cloudflare R2).",

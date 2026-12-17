@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/whatsapp/phone";
 import { sendBotTextMessage } from "@/lib/whatsapp/send";
 import { generateBotReply } from "@/lib/whatsapp/bot/reply";
+import { recordLlmUsage } from "@/lib/llm-usage/record";
 import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT, TRANSCRIPT_MEDIA_INCLUDE } from "@/lib/whatsapp/bot/context";
 import { findMatch } from "@/lib/whatsapp/bot/security";
 import { isWithinBotSchedule } from "@/lib/whatsapp/bot/schedule";
@@ -89,7 +90,7 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
 
   let result;
   try {
-    result = await generateBotReply(input);
+    result = await generateBotReply({ ...input, recordUsage: (model, usage) => recordLlmUsage("whatsapp_bot", model, usage) });
   } catch (err) {
     // Best-effort: si Claude falla, no se manda nada — la conversación queda
     // como cualquier mensaje entrante sin responder, un humano la ve en el inbox.

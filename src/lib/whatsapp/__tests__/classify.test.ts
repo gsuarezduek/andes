@@ -12,6 +12,7 @@ const { prismaMock, create } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/env", () => ({ env: { hasLlm: true } }));
+vi.mock("@/lib/llm-usage/record", () => ({ recordMessageUsage: vi.fn() }));
 vi.mock("@/lib/competitor-prices/llm", () => ({ MODEL: "test", client: () => ({ messages: { create } }) }));
 
 import { classifyConversation } from "@/lib/whatsapp/classify";

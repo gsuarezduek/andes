@@ -4412,3 +4412,26 @@ model RentalWebEdit {
   @@index([webStatus])
   @@map("rental_web_edits")
 }
+
+/// Consumo de la IA (Claude), una fila por respuesta o pedido (v233). El costo
+/// se calcula al guardar con la tabla de precios de `src/lib/llm-usage/pricing.ts`
+/// y queda congelado: un cambio de precio no reescribe el historial. Es una
+/// estimación, la factura real está en la consola de Anthropic.
+model LlmUsage {
+  id               String   @id @default(cuid())
+  createdAt        DateTime @default(now()) @map("created_at")
+  /// Qué parte de Andes la usó (`LLM_FEATURES`): whatsapp_bot, competitor_prices…
+  feature          String
+  model            String
+  /// Llamadas a la API (una respuesta del bot con herramientas hace varias).
+  calls            Int      @default(1)
+  inputTokens      Int      @default(0) @map("input_tokens")
+  cacheReadTokens  Int      @default(0) @map("cache_read_tokens")
+  cacheWriteTokens Int      @default(0) @map("cache_write_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+  /// USD estimados; null si el modelo no está en la tabla de precios.
+  costUsd          Float?   @map("cost_usd")
+
+  @@index([createdAt])
+  @@map("llm_usage")
+}

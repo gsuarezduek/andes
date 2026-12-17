@@ -269,3 +269,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v230 — Crear reservas desde el Calendario, «Pasar a reserva» desde un presupuesto y extras en el presupuesto | [calendario](calendario.md) |
 | v231 — Chats internos de WhatsApp: tema «Equipo» y Proveedor a mano, sin alertas, estados automáticos ni bot | [whatsapp](whatsapp.md) |
 | v232 — Calendario en los campos de fecha (`DateField`): ícono que abre el selector del sistema, sigue tipeable | [tareas-equipo](tareas-equipo.md) |
+| v233 — Configuración → Consumo de IA: tokens y costo estimado por mes y por herramienta (bot, analizador de precios…) | [plataforma](plataforma.md) |

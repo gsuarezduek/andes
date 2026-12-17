@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { env } from "@/lib/env";
+import { recordMessageUsage } from "@/lib/llm-usage/record";
 import { formatArs } from "@/lib/contract";
 import type { Reports } from "@/lib/reports";
 import { minutesOrDash, type DurationSummary, type WhatsAppMetrics } from "@/lib/whatsapp/metrics";
@@ -145,6 +146,7 @@ export async function generateMonthlySummary(figures: string, monthLabel: string
     tool_choice: { type: "tool", name: "write_report" },
     messages: [{ role: "user", content: `Datos del informe de ${monthLabel}:\n\n${figures}` }],
   });
+  await recordMessageUsage("reports_summary", msg);
 
   const use = msg.content.find((b) => b.type === "tool_use");
   if (!use || use.type !== "tool_use") throw new Error("Claude no devolvió el informe estructurado");

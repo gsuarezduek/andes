@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { countInactiveConversations } from "@/lib/whatsapp/conversations";
 import { prisma } from "@/lib/prisma";
@@ -45,7 +46,12 @@ export default async function WhatsAppBotSettingsPage() {
     <div className="mx-auto flex max-w-lg flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Bot de WhatsApp</h1>
-        <p className="text-sm text-foreground/60">Responde automáticamente los mensajes entrantes con Claude (IA).</p>
+        <p className="text-sm text-foreground/60">
+          Responde automáticamente los mensajes entrantes con Claude (IA).{" "}
+          <Link href="/settings/ai-usage" className="underline underline-offset-2">
+            Ver consumo y costo
+          </Link>
+        </p>
       </div>
 
       <BotSettingsTabs
