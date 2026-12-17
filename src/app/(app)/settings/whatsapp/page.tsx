@@ -12,6 +12,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { DEFAULT_QUOTE_MESSAGE_TEMPLATE, QUOTE_MESSAGE_PLACEHOLDERS } from "@/lib/whatsapp/quote-message";
 import { saveWhatsAppAccount } from "./actions";
 import { SyncTemplatesButton } from "./sync-templates-button";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "WhatsApp — Andes" };
 
@@ -33,7 +34,8 @@ export default async function WhatsAppSettingsPage({
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">WhatsApp</h1>
+        <SettingsBackLink />
+        <h1 className="text-2xl font-bold tracking-tight">Cuenta de WhatsApp</h1>
         <p className="text-sm text-foreground/60">
           Conexión con Chakra (BSP hacia la WhatsApp Cloud API de Meta) para el inbox de conversaciones.
         </p>
@@ -143,12 +145,6 @@ export default async function WhatsAppSettingsPage({
           </ul>
         )}
       </section>
-
-      <div>
-        <ButtonLink href="/settings" variant="secondary">
-          Volver
-        </ButtonLink>
-      </div>
     </div>
   );
 }

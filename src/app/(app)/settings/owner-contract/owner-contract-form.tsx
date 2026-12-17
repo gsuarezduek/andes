@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { ButtonLink } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField, TextareaField } from "@/components/ui/fields";
 import { saveOwnerContractText, type SaveOwnerContractTextState } from "./actions";
@@ -43,8 +42,7 @@ export function OwnerContractForm({ initial, original }: { initial: Text; origin
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ButtonLink href="/settings" variant="secondary">Volver</ButtonLink>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"

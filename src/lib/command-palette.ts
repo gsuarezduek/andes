@@ -7,6 +7,8 @@
  * página; esto es solo no mostrar lo que no puede usar.
  */
 
+import { SETTINGS_ITEMS } from "@/lib/settings-catalog";
+
 export type CommandGroup = "Ir a" | "Crear" | "Configuración";
 
 export type Command = {
@@ -55,21 +57,11 @@ const COMMANDS: Command[] = [
   { id: "new-user", label: "Nuevo usuario", href: "/users/new", group: "Crear", keywords: ["empleado", "administrador", "alta"], adminOnly: true },
 
   { id: "settings", label: "Configuración", href: "/settings", group: "Configuración", keywords: ["ajustes"], adminOnly: true },
-  { id: "settings-general", label: "Condiciones y checklist", href: "/settings/general", group: "Configuración", keywords: ["franquicia", "km", "seguro", "service"], adminOnly: true },
-  { id: "settings-calendar", label: "Orden del calendario", href: "/settings/calendar", group: "Configuración", keywords: ["autos"], adminOnly: true },
-  { id: "settings-payment-methods", label: "Medios de pago", href: "/settings/payment-methods", group: "Configuración", keywords: ["cuentas", "comision", "recargo", "efectivo", "tarjeta"], adminOnly: true },
-  { id: "settings-expense-categories", label: "Categorías de gasto", href: "/settings/expense-categories", group: "Configuración", keywords: ["egresos"], adminOnly: true },
-  { id: "settings-contract", label: "Contrato", href: "/settings/contract", group: "Configuración", keywords: ["condiciones generales", "clausulas", "legal", "firma", "acta"], adminOnly: true },
-  { id: "settings-room-contract", label: "Condiciones de habitaciones", href: "/settings/room-contract", group: "Configuración", keywords: ["hospedaje", "huesped", "ficha de ingreso", "check-in", "clausulas"], adminOnly: true },
-  { id: "settings-owner-contract", label: "Contrato de cesión", href: "/settings/owner-contract", group: "Configuración", keywords: ["terceros", "propietario", "dueño", "titular", "clausulas"], adminOnly: true },
-  { id: "settings-emails", label: "Correos electrónicos", href: "/settings/emails", group: "Configuración", keywords: ["mails", "resend", "acta", "informe mensual", "destinatarios"], adminOnly: true },
-  { id: "settings-whatsapp", label: "Cuenta de WhatsApp", href: "/settings/whatsapp", group: "Configuración", keywords: ["chakra", "webhook", "plantillas"], adminOnly: true },
-  { id: "settings-whatsapp-bot", label: "Bot de WhatsApp", href: "/settings/whatsapp/bot", group: "Configuración", keywords: ["ia", "entrenar", "prompt", "documentos"], adminOnly: true },
-  { id: "settings-ai-usage", label: "Consumo de IA", href: "/settings/ai-usage", group: "Configuración", keywords: ["tokens", "costo", "claude", "anthropic", "bot", "gasto", "ia"], adminOnly: true },
-  { id: "settings-cloud", label: "Nube (uso de espacio)", href: "/settings/cloud", group: "Configuración", keywords: ["r2", "base de datos", "archivos"], adminOnly: true },
+  // Las pantallas de Configuración salen de la misma lista que la página (v234).
+  ...SETTINGS_ITEMS.map(
+    (item): Command => ({ id: item.id, label: item.title, href: item.href, group: "Configuración", keywords: item.keywords, adminOnly: true }),
+  ),
   { id: "settings-cloud-cleanup", label: "Limpiar archivos de la nube", href: "/settings/cloud/cleanup", group: "Configuración", keywords: ["comprimir", "eliminar", "descargar", "fotos"], adminOnly: true },
-  { id: "settings-api-tokens", label: "Acceso para agentes (API / MCP)", href: "/settings/api-tokens", group: "Configuración", keywords: ["token", "mcp", "api", "rutinas", "claude", "grok", "agente", "integracion"], adminOnly: true },
-  { id: "users", label: "Usuarios", href: "/users", group: "Configuración", keywords: ["empleados", "logins", "historial"], adminOnly: true },
 ];
 
 export function getCommands(isAdmin: boolean): Command[] {

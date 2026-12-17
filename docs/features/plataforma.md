@@ -121,3 +121,11 @@ Pedido del dueño. Antes el consumo solo se veía en el Playground (v171) y no s
 - No hay historial anterior a este deploy. Es una estimación: la factura real está en la consola de Anthropic.
 - Verificado: tsc, lint, tests (+12: `llm-usage/__tests__/pricing.test.ts` y registro en `reply.test.ts`), Playwright a 375px contra la base local con datos de prueba (borrados después).
 - **Desplegado** en Railway el 17/12/2026 (migración aplicada en el Pre-Deploy).
+
+## v234 — Configuración reordenada: secciones, íconos y «‹ Configuración» arriba en cada pantalla
+
+Pedido del dueño (primera tanda de la propuesta; quedan para después los estados y avisos de pendientes en cada fila y el modo de dos paneles en computadora).
+- **Una sola lista** `SETTINGS_SECTIONS` (`src/lib/settings-catalog.ts`) alimenta la página `/settings` y la paleta de comandos: mismos nombres en los dos lados. Secciones: Alquileres, Dinero, Contratos y condiciones, Comunicación (con el **Bot de WhatsApp** visible, antes estaba adentro de WhatsApp), Equipo y accesos, Uso y costos.
+- Filas más compactas con ícono (`components/settings/settings-icon.tsx`) y descripción de una línea. Renombres: «Contrato» → «Contrato de alquiler», «WhatsApp» → «Cuenta de WhatsApp».
+- **«‹ Configuración» arriba del título** en todas las pantallas (`SettingsBackLink`; Limpiar archivos vuelve a Nube) y se sacaron los botones «Volver» (los de abajo, los de arriba a la derecha y los de la fila de Guardar de contratos y correos).
+- Verificado: tsc, lint, tests (+2 en `settings-catalog.test.ts`), Playwright a 375px y 1280px (sin desborde ni errores; links de volver probados). Sin migración.

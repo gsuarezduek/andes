@@ -6,6 +6,7 @@ import { SavedBanner } from "@/components/ui/saved-banner";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { defaultContractFields, splitParagraphs } from "@/lib/contract-text";
 import { ContractForm } from "./contract-form";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Contrato — Andes" };
 
@@ -46,7 +47,8 @@ export default async function ContractSettingsPage({
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold tracking-tight">Contrato</h1>
+        <SettingsBackLink />
+        <h1 className="text-2xl font-bold tracking-tight">Contrato de alquiler</h1>
         <p className="text-sm text-foreground/60">
           Condiciones generales que el cliente lee y acepta al firmar la entrega y la devolución: aparecen en la
           pantalla de firma (en el dispositivo y por QR) y en el acta PDF.

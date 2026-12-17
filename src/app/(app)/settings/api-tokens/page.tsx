@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
-import { ButtonLink } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/datetime";
@@ -10,6 +9,7 @@ import { READ_TOOLS, WRITE_TOOLS } from "@/lib/api/read-tools";
 import { API_SCOPES } from "@/lib/api/token-format";
 import { ApiTokenCreator } from "./api-token-creator";
 import { RevokeApiTokenButton } from "./revoke-api-token-button";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Acceso para agentes — Andes" };
 
@@ -39,6 +39,7 @@ export default async function ApiTokensSettingsPage() {
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div className="flex items-start justify-between gap-3">
         <div>
+          <SettingsBackLink />
           <h1 className="text-2xl font-bold tracking-tight">Acceso para agentes</h1>
           <p className="text-sm text-foreground/60">
             Tokens para que una rutina o un agente (Claude, Grok, scripts) consulte reservas, Caja, flota, Habitaciones,
@@ -46,9 +47,6 @@ export default async function ApiTokensSettingsPage() {
             permisos de quien lo creó y deja de andar si lo revocás o si ese usuario pierde el acceso de administrador.
           </p>
         </div>
-        <ButtonLink href="/settings" variant="secondary">
-          Volver
-        </ButtonLink>
       </div>
 
       <section className="flex flex-col gap-3">

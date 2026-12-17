@@ -8,6 +8,7 @@ import { splitParagraphs } from "@/lib/contract-text";
 import { defaultRoomContractFields } from "@/lib/rooms/check-in";
 import { ContractForm } from "../contract/contract-form";
 import { saveRoomContract } from "./actions";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Condiciones de habitaciones — Andes" };
 
@@ -44,6 +45,7 @@ export default async function RoomContractSettingsPage({ searchParams }: { searc
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-8">
       <div className="flex flex-col gap-2">
+        <SettingsBackLink />
         <h1 className="text-2xl font-bold tracking-tight">Condiciones de habitaciones</h1>
         <p className="text-sm text-foreground/60">
           Condiciones de hospedaje que el huésped lee y acepta al firmar la ficha de ingreso: aparecen en la pantalla de firma y en el

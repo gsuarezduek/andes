@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
-import { ButtonLink } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/fields";
 import { SavedBanner } from "@/components/ui/saved-banner";
@@ -13,6 +12,7 @@ import { getMonthlyReportRecipients } from "@/lib/email/settings";
 import { CheckCard, MonthlyReportField } from "@/components/settings/emails/monthly-report-field";
 import { EmailTextsEditor } from "@/components/settings/emails/email-texts-editor";
 import { saveEmailSettings } from "../actions";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Correos electrónicos — Andes" };
 
@@ -73,6 +73,7 @@ export default async function EmailSettingsPage({
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-10">
       <div>
+        <SettingsBackLink />
         <h1 className="text-2xl font-bold tracking-tight">Correos electrónicos</h1>
         <p className="text-sm text-foreground/60">
           Quién recibe cada correo que manda Andes, desde qué casilla sale y qué dice el correo de las actas.
@@ -184,10 +185,7 @@ export default async function EmailSettingsPage({
           />
         </section>
 
-        <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-foreground/10 bg-background/95 px-4 py-3 backdrop-blur">
-          <ButtonLink href="/settings" variant="secondary">
-            Volver
-          </ButtonLink>
+        <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t border-foreground/10 bg-background/95 px-4 py-3 backdrop-blur">
           <SubmitButton pendingLabel="Guardando…">Guardar cambios</SubmitButton>
         </div>
       </form>

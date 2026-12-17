@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
-import { ButtonLink } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/fields";
 import { SavedBanner } from "@/components/ui/saved-banner";
@@ -17,6 +16,7 @@ import { DEFAULT_SERVICE_OVERDUE_RED_PERCENT } from "@/lib/service-alerts";
 import { saveConditions } from "../actions";
 import { createChecklistItem } from "../../checklist/actions";
 import { ChecklistItemRow } from "./checklist-item-row";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Condiciones y checklist — Andes" };
 
@@ -40,6 +40,7 @@ export default async function GeneralSettingsPage({
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
+        <SettingsBackLink />
         <h1 className="text-2xl font-bold tracking-tight">Condiciones y checklist</h1>
         <p className="text-sm text-foreground/60">
           Condiciones económicas precargadas y checklist de entrega/devolución.
@@ -250,7 +251,6 @@ export default async function GeneralSettingsPage({
         </ul>
       </section>
 
-      <ButtonLink href="/settings" variant="secondary">Volver a Configuración</ButtonLink>
     </div>
   );
 }

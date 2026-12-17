@@ -8,6 +8,7 @@ import {
   getDatabaseUsage,
   getFileUsage,
 } from "@/lib/cloud-usage";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Nube — Andes" };
 export const dynamic = "force-dynamic";
@@ -39,6 +40,7 @@ export default async function CloudSettingsPage() {
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
+        <SettingsBackLink />
         <h1 className="text-2xl font-bold tracking-tight">Nube</h1>
         <p className="text-sm text-foreground/60">
           Cuánto espacio usa la base de datos y el almacenamiento de archivos.
@@ -117,10 +119,6 @@ export default async function CloudSettingsPage() {
           </p>
         </div>
       </section>
-
-      <div>
-        <ButtonLink href="/settings" variant="secondary">Volver</ButtonLink>
-      </div>
     </div>
   );
 }

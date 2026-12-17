@@ -6,6 +6,7 @@ import { SavedBanner } from "@/components/ui/saved-banner";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { ORIGINAL_OWNER_CONTRACT_TEXT } from "@/lib/owner-contract";
 import { OwnerContractForm } from "./owner-contract-form";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Contrato de cesión — Andes" };
 
@@ -36,6 +37,7 @@ export default async function OwnerContractSettingsPage({
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-8">
       <div className="flex flex-col gap-2">
+        <SettingsBackLink />
         <h1 className="text-2xl font-bold tracking-tight">Contrato de cesión</h1>
         <p className="text-sm text-foreground/60">
           Cláusulas del contrato con los dueños de los autos de terceros. Los datos del propietario, del auto, el plazo y el

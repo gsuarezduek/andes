@@ -11,6 +11,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { userRoleLabels, userRoleBadgeTone, loginDeviceLabels } from "@/lib/labels";
 import { formatDateTime } from "@/lib/datetime";
 import { RolesAccessSection } from "./roles-access-section";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Usuarios — Andes" };
 
@@ -37,8 +38,9 @@ export default async function UsersPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-end justify-between gap-3">
         <div>
+          <SettingsBackLink />
           <h1 className="text-2xl font-bold tracking-tight">Usuarios</h1>
           <p className="text-sm text-foreground/60">{users.length} en total</p>
         </div>
@@ -126,7 +128,6 @@ export default async function UsersPage({
         )}
       </div>
 
-      <ButtonLink href="/settings" variant="secondary">Volver a Configuración</ButtonLink>
     </div>
   );
 }

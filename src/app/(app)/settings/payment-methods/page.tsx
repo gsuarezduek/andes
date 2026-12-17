@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
-import { ButtonLink } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField, TextareaField, SelectField } from "@/components/ui/fields";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { createPaymentMethod } from "./actions";
 import { PaymentMethodsEditor } from "./payment-methods-editor";
 import { WpPaymentMethodsEditor } from "@/components/settings/wp-payment-methods-editor";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Medios de pago — Andes" };
 
@@ -59,6 +59,7 @@ export default async function PaymentMethodsSettingsPage() {
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div className="flex items-start justify-between gap-3">
         <div>
+          <SettingsBackLink />
           <h1 className="text-2xl font-bold tracking-tight">Medios de pago</h1>
           <p className="text-sm text-foreground/60">
             Se ofrecen al agregar un pago en la entrega. El % es un recargo (+) o descuento (−)
@@ -66,9 +67,6 @@ export default async function PaymentMethodsSettingsPage() {
             muestra al empleado al elegir el medio, nunca sale en el acta.
           </p>
         </div>
-        <ButtonLink href="/settings" variant="secondary">
-          Volver
-        </ButtonLink>
       </div>
 
       <section className="flex flex-col gap-3">

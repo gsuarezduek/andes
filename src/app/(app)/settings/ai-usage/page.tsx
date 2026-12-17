@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
-import { ButtonLink } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { formatDate } from "@/lib/datetime";
 import {
@@ -14,6 +13,7 @@ import {
 } from "@/lib/llm-usage/pricing";
 import { currentMonth, isMonthKey, monthLabel, shiftMonth } from "@/lib/llm-usage/months";
 import { getLlmUsageHistory, getLlmUsageMonthDetail, getLlmUsageSince, type LlmUsageTotals } from "@/lib/llm-usage/queries";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Consumo de IA — Andes" };
 export const dynamic = "force-dynamic";
@@ -62,6 +62,7 @@ export default async function AiUsagePage({ searchParams }: { searchParams: Prom
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
+        <SettingsBackLink />
         <h1 className="text-2xl font-bold tracking-tight">Consumo de IA</h1>
         <p className="text-sm text-foreground/60">
           Tokens que usó Claude en Andes y su costo estimado, por mes y por herramienta.
@@ -194,10 +195,6 @@ export default async function AiUsagePage({ searchParams }: { searchParams: Prom
         {(totals.hasUnpriced || history.some((h) => h.hasUnpriced)) && (
           <p>* Incluye usos con un modelo que no tiene precio cargado en Andes: no suman al costo.</p>
         )}
-      </div>
-
-      <div>
-        <ButtonLink href="/settings" variant="secondary">Volver</ButtonLink>
       </div>
     </div>
   );

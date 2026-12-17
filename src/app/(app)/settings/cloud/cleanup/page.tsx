@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/datetime";
-import { ButtonLink } from "@/components/ui/button";
 import { CleanupPanel, type RunHistoryRow } from "./cleanup-panel";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Limpiar archivos — Andes" };
 export const dynamic = "force-dynamic";
@@ -44,15 +44,13 @@ export default async function CleanupPage() {
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-6">
       <div>
+        <SettingsBackLink href="/settings/cloud" label="Nube" />
         <h1 className="text-2xl font-bold tracking-tight">Limpiar archivos</h1>
         <p className="text-sm text-foreground/60">
           Descargá, comprimí o eliminá fotos, videos, documentos y adjuntos de WhatsApp de un rango de fechas para liberar espacio.
         </p>
       </div>
       <CleanupPanel history={history} />
-      <div>
-        <ButtonLink href="/settings/cloud" variant="secondary">Volver a Nube</ButtonLink>
-      </div>
     </div>
   );
 }

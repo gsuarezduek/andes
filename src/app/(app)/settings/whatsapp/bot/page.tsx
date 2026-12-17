@@ -4,7 +4,6 @@ import { requireAdmin } from "@/lib/auth-helpers";
 import { countInactiveConversations } from "@/lib/whatsapp/conversations";
 import { prisma } from "@/lib/prisma";
 import { MAX_DOCUMENTS } from "@/lib/whatsapp/bot/documents";
-import { ButtonLink } from "@/components/ui/button";
 import { BotSettingsTabs } from "@/components/whatsapp-bot/bot-settings-tabs";
 import { PersonalityForm } from "@/components/whatsapp-bot/personality-form";
 import { PoliciesEditor } from "@/components/whatsapp-bot/policies-editor";
@@ -18,6 +17,7 @@ import { InboxSettingsPanel } from "@/components/whatsapp-bot/inbox-settings-pan
 import { inboxSettings } from "@/lib/whatsapp/inbox-settings";
 import { getTemplateContext } from "@/lib/whatsapp/template-values";
 import { KmPackWebAlert } from "@/components/settings/km-pack-web-alert";
+import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Bot de WhatsApp — Andes" };
 
@@ -45,6 +45,7 @@ export default async function WhatsAppBotSettingsPage() {
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-6">
       <div>
+        <SettingsBackLink />
         <h1 className="text-2xl font-bold tracking-tight">Bot de WhatsApp</h1>
         <p className="text-sm text-foreground/60">
           Responde automáticamente los mensajes entrantes con Claude (IA).{" "}
@@ -100,12 +101,6 @@ export default async function WhatsAppBotSettingsPage() {
         quality={<QualityPanel escalations={escalations} />}
         playground={<Playground />}
       />
-
-      <div>
-        <ButtonLink href="/settings/whatsapp" variant="secondary">
-          Volver
-        </ButtonLink>
-      </div>
     </div>
   );
 }
