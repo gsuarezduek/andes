@@ -147,3 +147,4 @@ Pedido del dueño (tercera tanda de la propuesta, con esto quedó completa).
 - En `/settings` no hay menú lateral: esa página ya es el menú, con estados y avisos. En el celular no cambia nada.
 - Con el menú al lado, el «‹ Configuración» de arriba se esconde en computadora (`lg:hidden` en `SettingsBackLink` cuando vuelve a `/settings`; «‹ Nube» se sigue viendo) y las pantallas se alinean a la izquierda en vez de centrarse.
 - Verificado: tsc, lint, build, tests (+2 en `settings-catalog.test.ts`), Playwright a 1280, 1024 y 375px (sin desborde ni errores, navegación desde el menú lateral probada; usuario de prueba borrado). Sin migración.
+- **Desplegado** en Railway el 17/12/2026.
