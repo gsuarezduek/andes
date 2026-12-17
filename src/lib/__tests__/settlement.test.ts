@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeSettlement, hasLateReturnLine, rollupSettlement } from "@/lib/settlement";
+import { computeSettlement, hasLateReturnLine, rollupSettlement, withExtensionDays } from "@/lib/settlement";
 
 describe("computeSettlement", () => {
   it("cobra el excedente de km sobre lo incluido en el contrato", () => {
@@ -279,5 +279,27 @@ describe("hasLateReturnLine", () => {
 
   it("muestra un cargo cargado a mano sin atraso calculado", () => {
     expect(hasLateReturnLine({ ...empty, lateCharge: 5_000 })).toBe(true);
+  });
+});
+
+describe("withExtensionDays", () => {
+  it("suma los días de las extensiones (con o sin cargo) a los del contrato", () => {
+    expect(withExtensionDays({ days: 3, kmPerDay: 200 }, [{ extraDays: 1 }, { extraDays: 2 }])).toEqual({
+      days: 6,
+      kmPerDay: 200,
+    });
+  });
+
+  it("no cambia nada sin extensiones o sin días pactados", () => {
+    const pricing = { days: 3, kmPerDay: 200 };
+    expect(withExtensionDays(pricing, [])).toBe(pricing);
+    expect(withExtensionDays({ days: 0, kmPerDay: 200 }, [{ extraDays: 1 }])).toEqual({ days: 0, kmPerDay: 200 });
+    expect(withExtensionDays(null, [{ extraDays: 1 }])).toBeNull();
+  });
+
+  it("los km incluidos de la devolución cuentan el día extendido", () => {
+    const pricing = withExtensionDays({ days: 3, kmPerDay: 200, extraKmRate: 100 }, [{ extraDays: 1 }]);
+    const s = computeSettlement({ handoverKm: 10_000, returnKm: 10_750, handoverFuel: 8, returnFuel: 8, pricing });
+    expect(s).toMatchObject({ includedKm: 800, extraKm: 0, extraKmCharge: 0 });
   });
 });

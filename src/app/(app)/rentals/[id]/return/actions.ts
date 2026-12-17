@@ -14,7 +14,7 @@ import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { paymentsToCashMovements } from "@/lib/cash";
 import { paymentSchema } from "@/lib/payment-schema";
 import { pendingEvidenceSchema } from "@/lib/pending-evidence-schema";
-import { computeSettlement, rollupSettlement } from "@/lib/settlement";
+import { computeSettlement, rollupSettlement, withExtensionDays } from "@/lib/settlement";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { computeBalance, paidTotal, roundMoney, type ContractPricing } from "@/lib/contract";
 import type { InspectionInput, SaveResult } from "@/lib/inspection-input";
@@ -99,7 +99,10 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
 
   const rental = await prisma.rental.findUnique({
     where: { id: data.rentalId },
-    include: { inspections: { select: { id: true, type: true, km: true, fuelLevel: true } } },
+    include: {
+      inspections: { select: { id: true, type: true, km: true, fuelLevel: true } },
+      extensions: { select: { extraDays: true } },
+    },
   });
   if (!rental) return { ok: false, error: "El alquiler no existe." };
   if (rental.status !== "active") {
@@ -151,7 +154,8 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
           returnKm: data.km,
           handoverFuel: handover.fuelLevel,
           returnFuel: data.fuelLevel,
-          pricing: rental.pricing as ContractPricing | null,
+          // Con los días de las extensiones (v244), igual que el wizard.
+          pricing: withExtensionDays(rental.pricing as ContractPricing | null, rental.extensions ?? []),
           // El atraso se mide contra la devolución pactada que hay en la base,
           // no contra una fecha que venga del cliente.
           endAt: rental.endAt,

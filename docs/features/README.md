@@ -280,4 +280,5 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v241 — Chats de proveedores y asociados internos solos, por el teléfono de su cuenta en Caja | [whatsapp](whatsapp.md) |
 | v242 — Reserva manual en la web: la orden va debajo del nombre, sin cartel | [sync-vikrentcar](sync-vikrentcar.md) |
 | v243 — Extender alquiler también antes de la entrega, con aviso si el auto está ocupado | [entrega-devolucion](entrega-devolucion.md) |
+| v244 — Las extensiones suman km incluidos en la devolución | [entrega-devolucion](entrega-devolucion.md) |
 | v244 — WhatsApp: buscador de mensajes del chat en la barra de la derecha | [whatsapp](whatsapp.md) |

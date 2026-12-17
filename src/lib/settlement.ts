@@ -120,6 +120,22 @@ export function rollupSettlement(s: Settlement): Settlement {
   return { ...s, lateCharge, damagesTotal, subtotal, depositApplied, balanceDue, depositReturn };
 }
 
+/**
+ * Contrato con los días de las extensiones sumados (v244), para los km
+ * incluidos y el control de km de la devolución: la extensión no
+ * toca `pricing.days` (figura aparte en el acta), pero el cliente tuvo el auto
+ * esos días. Cuentan también las que detectó el sync con el cargo pendiente.
+ * Sin días pactados no cambia nada (no hay límite de km que agrandar).
+ */
+export function withExtensionDays<P extends Pick<ContractPricing, "days">>(
+  pricing: P | null | undefined,
+  extensions: { extraDays: number }[],
+): P | null | undefined {
+  const extra = extensions.reduce((a, e) => a + Math.max(0, e.extraDays), 0);
+  if (!pricing || pricing.days == null || pricing.days <= 0 || extra <= 0) return pricing;
+  return { ...pricing, days: pricing.days + extra };
+}
+
 /** Liquidación inicial autocalculada desde las condiciones de la entrega. */
 export function computeSettlement(input: SettlementInput): Settlement {
   const kmDriven = Math.max(0, input.returnKm - input.handoverKm);

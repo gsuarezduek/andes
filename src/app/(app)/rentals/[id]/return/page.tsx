@@ -12,6 +12,7 @@ import { saveReturn } from "./actions";
 import { createRemoteSignature } from "../remote-sign-actions";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
 import { computeRentalPayments } from "@/lib/rental-payments";
+import { withExtensionDays } from "@/lib/settlement";
 
 export const metadata: Metadata = { title: "Devolución — Andes" };
 
@@ -29,6 +30,7 @@ export default async function ReturnPage({
     include: {
       vehicle: true,
       inspections: { orderBy: { createdAt: "asc" } },
+      extensions: { select: { extraDays: true } },
     },
   });
   if (!rental) notFound();
@@ -112,7 +114,8 @@ export default async function ReturnPage({
           // avisó y se extendió antes (`extendRental`), `endAt` ya se movió y
           // no hay atraso que cobrar.
           endAt: rental.endAt,
-          pricing: (rental.pricing as ContractPricing | null) ?? undefined,
+          // Con los días de las extensiones (v244): suman km incluidos.
+          pricing: withExtensionDays(rental.pricing as ContractPricing | null, rental.extensions) ?? undefined,
         }}
       />
     </div>

@@ -127,3 +127,11 @@ Caso real (2026-12-10): en una entrega "sacaron más fotos de las que se ven". N
 - **Auto ocupado** (decisión del dueño: aviso, no bloqueo): `findOverlappingRental` revisa solo los días que se suman (reservas, bloqueos y pre-reservas del bot) y el modal muestra el aviso con «Extender igual» (`overlapWarning`). Antes de la entrega, el aviso explica que en la entrega van a tener que elegir otro auto: la entrega sigue frenando un choque.
 - **Hueco que ya existía:** los km incluidos de la devolución (`kmPerDay × days`) no suman los días de las extensiones.
 - **Verificado:** tsc, lint y tests (`rental-extension` +4, `rental-flags`). No se miró en el navegador.
+
+## v244 — Las extensiones suman km incluidos en la devolución
+
+- **Pedido del dueño:** los km incluidos de la devolución (`kmPerDay × days`) no sumaban los días de las extensiones, porque la extensión no toca `pricing.days` (figura aparte en el acta). Al cliente que extendía se le calculaba el límite de km con menos días.
+- `withExtensionDays` (`src/lib/settlement.ts`) suma los `extraDays` de todas las extensiones, incluidas las que detectó el sync con el cargo pendiente. La usan el wizard de devolución (`returnContext.pricing`: liquidación y control de km) y `saveReturn`, que recalcula la liquidación en el servidor. Sin días pactados no cambia nada.
+- No cambia el contrato guardado ni lo que muestran el acta y la confirmación.
+- **Riesgo conocido:** si en una entrega posterior a una extensión (v243) el empleado sube a mano «Cantidad de días» para incluir el día extendido, ese día cuenta dos veces para los km.
+- **Verificado:** tsc, lint y tests (`settlement` +3; `save-flows` sin cambios). No se miró en el navegador.
