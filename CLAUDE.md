@@ -150,7 +150,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v237.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v239.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -162,6 +162,7 @@ Así este archivo no vuelve a crecer:
 - Reservas manuales en la web (v201): avisar al equipo que ya no las cargue en VikRentCar.
 - Instalar andes-sync 1.17.0 (v221: la tabla de precios por días de la web sale de la regla de alquiler largo; incluye 1.16.0, v220: Vehículos → Tarifas; 1.15.0, v216: los cambios de Andes a las reservas de la web llegan a VikRentCar; y 1.14.0: la orden de una reserva manual muestra el cliente en vez de BLOQUEO).
 - Regla de alquiler largo en la web (v221): con 1.17.0 instalado, mirar la vista previa en Vehículos → Tarifas, prender «Aplicar la regla en la web» y avisar al equipo que en VikRentCar solo se cambia el precio de 1 día. Revisar en Bot → Políticas y ejemplos los textos que digan «más de 7 días».
+- Comprobante por WhatsApp (v237): mandarlo a un teléfono propio y confirmar que llega; si el chat dice «No le llegó», pasar el motivo.
 - Programar el cron diario de `POST /api/daily-summary` en Railway (mismo mecanismo que `/api/sync`).
 - PROD-03: decidir cómo se arman las plantillas de condiciones por modelo/segmento (3 opciones en `docs/features/plataforma.md`, v12).
 - Completar las plantillas de WhatsApp `/licencia` y `/butaca`, y revisar las demás (v149).

@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { storage } from "@/lib/storage";
+import { env } from "@/lib/env";
 import { getDecryptedAccount } from "@/lib/whatsapp/settings";
 import { sendSessionTextMessage, sendTemplateMessage, uploadMedia, sendMediaByLink } from "@/lib/whatsapp/chakra";
 import { classifyOutboundAttachment } from "@/lib/whatsapp/attachment-kind";
@@ -93,13 +94,25 @@ export async function sendBotTextMessage(conversationId: string, text: string) {
   await sendOutboundText(conversationId, text, { sentByBot: true });
 }
 
+/** URL pública de un adjunto con `publicUntil` (ruta `/d`, sin sesión). El nombre es solo lo que ve el cliente. */
+export function publicMediaUrl(mediaId: string, filename: string): string {
+  return `${env.appUrl.replace(/\/$/, "")}/d/${mediaId}/${encodeURIComponent(filename)}`;
+}
+
 /**
  * Foto/video/documento que manda un miembro del equipo, con caption opcional
- * (mismas reglas de ventana de 24hs que un mensaje de texto). Primero sube y
- * manda por la Cloud API (ver chakra.ts) y solo si eso funciona guarda una
- * copia propia (R2, bajo `whatsapp/`, mismo prefijo que los adjuntos
- * entrantes) + el registro en `WhatsAppMedia`/`WhatsAppMessage` — así un
- * envío que falla no deja basura (adjunto guardado, mensaje nunca mandado).
+ * (mismas reglas de ventana de 24hs que un mensaje de texto).
+ *
+ * Sin `publicLink` (el 📎): primero sube a Chakra y manda por el link que da
+ * Chakra (ver chakra.ts); solo si eso funciona guarda una copia propia (R2,
+ * bajo `whatsapp/`) + el registro en `WhatsAppMedia`/`WhatsAppMessage`, así
+ * un envío que falla no deja basura.
+ *
+ * Con `publicLink` (comprobante de la reserva, v237): guarda primero en R2
+ * con `publicUntil` y manda el link propio (`/d/...`), así Meta lo baja de
+ * Andes y no de Chakra. El texto se arma con ese link (`publicLink.caption`)
+ * para que el cliente lo tenga aunque el adjunto no le llegue. Si el envío
+ * falla, se borra lo guardado.
  */
 export async function sendMediaMessage(
   conversationId: string,
@@ -107,32 +120,54 @@ export async function sendMediaMessage(
   caption: string | undefined,
   userId: string,
   userName: string,
+  publicLink?: { until: Date; caption: (url: string) => string },
 ) {
   const conversation = await requireOpenWindow(conversationId);
   const account = await requireAccount();
   const { waType, kind } = classifyOutboundAttachment(file.mimeType);
 
-  const { mediaUrl } = await uploadMedia(account, file);
-  const { waMessageId } = await sendMediaByLink(account, conversation.phoneE164, {
-    waType,
-    mediaUrl,
-    caption,
-    filename: file.filename,
-  });
-
   const id = randomUUID();
   const key = `whatsapp/${id}.${extensionForMime(file.mimeType)}`;
-  await storage().put(key, file.buffer, file.mimeType);
+  const mediaData = { id, storageKey: key, mimeType: file.mimeType, kind, fileName: file.filename.slice(0, 200) };
+
+  let mediaUrl: string;
+  let body = caption;
+  if (publicLink) {
+    await storage().put(key, file.buffer, file.mimeType);
+    await prisma.whatsAppMedia.create({ data: { ...mediaData, publicUntil: publicLink.until } });
+    mediaUrl = publicMediaUrl(id, file.filename);
+    body = publicLink.caption(mediaUrl);
+  } else {
+    ({ mediaUrl } = await uploadMedia(account, file));
+  }
+
+  let waMessageId: string;
+  try {
+    ({ waMessageId } = await sendMediaByLink(account, conversation.phoneE164, {
+      waType,
+      mediaUrl,
+      caption: body,
+      filename: file.filename,
+    }));
+  } catch (err) {
+    if (publicLink) {
+      await prisma.whatsAppMedia.delete({ where: { id } }).catch(() => undefined);
+      await storage().delete(key).catch(() => undefined);
+    }
+    throw err;
+  }
+
+  if (!publicLink) await storage().put(key, file.buffer, file.mimeType);
 
   const now = new Date();
   await prisma.$transaction([
-    prisma.whatsAppMedia.create({ data: { id, storageKey: key, mimeType: file.mimeType, kind, fileName: file.filename.slice(0, 200) } }),
+    ...(publicLink ? [] : [prisma.whatsAppMedia.create({ data: mediaData })]),
     prisma.whatsAppMessage.create({
       data: {
         conversationId,
         waMessageId,
         direction: "out",
-        body: caption || null,
+        body: body || null,
         mediaId: id,
         sentById: userId,
         sentByName: userName,

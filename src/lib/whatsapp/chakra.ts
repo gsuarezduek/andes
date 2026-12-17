@@ -480,3 +480,81 @@ export function parseOutboundEchoEvents(payload: unknown): OutboundEchoEvent[] {
   }
   return events;
 }
+
+export type DeliveryStatus = "sent" | "delivered" | "read" | "failed";
+
+export interface StatusEvent {
+  waMessageId: string;
+  status: DeliveryStatus;
+  /** Solo en `failed`: el motivo que da Meta, armado para mostrarlo en el chat. */
+  error?: string;
+}
+
+interface MetaStatusError {
+  code?: number;
+  title?: string;
+  message?: string;
+  error_data?: { details?: string };
+}
+
+const DELIVERY_STATUSES: readonly DeliveryStatus[] = ["sent", "delivered", "read", "failed"];
+
+/** "131053 · Media upload error · <detalle>": código, título y detalle, sin repetir lo mismo dos veces. */
+export function formatStatusError(errors: MetaStatusError[] | undefined): string | undefined {
+  const e = errors?.[0];
+  if (!e) return undefined;
+  const parts = [e.code ? String(e.code) : undefined, e.title, e.message, e.error_data?.details]
+    .map((p) => p?.trim())
+    .filter((p): p is string => Boolean(p));
+  const unique = parts.filter((p, i) => parts.indexOf(p) === i);
+  return unique.length ? unique.join(" · ") : undefined;
+}
+
+/**
+ * Normaliza los estados de entrega (`value.statuses[]` de `field:"messages"`):
+ * Meta avisa así si un mensaje saliente se envió, se entregó, se leyó o
+ * falló. Un envío que Chakra aceptó puede fallar después (por ejemplo, si Meta
+ * no puede bajar el adjunto del link): la única forma de enterarse es esta.
+ * Forma tomada de la referencia de Meta (`statuses[].id/status/errors`),
+ * **sin verificar todavía contra un payload real del pass-through de Chakra**
+ * (v237): por eso cada `failed` se loguea entero en `processWhatsAppWebhook`.
+ * Estados desconocidos (`deleted`, `warning`…) se ignoran.
+ */
+export function parseStatusEvents(payload: unknown): StatusEvent[] {
+  const events: StatusEvent[] = [];
+  const entries = (payload as { entry?: unknown[] })?.entry;
+  if (!Array.isArray(entries)) return events;
+
+  for (const entry of entries) {
+    const changes = (entry as { changes?: unknown[] })?.changes;
+    if (!Array.isArray(changes)) continue;
+    for (const change of changes) {
+      const statuses = (change as { value?: { statuses?: unknown[] } })?.value?.statuses;
+      if (!Array.isArray(statuses)) continue;
+      for (const raw of statuses) {
+        const s = raw as { id?: string; status?: string; errors?: MetaStatusError[] };
+        if (!s?.id || !DELIVERY_STATUSES.includes(s.status as DeliveryStatus)) continue;
+        const status = s.status as DeliveryStatus;
+        events.push({
+          waMessageId: s.id,
+          status,
+          ...(status === "failed" ? { error: formatStatusError(s.errors) ?? "Sin motivo informado por Meta" } : {}),
+        });
+      }
+    }
+  }
+  return events;
+}
+
+/**
+ * Si un estado nuevo pisa al que ya tiene el mensaje. Los webhooks pueden
+ * llegar desordenados: nunca se vuelve atrás (leído no pasa a entregado), y
+ * un `failed` solo pisa a `sent` o a nada (Meta no falla algo ya entregado).
+ */
+export function shouldApplyStatus(current: DeliveryStatus | null, next: DeliveryStatus): boolean {
+  if (current === next) return false;
+  if (next === "failed") return current === null || current === "sent";
+  if (current === "failed") return false;
+  const rank: Record<Exclude<DeliveryStatus, "failed">, number> = { sent: 1, delivered: 2, read: 3 };
+  return current === null || rank[next] > rank[current];
+}

@@ -2,7 +2,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { linkifyText } from "@/lib/linkify";
 import { splitByMatch } from "@/lib/highlight-match";
 import { mediaLabel } from "@/lib/whatsapp/message-preview";
-import type { WhatsAppDirection } from "@prisma/client";
+import type { WhatsAppDeliveryStatus, WhatsAppDirection } from "@prisma/client";
 
 export type MessageData = {
   id: string;
@@ -15,6 +15,15 @@ export type MessageData = {
   createdAt: Date;
   sentByName: string | null;
   media: MediaInfo | null;
+  /** v237: lo que avisó Meta después del envío. Null = todavía nada (o mensaje anterior a v237). */
+  deliveryStatus?: WhatsAppDeliveryStatus | null;
+  deliveryError?: string | null;
+};
+
+const DELIVERY_LABEL: Record<Exclude<WhatsAppDeliveryStatus, "failed">, string> = {
+  sent: "✓ Enviado",
+  delivered: "✓✓ Entregado",
+  read: "✓✓ Leído",
 };
 
 type MediaInfo = {
@@ -72,6 +81,11 @@ export function MessageBubble({ message, highlightQuery }: { message: MessageDat
           </p>
         ) : null}
       </div>
+      {out && message.deliveryStatus === "failed" ? (
+        <p className="mt-1 max-w-[80%] rounded-lg bg-red-500/10 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300">
+          ⚠ No le llegó al cliente. Motivo de WhatsApp: {message.deliveryError ?? "sin detalle"}
+        </p>
+      ) : null}
       <span className="mt-1 px-1 text-xs text-foreground/40">
         {formatDateTime(message.createdAt)}
         {out && message.sentByBot
@@ -81,6 +95,9 @@ export function MessageBubble({ message, highlightQuery }: { message: MessageDat
             : out && message.sentByName
               ? ` · ${message.sentByName}`
               : ""}
+        {out && message.deliveryStatus && message.deliveryStatus !== "failed"
+          ? ` · ${DELIVERY_LABEL[message.deliveryStatus]}`
+          : ""}
       </span>
     </div>
   );

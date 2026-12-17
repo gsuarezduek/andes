@@ -19,7 +19,7 @@ import { hasUnresolvedMarker } from "@/lib/whatsapp/template-vars";
 import { CHAT_SORT_COOKIE, parseChatSort } from "@/lib/whatsapp/list-sort";
 import { getChatRentals } from "@/lib/whatsapp/chat-rentals";
 import { renderBookingConfirmation } from "@/lib/booking-confirmation/server";
-import { getConfirmationDictionary, isConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
+import { CONFIRMATION_LINK_DAYS, getConfirmationDictionary, isConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
 import {
   setConversationRental,
   setConversationPinned,
@@ -391,13 +391,20 @@ export async function sendBookingConfirmation(
 
     const result = await renderBookingConfirmation(rentalId, lang);
     if (!result) return { error: "No se encontró la reserva." };
-    const caption = getConfirmationDictionary(lang).whatsappCaption(result.number);
+    const dictionary = getConfirmationDictionary(lang);
+    // v237: Meta baja el PDF de un link propio (no del de Chakra) y el texto
+    // lleva el mismo link, por si el adjunto no le llega al cliente.
     await sendMediaMessage(
       conversationId,
       { buffer: result.pdf, mimeType: "application/pdf", filename: result.fileName },
-      caption,
+      undefined,
       user.id,
       displayName(user),
+      {
+        until: new Date(Date.now() + CONFIRMATION_LINK_DAYS * 24 * 60 * 60 * 1000),
+        caption: (url) =>
+          `${dictionary.whatsappCaption(result.number)}\n\n${dictionary.whatsappLink(url, CONFIRMATION_LINK_DAYS)}`,
+      },
     );
   } catch (err) {
     console.error("whatsapp booking confirmation failed", err);

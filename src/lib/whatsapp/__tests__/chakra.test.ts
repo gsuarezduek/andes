@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { createHmac } from "node:crypto";
-import { verifyWebhookSignature, parseInboundEvent, parseOutboundEchoEvents } from "@/lib/whatsapp/chakra";
+import {
+  verifyWebhookSignature,
+  parseInboundEvent,
+  parseOutboundEchoEvents,
+  parseStatusEvents,
+  shouldApplyStatus,
+} from "@/lib/whatsapp/chakra";
 
 describe("verifyWebhookSignature", () => {
   const secret = "shh-its-a-secret";
@@ -247,5 +253,81 @@ describe("parseOutboundEchoEvents", () => {
   it("devuelve [] para un payload sin entry", () => {
     expect(parseOutboundEchoEvents({})).toEqual([]);
     expect(parseOutboundEchoEvents(null)).toEqual([]);
+  });
+});
+
+describe("parseStatusEvents", () => {
+  const statusPayload = (statuses: unknown[]) => ({
+    object: "whatsapp_business_account",
+    entry: [{ id: "waba", changes: [{ field: "messages", value: { messaging_product: "whatsapp", statuses } }] }],
+  });
+
+  it("lee enviado, entregado y leído sin motivo", () => {
+    const events = parseStatusEvents(
+      statusPayload([
+        { id: "wamid.1", status: "sent", timestamp: "1700000000", recipient_id: "5491100000000" },
+        { id: "wamid.1", status: "delivered", timestamp: "1700000001", recipient_id: "5491100000000" },
+        { id: "wamid.1", status: "read", timestamp: "1700000002", recipient_id: "5491100000000" },
+      ]),
+    );
+    expect(events).toEqual([
+      { waMessageId: "wamid.1", status: "sent" },
+      { waMessageId: "wamid.1", status: "delivered" },
+      { waMessageId: "wamid.1", status: "read" },
+    ]);
+  });
+
+  it("un fallido trae código, título y detalle de Meta, sin repetir", () => {
+    const [event] = parseStatusEvents(
+      statusPayload([
+        {
+          id: "wamid.2",
+          status: "failed",
+          errors: [
+            {
+              code: 131053,
+              title: "Media upload error",
+              message: "Media upload error",
+              error_data: { details: "Downloading media from weblink failed with http code 403" },
+            },
+          ],
+        },
+      ]),
+    );
+    expect(event).toEqual({
+      waMessageId: "wamid.2",
+      status: "failed",
+      error: "131053 · Media upload error · Downloading media from weblink failed with http code 403",
+    });
+  });
+
+  it("un fallido sin errores igual se marca, con un motivo genérico", () => {
+    expect(parseStatusEvents(statusPayload([{ id: "wamid.3", status: "failed" }]))[0].error).toBe(
+      "Sin motivo informado por Meta",
+    );
+  });
+
+  it("ignora estados desconocidos, payloads sin statuses y mensajes entrantes", () => {
+    expect(parseStatusEvents(statusPayload([{ id: "wamid.4", status: "deleted" }]))).toEqual([]);
+    expect(parseStatusEvents({ entry: [{ changes: [{ field: "messages", value: { messages: [] } }] }] })).toEqual([]);
+    expect(parseStatusEvents(null)).toEqual([]);
+  });
+});
+
+describe("shouldApplyStatus", () => {
+  it("solo avanza: enviado → entregado → leído", () => {
+    expect(shouldApplyStatus(null, "sent")).toBe(true);
+    expect(shouldApplyStatus("sent", "delivered")).toBe(true);
+    expect(shouldApplyStatus("delivered", "read")).toBe(true);
+    expect(shouldApplyStatus("read", "delivered")).toBe(false);
+    expect(shouldApplyStatus("delivered", "sent")).toBe(false);
+    expect(shouldApplyStatus("read", "read")).toBe(false);
+  });
+
+  it("un fallido pisa a nada o a enviado, nunca a entregado o leído; y nada lo saca de fallido", () => {
+    expect(shouldApplyStatus(null, "failed")).toBe(true);
+    expect(shouldApplyStatus("sent", "failed")).toBe(true);
+    expect(shouldApplyStatus("delivered", "failed")).toBe(false);
+    expect(shouldApplyStatus("failed", "sent")).toBe(false);
   });
 });

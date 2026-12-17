@@ -3325,10 +3325,24 @@ model WhatsAppMessage {
   // `direction: out` y `sentById: null`.
   sentViaApp Boolean @default(false) @map("sent_via_app")
 
+  // v237: estado de entrega que avisa Meta por el webhook (`value.statuses`),
+  // solo en salientes. Null = todavía no llegó ninguno (o es anterior a v237).
+  // `failed` guarda el motivo de Meta en `deliveryError`: el envío fue
+  // aceptado por Chakra pero nunca llegó al cliente.
+  deliveryStatus WhatsAppDeliveryStatus? @map("delivery_status")
+  deliveryError  String?                 @map("delivery_error") @db.Text
+
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([conversationId, createdAt])
   @@map("whatsapp_messages")
+}
+
+enum WhatsAppDeliveryStatus {
+  sent
+  delivered
+  read
+  failed
 }
 
 /// Adjunto multimedia de un mensaje. Los bytes viven en el storage
@@ -3347,6 +3361,11 @@ model WhatsAppMedia {
   // Nube → Limpieza (el mensaje queda, el adjunto no). La UI lo muestra como
   // "adjunto eliminado" en vez de un reproductor/imagen rotos.
   deletedAt DateTime? @map("deleted_at")
+
+  // v237: hasta cuándo se puede bajar sin sesión por `/d/<id>/<nombre>`
+  // (comprobante de la reserva mandado por WhatsApp: Meta lo baja de ahí y el
+  // cliente tiene el link en el texto). Null = solo con sesión, como siempre.
+  publicUntil DateTime? @map("public_until")
 
   // Lo que la IA leyó del adjunto del cliente (foto o PDF, v175): tipo,
   // descripción y, si es un comprobante, monto, fecha, banco, etc. Ver

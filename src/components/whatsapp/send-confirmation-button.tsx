@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { sendBookingConfirmation } from "@/app/(app)/whatsapp/actions";
 import {
+  CONFIRMATION_LINK_DAYS,
   CONFIRMATION_LOCALES,
   confirmationLocaleLabels,
   getConfirmationDictionary,
@@ -104,6 +105,9 @@ export function SendConfirmationButton({
           <div className="rounded-lg bg-foreground/[0.04] px-3 py-2">
             <p className="font-medium">📄 confirmacion-{number}-{locale}.pdf</p>
             <p className="mt-1 text-foreground/70">{getConfirmationDictionary(locale).whatsappCaption(number)}</p>
+            <p className="mt-1 break-words text-foreground/70">
+              {getConfirmationDictionary(locale).whatsappLink("(link al PDF)", CONFIRMATION_LINK_DAYS)}
+            </p>
           </div>
           {error && <p className="text-xs font-medium text-red-600">{error}</p>}
           <div className="flex gap-2">

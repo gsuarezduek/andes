@@ -25,6 +25,8 @@ export const config = {
     // `r/` (links de reserva del bot, v172) también: lo abre el cliente desde
     // WhatsApp, sin sesión; se valida por el código no adivinable + vencimiento.
     // Va con la barra para no excluir otras rutas que empiezan con "r".
-    "/((?!api/auth|api/sync|api/daily-summary|api/check-alerts|api/competitor-prices|api/webhooks/whatsapp|api/mcp|api/v1|r/|sign|api/sign|forgot-password|reset-password|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)",
+    // `d/` (comprobante mandado por WhatsApp, v237) también: lo bajan Meta y
+    // el cliente sin sesión; se valida por el id no adivinable + `publicUntil`.
+    "/((?!api/auth|api/sync|api/daily-summary|api/check-alerts|api/competitor-prices|api/webhooks/whatsapp|api/mcp|api/v1|r/|d/|sign|api/sign|forgot-password|reset-password|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)",
   ],
 };

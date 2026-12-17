@@ -23,7 +23,11 @@ import {
   verifyWebhookSignature,
   parseInboundEvent,
   parseOutboundEchoEvents,
+  parseStatusEvents,
+  shouldApplyStatus,
   downloadMedia,
+  type DeliveryStatus,
+  type StatusEvent,
   type ChakraAccount,
   type InboundMessageEvent,
   type OutboundEchoEvent,
@@ -72,7 +76,50 @@ export async function processWhatsAppWebhook(
   for (const echo of echoes) {
     await handleOutboundEcho(account, echo);
   }
-  return { status: "processed", count: events.length + echoes.length };
+  const statuses = parseStatusEvents(payload);
+  for (const status of statuses) {
+    if (status.status === "failed") {
+      // Sin verificar contra un payload real (v237): el error crudo de Meta
+      // queda en el log para poder ajustar el parseo y saber el motivo.
+      console.error(`[whatsapp] mensaje ${status.waMessageId} no entregado: ${status.error}\nPayload: ${rawBody.slice(0, 3000)}`);
+    }
+    await handleStatus(status);
+  }
+  return { status: "processed", count: events.length + echoes.length + statuses.length };
+}
+
+const ALL_STATUSES: (DeliveryStatus | null)[] = [null, "sent", "delivered", "read", "failed"];
+
+/** Aplica el estado si avanza (ver `shouldApplyStatus`). Devuelve `false` si el mensaje todavía no existe. */
+async function applyStatus(event: StatusEvent): Promise<boolean> {
+  const allowed = ALL_STATUSES.filter((current) => shouldApplyStatus(current, event.status));
+  const { count } = await prisma.whatsAppMessage.updateMany({
+    where: {
+      waMessageId: event.waMessageId,
+      OR: allowed.map((current) => ({ deliveryStatus: current })),
+    },
+    data: { deliveryStatus: event.status, deliveryError: event.error ?? null },
+  });
+  if (count > 0) return true;
+  const exists = await prisma.whatsAppMessage.count({ where: { waMessageId: event.waMessageId } });
+  return exists > 0;
+}
+
+const STATUS_RETRY_DELAYS_MS = [3_000, 10_000];
+
+/**
+ * Un estado puede llegar antes de que Andes guarde el mensaje: el envío
+ * guarda la fila recién cuando Chakra contesta (y, con un adjunto, después
+ * de guardarlo en R2). Si todavía no está, se reintenta en segundo plano.
+ */
+async function handleStatus(event: StatusEvent) {
+  if (await applyStatus(event)) return;
+  after(async () => {
+    for (const delay of STATUS_RETRY_DELAYS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if (await applyStatus(event)) return;
+    }
+  });
 }
 
 /** Descarga best-effort un adjunto y lo persiste en `WhatsAppMedia`. Un fallo no debe tirar abajo el mensaje en sí. */

@@ -36,16 +36,26 @@ beforeEach(() => {
 });
 
 describe("sendBookingConfirmation", () => {
-  it("manda el PDF como documento con el texto en el idioma elegido", async () => {
+  it("manda el PDF como documento por un link propio de 30 días, con el texto y el link en el idioma elegido", async () => {
+    const before = Date.now();
     const res = await sendBookingConfirmation("c1", "r1", "pt");
     expect(res).toEqual({});
     expect(renderMock).toHaveBeenCalledWith("r1", "pt");
     expect(sendMediaMock).toHaveBeenCalledWith(
       "c1",
       { buffer: PDF, mimeType: "application/pdf", filename: "confirmacion-3427-pt.pdf" },
-      "Segue o comprovante da sua reserva N.º 3427. Obrigado por nos escolher!",
+      undefined,
       "u1",
       expect.any(String),
+      expect.objectContaining({ until: expect.any(Date), caption: expect.any(Function) }),
+    );
+    const publicLink = sendMediaMock.mock.calls[0][5] as { until: Date; caption: (url: string) => string };
+    const days = (publicLink.until.getTime() - before) / (24 * 60 * 60 * 1000);
+    expect(days).toBeGreaterThanOrEqual(29.99);
+    expect(days).toBeLessThan(30.01);
+    expect(publicLink.caption("https://andes.test/d/abc/confirmacion.pdf")).toBe(
+      "Segue o comprovante da sua reserva N.º 3427. Obrigado por nos escolher!\n\n" +
+        "Se não conseguir ver o arquivo, baixe aqui (disponível por 30 dias): https://andes.test/d/abc/confirmacion.pdf",
     );
   });
 

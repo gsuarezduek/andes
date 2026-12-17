@@ -64,7 +64,12 @@ export type ConfirmationDictionary = {
   footer: string;
   /** Texto que acompaña al PDF cuando se manda por WhatsApp. */
   whatsappCaption: (number: string) => string;
+  /** v237: el link propio al PDF, por si el adjunto no le llega al cliente. */
+  whatsappLink: (url: string, days: number) => string;
 };
+
+/** Días que el link propio al comprobante mandado por WhatsApp sigue abierto sin sesión (v237, decisión del dueño). */
+export const CONFIRMATION_LINK_DAYS = 30;
 
 const es: ConfirmationDictionary = {
   title: "Confirmación de reserva",
@@ -106,6 +111,7 @@ const es: ConfirmationDictionary = {
   hours: "Atención de 9 a 20 hs",
   footer: "MDZ Rent a Car · Alquiler de autos en Mendoza desde 2003 · ¡Gracias por elegirnos!",
   whatsappCaption: (n) => `Te enviamos el comprobante de tu reserva N.º ${n}. ¡Gracias por elegirnos!`,
+  whatsappLink: (url, days) => `Si no ves el archivo, podés descargarlo acá (disponible ${days} días): ${url}`,
 };
 
 const pt: ConfirmationDictionary = {
@@ -148,6 +154,7 @@ const pt: ConfirmationDictionary = {
   hours: "Atendimento das 9h às 20h",
   footer: "MDZ Rent a Car · Aluguel de carros em Mendoza desde 2003 · Obrigado por nos escolher!",
   whatsappCaption: (n) => `Segue o comprovante da sua reserva N.º ${n}. Obrigado por nos escolher!`,
+  whatsappLink: (url, days) => `Se não conseguir ver o arquivo, baixe aqui (disponível por ${days} dias): ${url}`,
 };
 
 const en: ConfirmationDictionary = {
@@ -190,6 +197,7 @@ const en: ConfirmationDictionary = {
   hours: "Open from 9:00 to 20:00",
   footer: "MDZ Rent a Car · Car rental in Mendoza since 2003 · Thank you for choosing us!",
   whatsappCaption: (n) => `Here is the confirmation of your booking No. ${n}. Thank you for choosing us!`,
+  whatsappLink: (url, days) => `If you can't see the file, download it here (available for ${days} days): ${url}`,
 };
 
 const DICTIONARIES: Record<ConfirmationLocale, ConfirmationDictionary> = { es, pt, en };
