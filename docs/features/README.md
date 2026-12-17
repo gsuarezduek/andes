@@ -278,3 +278,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v239 — Aviso «sin CBU/alias» con los nombres de las cuentas y casilla «No usa CBU/CVU ni alias» para excluirlas | [plataforma](plataforma.md) |
 | v240 — WhatsApp: responder citando un mensaje, y ver lo que cita el cliente | [whatsapp](whatsapp.md) |
 | v241 — Chats de proveedores y asociados internos solos, por el teléfono de su cuenta en Caja | [whatsapp](whatsapp.md) |
+| v242 — Reserva manual en la web: la orden va debajo del nombre, sin cartel | [sync-vikrentcar](sync-vikrentcar.md) |

@@ -308,7 +308,7 @@ export default async function RentalDetailPage({
           <h1 className="text-2xl font-bold tracking-tight">{rental.clientName}</h1>
           <p className="text-sm text-foreground/60">
             {rentalOriginLabels[rental.origin]}
-            {rental.wpBookingId ? ` · orden #${rental.wpBookingId}` : ""}
+            {wpOrderId != null ? ` · orden #${wpOrderId}` : ""}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">

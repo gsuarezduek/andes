@@ -58,6 +58,9 @@ export function RentalWebHoldSection({ rentalId, hold }: { rentalId: string; hol
   }
 
   const view = rentalWebHoldStatus(hold);
+  // Bloqueada sin problemas: no hace falta el cartel, la orden ya figura
+  // debajo del nombre del cliente, igual que en una reserva de VikRentCar.
+  if (view.tone === "ok") return null;
   const canRetry = hold.webStatus === "failed" || hold.webStatus === "pending";
   return (
     <div className={`flex flex-col gap-1.5 rounded-lg border p-3 text-sm ${TONES[view.tone]}`}>

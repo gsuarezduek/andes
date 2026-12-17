@@ -169,3 +169,11 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
   Datos de prueba borrados. **No se probó en un WordPress real.**
 - **Desplegado** en Railway el 14/12/2026 (migración `web_rate_rule` aplicada: la regla del dueño ya rige en el bot y los presupuestos). **Pendiente:** instalar andes-sync 1.17.0, mirar la vista previa con la tabla real y prenderla. Avisar al equipo que en VikRentCar se cambia solo el precio de 1 día.
 
+
+## v242 — Reserva manual en la web: la orden va debajo del nombre
+
+- En la ficha de una reserva manual publicada en la web, el número de la orden de VikRentCar que la ocupa aparece debajo del nombre del cliente (`· orden #3485`), igual que en una reserva importada de la web.
+- El cartel verde «Auto bloqueado en la web (orden #…)» ya no aparece. Siguen apareciendo los otros estados: publicando, error con «Reintentar», liberado y reservas viejas sin publicar.
+- El listado de reservas y el Home todavía muestran el número solo en las reservas importadas de la web.
+- Decisión del dueño: «Extender alquiler» queda para todos los roles, como ya estaba (solo exige que el alquiler esté activo).
+- **Verificado:** tsc, lint y los tests de `rental-web-hold`. No se miró en el navegador.
