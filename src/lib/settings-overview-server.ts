@@ -56,17 +56,21 @@ export async function getSettingsOverview(): Promise<SettingsOverview> {
     safe("checklist", () => prisma.checklistItem.count({ where: { active: true } })),
     safe("payment methods", () => prisma.paymentMethod.count({ where: { active: true, parentId: null } })),
     // Mismas cuentas que `ownAccounts` (lectura de comprobantes).
-    safe("own accounts", () =>
-      prisma.paymentMethod.count({
+    safe("own accounts", async () => {
+      const rows = await prisma.paymentMethod.findMany({
         where: {
           ownership: "own",
           active: true,
           isCash: false,
           isBitcoin: false,
+          noBankReference: false,
           OR: [{ reference: null }, { reference: "" }],
         },
-      }),
-    ),
+        select: { name: true },
+        orderBy: { ordering: "asc" },
+      });
+      return rows.map((r) => r.name);
+    }),
     safe("expense categories", () => prisma.cashMovementCategory.count({ where: { active: true } })),
     safe("contract", () => prisma.contractVersion.count()),
     safe("room contract", () => prisma.roomContractVersion.count()),

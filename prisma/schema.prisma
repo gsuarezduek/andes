@@ -1714,6 +1714,10 @@ model PaymentMethod {
   // en src/lib/user-permissions.ts). Solo tiene sentido en cuentas propias
   // (`ownership: own`); se valida en `updatePaymentMethods`.
   financeOnly             Boolean                @default(false) @map("finance_only")
+  // La cuenta no usa CBU/CVU ni alias (del exterior, Stripe, PayPal…): no
+  // cuenta en el aviso «sin CBU/alias» de Configuración (v239). Solo cuentas
+  // propias; la lectura de comprobantes la sigue usando igual.
+  noBankReference         Boolean                @default(false) @map("no_bank_reference")
   // Todo ingreso que entra a esta cuenta va solo a Caja → Facturación
   // (ej. Mercado Pago, tarjetas, BBVA) — ver `syncAutoInvoice` en
   // src/lib/auto-invoice.ts. Solo cuentas propias. No es retroactivo: rige

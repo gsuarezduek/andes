@@ -148,3 +148,11 @@ Pedido del dueño (tercera tanda de la propuesta, con esto quedó completa).
 - Con el menú al lado, el «‹ Configuración» de arriba se esconde en computadora (`lg:hidden` en `SettingsBackLink` cuando vuelve a `/settings`; «‹ Nube» se sigue viendo) y las pantallas se alinean a la izquierda en vez de centrarse.
 - Verificado: tsc, lint, build, tests (+2 en `settings-catalog.test.ts`), Playwright a 1280, 1024 y 375px (sin desborde ni errores, navegación desde el menú lateral probada; usuario de prueba borrado). Sin migración.
 - **Desplegado** en Railway el 17/12/2026.
+
+## v239 — Aviso de cuentas sin CBU/alias: cuáles son y cómo excluirlas
+
+Pedido del dueño: el aviso «2 cuentas propias no tienen CBU/CVU ni alias» no decía cuáles, y algunas no lo necesitan (del exterior, Stripe…).
+- El aviso de Configuración nombra las cuentas («Sin CBU/CVU ni alias: Otro» / «N cuentas…: A, B, C, D y 2 más») y el estado de Medios de pago dice «N sin CBU/alias».
+- En Medios de pago, una cuenta propia activa sin referencia (ni efectivo ni Bitcoin) lleva el badge ámbar «Sin CBU/alias». Al editarla, la casilla nueva **«No usa CBU/CVU ni alias»** (`PaymentMethod.noBankReference`, solo para cuentas propias) la saca del aviso. La lectura de comprobantes no cambia.
+- Migración `20261217160000_payment_method_no_bank_reference` (columna con default false, sin tocar datos).
+- Verificado: tsc, lint, build, tests (+2 en `settings-overview.test.ts`), Playwright a 375px contra la base local: aviso con el nombre, badge, casilla guardada y aviso en 0 (usuario de prueba borrado, dato restaurado).

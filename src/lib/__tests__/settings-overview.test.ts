@@ -7,7 +7,7 @@ function facts(over: Partial<SettingsFacts> = {}): SettingsFacts {
   return {
     checklistItems: 12,
     paymentMethods: 8,
-    ownAccountsWithoutReference: 0,
+    ownAccountsWithoutReference: [],
     expenseCategories: 5,
     contractVersions: 3,
     roomContractVersions: 0,
@@ -44,12 +44,13 @@ describe("buildSettingsOverview", () => {
 
   it("cuentas sin CBU/alias y bot sin % de seña generan avisos con su link", () => {
     const { status, pendings } = buildSettingsOverview(
-      facts({ ownAccountsWithoutReference: 2, bot: { enabled: false, model: "claude-haiku-4-5-20251001", depositPercent: null } }),
+      facts({ ownAccountsWithoutReference: ["Galicia", "Stripe"], bot: { enabled: false, model: "claude-haiku-4-5-20251001", depositPercent: null } }),
     );
     expect(status["settings-payment-methods"]).toEqual({ text: "2 sin CBU/alias", tone: "warn" });
     expect(status["settings-whatsapp-bot"]).toEqual({ text: "Apagado", tone: "muted" });
     expect(pendings.map((p) => p.href)).toEqual(["/settings/payment-methods", "/settings/whatsapp/bot?tab=Etiquetas"]);
-    expect(pendings[0].text).toMatch(/^2 cuentas propias/);
+    expect(pendings[0].text).toMatch(/^2 cuentas sin CBU\/CVU ni alias: Galicia y Stripe\./);
+    expect(pendings[0].text).toContain("«No usa CBU/CVU ni alias»");
   });
 
   it("correos y WhatsApp sin configurar", () => {
@@ -82,5 +83,17 @@ describe("buildSettingsOverview", () => {
     expect(buildSettingsOverview(facts({ fileBytes: 9.5 * GB })).status["settings-cloud"].tone).toBe("warn");
     const noR2 = buildSettingsOverview(facts({ fileBytes: null, databaseBytes: 50 * 1024 ** 2 }));
     expect(noR2.status["settings-cloud"].text).toMatch(/^Base: /);
+  });
+});
+
+describe("aviso de cuentas sin CBU/alias (v239)", () => {
+  it("una sola cuenta, en singular", () => {
+    const { pendings } = buildSettingsOverview(facts({ ownAccountsWithoutReference: ["Wise"] }));
+    expect(pendings[0].text).toMatch(/^Sin CBU\/CVU ni alias: Wise\./);
+  });
+
+  it("muchas cuentas: muestra 4 y cuántas más", () => {
+    const { pendings } = buildSettingsOverview(facts({ ownAccountsWithoutReference: ["A", "B", "C", "D", "E", "F"] }));
+    expect(pendings[0].text).toContain("A, B, C, D y 2 más");
   });
 });

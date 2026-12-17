@@ -87,6 +87,8 @@ export type PaymentMethodUpdateInput = {
   // `PaymentMethod.financeOnly` en el schema. Un no-propietario que mande un
   // valor distinto es ignorado (se conserva el que ya estaba en la base).
   financeOnly: boolean;
+  // Solo cuentas propias — ver `PaymentMethod.noBankReference` en el schema (v239).
+  noBankReference: boolean;
   ownership: PaymentMethodOwnership;
   // Cuenta principal (misma entidad, otra cuenta real) — ver comentario en el
   // schema. `null` = cuenta principal (no es subcuenta de nadie).
@@ -266,6 +268,7 @@ export async function updatePaymentMethods(updates: PaymentMethodUpdateInput[]) 
           // que ya estaba en la base).
           financeOnly:
             u.ownership === "own" ? (actor.owner ? u.financeOnly : byId.get(u.id)!.financeOnly) : false,
+          noBankReference: u.ownership === "own" && !isBitcoin && !u.isCash ? u.noBankReference : false,
           ownership: u.ownership,
           parentId: u.parentId,
           whatsappPhone: strOrNull(u.whatsappPhone),

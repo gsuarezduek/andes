@@ -12,8 +12,8 @@ import { formatUsd, llmModelLabel } from "@/lib/llm-usage/pricing";
 export type SettingsFacts = {
   checklistItems: number | null;
   paymentMethods: number | null;
-  /** Cuentas propias activas (sin efectivo ni Bitcoin) sin referencia: CBU/CVU o alias. */
-  ownAccountsWithoutReference: number | null;
+  /** Nombres de las cuentas propias activas (sin efectivo ni Bitcoin) sin CBU/CVU ni alias y sin la marca «No usa CBU/alias». */
+  ownAccountsWithoutReference: string[] | null;
   expenseCategories: number | null;
   contractVersions: number | null;
   roomContractVersions: number | null;
@@ -45,6 +45,12 @@ function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString("es-AR")} ${n === 1 ? one : many}`;
 }
 
+/** "A", "A y B", "A, B y C"; más de 5, los primeros y "y N más". */
+function joinNames(names: string[]): string {
+  const shown = names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} más`] : names;
+  return shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(", ")} y ${shown.at(-1)}`;
+}
+
 function versionStatus(versions: number | null): SettingsStatus | null {
   if (versions == null) return null;
   return versions === 0 ? { text: "Texto original", tone: "muted" } : { text: `Versión ${versions}`, tone: "muted" };
@@ -62,16 +68,13 @@ export function buildSettingsOverview(f: SettingsFacts): SettingsOverview {
 
   // Dinero
   if (f.paymentMethods != null) set("settings-payment-methods", { text: plural(f.paymentMethods, "activo", "activos"), tone: "muted" });
-  if (f.ownAccountsWithoutReference) {
-    set("settings-payment-methods", {
-      text: plural(f.ownAccountsWithoutReference, "sin CBU/alias", "sin CBU/alias"),
-      tone: "warn",
-    });
+  const noRef = f.ownAccountsWithoutReference ?? [];
+  if (noRef.length > 0) {
+    set("settings-payment-methods", { text: plural(noRef.length, "sin CBU/alias", "sin CBU/alias"), tone: "warn" });
     pendings.push({
       text:
-        f.ownAccountsWithoutReference === 1
-          ? "Una cuenta propia no tiene CBU/CVU ni alias: no se puede comparar el destinatario de los comprobantes de WhatsApp."
-          : `${f.ownAccountsWithoutReference} cuentas propias no tienen CBU/CVU ni alias: no se puede comparar el destinatario de los comprobantes de WhatsApp.`,
+        `${noRef.length === 1 ? "Sin CBU/CVU ni alias" : `${noRef.length} cuentas sin CBU/CVU ni alias`}: ${joinNames(noRef)}. ` +
+        "Cargalo para que el bot reconozca los comprobantes, o marcá «No usa CBU/CVU ni alias» si es del exterior o no corresponde.",
       href: "/settings/payment-methods",
     });
   }

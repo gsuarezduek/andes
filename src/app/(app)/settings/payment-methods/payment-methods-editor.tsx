@@ -65,6 +65,7 @@ type Draft = {
   yieldsOnBalance: boolean;
   autoInvoice: boolean;
   financeOnly: boolean;
+  noBankReference: boolean;
   parentId: string | null;
   whatsappPhone: string;
   commissionPercent: string;
@@ -95,6 +96,11 @@ type CategoryOption = { id: string; name: string };
 // el saldo inicial de una cuenta nueva — y vuelto a `false` el 2026-11-25.
 const SHOW_BALANCE_ADJUSTMENT = false;
 
+/** Cuenta propia que debería tener CBU/CVU o alias y no lo tiene (mismo criterio que el aviso de Configuración, v239). */
+function lacksBankReference(d: Draft): boolean {
+  return d.ownership === "own" && !d.isBitcoin && !d.isCash && !d.noBankReference && d.reference.trim() === "";
+}
+
 function draftFrom(it: PlainPaymentMethod): Draft {
   return {
     name: it.name,
@@ -109,6 +115,7 @@ function draftFrom(it: PlainPaymentMethod): Draft {
     yieldsOnBalance: it.yieldsOnBalance,
     autoInvoice: it.autoInvoice,
     financeOnly: it.financeOnly,
+    noBankReference: it.noBankReference,
     parentId: it.parentId,
     whatsappPhone: it.whatsappPhone ?? "",
     commissionPercent: it.commissionPercent?.toString() ?? "",
@@ -139,6 +146,7 @@ function draftsEqual(a: Draft, b: Draft): boolean {
     a.yieldsOnBalance === b.yieldsOnBalance &&
     a.autoInvoice === b.autoInvoice &&
     a.financeOnly === b.financeOnly &&
+    a.noBankReference === b.noBankReference &&
     a.parentId === b.parentId &&
     a.whatsappPhone === b.whatsappPhone &&
     a.commissionPercent === b.commissionPercent &&
@@ -453,6 +461,7 @@ function PaymentMethodRow({
         {draft.ownership === "own" && !draft.isBitcoin && draft.yieldsOnBalance && <Badge tone="violet">Rinde</Badge>}
         {draft.ownership === "own" && draft.autoInvoice && <Badge tone="blue">Factura</Badge>}
         {draft.financeOnly && <Badge tone="orange">Solo Finanzas</Badge>}
+        {lacksBankReference(draft) && item.active && <Badge tone="amber">Sin CBU/alias</Badge>}
         {draft.requiresNote && <Badge tone="orange">Requiere aclaración</Badge>}
         {!item.active && <Badge tone="neutral">Inactivo</Badge>}
         <button
@@ -534,6 +543,23 @@ function PaymentMethodRow({
               onChange={(e) => setField(item.id, "reference", e.target.value)}
               rows={2}
             />
+            {draft.ownership === "own" && !draft.isBitcoin && !draft.isCash && (
+              <label className="flex items-start gap-2 text-sm text-foreground/80">
+                <input
+                  type="checkbox"
+                  checked={draft.noBankReference}
+                  onChange={(e) => setField(item.id, "noBankReference", e.target.checked)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>
+                  No usa CBU/CVU ni alias
+                  <span className="block text-xs text-foreground/60">
+                    Cuenta del exterior, Stripe, PayPal… Sin esto, una cuenta propia sin referencia aparece en el aviso
+                    de Configuración: con el CBU/CVU o el alias cargado, el bot reconoce los comprobantes a esta cuenta.
+                  </span>
+                </span>
+              </label>
+            )}
             <SelectField
               id={`ownership-${item.id}`}
               label="Tipo de cuenta"
