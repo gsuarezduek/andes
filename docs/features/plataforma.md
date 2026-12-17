@@ -156,3 +156,4 @@ Pedido del dueño: el aviso «2 cuentas propias no tienen CBU/CVU ni alias» no 
 - En Medios de pago, una cuenta propia activa sin referencia (ni efectivo ni Bitcoin) lleva el badge ámbar «Sin CBU/alias». Al editarla, la casilla nueva **«No usa CBU/CVU ni alias»** (`PaymentMethod.noBankReference`, solo para cuentas propias) la saca del aviso. La lectura de comprobantes no cambia.
 - Migración `20261217160000_payment_method_no_bank_reference` (columna con default false, sin tocar datos).
 - Verificado: tsc, lint, build, tests (+2 en `settings-overview.test.ts`), Playwright a 375px contra la base local: aviso con el nombre, badge, casilla guardada y aviso en 0 (usuario de prueba borrado, dato restaurado).
+- **Desplegado** en Railway el 17/12/2026 (migración aplicada en el Pre-Deploy).
