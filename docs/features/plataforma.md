@@ -120,3 +120,4 @@ Pedido del dueño. Antes el consumo solo se veía en el Playground (v171) y no s
 - **Pantalla** `/settings/ai-usage` (Configuración, paleta y link desde Bot de WhatsApp): mes con flechas, totales, por herramienta (con barra de participación), por modelo e historial por mes. Solo admin.
 - No hay historial anterior a este deploy. Es una estimación: la factura real está en la consola de Anthropic.
 - Verificado: tsc, lint, tests (+12: `llm-usage/__tests__/pricing.test.ts` y registro en `reply.test.ts`), Playwright a 375px contra la base local con datos de prueba (borrados después).
+- **Desplegado** en Railway el 17/12/2026 (migración aplicada en el Pre-Deploy).
