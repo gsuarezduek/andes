@@ -11,6 +11,7 @@ import type { TodayEvent } from "@/lib/whatsapp/triage";
 import { SendConfirmationButton } from "@/components/whatsapp/send-confirmation-button";
 import { confirmationNumber } from "@/lib/booking-confirmation/data";
 import { suggestedConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
+import { webOrderNumber } from "@/lib/vikrentcar";
 
 export function todayLabel(e: TodayEvent): string {
   return `${e.kind === "pickup" ? "Retira" : "Devuelve"} hoy ${formatTime(e.at)}`;
@@ -60,7 +61,7 @@ export function ChatRentalCard({
           <p className="font-semibold">{vehicleOf(r)}</p>
           <p className="text-foreground/60">
             {r.clientName}
-            {r.wpBookingId ? ` · #${r.wpBookingId}` : ""}
+            {webOrderNumber(r) != null ? ` · #${webOrderNumber(r)}` : ""}
           </p>
         </div>
         <Badge tone={tone}>{label}</Badge>

@@ -177,3 +177,15 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
 - El listado de reservas y el Home todavía muestran el número solo en las reservas importadas de la web.
 - Decisión del dueño: «Extender alquiler» queda para todos los roles, como ya estaba (solo exige que el alquiler esté activo).
 - **Verificado:** tsc, lint y los tests de `rental-web-hold`. No se miró en el navegador.
+
+## v246 — La orden de una reserva manual publicada, en listados y buscadores
+
+- **Pedido del dueño:** completar v242. El número de la orden de VikRentCar que ocupa el auto de una reserva manual publicada en la web (`RentalWebHold.wpOrderId`) ahora se ve igual que el de una reserva de la web en:
+  - el listado de Reservas y las listas del Home (`ROW_INCLUDE`);
+  - «Reservas vencidas sin entregar» del Home;
+  - la tarjeta de la reserva en el chat de WhatsApp;
+  - «Alquileres terminados con saldo».
+- **Buscadores:** el de Reservas busca un número en las dos columnas (`rental-list-filters.ts`, con tope de Int para no romper la consulta con un número largo). El del Home, el de Caja, el del chat y el de Tareas usan `getRentalPickerOptions`, que ahora trae el número de las dos.
+- Una sola regla: `webOrderNumber` / `WEB_ORDER_SELECT` (`src/lib/vikrentcar.ts`). Si la orden se liberó, no muestra número.
+- **No cambia:** la API de agentes (`booking_id` sigue siendo solo la orden de la web) ni los movimientos de Caja.
+- **Verificado:** tsc, lint y 1925 tests (+3). No se miró en el navegador.

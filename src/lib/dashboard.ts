@@ -59,7 +59,7 @@ export async function getDashboardData() {
     // las fusiona o las borra desde el detalle (v188).
     prisma.rental.findMany({
       where: { status: "reserved", endAt: { lt: now } },
-      include: { vehicle: true },
+      include: { vehicle: true, webHold: { select: { wpOrderId: true } } },
       orderBy: { startAt: "asc" },
     }),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { serviceOverdueRedPercent: true } }),

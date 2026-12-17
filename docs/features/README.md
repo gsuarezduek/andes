@@ -282,3 +282,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v243 — Extender alquiler también antes de la entrega, con aviso si el auto está ocupado | [entrega-devolucion](entrega-devolucion.md) |
 | v244 — WhatsApp: buscador de mensajes del chat en la barra de la derecha | [whatsapp](whatsapp.md) |
 | v245 — Las extensiones suman km incluidos en la devolución | [entrega-devolucion](entrega-devolucion.md) |
+| v246 — La orden de una reserva manual publicada, en listados y buscadores | [sync-vikrentcar](sync-vikrentcar.md) |

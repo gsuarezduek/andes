@@ -72,8 +72,12 @@ export function buildRentalWhereClauses(filters: RentalListFilters): {
       { vehicle: { plate: { contains: filters.query, mode: "insensitive" } } },
       { bookingCouponCode: { contains: filters.query, mode: "insensitive" } },
     ];
-    // Un número también busca por N° de orden de VikRentCar.
-    if (/^\d+$/.test(filters.query)) or.push({ wpBookingId: Number(filters.query) });
+    // Un número también busca por N° de orden de VikRentCar: la de la web o la
+    // de una reserva manual publicada en la web (v246). Tope de un Int de Postgres.
+    if (/^\d+$/.test(filters.query) && Number(filters.query) <= 2_147_483_647) {
+      const n = Number(filters.query);
+      or.push({ wpBookingId: n }, { webHold: { wpOrderId: n } });
+    }
     clauses.push({ OR: or });
   }
   if (filters.statusFilter) clauses.push({ status: filters.statusFilter });

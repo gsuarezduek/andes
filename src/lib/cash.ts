@@ -17,6 +17,7 @@ import { getAdjustmentEvents } from "@/lib/cash-count-adjustments";
 import { BALANCE_MOVEMENT_WHERE } from "@/lib/guarantee-balance";
 import { balanceDate, checkStatus, debitedWhere, isDebited, pendingDebitWhere, type CheckStatus } from "@/lib/deferred-check";
 import { bookingGuestLabel } from "@/lib/rooms/queries";
+import { WEB_ORDER_SELECT, webOrderNumber } from "@/lib/vikrentcar";
 import {
   buildBalanceHistory,
   balanceHistoryFrom,
@@ -384,7 +385,7 @@ export async function getUnpaidFinishedRentals(): Promise<UnpaidFinishedRental[]
     select: {
       id: true,
       clientName: true,
-      wpBookingId: true,
+      ...WEB_ORDER_SELECT,
       endAt: true,
       pricing: true,
       bookingTotal: true,
@@ -400,7 +401,7 @@ export async function getUnpaidFinishedRentals(): Promise<UnpaidFinishedRental[]
     result.push({
       id: r.id,
       clientName: r.clientName,
-      bookingId: r.wpBookingId != null ? String(r.wpBookingId) : null,
+      bookingId: webOrderNumber(r) != null ? String(webOrderNumber(r)) : null,
       vehicleLabel: r.vehicle ? vehicleDisplayName(r.vehicle) : "sin unidad",
       endAt: r.endAt,
       total: p.totalRef,
@@ -663,7 +664,7 @@ export async function getRentalPickerOptions(): Promise<RentalPickerOption[]> {
       id: true,
       clientName: true,
       startAt: true,
-      wpBookingId: true,
+      ...WEB_ORDER_SELECT,
       pricing: true,
       bookingTotal: true,
       bookingPaid: true,
@@ -672,7 +673,9 @@ export async function getRentalPickerOptions(): Promise<RentalPickerOption[]> {
   });
 
   return rentals.map((r) => {
-    const bookingId = r.wpBookingId != null ? String(r.wpBookingId) : null;
+    // También la orden de una reserva manual publicada en la web (v246): así se encuentra por número.
+    const order = webOrderNumber(r);
+    const bookingId = order != null ? String(order) : null;
     return {
       id: r.id,
       clientName: r.clientName,

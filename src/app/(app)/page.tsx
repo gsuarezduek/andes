@@ -28,6 +28,7 @@ import { HomeTaskList } from "@/components/home/home-task-list";
 import { getBuildId } from "@/lib/build-id";
 import { getWhatsAppReminders } from "@/lib/whatsapp/conversations";
 import { SnoozeServiceButton } from "@/components/vehicle/snooze-service-button";
+import { webOrderNumber } from "@/lib/vikrentcar";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -234,7 +235,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                       >
                         <span className="min-w-0 truncate font-medium sm:font-normal">
                           {r.clientName}
-                          {r.wpBookingId != null ? <span className="text-foreground/50"> · #{r.wpBookingId}</span> : null}
+                          {webOrderNumber(r) != null ? <span className="text-foreground/50"> · #{webOrderNumber(r)}</span> : null}
                         </span>
                         <span className="shrink-0 text-xs text-foreground/70 sm:text-right sm:text-sm">
                           {r.vehicle ? `${vehicleDisplayName(r.vehicle)} · ` : ""}retiro {formatDate(r.startAt)}

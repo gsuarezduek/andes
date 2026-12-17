@@ -8,6 +8,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { formatArs } from "@/lib/contract";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import type { RentalRow } from "@/lib/rental-list-queries";
+import { webOrderNumber } from "@/lib/vikrentcar";
 
 // Fila del listado: referencia del auto (apodo, o patente + modelo) primero,
 // luego el nombre del cliente.
@@ -54,8 +55,8 @@ export function RentalList({
                 </p>
                 <p className="truncate text-sm text-foreground/70">
                   {r.clientName}
-                  {r.wpBookingId ? (
-                    <span className="text-foreground/45"> · Orden #{r.wpBookingId}</span>
+                  {webOrderNumber(r) != null ? (
+                    <span className="text-foreground/45"> · Orden #{webOrderNumber(r)}</span>
                   ) : null}
                 </p>
                 <p className="text-xs text-foreground/50">

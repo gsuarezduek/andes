@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 // listado para no tener que entrar a cada reserva.
 const ROW_INCLUDE = {
   vehicle: true,
+  // Orden de la web de una reserva manual publicada (v246, `webOrderNumber`).
+  webHold: { select: { wpOrderId: true } },
   teamNotes: {
     where: { resolvedAt: null },
     orderBy: { createdAt: "desc" },

@@ -13,6 +13,7 @@ const SELECT = {
   status: true,
   bookingConfirmed: true,
   wpBookingId: true,
+  webHold: { select: { wpOrderId: true } },
   language: true,
   startAt: true,
   endAt: true,
