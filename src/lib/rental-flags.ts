@@ -39,8 +39,9 @@ export function computeRentalFlags(rental: RentalFlagsInput): RentalFlags {
   const canEditReturn = rental.status === "reserved" || rental.status === "active";
   // Extender con cargo (ver `extendRental`): a diferencia de canEditReturn,
   // suma un cargo al contrato además de corregir la fecha — es el caso real
-  // ("el cliente avisa y confirmamos si puede extender").
-  const canExtendRental = rental.status === "active";
+  // ("el cliente avisa y confirmamos si puede extender"). También antes de la
+  // entrega (v243): el cliente lo pide al retirar.
+  const canExtendRental = rental.status === "reserved" || rental.status === "active";
 
   return {
     canStartHandover,

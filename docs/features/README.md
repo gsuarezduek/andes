@@ -279,3 +279,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v240 — WhatsApp: responder citando un mensaje, y ver lo que cita el cliente | [whatsapp](whatsapp.md) |
 | v241 — Chats de proveedores y asociados internos solos, por el teléfono de su cuenta en Caja | [whatsapp](whatsapp.md) |
 | v242 — Reserva manual en la web: la orden va debajo del nombre, sin cartel | [sync-vikrentcar](sync-vikrentcar.md) |
+| v243 — Extender alquiler también antes de la entrega, con aviso si el auto está ocupado | [entrega-devolucion](entrega-devolucion.md) |

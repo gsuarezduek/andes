@@ -14,7 +14,8 @@ import { resendActaEmail } from "@/app/(app)/rentals/[id]/acta-actions";
 
 /**
  * Botón-ícono en el header de la reserva para registrar que el cliente
- * extendió el alquiler (típico al momento de devolver). A diferencia de
+ * extendió el alquiler (típico al momento de devolver, o al retirar: también
+ * antes de la entrega, v243). A diferencia de
  * "Editar devolución" (sin cargo), esto suma el importe al contrato — el
  * saldo/semáforo de pago dejan de mostrar "pagado" apenas se confirma, sin
  * depender de una nota.
@@ -43,6 +44,8 @@ export function ExtendRentalButton({
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   const [done, setDone] = useState(false);
+  // Auto ocupado en los días que se suman (v243): aviso; «Extender igual» reenvía la clave.
+  const [overlap, setOverlap] = useState<{ message: string; key: string } | null>(null);
   const [resendPending, startResend] = useTransition();
   const [resendResult, setResendResult] = useState<{ ok: boolean; error?: string } | null>(null);
   const router = useRouter();
@@ -68,6 +71,7 @@ export function ExtendRentalButton({
     setNote("");
     setError(undefined);
     setDone(false);
+    setOverlap(null);
     setResendResult(null);
     setOpen(true);
   }
@@ -76,7 +80,16 @@ export function ExtendRentalButton({
     if (!newEndAt || !amountValid || extraDays <= 0) return;
     setError(undefined);
     start(async () => {
-      const res = await extendRental(rentalId, { newEndAt, amount: parsedAmount, note: note.trim() || undefined });
+      const res = await extendRental(rentalId, {
+        newEndAt,
+        amount: parsedAmount,
+        note: note.trim() || undefined,
+        confirmOverlapFor: overlap?.key,
+      });
+      if (res.overlap) {
+        setOverlap(res.overlap);
+        return;
+      }
       if (res.error) {
         setError(res.error);
         return;
@@ -151,7 +164,10 @@ export function ExtendRentalButton({
               label="Nueva fecha y hora de devolución"
               type="datetime-local"
               value={newEndAt}
-              onChange={(e) => setNewEndAt(e.target.value)}
+              onChange={(e) => {
+                setNewEndAt(e.target.value);
+                setOverlap(null);
+              }}
             />
             {newEndAt && extraDays <= 0 && (
               <p className="text-xs font-medium text-red-600">Tiene que ser posterior a la fecha actual de devolución.</p>
@@ -183,13 +199,18 @@ export function ExtendRentalButton({
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
+            {overlap && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
+                {overlap.message}
+              </div>
+            )}
             {error && <p className="text-sm text-red-600">{error}</p>}
             <div className="mt-1 flex gap-2">
               <Button type="button" variant="secondary" className="flex-1" onClick={() => setOpen(false)}>
                 Cancelar
               </Button>
               <Button type="button" className="flex-1" disabled={pending || extraDays <= 0 || !amountValid} onClick={confirm}>
-                {pending ? "Guardando…" : "Confirmar extensión"}
+                {pending ? "Guardando…" : overlap ? "Extender igual" : "Confirmar extensión"}
               </Button>
             </div>
           </div>

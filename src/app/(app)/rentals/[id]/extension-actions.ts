@@ -9,34 +9,49 @@ import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { addToContractTotal, type ContractPricing } from "@/lib/contract";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
-import { extensionExtraDays } from "@/lib/rental-extension";
+import { extendedContract, extensionExtraDays } from "@/lib/rental-extension";
+import { findOverlappingRental, overlapWarning } from "@/lib/rental-overlap";
 
 const extendSchema = z.object({
   newEndAt: z.string().min(1, "La fecha de devolución es obligatoria"),
   amount: z.number().min(0, "El importe no puede ser negativo"),
   note: z.string().optional(),
+  /** Clave del choque que el empleado ya vio y aceptó (auto + nueva devolución). */
+  confirmOverlapFor: z.string().optional(),
 });
 
+export type ExtendRentalResult = {
+  error?: string;
+  /** El auto está ocupado en los días que se suman: se puede extender igual reenviando esta clave. */
+  overlap?: { message: string; key: string };
+};
+
+const num = (v: { toString(): string } | null) => (v != null ? Number(v) : null);
+
 /**
- * Registra la extensión de un alquiler ya entregado: el cliente pide más días
- * (típico al momento de devolver). A diferencia de "Modificar hora/lugar"
+ * Registra la extensión de un alquiler: el cliente pide más días, con el auto
+ * entregado (típico al momento de devolver) o antes de entregarlo (v243: avisa
+ * al retirar). A diferencia de "Modificar hora/lugar"
  * (`updateRentalSchedule`, sin cargo, solo corrige el dato), esto suma el
  * cargo al contrato de una — el saldo/semáforo de pago lo reflejan de
  * inmediato, sin depender de una nota que se puede olvidar.
  * Disponible para cualquier origen: si la reserva viene de VikRentCar, a
  * partir de acá el sync deja de pisar la fecha de devolución (`datesEditedAt`,
  * mismo patrón que `clientEditedAt`).
+ *
+ * Si el auto está ocupado en los días que se suman (otra reserva, un bloqueo o
+ * una pre-reserva del bot), avisa y deja seguir: decisión del dueño (v243).
  */
-export async function extendRental(rentalId: string, input: unknown): Promise<{ error?: string }> {
+export async function extendRental(rentalId: string, input: unknown): Promise<ExtendRentalResult> {
   const user = await requireUser();
   const parsed = extendSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
-  const { amount, note } = parsed.data;
+  const { amount, note, confirmOverlapFor } = parsed.data;
 
   const rental = await prisma.rental.findUnique({ where: { id: rentalId } });
   if (!rental) return { error: "El alquiler no existe." };
-  if (rental.status !== "active") {
-    return { error: "Solo se puede extender un alquiler activo (ya entregado)." };
+  if (rental.status !== "active" && rental.status !== "reserved") {
+    return { error: "Solo se puede extender una reserva confirmada o un alquiler en curso." };
   }
 
   const newEndAt = mendozaWallTimeToUtc(parsed.data.newEndAt);
@@ -44,9 +59,41 @@ export async function extendRental(rentalId: string, input: unknown): Promise<{ 
     return { error: "La nueva fecha de devolución tiene que ser posterior a la actual." };
   }
 
+  const pricing = (rental.pricing ?? {}) as ContractPricing;
+  const booking = {
+    total: num(rental.bookingTotal),
+    pricePerDay: num(rental.bookingPricePerDay),
+    days: rental.bookingDays,
+  };
+  // Sin total de base: con el auto entregado se mantiene lo de siempre (el
+  // cargo pasa a ser el total); antes de entregar, mejor no inventar uno.
+  const nextPricing =
+    extendedContract(pricing, booking, amount) ??
+    (rental.status === "active" ? addToContractTotal(pricing, amount) : null);
+  if (!nextPricing) {
+    return {
+      error:
+        "Esta reserva todavía no tiene precio. Cargalo en «Editar precio y extras», o cambiá solo la fecha en «Modificar hora/lugar».",
+    };
+  }
+
+  // Auto ocupado en los días que se suman: aviso, con opción de seguir.
+  if (rental.vehicleId) {
+    const key = `${rental.vehicleId}|${newEndAt.toISOString()}`;
+    if (confirmOverlapFor !== key) {
+      const clash = await findOverlappingRental(rental.vehicleId, rental.endAt, newEndAt, rental.id);
+      if (clash) {
+        const after =
+          rental.status === "reserved"
+            ? " Si extendés igual, en la entrega vas a tener que elegir otro auto, o mover la otra reserva."
+            : " Si extendés igual, acordate de mover la otra reserva a otro auto.";
+        return { overlap: { message: overlapWarning(clash) + after, key } };
+      }
+    }
+  }
+
   const extraDays = extensionExtraDays(rental.endAt, newEndAt);
   const name = displayName(user);
-  const nextPricing = addToContractTotal((rental.pricing ?? {}) as ContractPricing, amount);
 
   await prisma.$transaction(async (tx) => {
     await tx.rental.update({

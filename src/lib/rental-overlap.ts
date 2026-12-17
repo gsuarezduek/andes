@@ -106,3 +106,17 @@ export function overlapErrorMessage(clash: OverlapClash) {
   }
   return `Ese vehículo${which} ya tiene una reserva de ${clash.clientName} entre el ${formatDateTime(clash.startAt)} y el ${formatDateTime(clash.endAt)}. Elegí otro vehículo o ajustá las fechas.`;
 }
+
+/**
+ * Aviso (no error) de un choque al extender un alquiler (v243): qué ocupa el
+ * auto, sin las instrucciones de elegir otro vehículo de `overlapErrorMessage`.
+ */
+export function overlapWarning(clash: OverlapClash) {
+  if (clash.blockReason != null) {
+    return `El auto está bloqueado ${formatBlockRange(clash.startAt, clash.endAt)} (${clash.blockReason}).`;
+  }
+  if (clash.holdUntil) {
+    return `El auto tiene una pre-reserva pendiente de pago (link del bot a ${clash.clientName}) entre el ${formatDateTime(clash.startAt)} y el ${formatDateTime(clash.endAt)}.`;
+  }
+  return `El auto ya tiene una reserva de ${clash.clientName} entre el ${formatDateTime(clash.startAt)} y el ${formatDateTime(clash.endAt)}.`;
+}

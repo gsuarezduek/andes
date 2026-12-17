@@ -70,10 +70,12 @@ describe("computeRentalFlags — editar hora/lugar de retiro/devolución", () =>
 });
 
 describe("computeRentalFlags — extender alquiler", () => {
-  it("solo se puede extender una reserva activa, sin importar el origen", () => {
+  it("se puede extender una reserva confirmada o activa, sin importar el origen", () => {
     expect(computeRentalFlags(rental("active", { origin: "manual" })).canExtendRental).toBe(true);
     expect(computeRentalFlags(rental("active", { origin: "vikrentcar" })).canExtendRental).toBe(true);
-    for (const status of ["reserved", "finished", "cancelled", "out_of_service"] as const) {
+    // v243: también antes de la entrega (el cliente lo pide al retirar).
+    expect(computeRentalFlags(rental("reserved", { origin: "vikrentcar" })).canExtendRental).toBe(true);
+    for (const status of ["finished", "cancelled", "out_of_service"] as const) {
       expect(computeRentalFlags(rental(status)).canExtendRental).toBe(false);
     }
   });

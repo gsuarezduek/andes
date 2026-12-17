@@ -335,7 +335,10 @@ export default async function RentalDetailPage({
             <ExtendRentalButton
               rentalId={rental.id}
               currentEndAt={rental.endAt}
-              dailyRate={(rental.pricing as ContractPricing | null)?.dailyRate ?? null}
+              dailyRate={
+                (rental.pricing as ContractPricing | null)?.dailyRate ??
+                (rental.bookingPricePerDay != null ? Number(rental.bookingPricePerDay) : null)
+              }
               handoverInspectionId={rental.inspections.find((i) => i.type === "handover")?.id}
             />
           )}
