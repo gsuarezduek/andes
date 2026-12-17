@@ -21,8 +21,9 @@ import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Bot de WhatsApp — Andes" };
 
-export default async function WhatsAppBotSettingsPage() {
+export default async function WhatsAppBotSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await requireAdmin();
+  const { tab } = await searchParams;
 
   const [config, documents, escalations, inactiveCount, templateContext] = await Promise.all([
     prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} }),
@@ -56,6 +57,7 @@ export default async function WhatsAppBotSettingsPage() {
       </div>
 
       <BotSettingsTabs
+        initialTab={tab}
         personality={
           <PersonalityForm
             enabled={config.enabled}

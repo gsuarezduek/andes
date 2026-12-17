@@ -129,3 +129,12 @@ Pedido del dueño (primera tanda de la propuesta; quedan para después los estad
 - Filas más compactas con ícono (`components/settings/settings-icon.tsx`) y descripción de una línea. Renombres: «Contrato» → «Contrato de alquiler», «WhatsApp» → «Cuenta de WhatsApp».
 - **«‹ Configuración» arriba del título** en todas las pantallas (`SettingsBackLink`; Limpiar archivos vuelve a Nube) y se sacaron los botones «Volver» (los de abajo, los de arriba a la derecha y los de la fila de Guardar de contratos y correos).
 - Verificado: tsc, lint, tests (+2 en `settings-catalog.test.ts`), Playwright a 375px y 1280px (sin desborde ni errores; links de volver probados). Sin migración.
+- **Desplegado** en Railway el 17/12/2026.
+
+## v235 — Configuración: estado de cada pantalla y avisos de lo que falta configurar
+
+Pedido del dueño (segunda tanda; queda el modo de dos paneles en computadora).
+- **Estado a la derecha de cada fila**: ítems del checklist, medios de pago activos, categorías, versión de cada contrato («Texto original» si nunca se cambió), correos «Listos», WhatsApp «Conectada», bot «Encendido · modelo» / «Apagado», usuarios activos, tokens activos, costo de IA del mes y espacio en R2 (o tamaño de la base si no hay R2). En ámbar con ⚠ si algo falta.
+- **Recuadro «Falta configurar»** arriba, solo si hay algo, con link a la pantalla. Decisión: solo cuenta lo que hace que algo no funcione: sin `RESEND_API_KEY`, sin remitente, sin `ADMIN_EMAIL`, WhatsApp sin conectar o sin secreto del webhook, sin `ANTHROPIC_API_KEY`, cuentas propias activas (sin efectivo ni Bitcoin) sin CBU/alias (no se compara el destinatario de los comprobantes) y bot sin % de seña. El de la seña abre el bot en la pestaña Etiquetas (`?tab=`, nuevo en `BotSettingsTabs`).
+- Lógica pura y testeada en `buildSettingsOverview` (`src/lib/settings-overview.ts`); consultas en `getSettingsOverview` (`settings-overview-server.ts`), cada una por separado: si una falla, esa fila queda sin estado y no inventa un aviso. El tamaño de R2 se cachea una hora (`unstable_cache`).
+- Verificado: tsc, lint, tests (+6 en `settings-overview.test.ts`), Playwright a 375px y 1280px contra la base local (sin desborde ni errores, link a Etiquetas probado; usuario de prueba borrado). Sin migración.

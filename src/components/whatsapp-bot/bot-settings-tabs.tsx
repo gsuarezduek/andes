@@ -15,6 +15,7 @@ export function BotSettingsTabs({
   documents,
   quality,
   playground,
+  initialTab,
 }: {
   personality: ReactNode;
   policies: ReactNode;
@@ -26,8 +27,10 @@ export function BotSettingsTabs({
   documents: ReactNode;
   quality: ReactNode;
   playground: ReactNode;
+  /** Pestaña a abrir por nombre (`?tab=Etiquetas`, desde los avisos de Configuración, v235). */
+  initialTab?: string;
 }) {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() => Math.max(0, SECTIONS.indexOf(initialTab ?? "")));
   const panels = [personality, policies, security, states, inbox, examples, documents, quality, playground];
 
   return (

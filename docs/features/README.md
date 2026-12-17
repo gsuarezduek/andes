@@ -271,3 +271,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v232 — Calendario en los campos de fecha (`DateField`): ícono que abre el selector del sistema, sigue tipeable | [tareas-equipo](tareas-equipo.md) |
 | v233 — Configuración → Consumo de IA: tokens y costo estimado por mes y por herramienta (bot, analizador de precios…) | [plataforma](plataforma.md) |
 | v234 — Configuración reordenada en secciones, con íconos, Bot visible y «‹ Configuración» arriba en cada pantalla | [plataforma](plataforma.md) |
+| v235 — Configuración: estado de cada pantalla y recuadro «Falta configurar» con lo que no anda | [plataforma](plataforma.md) |
