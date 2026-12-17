@@ -63,6 +63,13 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
   });
   messages.reverse(); // orden cronológico
 
+  // v238: si lo último ya es nuestro, alguien contestó mientras este turno
+  // esperaba (la lectura de un adjunto tarda, otro mensaje del cliente ya
+  // tuvo respuesta, una persona escribió): no hay nada que contestar. Además,
+  // una charla que termina en un turno nuestro la rechazan los modelos nuevos
+  // ("does not support assistant message prefill").
+  if (messages.at(-1)?.direction !== "in") return;
+
   const lastClientText = messages.filter((m) => m.direction === "in").at(-1)?.body ?? "";
   const escalationWords = config.escalationWords as string[];
   const preMatch = findMatch(lastClientText, escalationWords);
@@ -78,13 +85,15 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
   // Un comprobante solo (v179): el texto aprobado, sin pasar por el modelo.
   const lastOut = messages.map((m) => m.direction).lastIndexOf("out");
   const receiptReply = directReceiptReply(messages.slice(lastOut + 1), { escalationWords, now: new Date() });
-  if (receiptReply) {
+  if (receiptReply?.trim()) {
     await sendBotTextMessage(conversationId, receiptReply);
     return;
   }
 
   const transcript = toTranscript(messages);
   if (transcript.length === 0) return;
+  // La API espera que la charla empiece con un turno del cliente (mismo arreglo que draft.ts).
+  if (transcript[0].role === "assistant") transcript.unshift({ role: "user", content: "[La charla la iniciamos nosotros.]" });
 
   const input = await buildReplyInput(config, conversation, transcript, { bookingLinks: true });
 
@@ -107,6 +116,11 @@ export async function maybeRespondWithBot(conversationId: string): Promise<void>
     return;
   }
 
+  // v238: una respuesta vacía no se manda (Chakra la rechaza con "text.body is required").
+  if (!result.reply?.trim()) {
+    console.warn(`whatsapp bot: respuesta vacía en ${conversationId}, no se manda nada`);
+    return;
+  }
   await sendBotTextMessage(conversationId, result.reply);
 
   // Reglas automáticas de etiquetas (v175). Solo prenden: nunca retroceden el

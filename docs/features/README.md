@@ -274,3 +274,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v235 — Configuración: estado de cada pantalla y recuadro «Falta configurar» con lo que no anda | [plataforma](plataforma.md) |
 | v236 — Configuración en dos paneles en computadora: menú fijo a la izquierda en cada pantalla | [plataforma](plataforma.md) |
 | v237 — Estados de entrega de WhatsApp en el chat (fallido con el motivo de Meta) y comprobante por un link propio de 30 días | [whatsapp](whatsapp.md) |
+| v238 — El bot no contestaba si la charla terminaba en un mensaje nuestro; no manda respuestas vacías | [whatsapp](whatsapp.md) |
