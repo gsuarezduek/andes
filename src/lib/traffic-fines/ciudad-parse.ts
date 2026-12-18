@@ -1,4 +1,5 @@
 import { parse, type HTMLElement } from "node-html-parser";
+import { parseAmount } from "@/lib/competitor-prices/quote-input";
 
 /**
  * Lectura de la página de resultados del juzgado de tránsito de Ciudad de
@@ -40,12 +41,13 @@ function clean(text: string): string {
   return text.replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/** "$ 12.345,67" → 12345.67 */
+/**
+ * Monto de un portal o tipeado: "$ 12.345,67" → 12345.67, "60.000" → 60000,
+ * "60,000.00" → 60000, "12345.67" → 12345.67. Un punto seguido de
+ * exactamente 3 dígitos es separador de miles (así se escriben los pesos).
+ */
 export function parseArsAmount(text: string): number | null {
-  const t = text.replace(/[^\d,.-]/g, "");
-  if (!t) return null;
-  const n = Number(t.replace(/\./g, "").replace(",", "."));
-  return Number.isFinite(n) ? n : null;
+  return parseAmount(text.replace(/[^\d,.]/g, ""));
 }
 
 /** "05/11/2026 14:32" | "05/11/2026" | "2026-11-05" → { dateKey, time } */

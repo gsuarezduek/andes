@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { FormError, SelectField, TextareaField } from "@/components/ui/fields";
+import { FormError, SelectField, TextareaField, TextField } from "@/components/ui/fields";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { FINE_STATUSES, FINE_STATUS_LABEL, FINE_STATUS_TONE, type FineStatus } from "@/lib/traffic-fines/status";
 import type { FineItem } from "@/lib/traffic-fines/view";
@@ -52,6 +52,7 @@ export function FineRow({ fine, isAdmin }: { fine: FineItem; isAdmin: boolean })
 function FineDetail({ fine, isAdmin, onClose }: { fine: FineItem; isAdmin: boolean; onClose: () => void }) {
   const [status, setStatus] = useState<FineStatus>(fine.status);
   const [notes, setNotes] = useState(fine.notes ?? "");
+  const [amount, setAmount] = useState(fine.amountInput);
   const [rentalChoice, setRentalChoice] = useState(fine.rental?.id ?? NO_RENTAL);
   const [error, setError] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -65,7 +66,7 @@ function FineDetail({ fine, isAdmin, onClose }: { fine: FineItem; isAdmin: boole
   function save() {
     setError(undefined);
     start(async () => {
-      const res = await updateFine(fine.id, { status, notes });
+      const res = await updateFine(fine.id, { status, notes, amount });
       if ("error" in res) return setError(res.error);
       const chosen = rentalChoice === NO_RENTAL ? null : rentalChoice;
       if (chosen !== (fine.rental?.id ?? null)) {
@@ -103,8 +104,6 @@ function FineDetail({ fine, isAdmin, onClose }: { fine: FineItem; isAdmin: boole
               <dd>{fine.description}</dd>
             </>
           )}
-          <dt className="text-foreground/60">Monto</dt>
-          <dd>{fine.amountLabel ?? "—"}</dd>
           <dt className="text-foreground/60">Cargada</dt>
           <dd>
             {fine.createdLabel}
@@ -150,6 +149,16 @@ function FineDetail({ fine, isAdmin, onClose }: { fine: FineItem; isAdmin: boole
           ))}
         </SelectField>
         {fine.statusChangedLabel && <p className="-mt-2 text-xs text-foreground/50">Último cambio: {fine.statusChangedLabel}</p>}
+        <TextField
+          id={`amount-${fine.id}`}
+          label="Monto"
+          inputMode="decimal"
+          prefix="$"
+          autoComplete="off"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          hint={fine.source === "auto" ? "Lo actualiza la consulta automática cada vez que vuelve a ver el acta." : undefined}
+        />
         <TextareaField id={`notes-${fine.id}`} label="Nota" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} />
 
         <FormError>{error}</FormError>

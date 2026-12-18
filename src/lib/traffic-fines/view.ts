@@ -11,6 +11,8 @@ export type FineItem = {
   place: string | null;
   description: string | null;
   amountLabel: string | null;
+  /** Monto para editar ("60000", "1234.5"), vacío si no tiene. */
+  amountInput: string;
   source: "auto" | "manual";
   status: FineStatus;
   notes: string | null;

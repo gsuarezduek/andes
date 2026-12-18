@@ -21,6 +21,7 @@ export function toFineItem(f: FineView): FineItem {
     place: f.place,
     description: f.description,
     amountLabel: f.amount != null ? formatMoney(Number(f.amount), "ars") : null,
+    amountInput: f.amount != null ? String(Number(f.amount)) : "",
     source: f.source,
     status: f.status,
     notes: f.notes,

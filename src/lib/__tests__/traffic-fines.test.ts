@@ -106,6 +106,14 @@ describe("parseCiudadResults", () => {
 describe("parsers", () => {
   it("amounts and dates", () => {
     expect(parseArsAmount("$ 1.234,56")).toBe(1234.56);
+    // v253: un punto con 3 dígitos es separador de miles.
+    expect(parseArsAmount("60.000")).toBe(60000);
+    expect(parseArsAmount("$ 60.000")).toBe(60000);
+    expect(parseArsAmount("1.234.567")).toBe(1234567);
+    expect(parseArsAmount("60,000.00")).toBe(60000);
+    expect(parseArsAmount("60.000,50")).toBe(60000.5);
+    expect(parseArsAmount("45000.50")).toBe(45000.5);
+    expect(parseArsAmount("60000")).toBe(60000);
     expect(parseArsAmount("")).toBeNull();
     expect(parseFineDate("5/1/26 9:05")).toEqual({ dateKey: "2026-01-05", time: "09:05" });
     expect(parseFineDate("2026-11-05T14:32")).toEqual({ dateKey: "2026-11-05", time: "14:32" });
@@ -143,6 +151,13 @@ describe("parseGuaymallenResults", () => {
     expect(parseGuaymallenDate("2026-11-05T17:30:00.000Z")).toEqual({ dateKey: "2026-11-05", time: "14:30" });
     expect(parseGuaymallenDate("2026-11-05T02:00:00Z")).toEqual({ dateKey: "2026-11-04", time: "23:00" });
     expect(parseGuaymallenDate("05/11/2026 09:15")).toEqual({ dateKey: "2026-11-05", time: "09:15" });
+  });
+  it("reads Guaymallén amounts with a thousands dot", () => {
+    const amountOf = (ImporteTotal: unknown) => parseGuaymallenResults({ success: true, data: [{ ...row, ImporteTotal }] }, "AB123CD")[0].amount;
+    expect(amountOf("60.000")).toBe(60000);
+    expect(amountOf("60000.00")).toBe(60000);
+    expect(amountOf(60000)).toBe(60000);
+    expect(amountOf("")).toBeNull();
   });
   it("skips rows of another plate", () => {
     expect(parseGuaymallenResults({ success: true, data: [{ ...row, Dominio: "AB123CE" }] }, "AB123CD")).toEqual([]);

@@ -46,10 +46,8 @@ export function parseGuaymallenDate(value: string): { dateKey: string; time: str
 
 function parseAmount(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  const t = text(value);
-  if (!t) return null;
-  // "12345.67" (como lo lee la página con parseFloat) o "$ 12.345,67".
-  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : parseArsAmount(t);
+  // "60.000" es 60 mil, no 60 (v253); "12345.67" y "$ 12.345,67" también se leen bien.
+  return parseArsAmount(text(value));
 }
 
 export function parseGuaymallenResults(body: GuaymallenResponse, plate: string): ParsedFine[] {

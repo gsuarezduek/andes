@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
@@ -34,7 +35,7 @@ const fineSchema = z.object({
   amount: z
     .string()
     .trim()
-    .refine((v) => v === "" || Number.isFinite(Number(v.replace(",", "."))), "Monto inválido.")
+    .refine((v) => v === "" || parseAmount(v) != null, "Monto inválido.")
     .optional(),
   notes: z.string().trim().max(2000).optional(),
 });
@@ -81,7 +82,7 @@ export async function createFine(formData: FormData): Promise<Result> {
       hasTime,
       place: d.place || null,
       description: d.description || null,
-      amount: d.amount ? Number(d.amount.replace(",", ".")) : null,
+      amount: d.amount ? parseAmount(d.amount) : null,
       notes: d.notes || null,
       source: "manual",
       rentalId,
@@ -93,10 +94,13 @@ export async function createFine(formData: FormData): Promise<Result> {
   return { ok: true };
 }
 
-/** Estado y nota de una multa: cualquier rol. */
-export async function updateFine(id: string, input: { status: string; notes: string }): Promise<Result> {
+/** Estado, monto y nota de una multa: cualquier rol. */
+export async function updateFine(id: string, input: { status: string; notes: string; amount: string }): Promise<Result> {
   const user = await requireUser();
   if (!isFineStatus(input.status)) return { error: "Estado inválido." };
+  const amountText = input.amount.trim();
+  const amount = amountText ? parseAmount(amountText) : null;
+  if (amountText && amount == null) return { error: "Monto inválido." };
   const fine = await prisma.trafficFine.findUnique({ where: { id }, select: { status: true } });
   if (!fine) return { error: "La multa no existe." };
   const statusChanged = fine.status !== input.status;
@@ -105,6 +109,7 @@ export async function updateFine(id: string, input: { status: string; notes: str
     data: {
       status: input.status,
       notes: input.notes.trim().slice(0, 2000) || null,
+      amount,
       ...(statusChanged ? { statusChangedAt: new Date(), statusChangedByName: displayName(user) } : {}),
     },
   });
