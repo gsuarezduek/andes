@@ -8,9 +8,9 @@ import { requireAdmin, requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { formatDateInput } from "@/lib/datetime";
 import { isDateKey, keyToDate } from "@/lib/rooms/dates";
-import { isFineJurisdiction, MONTHLY_JURISDICTIONS } from "@/lib/traffic-fines/jurisdictions";
+import { isAutoJurisdiction, isFineJurisdiction, MONTHLY_JURISDICTIONS } from "@/lib/traffic-fines/jurisdictions";
 import { isFineStatus, monthKeyOf } from "@/lib/traffic-fines/status";
-import { claimCiudadCheck, matchRentalForFine, occurredAtFrom, runCiudadCheck } from "@/lib/traffic-fines/server";
+import { claimAutoCheck, matchRentalForFine, occurredAtFrom, runClaimedAutoCheck } from "@/lib/traffic-fines/server";
 
 type Result = { error: string } | { ok: true };
 
@@ -175,25 +175,17 @@ export async function unmarkJurisdictionChecked(jurisdiction: string): Promise<R
 }
 
 /**
- * «Consultar ahora» la consulta automática de Ciudad: solo admin. Reserva la
- * corrida con candado y la ejecuta después de responder (`after`); el avance
- * se ve por `/api/fines/check-status`.
+ * «Consultar ahora» una consulta automática (Ciudad, Guaymallén): solo admin.
+ * Reserva la corrida con candado y la ejecuta después de responder
+ * (`after`); el avance se ve por `/api/fines/check-status`.
  */
-export async function runCiudadCheckNow(): Promise<Result> {
+export async function runAutoCheckNow(jurisdiction: string): Promise<Result> {
   const user = await requireAdmin();
+  if (!isAutoJurisdiction(jurisdiction)) return { error: "Esa jurisdicción no se consulta sola." };
   const monthKey = monthKeyOf(formatDateInput(new Date()));
-  const checkId = await claimCiudadCheck(monthKey, { id: user.id, name: displayName(user) }, { force: true });
+  const checkId = await claimAutoCheck(jurisdiction, monthKey, { id: user.id, name: displayName(user) }, { force: true });
   if (!checkId) return { error: "Ya hay una consulta en curso." };
-  after(async () => {
-    try {
-      await runCiudadCheck(checkId);
-    } catch (e) {
-      await prisma.trafficFineCheck.update({
-        where: { id: checkId },
-        data: { state: "error", error: e instanceof Error ? e.message : String(e), finishedAt: new Date() },
-      });
-    }
-  });
+  after(() => runClaimedAutoCheck(checkId, jurisdiction));
   revalidate();
   return { ok: true };
 }

@@ -288,3 +288,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v249 — Presupuesto: total con traslado al lado del campo y descuento | [calendario](calendario.md) |
 | v250 — Buscador de la bandeja en todos los chats, sin tildes y con índice | [whatsapp](whatsapp.md) |
 | v251 — Multas de tránsito: revisión mensual, Ciudad automática, cruce con la reserva y alerta en el Home | [vehiculos](vehiculos.md) |
+| v252 — Multas: Guaymallén también se consulta sola | [vehiculos](vehiculos.md) |

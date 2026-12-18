@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { normalizePlate, splitPlate } from "@/lib/traffic-fines/plate";
 import { fineWindow, matchFine, middayOf, rentalPeriod, type FineRentalCandidate } from "@/lib/traffic-fines/match";
 import { CiudadFormatError, parseArsAmount, parseCiudadResults, parseFineDate } from "@/lib/traffic-fines/ciudad-parse";
-import { MONTHLY_JURISDICTIONS, isFineJurisdiction, jurisdictionLabel } from "@/lib/traffic-fines/jurisdictions";
+import { AUTO_JURISDICTION_KEYS, MONTHLY_JURISDICTIONS, isAutoJurisdiction, isFineJurisdiction, jurisdictionLabel } from "@/lib/traffic-fines/jurisdictions";
+import { GuaymallenFormatError, parseGuaymallenDate, parseGuaymallenResults } from "@/lib/traffic-fines/guaymallen";
 import { monthKeyOf, monthLabel } from "@/lib/traffic-fines/status";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 
@@ -112,7 +113,56 @@ describe("parsers", () => {
   });
 });
 
+describe("parseGuaymallenResults", () => {
+  const row = {
+    NroActa: "690-2026-A",
+    Fecha: "2026-11-05T00:00:00",
+    Dominio: "AB 123 CD",
+    DescripcionActa: "Estacionamiento prohibido",
+    Infraccion: 47,
+    ImporteTotal: "45000.50",
+    Vencimiento: "2026-12-05T00:00:00",
+    CodigoError: "",
+  };
+  it("no fines", () => {
+    expect(parseGuaymallenResults({ success: true, data: [] }, "AB123CD")).toEqual([]);
+  });
+  it("reads an infraction; a midnight time counts as date only", () => {
+    const [f] = parseGuaymallenResults({ success: true, data: [row] }, "AB123CD");
+    expect(f).toMatchObject({
+      actaNumber: "690-2026-A",
+      dateKey: "2026-11-05",
+      time: null,
+      place: null,
+      description: "Estacionamiento prohibido (cód. 47)",
+      amount: 45000.5,
+    });
+    expect(f.raw.Infraccion).toBe("47");
+  });
+  it("converts a UTC timestamp to Mendoza time", () => {
+    expect(parseGuaymallenDate("2026-11-05T17:30:00.000Z")).toEqual({ dateKey: "2026-11-05", time: "14:30" });
+    expect(parseGuaymallenDate("2026-11-05T02:00:00Z")).toEqual({ dateKey: "2026-11-04", time: "23:00" });
+    expect(parseGuaymallenDate("05/11/2026 09:15")).toEqual({ dateKey: "2026-11-05", time: "09:15" });
+  });
+  it("skips rows of another plate", () => {
+    expect(parseGuaymallenResults({ success: true, data: [{ ...row, Dominio: "AB123CE" }] }, "AB123CD")).toEqual([]);
+  });
+  it("never reads an unreadable answer as «no fines»", () => {
+    expect(() => parseGuaymallenResults({ success: true, data: [{ ...row, NroActa: "" }] }, "AB123CD")).toThrow(GuaymallenFormatError);
+    expect(() => parseGuaymallenResults({ success: true, data: { x: 1 } }, "AB123CD")).toThrow(GuaymallenFormatError);
+    expect(() => parseGuaymallenResults({ success: false, error: "Servicio no disponible" }, "AB123CD")).toThrow(/Servicio no disponible/);
+  });
+});
+
 describe("jurisdictions and months", () => {
+  it("automatic jurisdictions are monthly and marked auto", () => {
+    for (const key of AUTO_JURISDICTION_KEYS) {
+      expect(MONTHLY_JURISDICTIONS.find((j) => j.key === key)?.mode).toBe("auto");
+    }
+    expect(MONTHLY_JURISDICTIONS.filter((j) => j.mode === "auto").map((j) => j.key).sort()).toEqual([...AUTO_JURISDICTION_KEYS].sort());
+    expect(isAutoJurisdiction("guaymallen")).toBe(true);
+    expect(isAutoJurisdiction("provincia")).toBe(false);
+  });
   it("monthly review excludes «Otra»", () => {
     expect(MONTHLY_JURISDICTIONS.map((j) => j.key)).not.toContain("otra");
     expect(isFineJurisdiction("otra")).toBe(true);

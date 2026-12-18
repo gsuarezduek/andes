@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/fields";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "@/components/ui/icons";
 import type { FineCheckMode } from "@/lib/traffic-fines/jurisdictions";
-import { markJurisdictionChecked, runCiudadCheckNow, unmarkJurisdictionChecked } from "@/app/(app)/fines/actions";
+import { markJurisdictionChecked, runAutoCheckNow, unmarkJurisdictionChecked } from "@/app/(app)/fines/actions";
 
 export type ReviewRowView = {
   key: string;
@@ -28,10 +28,11 @@ export type ReviewRowView = {
 const POLL_MS = 5000;
 
 /**
- * Revisión del mes: una fila por jurisdicción. Ciudad se consulta sola; las
- * demás las marca un empleado con «Revisado» después de mirar el portal o
- * preguntar por WhatsApp. Mientras la consulta de Ciudad corre, se pollea
- * `/api/fines/check-status` y se refresca la página al terminar.
+ * Revisión del mes: una fila por jurisdicción. Ciudad y Guaymallén se
+ * consultan solas; las demás las marca un empleado con «Revisado» después de
+ * mirar el portal o preguntar por WhatsApp. Mientras una consulta automática
+ * corre, se pollea `/api/fines/check-status` y se refresca la página al
+ * terminar.
  */
 export function MonthlyReview({
   monthLabel,
@@ -53,8 +54,8 @@ export function MonthlyReview({
     const timer = setInterval(async () => {
       try {
         const res = await fetch("/api/fines/check-status", { cache: "no-store" });
-        const data = (await res.json()) as { check: { state: string } | null };
-        if (data.check?.state !== "running") router.refresh();
+        const data = (await res.json()) as { running?: boolean };
+        if (!data.running) router.refresh();
       } catch {
         // Sin señal: se reintenta en el próximo intervalo.
       }
@@ -105,7 +106,7 @@ function ReviewRow({ row, isAdmin }: { row: ReviewRowView; isAdmin: boolean }) {
   function runNow() {
     setError(undefined);
     start(async () => {
-      const res = await runCiudadCheckNow();
+      const res = await runAutoCheckNow(row.key);
       if ("error" in res) setError(res.error);
     });
   }

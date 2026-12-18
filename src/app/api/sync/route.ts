@@ -73,8 +73,9 @@ export async function POST(req: NextRequest) {
     // Cierre automático de los chats sin mensajes en 30 días, solo si se prendió en "Bandeja".
     await autoCloseInactiveConversations().catch((err) => console.error("whatsapp close inactive failed", err));
   });
-  // Consulta mensual de multas en Ciudad de Mendoza (v251): una vez por mes,
-  // desde las 07:00 del día 1. Con candado y vencimiento (TrafficFineCheck).
+  // Consulta mensual de multas en Ciudad de Mendoza (v251) y Guaymallén
+  // (v252): una vez por mes, desde las 07:00 del día 1. Con candado y
+  // vencimiento (TrafficFineCheck).
   after(async () => {
     await maybeRunMonthlyFineCheck().catch((err) => console.error("traffic fines monthly check failed", err));
   });

@@ -6,9 +6,10 @@ import { keyToDate } from "@/lib/rooms/dates";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import { queryCiudadByPlate } from "@/lib/traffic-fines/ciudad";
 import type { ParsedFine } from "@/lib/traffic-fines/ciudad-parse";
-import { MONTHLY_JURISDICTIONS } from "@/lib/traffic-fines/jurisdictions";
+import { queryGuaymallenByPlate } from "@/lib/traffic-fines/guaymallen";
+import { AUTO_JURISDICTION_KEYS, MONTHLY_JURISDICTIONS, jurisdictionLabel, type AutoJurisdictionKey } from "@/lib/traffic-fines/jurisdictions";
 import { matchFine, middayOf, type FineRentalCandidate } from "@/lib/traffic-fines/match";
-import { splitPlate } from "@/lib/traffic-fines/plate";
+import { splitPlate, type PlateParts } from "@/lib/traffic-fines/plate";
 import { monthKeyOf } from "@/lib/traffic-fines/status";
 
 /** Nombre congelado de lo que carga la consulta automática. */
@@ -22,6 +23,11 @@ const ERROR_RETRY_MS = 24 * 60 * 60 * 1000;
 const MONTHLY_RUN_HOUR = "07:00";
 /** Pausa entre patentes, para no cargar el portal del municipio. */
 const PAUSE_BETWEEN_PLATES_MS = 1500;
+/** Cómo se consulta una patente en cada jurisdicción automática. */
+const AUTO_QUERIES: Record<AutoJurisdictionKey, (v: { plate: string; parts: PlateParts }) => Promise<ParsedFine[]>> = {
+  ciudad: (v) => queryCiudadByPlate(v.parts),
+  guaymallen: (v) => queryGuaymallenByPlate(v.plate),
+};
 /** Margen alrededor de la multa para traer reservas candidatas (una devolución tardía cae igual). */
 const CANDIDATE_MARGIN_MS = 20 * 24 * 60 * 60 * 1000;
 
@@ -132,11 +138,12 @@ async function platesToCheck() {
 }
 
 /**
- * Reserva la consulta automática del mes (fila `running`). Devuelve el id de
+ * Reserva la consulta automática del mes de una jurisdicción (fila `running`). Devuelve el id de
  * la fila, o null si ya hay una hecha, en curso o con error reciente (salvo
  * `force`, que solo pisa una hecha o con error, nunca una en curso).
  */
-export async function claimCiudadCheck(
+export async function claimAutoCheck(
+  jurisdiction: AutoJurisdictionKey,
   monthKey: string,
   actor: { id: string | null; name: string },
   opts: { force?: boolean; now?: Date } = {},
@@ -145,7 +152,7 @@ export async function claimCiudadCheck(
   const month = keyToDate(monthKey);
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${74_251_001})`;
-    const row = await tx.trafficFineCheck.findUnique({ where: { month_jurisdiction: { month, jurisdiction: "ciudad" } } });
+    const row = await tx.trafficFineCheck.findUnique({ where: { month_jurisdiction: { month, jurisdiction } } });
     const data = {
       source: "auto" as const,
       state: "running",
@@ -157,7 +164,7 @@ export async function claimCiudadCheck(
       startedAt: now,
       finishedAt: null,
     };
-    if (!row) return (await tx.trafficFineCheck.create({ data: { month, jurisdiction: "ciudad", ...data } })).id;
+    if (!row) return (await tx.trafficFineCheck.create({ data: { month, jurisdiction, ...data } })).id;
     const stillRunning = row.state === "running" && now.getTime() - row.startedAt.getTime() < RUNNING_TTL_MS;
     if (stillRunning) return null;
     const retryableError = row.state === "error" && now.getTime() - (row.finishedAt ?? row.startedAt).getTime() >= ERROR_RETRY_MS;
@@ -168,17 +175,18 @@ export async function claimCiudadCheck(
   });
 }
 
-/** Corre la consulta de Ciudad para toda la flota y cierra la fila reservada. */
-export async function runCiudadCheck(checkId: string, now = new Date()): Promise<void> {
+/** Corre la consulta de una jurisdicción para toda la flota y cierra la fila reservada. */
+export async function runAutoCheck(checkId: string, jurisdiction: AutoJurisdictionKey, now = new Date()): Promise<void> {
+  const query = AUTO_QUERIES[jurisdiction];
   const vehicles = await platesToCheck();
   let found = 0;
   const failed: string[] = [];
   for (const [i, v] of vehicles.entries()) {
     if (i > 0) await new Promise((r) => setTimeout(r, PAUSE_BETWEEN_PLATES_MS));
     try {
-      const fines = await queryCiudadByPlate(v.parts!);
+      const fines = await query({ plate: v.plate, parts: v.parts! });
       for (const f of fines) {
-        if (await saveAutoFine(v.id, "ciudad", f, now)) found++;
+        if (await saveAutoFine(v.id, jurisdiction, f, now)) found++;
       }
     } catch (e) {
       failed.push(`${v.plate}: ${e instanceof Error ? e.message : String(e)}`);
@@ -202,25 +210,39 @@ export async function runCiudadCheck(checkId: string, now = new Date()): Promise
   });
 }
 
-/**
- * Consulta mensual automática (la llama el cron de `/api/sync`): desde las
- * 07:00 del día que sea, si este mes todavía no se hizo (o falló hace más de
- * un día). Devuelve si arrancó una corrida.
- */
-export async function maybeRunMonthlyFineCheck(now = new Date()): Promise<boolean> {
-  if (formatTime(now) < MONTHLY_RUN_HOUR) return false;
-  const monthKey = monthKeyOf(formatDateInput(now));
-  const checkId = await claimCiudadCheck(monthKey, { id: null, name: FINE_AUTO_AUTHOR }, { now });
-  if (!checkId) return false;
+/** Corre una consulta ya reservada; si explota, deja la fila en error (no queda "en curso"). */
+export async function runClaimedAutoCheck(checkId: string, jurisdiction: AutoJurisdictionKey, now = new Date()): Promise<void> {
   try {
-    await runCiudadCheck(checkId, now);
+    await runAutoCheck(checkId, jurisdiction, now);
   } catch (e) {
     await prisma.trafficFineCheck.update({
       where: { id: checkId },
-      data: { state: "error", error: e instanceof Error ? e.message : String(e), finishedAt: new Date() },
+      data: {
+        state: "error",
+        error: `${jurisdictionLabel(jurisdiction)}: ${e instanceof Error ? e.message : String(e)}`,
+        finishedAt: new Date(),
+      },
     });
   }
-  return true;
+}
+
+/**
+ * Consulta mensual automática (la llama el cron de `/api/sync`): desde las
+ * 07:00 del día que sea, cada jurisdicción automática que este mes todavía
+ * no se hizo (o falló hace más de un día), una después de la otra. Devuelve
+ * cuántas corrió.
+ */
+export async function maybeRunMonthlyFineCheck(now = new Date()): Promise<number> {
+  if (formatTime(now) < MONTHLY_RUN_HOUR) return 0;
+  const monthKey = monthKeyOf(formatDateInput(now));
+  let ran = 0;
+  for (const jurisdiction of AUTO_JURISDICTION_KEYS) {
+    const checkId = await claimAutoCheck(jurisdiction, monthKey, { id: null, name: FINE_AUTO_AUTHOR }, { now });
+    if (!checkId) continue;
+    await runClaimedAutoCheck(checkId, jurisdiction, now);
+    ran++;
+  }
+  return ran;
 }
 
 // ---------------------------------------------------------------------------

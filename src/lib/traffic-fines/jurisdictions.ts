@@ -1,9 +1,9 @@
 /**
  * Jurisdicciones de multas de tránsito de Mendoza (v251). Relevadas el
- * 2026-12-17: solo Ciudad de Mendoza se consulta sola (formulario sin
- * captcha). Provincia y Godoy Cruz tienen reCAPTCHA: las revisa un empleado
- * una vez por mes desde Vehículos → Multas. Las demás no tienen consulta
- * online conocida (WhatsApp o teléfono del juzgado).
+ * 2026-12-17: Ciudad de Mendoza y Guaymallén (v252) se consultan solas
+ * (consultas públicas sin captcha). Provincia y Godoy Cruz tienen reCAPTCHA:
+ * las revisa un empleado una vez por mes desde Vehículos → Multas. Las demás
+ * no tienen consulta online conocida (WhatsApp o teléfono del juzgado).
  */
 
 export type FineCheckMode = "auto" | "portal" | "contact";
@@ -56,8 +56,9 @@ export const FINE_JURISDICTIONS: FineJurisdiction[] = [
   {
     key: "guaymallen",
     label: "Guaymallén",
-    mode: "contact",
-    hint: "Sin consulta online (el portal viejo de InfoGov ya no atiende). Juzgado de tránsito: (0261) 449-8349.",
+    mode: "auto",
+    url: "https://ventanillaunica.guaymallen.gob.ar/multas",
+    hint: "Se consulta sola el primer día de cada mes, patente por patente (Ventanilla Única del municipio).",
     monthly: true,
   },
   {
@@ -85,6 +86,14 @@ export const FINE_JURISDICTIONS: FineJurisdiction[] = [
 ];
 
 export const MONTHLY_JURISDICTIONS = FINE_JURISDICTIONS.filter((j) => j.monthly);
+
+/** Las que Andes consulta solo (cada una tiene su cliente en `server.ts`). */
+export const AUTO_JURISDICTION_KEYS = ["ciudad", "guaymallen"] as const;
+export type AutoJurisdictionKey = (typeof AUTO_JURISDICTION_KEYS)[number];
+
+export function isAutoJurisdiction(key: string): key is AutoJurisdictionKey {
+  return (AUTO_JURISDICTION_KEYS as readonly string[]).includes(key);
+}
 
 export function jurisdictionLabel(key: string): string {
   return FINE_JURISDICTIONS.find((j) => j.key === key)?.label ?? key;
