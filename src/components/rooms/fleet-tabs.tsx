@@ -4,7 +4,7 @@ import Link from "next/link";
 export function FleetTabs({
   active,
 }: {
-  active: "vehicles" | "thirdParty" | "permits" | "gps" | "rates" | "competitors" | "rooms";
+  active: "vehicles" | "thirdParty" | "permits" | "fines" | "gps" | "rates" | "competitors" | "rooms";
 }) {
   const tab = (href: string, label: string, isActive: boolean) => (
     <Link
@@ -22,6 +22,7 @@ export function FleetTabs({
       {tab("/vehicles", "Vehículos", active === "vehicles")}
       {tab("/third-party-vehicles", "Terceros", active === "thirdParty")}
       {tab("/permits", "Permisos", active === "permits")}
+      {tab("/fines", "Multas", active === "fines")}
       {tab("/gps", "GPS", active === "gps")}
       {tab("/rates", "Tarifas", active === "rates")}
       {tab("/competitor-prices", "Competencia", active === "competitors")}

@@ -17,6 +17,7 @@ import { vikrentcarOrderUrl } from "@/lib/vikrentcar";
 import { ExternalLinkIcon } from "@/components/ui/icons";
 import { StatusBanners } from "@/components/rentals/status-banners";
 import { RentalDetailTabs } from "@/components/rentals/rental-detail-tabs";
+import { FinesSummary } from "@/components/fines/fines-summary";
 import { TeamNotesSection } from "@/components/team-notes-section";
 import { BalanceWriteOff } from "@/components/rentals/balance-write-off";
 import { CashDiscountFix, type CashDiscountAppliedLine, type CashDiscountFixOffer } from "@/components/rentals/cash-discount-fix";
@@ -479,6 +480,8 @@ export default async function RentalDetailPage({
             : null
         }
       />
+
+      <FinesSummary rentalId={rental.id} />
 
       <RentalDetailTabs
         datos={

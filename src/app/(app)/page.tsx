@@ -29,6 +29,10 @@ import { getBuildId } from "@/lib/build-id";
 import { getWhatsAppReminders } from "@/lib/whatsapp/conversations";
 import { SnoozeServiceButton } from "@/components/vehicle/snooze-service-button";
 import { webOrderNumber } from "@/lib/vikrentcar";
+import { getFineAlerts } from "@/lib/traffic-fines/server";
+import { fineWhenLabel } from "@/lib/traffic-fines/present";
+import { jurisdictionLabel } from "@/lib/traffic-fines/jurisdictions";
+import { monthLabel } from "@/lib/traffic-fines/status";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -57,7 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const agendaDay = normalizeAgendaDay(params.day, todayKey);
   const isAdmin = hasAdminAccess(user.role);
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
-  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, cashBalance, lastCashCount, cashAccountHref, cashCountIssues, whatsapp] =
+  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, cashBalance, lastCashCount, cashAccountHref, cashCountIssues, whatsapp, fineAlerts] =
     await Promise.all([
       getDashboardData(),
       getRentalPickerOptions(),
@@ -69,6 +73,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       getCashAccountHref(canSeeFinanceOnly),
       isAdmin ? getUnreviewedCashCountIssues() : Promise.resolve([]),
       getWhatsAppReminders(),
+      getFineAlerts(now),
     ]);
   // Arqueo de efectivo: el resultado (coincidía / diferencia) solo lo ven los admins.
   const lastCashCountView = lastCashCount
@@ -104,7 +109,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     alerts.unpaidFinished.length > 0 ||
     cashCountIssues.length > 0 ||
     whatsapp.today.length > 0 ||
-    whatsapp.dueInquiries > 0;
+    whatsapp.dueInquiries > 0 ||
+    fineAlerts.pending.length > 0 ||
+    fineAlerts.missingReview.length > 0;
 
   return (
     <div className="flex flex-col gap-8">
@@ -159,6 +166,24 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </span>
               </Link>
             ))}
+            {/* Multas nuevas (v251): hasta que alguien les cambie el estado en Vehículos → Multas. */}
+            {fineAlerts.pending.map((f) => (
+              <Link key={f.id} href="/fines" className="flex items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm">
+                <span className="font-medium text-red-700 dark:text-red-400">Multa nueva</span>
+                <span className="text-right text-foreground/70">
+                  {vehicleDisplayName(f.vehicle)} · {fineWhenLabel(f)} · {jurisdictionLabel(f.jurisdiction)} ·{" "}
+                  {f.rental ? f.rental.clientName : "sin reserva"}
+                </span>
+              </Link>
+            ))}
+            {fineAlerts.missingReview.length > 0 && (
+              <Link href="/fines" className="flex items-center justify-between gap-3 rounded-lg border border-foreground/15 px-4 py-3 text-sm">
+                <span className="font-medium">Revisión de multas de {monthLabel(fineAlerts.monthKey)}</span>
+                <span className="text-right text-foreground/70">
+                  faltan {fineAlerts.missingReview.length} de {fineAlerts.reviewTotal}
+                </span>
+              </Link>
+            )}
             {alerts.overdueReturns.map((r) => (
               <Link key={r.id} href={`/rentals/${r.id}`} className="flex items-center justify-between rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm">
                 <span className="font-medium text-red-700 dark:text-red-400">Devolución vencida</span>

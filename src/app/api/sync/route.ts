@@ -9,6 +9,7 @@ import { classifyPending } from "@/lib/whatsapp/classify";
 import { closeWonInquiries, recordMissingWonInquiries } from "@/lib/whatsapp/inquiries";
 import { autoCloseInactiveConversations, syncConfirmedStatuses } from "@/lib/whatsapp/conversations";
 import { linkAccountContacts } from "@/lib/whatsapp/account-contacts";
+import { maybeRunMonthlyFineCheck } from "@/lib/traffic-fines/server";
 
 export const runtime = "nodejs";
 // El sync puede tardar unos segundos; no lo cachees.
@@ -71,6 +72,11 @@ export async function POST(req: NextRequest) {
     await syncConfirmedStatuses().catch((err) => console.error("whatsapp confirmed statuses failed", err));
     // Cierre automático de los chats sin mensajes en 30 días, solo si se prendió en "Bandeja".
     await autoCloseInactiveConversations().catch((err) => console.error("whatsapp close inactive failed", err));
+  });
+  // Consulta mensual de multas en Ciudad de Mendoza (v251): una vez por mes,
+  // desde las 07:00 del día 1. Con candado y vencimiento (TrafficFineCheck).
+  after(async () => {
+    await maybeRunMonthlyFineCheck().catch((err) => console.error("traffic fines monthly check failed", err));
   });
   const status = summary.result === "error" ? 502 : 200;
   return NextResponse.json({ ...summary, rooms, competitorAlerts, checkAlerts }, { status });

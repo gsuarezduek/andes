@@ -30,6 +30,7 @@ const COMMANDS: Command[] = [
   { id: "vehicles", label: "Vehículos", href: "/vehicles", group: "Ir a", keywords: ["autos", "flota", "patente", "service"] },
   { id: "third-party-vehicles", label: "Terceros", href: "/third-party-vehicles", group: "Ir a", keywords: ["vehiculos de terceros", "autos de terceros", "titular"] },
   { id: "permits", label: "Permisos", href: "/permits", group: "Ir a", keywords: ["contrato", "formulario", "arca", "permiso de circulacion"] },
+  { id: "fines", label: "Multas", href: "/fines", group: "Ir a", keywords: ["multa", "multas", "infracción", "infracciones", "fotomulta", "tránsito", "acta", "juzgado"] },
   { id: "rooms", label: "Habitaciones", href: "/rooms", group: "Ir a", keywords: ["airbnb", "booking", "temporario", "hospedaje", "cuarto"] },
   { id: "caja", label: "Caja", href: "/caja", group: "Ir a", keywords: ["plata", "cobros", "pagos", "ingresos", "egresos", "saldos", "garantias", "proveedores", "asociados"] },
   { id: "caja-checks", label: "Cheques diferidos pendientes", href: "/caja/cheques", group: "Ir a", keywords: ["cheque", "cheques", "diferido", "debito", "débito", "banco", "cuotas", "pendientes"], adminOnly: true },

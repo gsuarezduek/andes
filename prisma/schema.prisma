@@ -387,6 +387,8 @@ model User {
   createdPermits                 Permit[]                    @relation("PermitCreator")
   deletedPermits                 Permit[]                    @relation("PermitDeleter")
   permitEdits                    PermitEdit[]                @relation("PermitEditor")
+  createdTrafficFines            TrafficFine[]               @relation("TrafficFineCreator")
+  trafficFineChecks              TrafficFineCheck[]          @relation("TrafficFineChecker")
   competitorCarPrices            CompetitorCarPrice[]        @relation("CompetitorCarPriceCreator")
   competitorStockouts            CompetitorStockout[]        @relation("CompetitorStockoutCreator")
   competitorAlertsResolved       CompetitorAlert[]           @relation("CompetitorAlertResolver")
@@ -550,6 +552,7 @@ model Vehicle {
   gpsDevices      GpsDevice[]
   rentalQuotes    RentalQuote[]
   blocks          VehicleBlock[]
+  trafficFines    TrafficFine[]
 
   @@unique([wpCarId, wpCarIndex])
   @@map("vehicles")
@@ -1033,6 +1036,7 @@ model Rental {
   whatsAppInquiries     WhatsAppInquiry[]
   tasks                 Task[]
   permits               Permit[]
+  trafficFines          TrafficFine[]
 
   @@index([status])
   @@index([startAt])
@@ -4468,4 +4472,109 @@ model LlmUsage {
 
   @@index([createdAt])
   @@map("llm_usage")
+}
+
+// ---------------------------------------------------------------------------
+// Multas de tránsito (v251)
+// ---------------------------------------------------------------------------
+
+// Qué se hizo con una multa. `pending` ("Nueva") es la única que sale como
+// alerta en el Home.
+enum TrafficFineStatus {
+  pending // nueva, sin revisar
+  notified // avisada al cliente
+  charged // cobrada al cliente
+  paid_by_company // la pagó la empresa
+  disputed // descargo presentado
+  dismissed // anulada o no corresponde
+}
+
+enum TrafficFineSource {
+  auto // la trajo la consulta automática de un portal
+  manual // la cargó un empleado
+}
+
+/// Una multa de tránsito de un auto de la flota. La reserva se asigna sola
+/// cruzando auto + fecha y hora contra las entregas y devoluciones
+/// (`src/lib/traffic-fines/match.ts`); un empleado puede cambiarla.
+model TrafficFine {
+  id String @id @default(cuid())
+
+  vehicleId String  @map("vehicle_id")
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id])
+
+  // Clave de FINE_JURISDICTIONS (src/lib/traffic-fines/jurisdictions.ts).
+  jurisdiction String
+  actaNumber   String @map("acta_number")
+
+  // Cuándo se cometió (UTC). Sin hora conocida (`hasTime` false), se guarda el
+  // mediodía de Mendoza de ese día y se cruza contra el día entero.
+  occurredAt  DateTime @map("occurred_at")
+  hasTime     Boolean  @default(true) @map("has_time")
+  place       String?
+  description String?  @db.Text
+  amount      Decimal? @db.Decimal(12, 2)
+
+  source TrafficFineSource
+  status TrafficFineStatus @default(pending)
+
+  // Reserva que tenía el auto en ese momento. `rentalSetByName` null = la
+  // asignó el cruce automático; con nombre = la eligió un empleado (y el
+  // cruce ya no la toca).
+  rentalId        String? @map("rental_id")
+  rental          Rental? @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  rentalSetByName String? @map("rental_set_by_name")
+
+  notes String? @db.Text
+
+  // Fila tal cual la devolvió el portal (consulta automática), para revisar
+  // un formato que Andes leyó mal.
+  rawData Json? @map("raw_data")
+
+  createdById   String? @map("created_by_id")
+  createdBy     User?   @relation("TrafficFineCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String  @map("created_by_name")
+
+  statusChangedAt     DateTime? @map("status_changed_at")
+  statusChangedByName String?   @map("status_changed_by_name")
+
+  // Última vez que la consulta automática la volvió a ver en el portal.
+  lastSeenAt DateTime? @map("last_seen_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([jurisdiction, actaNumber])
+  @@index([vehicleId])
+  @@index([rentalId])
+  @@index([status])
+  @@map("traffic_fines")
+}
+
+/// Revisión mensual de una jurisdicción: la marca un empleado ("Revisado") o
+/// la deja la consulta automática. Una por mes y jurisdicción.
+model TrafficFineCheck {
+  id String @id @default(cuid())
+
+  // Primer día del mes revisado (fecha pura: keyToDate/dateToKey).
+  month        DateTime          @db.Date
+  jurisdiction String
+  source       TrafficFineSource
+
+  // running (consulta automática en curso) | done | error
+  state      String
+  foundCount Int     @default(0) @map("found_count")
+  // Patentes consultadas (automática) o nota del empleado.
+  detail     String? @db.Text
+  error      String? @db.Text
+
+  checkedById   String? @map("checked_by_id")
+  checkedBy     User?   @relation("TrafficFineChecker", fields: [checkedById], references: [id], onDelete: SetNull)
+  checkedByName String  @map("checked_by_name")
+
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  @@unique([month, jurisdiction])
+  @@map("traffic_fine_checks")
 }

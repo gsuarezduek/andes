@@ -23,6 +23,7 @@ import { SavedBanner } from "@/components/ui/saved-banner";
 import { ButtonLink } from "@/components/ui/button";
 import { currentOwnerContract } from "@/lib/owner-contract";
 import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
+import { FinesSummary } from "@/components/fines/fines-summary";
 
 export const metadata: Metadata = { title: "Vehículo — Andes" };
 
@@ -122,6 +123,8 @@ export default async function VehicleDetailPage({
           <ButtonLink href={`/vehicles/${vehicle.id}/owner-contract/new`} variant="secondary">Crear contrato</ButtonLink>
         </div>
       )}
+
+      <FinesSummary vehicleId={vehicle.id} />
 
       {/* El resto (info general, daños, alquileres, mantenimiento) crecía
           indefinido en un solo scroll — partido en pestañas, mismo patrón que

@@ -95,6 +95,7 @@ export function AppNav({
         ? pathname.startsWith("/vehicles") ||
           pathname.startsWith("/third-party-vehicles") ||
           pathname.startsWith("/permits") ||
+          pathname.startsWith("/fines") ||
           pathname.startsWith("/gps") ||
           pathname.startsWith("/competitor-prices") ||
           pathname.startsWith("/rates") ||

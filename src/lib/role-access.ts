@@ -21,7 +21,7 @@ export const ROLE_ACCESS: RoleAccessInfo[] = [
     role: "empleado",
     label: "Empleado",
     access: [
-      "Todo el flujo operativo: entregas/devoluciones, reservas, Calendario, vehículos, habitaciones, precios de la competencia (cargar, editar y sus alertas), WhatsApp, Tareas, Horarios.",
+      "Todo el flujo operativo: entregas/devoluciones, reservas, Calendario, vehículos, multas (cargar, cambiar estado y marcar la revisión del mes), habitaciones, precios de la competencia (cargar, editar y sus alertas), WhatsApp, Tareas, Horarios.",
       'Caja: ve los Ingresos completos y solo sus propios Egresos ("Mis movimientos"); puede cargar/editar/eliminar movimientos, Garantías, Facturación y cuentas corrientes de Proveedores.',
       'No ve: Configuración, Usuarios, Reportes, Métricas de WhatsApp, Saldos/Caja fuerte, Cheques diferidos, Asociados, exportar CSV, ni credenciales marcadas "solo admin".',
     ],
@@ -32,6 +32,7 @@ export const ROLE_ACCESS: RoleAccessInfo[] = [
     access: [
       "Todo lo de Empleado, más:",
       "Configuración completa (Checklist, Condiciones, Medios de pago, Calendario, Correos, WhatsApp, Nube, Acceso para agentes: tokens de API/MCP, de solo lectura o con carga de Caja, con sus propios permisos), Usuarios (gestiona empleados), Reportes, Métricas de WhatsApp, Saldos/Caja fuerte, Cheques diferidos (cambiar fecha de cobro, marcar debitado, anular), Asociados, exportar CSV, credenciales \"solo admin\".",
+      "Multas: borrar una cargada por error y «Consultar ahora» la consulta automática de Ciudad.",
       "No puede crear ni modificar a otro admin/Finanzas/Socio (eso es solo del propietario).",
       'No ve las cuentas de Medios de pago marcadas "Solo Finanzas".',
     ],
