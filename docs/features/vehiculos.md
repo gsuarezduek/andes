@@ -279,4 +279,4 @@ El dueño encontró la consulta de multas de la Ventanilla Única de Guaymallén
 El dueño vio una multa de $60.000 cargada como $60: «60.000» se leía como 60 con decimales en la carga a mano (`Number`) y en la lectura de Guaymallén, y Ciudad leía mal «60,000.00». Las tres lecturas pasan por `parseAmount` (`src/lib/competitor-prices/quote-input.ts`, el de los precios en formato argentino: un punto seguido de exactamente 3 dígitos es separador de miles) vía `parseArsAmount`.
 - El monto se puede corregir desde el detalle de la multa (`updateFine`, cualquier rol). En una automática lo vuelve a escribir la consulta cada vez que ve el acta, ya con la lectura corregida.
 - No se corrigen solas las multas ya guardadas: la que vio el dueño se arregla editando el monto.
-- tsc, lint y 21 tests de multas (+1, con los formatos «60.000», «60,000.00», «60.000,50» y «45000.50») en verde.
+- tsc, lint y 21 tests de multas (+1, con los formatos «60.000», «60,000.00», «60.000,50» y «45000.50») en verde. Desplegado el 18/12/2026.
