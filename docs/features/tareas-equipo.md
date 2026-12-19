@@ -116,3 +116,11 @@ Pedido del dueño: que la línea simplificada de alta muestre «Va a agenda», p
 - `DateField` (`src/components/ui/fields.tsx`) suma un ícono de calendario a la derecha: encima hay un `<input type="date">` invisible que abre el selector del sistema (en la compu, con `showPicker()`). El texto DD/MM/AAAA sigue siendo tipeable con teclado numérico (por eso no se pasa al input nativo, ver v65 en `entrega-devolucion.md`). Lo elegido en el calendario se copia al texto y al revés.
 - Al ser el componente compartido, el calendario aparece en todos los `DateField` (tareas, Caja, permisos, bloqueos, entrega, etc.).
 - Sin migraciones. Probado en local con Playwright a 375 px (elegir en el calendario, tipear). En el modal de tareas el ejemplo «DD/MM/AAAA» se corta un poco por el ancho; las fechas cargadas entran enteras. **Desplegado** (3721307). Falta probarlo en un celular real.
+
+## v254 — Meta del equipo en Tareas
+
+- **Pedido del dueño:** algo lúdico que muestre cuántas tareas se hicieron en el mes y cuántas quedan, para incentivar a completarlas y que todos lo vean.
+- **Decisiones del dueño:** solo una meta del equipo (sin ranking ni números por persona); cuentan todas las tareas terminadas, también las que uno se crea y se termina; conteo + % a tiempo; se ve en /tasks; sin premio por ahora.
+- **Tarjeta «Meta del equipo · Mes»** arriba de la alta rápida (`TeamGoalCard`): terminadas del mes contra las del mes anterior (la meta es automática, no se configura), barra de avance, «Faltan N para llegar a noviembre», ritmo contra lo que llevaba el equipo a esta altura del mes anterior, % a tiempo (sobre las que tenían fecha: terminada el día de su fecha o antes, día de Mendoza) y pendientes/vencidas. Al llegar se pinta de verde («¡Superaron noviembre por N!»). Sin nada el mes anterior, no hay barra.
+- Lógica pura en `src/lib/task-goal.ts` (las copias de un mismo aviso automático, `alertKey`, cuentan una vez; testeada) y consulta `getTeamGoal` en `src/lib/tasks.ts`. El crédito es de quien la terminó, pero no se muestra por persona. «Deshacer» la descuenta sola (se calcula en el momento).
+- Sin migraciones. Verificado con Playwright a 375 px contra la base local (datos de prueba borrados), en claro y oscuro: en camino, completar desde la fila, meta superada y sin meta.

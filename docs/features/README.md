@@ -290,3 +290,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v251 — Multas de tránsito: revisión mensual, Ciudad automática, cruce con la reserva y alerta en el Home | [vehiculos](vehiculos.md) |
 | v252 — Multas: Guaymallén también se consulta sola | [vehiculos](vehiculos.md) |
 | v253 — Multas: montos con punto de miles y monto editable | [vehiculos](vehiculos.md) |
+| v254 — Tareas: meta del equipo del mes (contra el mes anterior), ritmo, % a tiempo y pendientes | [tareas-equipo](tareas-equipo.md) |
