@@ -8,6 +8,8 @@ import { cashCountDiff, compactCashCountDiff, describeCashCountDiff, roundCents,
 import { CashCountCard } from "@/components/home/cash-count-card";
 import { formatMoney } from "@/lib/contract";
 import { getHomeTasks, isTaskOverdue, isTaskDueToday } from "@/lib/tasks";
+import { getUserStreak } from "@/lib/task-streak-server";
+import { StreakBadge } from "@/components/home/streak-badge";
 import { ButtonLink } from "@/components/ui/button";
 import { HomeSearch } from "@/components/home-search";
 import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
@@ -61,7 +63,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const agendaDay = normalizeAgendaDay(params.day, todayKey);
   const isAdmin = hasAdminAccess(user.role);
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
-  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, cashBalance, lastCashCount, cashAccountHref, cashCountIssues, whatsapp, fineAlerts] =
+  const [{ fleet, alerts }, rentalOptions, tasks, schedule, agenda, cashBalance, lastCashCount, cashAccountHref, cashCountIssues, whatsapp, fineAlerts, streak] =
     await Promise.all([
       getDashboardData(),
       getRentalPickerOptions(),
@@ -74,6 +76,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       isAdmin ? getUnreviewedCashCountIssues() : Promise.resolve([]),
       getWhatsAppReminders(),
       getFineAlerts(now),
+      getUserStreak(user.id, now),
     ]);
   // Arqueo de efectivo: el resultado (coincidía / diferencia) solo lo ven los admins.
   const lastCashCountView = lastCashCount
@@ -121,7 +124,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           la tarjeta). En el celular se apila: saludo, arqueo, buscador. */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-[1fr_auto] md:gap-x-6">
         <div className="md:col-start-1 md:row-start-1">
-          <h1 className="text-2xl font-bold tracking-tight">Hola, {user.name?.split(" ")[0] ?? "equipo"}</h1>
+          <h1 className="flex flex-wrap items-center gap-x-2 text-2xl font-bold tracking-tight">
+            Hola, {user.name?.split(" ")[0] ?? "equipo"}
+            {streak && <StreakBadge streak={streak} />}
+          </h1>
           <p className="text-sm text-foreground/60">Agenda del día y estado de la flota.</p>
         </div>
         {cashAccountHref && (

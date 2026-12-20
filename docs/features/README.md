@@ -292,3 +292,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v253 — Multas: montos con punto de miles y monto editable | [vehiculos](vehiculos.md) |
 | v254 — Tareas: meta del equipo del mes (contra el mes anterior), ritmo, % a tiempo y pendientes | [tareas-equipo](tareas-equipo.md) |
 | v255 — Tareas: racha de días sin vencidas del equipo y de cada persona (reemplaza la meta de v254) | [tareas-equipo](tareas-equipo.md) |
+| v256 — «Con racha» por usuario y racha personal en el Home | [tareas-equipo](tareas-equipo.md) |

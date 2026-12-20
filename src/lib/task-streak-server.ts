@@ -22,22 +22,32 @@ const BACKFILL_DAYS = 365;
 type StreakUser = { id: string; name: string; createdAt: Date };
 type DayRow = { day: string; scope: string; clean: boolean; overdue: number };
 
+/** Quienes participan de la racha: operadores con «Con racha» (v256). */
+const STREAK_USER_WHERE = { ...OPERATOR_FILTER, taskStreak: true };
+
 async function loadUsers(): Promise<StreakUser[]> {
-  return prisma.user.findMany({ where: OPERATOR_FILTER, select: { id: true, name: true, createdAt: true }, orderBy: { name: "asc" } });
+  return prisma.user.findMany({ where: STREAK_USER_WHERE, select: { id: true, name: true, createdAt: true }, orderBy: { name: "asc" } });
 }
 
 /**
  * Tareas que pueden estar abiertas al cierre de algún día desde `fromKey`:
  * con fecha y, o siguen abiertas, o se terminaron después de ese día.
  */
-async function loadTasks(fromKey: string): Promise<StreakTask[]> {
-  return prisma.task.findMany({
-    where: {
-      dueDate: { not: null },
-      OR: [OPEN_TASK_WHERE, { completedAt: { gte: mendozaWallTimeToUtc(`${fromKey}T00:00`) } }],
-    },
-    select: { dueDate: true, createdAt: true, completedAt: true, status: true, assignedToId: true },
-  });
+async function loadTasks(fromKey: string, assignedToId?: string): Promise<StreakTask[]> {
+  const [tasks, outside] = await Promise.all([
+    prisma.task.findMany({
+      where: {
+        dueDate: { not: null },
+        assignedToId,
+        OR: [OPEN_TASK_WHERE, { completedAt: { gte: mendozaWallTimeToUtc(`${fromKey}T00:00`) } }],
+      },
+      select: { dueDate: true, createdAt: true, completedAt: true, status: true, assignedToId: true },
+    }),
+    // Las tareas de quien está «Sin racha» tampoco cuentan para el equipo (v256).
+    prisma.user.findMany({ where: { taskStreak: false }, select: { id: true } }),
+  ]);
+  const excluded = new Set(outside.map((u) => u.id));
+  return tasks.filter((t) => !t.assignedToId || !excluded.has(t.assignedToId));
 }
 
 /** Primer día de la historia: el de la primera tarea, como mucho un año atrás. */
@@ -133,4 +143,28 @@ export async function getTaskStreaks(now = new Date()): Promise<TaskStreaks> {
     .sort((a, b) => b.current - a.current || a.name.localeCompare(b.name, "es"));
 
   return { team: computeStreak(history.get(TEAM_SCOPE) ?? [], yesterdayKey, today.team), people };
+}
+
+/**
+ * Racha de una persona, para el Home (v256). `null` si no participa (sin
+ * racha, inactiva o Socio). No escribe nada.
+ */
+export async function getUserStreak(userId: string, now = new Date()): Promise<StreakView | null> {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, ...STREAK_USER_WHERE },
+    select: { id: true, name: true, createdAt: true },
+  });
+  if (!user) return null;
+  const todayKey = formatDateInput(now);
+  const [snapshots, pendingDays] = await Promise.all([
+    prisma.taskStreakDay.findMany({ where: { scope: userId }, orderBy: { day: "asc" }, select: { day: true, clean: true } }),
+    missingDays(todayKey),
+  ]);
+  const tasks = await loadTasks(pendingDays[0] ?? todayKey, userId);
+  const history = [
+    ...snapshots.map((s) => ({ day: dateToKey(s.day), clean: s.clean })),
+    ...buildDayRows(tasks, [user], pendingDays).filter((r) => r.scope === userId),
+  ];
+  const today = todayLoad(tasks, todayKey).byUser.get(userId) ?? { overdue: 0, dueToday: 0 };
+  return computeStreak(history, addDaysKey(todayKey, -1), today);
 }

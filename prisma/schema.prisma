@@ -316,6 +316,10 @@ model User {
   // Con horario: aparece en la grilla de horarios semanales (/horarios). No
   // todos los usuarios tienen horario; el resto simplemente no figura.
   hasSchedule  Boolean   @default(false) @map("has_schedule")
+  // Participa de la racha de días sin tareas vencidas (v256). Sin racha no
+  // aparece en Tareas ni en el Home, y sus tareas asignadas tampoco cuentan
+  // para la racha del equipo.
+  taskStreak   Boolean   @default(true) @map("task_streak")
   // Propietario: cuenta protegida (nadie más puede editarla/desactivarla/borrarla)
   // y único que puede crear o modificar administradores. Se asigna por migración/base.
   owner        Boolean   @default(false)

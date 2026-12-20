@@ -7,11 +7,11 @@
  * - Un día es «limpio» si al cerrarlo (00:00 del día siguiente, hora Mendoza)
  *   no quedaba abierta ninguna tarea con fecha de ese día o anterior. Para una
  *   persona cuentan sus tareas asignadas; para el equipo, todas (también las
- *   sin asignar).
+ *   sin asignar), menos las de quien está «Sin racha» (v256, `User.taskStreak`).
  * - Hoy, como en Duolingo: si ya no queda nada abierto con fecha de hoy o
  *   anterior, el día ya suma; si queda, la racha espera (y se corta a la
  *   medianoche si no se termina).
- * - Todos ven la racha de todos.
+ * - Todos ven la racha de todos; la propia también en el Home (v256).
  */
 import type { TaskStatus } from "@prisma/client";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";

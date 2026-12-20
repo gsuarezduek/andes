@@ -61,6 +61,7 @@ export default async function UsersPage({
               </div>
               {!u.active ? <Badge tone="red">Inactivo</Badge> : null}
               {u.hasSchedule ? <Badge tone="emerald">Con horario</Badge> : null}
+              {!u.taskStreak ? <Badge tone="neutral">Sin racha</Badge> : null}
               {u.owner ? <Badge tone="violet">Propietario</Badge> : null}
               <Badge tone={userRoleBadgeTone[u.role]}>{userRoleLabels[u.role]}</Badge>
             </>

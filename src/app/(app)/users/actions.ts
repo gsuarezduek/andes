@@ -18,6 +18,7 @@ const baseSchema = z.object({
   role: z.enum(["admin", "empleado", "finanzas", "observador"]),
   active: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
   hasSchedule: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
+  taskStreak: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
 });
 
 function readBase(formData: FormData) {
@@ -27,6 +28,7 @@ function readBase(formData: FormData) {
     role: formData.get("role"),
     active: formData.get("active"),
     hasSchedule: formData.get("hasSchedule"),
+    taskStreak: formData.get("taskStreak"),
   });
 }
 
@@ -55,6 +57,7 @@ export async function createUser(
         role: parsed.data.role,
         active: parsed.data.active,
         hasSchedule: parsed.data.hasSchedule,
+        taskStreak: parsed.data.taskStreak,
         passwordHash: await bcrypt.hash(password, 10),
       },
     });
@@ -160,6 +163,7 @@ export async function updateUser(
         role: parsed.data.role,
         active: parsed.data.active,
         hasSchedule: parsed.data.hasSchedule,
+        taskStreak: parsed.data.taskStreak,
         ...(password.length >= 6
           ? { passwordHash: await bcrypt.hash(password, 10) }
           : {}),

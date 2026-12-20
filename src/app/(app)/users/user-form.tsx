@@ -72,6 +72,21 @@ export function UserForm({
           </span>
         </span>
       </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          name="taskStreak"
+          defaultChecked={user?.taskStreak ?? true}
+          className="mt-0.5 h-4 w-4"
+        />
+        <span>
+          Con racha
+          <span className="block text-xs text-foreground/60">
+            Participa de la racha de días sin tareas vencidas (Tareas y Home). Sin racha, sus tareas tampoco cuentan para
+            la del equipo.
+          </span>
+        </span>
+      </label>
 
       <FormError>{state.error}</FormError>
 
