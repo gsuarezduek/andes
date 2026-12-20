@@ -4,8 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { recurringVisibilityCutoff } from "@/lib/task-recurrence";
 import { isOpenTaskStatus, OPEN_TASK_WHERE } from "@/lib/task-status";
-import { monthName, monthRangeUtc, previousMonth } from "@/lib/cash-period";
-import { buildTeamGoal, previousMonthCutoff, type TeamGoal } from "@/lib/task-goal";
 
 export const ROW_INCLUDE = {
   vehicle: { select: { id: true, name: true, brand: true, model: true, plate: true } },
@@ -165,37 +163,4 @@ export function isTaskDueToday(task: TaskDueFields, now = new Date()): boolean {
   if (!isOpenTaskStatus(task.status) || !task.dueDate) return false;
   const { dayStart, tomorrowStart } = todayWindow(now);
   return task.dueDate >= dayStart && task.dueDate < tomorrowStart;
-}
-
-/**
- * Meta del equipo del mes (v254, `src/lib/task-goal.ts`): terminadas este mes
- * y el anterior, y las abiertas/vencidas visibles de todo el equipo.
- */
-export async function getTeamGoal(now = new Date()): Promise<TeamGoal> {
-  const month = formatDateInput(now).slice(0, 7);
-  const prevMonth = previousMonth(month);
-  const current = monthRangeUtc(month);
-  const previous = monthRangeUtc(prevMonth);
-  const { dayStart } = todayWindow(now);
-  const select = { completedAt: true, dueDate: true, alertKey: true } as const;
-
-  const [done, open, overdue] = await Promise.all([
-    prisma.task.findMany({
-      where: { status: "done", completedAt: { gte: previous.start, lt: current.end } },
-      select,
-    }),
-    prisma.task.count({ where: { ...OPEN_TASK_WHERE, ...visibleWhere(now) } }),
-    prisma.task.count({ where: { ...OPEN_TASK_WHERE, ...visibleWhere(now), dueDate: { lt: dayStart } } }),
-  ]);
-  const facts = done.flatMap((t) => (t.completedAt ? [{ ...t, completedAt: t.completedAt }] : []));
-
-  return buildTeamGoal({
-    monthLabel: monthName(month),
-    previousMonthLabel: monthName(prevMonth).toLowerCase(),
-    doneThisMonth: facts.filter((t) => t.completedAt >= current.start),
-    donePreviousMonth: facts.filter((t) => t.completedAt < current.start),
-    previousMonthCutoff: previousMonthCutoff(now, current.start, previous.start, previous.end),
-    open,
-    overdue,
-  });
 }

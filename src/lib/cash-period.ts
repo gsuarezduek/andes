@@ -13,7 +13,7 @@ function nextMonth(ym: string): string {
 }
 
 /** Mes anterior a `ym` ("YYYY-MM"), maneja el cambio de año. */
-export function previousMonth(ym: string): string {
+function previousMonth(ym: string): string {
   const [y, m] = ym.split("-").map(Number);
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 }
@@ -21,7 +21,7 @@ export function previousMonth(ym: string): string {
 const MONTH_FORMATTER = new Intl.DateTimeFormat("es-AR", { month: "long", timeZone: "America/Argentina/Mendoza" });
 
 /** Nombre del mes en español, capitalizado (ej. "Julio"). */
-export function monthName(ym: string): string {
+function monthName(ym: string): string {
   const label = MONTH_FORMATTER.format(mendozaWallTimeToUtc(`${ym}-15T12:00`));
   return label.charAt(0).toUpperCase() + label.slice(1);
 }

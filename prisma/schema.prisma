@@ -1590,6 +1590,26 @@ model Task {
   @@map("tasks")
 }
 
+// Racha de días sin tareas vencidas (v255): foto de cada día ya cerrado
+// (hora Mendoza), del equipo y de cada persona. La escribe el cron de
+// /api/sync apenas termina el día (`recordTaskStreakDays`), así correr la
+// fecha de una tarea vencida o borrarla después no cambia la historia.
+// `scope` = "team" o el id del usuario (sin relación a User a propósito: no se
+// muestra el nombre desde acá, solo se cruza con los usuarios activos).
+model TaskStreakDay {
+  day       DateTime @db.Date
+  scope     String
+  // Día limpio: al cerrarlo no quedaba abierta ninguna tarea con fecha de ese
+  // día o anterior (de la persona, o de todo el equipo).
+  clean     Boolean
+  overdue   Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([day, scope])
+  @@index([scope])
+  @@map("task_streak_days")
+}
+
 // Hilo de devoluciones de una tarea (v227): lo ven todos los usuarios. Inmutable
 // (no se edita ni se borra); se va con la tarea. `authorName` congelado (v34).
 model TaskComment {

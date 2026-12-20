@@ -10,6 +10,7 @@ import { closeWonInquiries, recordMissingWonInquiries } from "@/lib/whatsapp/inq
 import { autoCloseInactiveConversations, syncConfirmedStatuses } from "@/lib/whatsapp/conversations";
 import { linkAccountContacts } from "@/lib/whatsapp/account-contacts";
 import { maybeRunMonthlyFineCheck } from "@/lib/traffic-fines/server";
+import { recordTaskStreakDays } from "@/lib/task-streak-server";
 
 export const runtime = "nodejs";
 // El sync puede tardar unos segundos; no lo cachees.
@@ -78,6 +79,11 @@ export async function POST(req: NextRequest) {
   // vencimiento (TrafficFineCheck).
   after(async () => {
     await maybeRunMonthlyFineCheck().catch((err) => console.error("traffic fines monthly check failed", err));
+  });
+  // Foto de cada día cerrado para la racha sin vencidas de Tareas (v255):
+  // apenas pasa la medianoche queda fijo el día anterior. Idempotente.
+  after(async () => {
+    await recordTaskStreakDays().catch((err) => console.error("task streak days failed", err));
   });
   const status = summary.result === "error" ? 502 : 200;
   return NextResponse.json({ ...summary, rooms, competitorAlerts, checkAlerts }, { status });

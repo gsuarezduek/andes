@@ -8,14 +8,14 @@ import { QuickAddTask } from "@/components/tasks/quick-add-task";
 import { TasksBoard, type BoardRow } from "@/components/tasks/tasks-board";
 import { TeamTabs } from "@/components/tasks/team-tabs";
 import { CompletedTaskList } from "@/components/tasks/completed-task-list";
-import { TeamGoalCard } from "@/components/tasks/team-goal-card";
+import { StreakCard } from "@/components/tasks/streak-card";
+import { getTaskStreaks } from "@/lib/task-streak-server";
 import { getRentalPickerOptions } from "@/lib/cash";
 import {
   getPendingTasks,
   getScheduledRecurringTasks,
   getCompletedTasksPage,
   getTasksWithUnreadComments,
-  getTeamGoal,
   isTaskOverdue,
   isTaskDueToday,
   type TaskRow,
@@ -44,7 +44,7 @@ export default async function TasksPage({
     bucket: sp.when === "overdue" || sp.when === "today" ? sp.when : null,
   };
 
-  const [pending, scheduled, completed, unread, users, vehicles, rentalOptions, teamGoal] = await Promise.all([
+  const [pending, scheduled, completed, unread, users, vehicles, rentalOptions, streaks] = await Promise.all([
     getPendingTasks({}),
     getScheduledRecurringTasks({}),
     getCompletedTasksPage(completedPage),
@@ -56,7 +56,7 @@ export default async function TasksPage({
       select: { id: true, name: true, brand: true, model: true, plate: true },
     }),
     getRentalPickerOptions(),
-    getTeamGoal(),
+    getTaskStreaks(),
   ]);
 
   const now = new Date();
@@ -77,7 +77,7 @@ export default async function TasksPage({
         <p className="text-sm text-foreground/60">Coordinación del equipo: lavados, trámites, compras y demás.</p>
       </div>
 
-      <TeamGoalCard goal={teamGoal} />
+      <StreakCard streaks={streaks} currentUserId={user.id} />
 
       <QuickAddTask users={users} vehicles={vehicles} rentalOptions={rentalOptions} currentUserId={user.id} />
 
