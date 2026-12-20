@@ -82,3 +82,11 @@ Pedido del dueño: la cuenta del propietario (`User.owner`) mantiene la sesión 
 ## v108 — El rol "Observador" pasa a llamarse "Socio"
 
 Solo cambia el nombre en pantalla (pedido del dueño: refleja mejor quiénes son). En el código y en la base el rol sigue siendo `observador` (`UserRole`, `ROLE_RANK`, `OPERATOR_FILTER`), así que no hay migración. El nombre visible sale de `userRoleLabels` (`src/lib/labels.ts`) y de "Roles y accesos" (`src/lib/role-access.ts`); además se cambiaron las ayudas y avisos que lo nombraban (alta/edición de usuarios, "Solo Finanzas" en Medios de pago y Saldos, mensaje de error de `userManagementError`). En las secciones anteriores de este archivo, "Observador" es el mismo rol.
+
+## v258 — /users agrupado por rol y archivados
+
+- **Pedido del dueño:** ordenar los usuarios por rol en vez de mostrar el rol como etiqueta (primero empleados, después admins, finanzas, socios y al final el propietario), y sacar de la lista a los inactivos, que queden como archivados.
+- Un bloque por grupo con su título y cantidad («Empleados (4)»…), sin grupos vacíos, cada uno por nombre (`groupUsersByRole`, `src/lib/user-groups.ts`, pura y testeada). El propietario (flag `owner`) va en su propio grupo sea cual sea su rol. Se fueron las etiquetas de rol y de Propietario de cada fila; quedan Con horario y Sin racha.
+- **Inactivos:** fuera de los grupos, en «Archivados (N)» plegado al final, con cómo reactivarlos. Arriba dice «N activos · M archivados». Siguen editables (y borrables, como antes) desde ahí.
+- Sin migraciones. Verificado con Playwright a 375 px contra la base local (usuarios de prueba borrados).
+- El número v257 lo usa otra sesión en paralelo (correcciones de km), por eso este es v258.
