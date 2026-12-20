@@ -28,6 +28,7 @@ import { toArs, usdRateAt } from "@/lib/usd-rate";
 import { getUsdRateHistory } from "@/lib/usd-rate-queries";
 import { ACTIVE_ADJUSTMENT } from "@/lib/cash-count-adjustments";
 import { adjustmentTotalsArs } from "@/lib/cash-count";
+import { KM_CORRECTION_SELECT, effectiveKm } from "@/lib/inspection-km";
 import {
   computeOccupancy,
   leadTimeDays,
@@ -610,7 +611,7 @@ export const getReports = unstable_cache(
           pricing: true,
           bookingTotal: true,
           endAt: true,
-          inspections: { select: { type: true, km: true, createdAt: true, settlement: true } },
+          inspections: { select: { type: true, km: true, createdAt: true, settlement: true, kmCorrections: KM_CORRECTION_SELECT } },
         },
       }),
       // Ocupación: alquileres entregados que se superponen con la ventana
@@ -673,7 +674,7 @@ export const getReports = unstable_cache(
     for (const r of finishedInRange) {
       const handover = r.inspections.find((i) => i.type === "handover");
       const ret = r.inspections.find((i) => i.type === "return_");
-      const kmDriven = handover && ret ? Math.max(0, ret.km - handover.km) : 0;
+      const kmDriven = handover && ret ? Math.max(0, effectiveKm(ret) - effectiveKm(handover)) : 0;
       const pricing = (r.pricing ?? {}) as ContractPricing;
       const income = pricing.total ?? (r.bookingTotal ? Number(r.bookingTotal) : 0);
       const extras = settlementExtras(ret?.settlement);

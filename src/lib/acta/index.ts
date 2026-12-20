@@ -20,6 +20,7 @@ import { computeComparison } from "@/lib/comparison";
 import { formatSignedAmount } from "@/lib/rental-total-change";
 import { compressPdfImages } from "@/lib/file-compress";
 import type { Settlement } from "@/lib/settlement";
+import { effectiveKm } from "@/lib/inspection-km";
 import type { Resend } from "resend";
 import { ActaDocument, type ActaData, type ActaRow } from "./pdf";
 
@@ -216,11 +217,23 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
   if (inspection.type === "return_") {
     const handover = await prisma.inspection.findFirst({
       where: { rentalId: inspection.rentalId, type: "handover" },
-      select: { km: true, fuelLevel: true },
+      select: {
+        km: true,
+        fuelLevel: true,
+        // Km de entrega corregido por un admin (v259): solo cuenta una
+        // corrección anterior a esta devolución — es la que se usó al
+        // liquidarla. Una posterior no cambia un acta ya firmada.
+        kmCorrections: {
+          where: { createdAt: { lt: inspection.createdAt } },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { km: true, createdAt: true },
+        },
+      },
     });
     if (handover) {
       comparison = computeComparison({
-        handoverKm: handover.km,
+        handoverKm: effectiveKm(handover),
         returnKm: inspection.km,
         handoverFuel: handover.fuelLevel,
         returnFuel: inspection.fuelLevel,

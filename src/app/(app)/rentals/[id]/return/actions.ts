@@ -19,6 +19,7 @@ import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { computeBalance, paidTotal, roundMoney, type ContractPricing } from "@/lib/contract";
 import type { InspectionInput, SaveResult } from "@/lib/inspection-input";
 import { resolveSignedContractVersionId } from "@/lib/contract-version";
+import { KM_CORRECTION_SELECT, effectiveKm } from "@/lib/inspection-km";
 
 const damageSchema = z.object({
   id: z.string().optional(),
@@ -100,7 +101,7 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
   const rental = await prisma.rental.findUnique({
     where: { id: data.rentalId },
     include: {
-      inspections: { select: { id: true, type: true, km: true, fuelLevel: true } },
+      inspections: { select: { id: true, type: true, km: true, fuelLevel: true, kmCorrections: KM_CORRECTION_SELECT } },
       extensions: { select: { extraDays: true } },
     },
   });
@@ -114,9 +115,12 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
     return { ok: false, error: "Ya existe un acta de devolución para este alquiler." };
   }
 
+  // Km de entrega corregido por un admin si lo hay (v259): un 970.000 mal
+  // tipeado no puede trabar la devolución ni cobrar km extra de más.
+  const handoverKm = effectiveKm(handover);
   // El km de devolución no puede ser menor al de entrega.
-  if (data.km < handover.km) {
-    return { ok: false, error: `El kilometraje no puede ser menor al de entrega (${handover.km.toLocaleString("es-AR")} km).` };
+  if (data.km < handoverKm) {
+    return { ok: false, error: `El kilometraje no puede ser menor al de entrega (${handoverKm.toLocaleString("es-AR")} km).` };
   }
 
   // Hora real en que volvió el auto. Es un dato declarado por el empleado (no
@@ -150,7 +154,7 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
   const settlementForPersist = data.settlement
     ? rollupSettlement({
         ...computeSettlement({
-          handoverKm: handover.km,
+          handoverKm,
           returnKm: data.km,
           handoverFuel: handover.fuelLevel,
           returnFuel: data.fuelLevel,

@@ -328,6 +328,7 @@ model User {
   lastSeenAt   DateTime? @map("last_seen_at")
 
   inspections                    Inspection[]
+  inspectionKmCorrections        InspectionKmCorrection[]
   rentalDocuments                RentalDocument[]
   signatureRequests              SignatureRequest[]
   reportedDamages                Damage[]                    @relation("DamageReporter")
@@ -1374,8 +1375,9 @@ model Inspection {
   actaAdminEmailError   String?          @map("acta_admin_email_error")
   actaAdminEmailSentAt  DateTime?        @map("acta_admin_email_sent_at")
 
-  media   InspectionMedia[]
-  damages Damage[]
+  media         InspectionMedia[]
+  damages       Damage[]
+  kmCorrections InspectionKmCorrection[]
 
   // A lo sumo una entrega y una devolución por alquiler. Es la defensa real
   // contra la carrera de guardar dos veces (dos empleados, doble-tap, reintento
@@ -1387,6 +1389,30 @@ model Inspection {
   @@index([rentalId])
   @@index([vehicleId])
   @@map("inspections")
+}
+
+// Corrección del km de una inspección firmada (v259): la inspección es
+// inmutable, así que un km mal tipeado (970.000 en vez de 97.000) se corrige
+// como nota de admin aparte. Manda la más reciente (`effectiveKm`,
+// src/lib/inspection-km.ts) en el gráfico, los km recorridos, Reportes y la
+// devolución pendiente. Un acta ya firmada no cambia.
+model InspectionKmCorrection {
+  id String @id @default(cuid())
+
+  inspectionId String     @map("inspection_id")
+  inspection   Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  km     Int
+  reason String
+
+  userId   String? @map("user_id")
+  user     User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userName String  @map("user_name")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([inspectionId])
+  @@map("inspection_km_corrections")
 }
 
 model InspectionMedia {

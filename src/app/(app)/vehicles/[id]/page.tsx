@@ -5,6 +5,7 @@ import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { Badge } from "@/components/ui/badge";
 import { SectionTitle } from "@/components/ui/section-title";
 import { KmChart } from "@/components/vehicle/km-chart";
+import { effectiveKm, latestKmCorrection } from "@/lib/inspection-km";
 import { TeamNotesSection } from "@/components/team-notes-section";
 import { addVehicleNote, resolveVehicleNote } from "./notes-actions";
 import { VehicleInfo } from "@/components/vehicle/vehicle-info";
@@ -57,7 +58,10 @@ export default async function VehicleDetailPage({
   const kmData = vehicle.inspections
     .map((i) => ({
       id: i.id,
-      km: i.km,
+      // Km corregido por un admin si lo hay (v259); el firmado queda para el detalle.
+      km: effectiveKm(i),
+      signedKm: i.km,
+      correction: latestKmCorrection(i),
       date: i.type === "handover" ? i.rental.startAt : i.rental.endAt,
       type: i.type,
       clientName: i.rental.clientName,
@@ -134,7 +138,7 @@ export default async function VehicleDetailPage({
           <div className="flex flex-col gap-6">
             <section className="flex flex-col gap-2">
               <SectionTitle>Evolución del kilometraje</SectionTitle>
-              <KmChart data={kmData} />
+              <KmChart data={kmData} canCorrect={isAdmin} />
             </section>
             <VehicleInfo vehicle={vehicle} />
           </div>
@@ -148,7 +152,7 @@ export default async function VehicleDetailPage({
         alquileres={
           <div className="flex flex-col gap-6">
             <RentalHistorySection rentals={vehicle.rentals} />
-            <InspectionHistorySection inspections={vehicle.inspections} />
+            <InspectionHistorySection inspections={vehicle.inspections} canCorrect={isAdmin} />
           </div>
         }
         mantenimiento={

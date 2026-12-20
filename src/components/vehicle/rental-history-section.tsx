@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SectionTitle } from "@/components/ui/section-title";
 import { formatDate } from "@/lib/datetime";
 import type { VehicleDetail } from "@/lib/vehicle-detail-queries";
+import { effectiveKm } from "@/lib/inspection-km";
 
 export function RentalHistorySection({ rentals }: { rentals: VehicleDetail["rentals"] }) {
   return (
@@ -14,7 +15,7 @@ export function RentalHistorySection({ rentals }: { rentals: VehicleDetail["rent
           {rentals.map((r) => {
             const h = r.inspections.find((i) => i.type === "handover");
             const ret = r.inspections.find((i) => i.type === "return_");
-            const driven = h && ret ? ret.km - h.km : null;
+            const driven = h && ret ? effectiveKm(ret) - effectiveKm(h) : null;
             return (
               <Link key={r.id} href={`/rentals/${r.id}`} className="flex items-center justify-between px-4 py-3 text-sm transition-colors hover:bg-foreground/[0.03]">
                 <div>

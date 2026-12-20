@@ -13,6 +13,7 @@ import { createRemoteSignature } from "../remote-sign-actions";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
 import { computeRentalPayments } from "@/lib/rental-payments";
 import { withExtensionDays } from "@/lib/settlement";
+import { KM_CORRECTION_SELECT, effectiveKm } from "@/lib/inspection-km";
 
 export const metadata: Metadata = { title: "Devolución — Andes" };
 
@@ -29,7 +30,7 @@ export default async function ReturnPage({
     where: { id },
     include: {
       vehicle: true,
-      inspections: { orderBy: { createdAt: "asc" } },
+      inspections: { orderBy: { createdAt: "asc" }, include: { kmCorrections: KM_CORRECTION_SELECT } },
       extensions: { select: { extraDays: true } },
     },
   });
@@ -108,7 +109,7 @@ export default async function ReturnPage({
         createRemoteSignature={createRemoteSignature}
         contract={await getCurrentContract()}
         returnContext={{
-          handoverKm: handover.km,
+          handoverKm: effectiveKm(handover), // corregido por un admin si lo hay (v259)
           handoverFuel: handover.fuelLevel,
           // Devolución pactada: contra esto se mide el atraso. Si el cliente
           // avisó y se extendió antes (`extendRental`), `endAt` ya se movió y

@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { KM_CORRECTION_SELECT } from "@/lib/inspection-km";
 
 export async function getVehicleDetail(id: string) {
   return prisma.vehicle.findUnique({
@@ -9,7 +10,7 @@ export async function getVehicleDetail(id: string) {
       ownerContracts: { orderBy: { createdAt: "desc" } },
       rentals: {
         orderBy: { startAt: "desc" },
-        include: { inspections: { select: { type: true, km: true } } },
+        include: { inspections: { select: { type: true, km: true, kmCorrections: KM_CORRECTION_SELECT } } },
       },
       inspections: {
         orderBy: { createdAt: "asc" },
@@ -19,6 +20,7 @@ export async function getVehicleDetail(id: string) {
           // alquileres viejos cargados tarde (backfill) no coincide con la
           // fecha real del evento — ver KmChart.
           rental: { select: { clientName: true, startAt: true, endAt: true } },
+          kmCorrections: KM_CORRECTION_SELECT,
         },
       },
       damages: {
