@@ -175,3 +175,4 @@ Pedido del dueño: que Ctrl/⌘ + K también encuentre una reserva por su númer
 - El N° es el de la orden de VikRentCar: `wpBookingId` o, en una manual publicada en la web, `webHold.wpOrderId` (mismo criterio que la lista de Alquileres, v246). Lo ven todos los usuarios logueados, como la lista.
 - Mensajes «Buscando la reserva #N…» y «No hay una reserva #N.»; en el celular se oculta la etiqueta del grupo en esas filas para que entre el nombre.
 - Verificado: tsc, lint, tests (+3 en `command-palette.test.ts`), Playwright a 375px contra la base local con una reserva y un usuario de prueba (encontrar con «#N» y «reserva N», N inexistente, Enter navega). Datos de prueba borrados.
+- **Desplegado** en Railway el 21/12/2026 (sin migraciones). Falta probarlo en producción con un N° real de la web.
