@@ -135,10 +135,35 @@ export function parseBookingNumber(query: string): number | null {
   return n > 0 && n <= MAX_BOOKING_NUMBER ? n : null;
 }
 
+/** Letras mínimas para buscar reservas por nombre del cliente. */
+export const CLIENT_SEARCH_MIN = 3;
+
+/** Qué reservas buscar en el servidor para lo tipeado en la paleta. */
+export type RentalLookupQuery = { kind: "number"; number: number } | { kind: "client"; terms: string[] };
+
+/**
+ * Un N° de reserva busca por número; otro texto de `CLIENT_SEARCH_MIN` letras
+ * o más busca por nombre del cliente, con cada palabra en cualquier orden
+ * («perez juan» encuentra a Juan Pérez). Null = no consultar al servidor.
+ */
+export function parseRentalLookup(query: string): RentalLookupQuery | null {
+  const number = parseBookingNumber(query);
+  if (number != null) return { kind: "number", number };
+  const text = normalizeSearch(query);
+  if (text.replace(/\s+/g, "").length < CLIENT_SEARCH_MIN) return null;
+  return { kind: "client", terms: text.split(/\s+/).filter(Boolean).slice(0, 5) };
+}
+
+/** Clave estable de una consulta: para no repetirla y descartar respuestas viejas. */
+export function rentalLookupKey(lookup: RentalLookupQuery): string {
+  return lookup.kind === "number" ? `n:${lookup.number}` : `c:${lookup.terms.join(" ")}`;
+}
+
 /** Lo que devuelve `GET /api/rentals/lookup` por cada reserva encontrada. */
 export type BookingLookupResult = {
   id: string;
-  number: number;
+  /** N° de la orden de VikRentCar; null en una manual que no está en la web. */
+  number: number | null;
   clientName: string;
   detail: string;
 };
@@ -146,9 +171,32 @@ export type BookingLookupResult = {
 export function bookingLookupCommand(r: BookingLookupResult): Command {
   return {
     id: `rental-${r.id}`,
-    label: `Reserva #${r.number} · ${r.clientName}`,
+    label: r.number != null ? `Reserva #${r.number} · ${r.clientName}` : `Reserva · ${r.clientName}`,
     href: `/rentals/${r.id}`,
     group: "Reserva",
     detail: r.detail,
   };
+}
+
+/**
+ * Orden de las reservas encontradas por nombre: primero las que están en
+ * curso, después las próximas (la más cercana primero) y al final las
+ * pasadas o canceladas (la más nueva primero).
+ */
+export function orderLookupRentals<T extends { status: string; startAt: Date; endAt: Date }>(
+  rentals: T[],
+  now: Date,
+): T[] {
+  const bucket = (r: T) => {
+    if (r.status === "active") return 0;
+    if (r.status !== "cancelled" && r.status !== "finished" && r.endAt >= now) return 1;
+    return 2;
+  };
+  return [...rentals].sort((a, b) => {
+    const diff = bucket(a) - bucket(b);
+    if (diff !== 0) return diff;
+    return bucket(a) === 1
+      ? a.startAt.getTime() - b.startAt.getTime()
+      : b.startAt.getTime() - a.startAt.getTime();
+  });
 }

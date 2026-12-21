@@ -176,3 +176,11 @@ Pedido del dueño: que Ctrl/⌘ + K también encuentre una reserva por su númer
 - Mensajes «Buscando la reserva #N…» y «No hay una reserva #N.»; en el celular se oculta la etiqueta del grupo en esas filas para que entre el nombre.
 - Verificado: tsc, lint, tests (+3 en `command-palette.test.ts`), Playwright a 375px contra la base local con una reserva y un usuario de prueba (encontrar con «#N» y «reserva N», N inexistente, Enter navega). Datos de prueba borrados.
 - **Desplegado** en Railway el 21/12/2026 (sin migraciones). Falta probarlo en producción con un N° real de la web.
+
+## v263 — Paleta de comandos: buscar reservas por nombre del cliente
+
+Pedido del dueño: que la paleta también encuentre reservas por el nombre del cliente.
+- Desde 3 letras, lo que no es un N° busca en `clientName` sin mayúsculas ni tildes (`andes_search_fold`, la función del buscador de WhatsApp, v250) y con cada palabra en cualquier orden («nunez zoe» encuentra a Zoé Ñúñez). `parseRentalLookup` en `src/lib/command-palette.ts`; la misma ruta `GET /api/rentals/lookup?q=` resuelve número o nombre.
+- Hasta 6 reservas, **debajo** de las secciones (un N° sigue yendo arriba): en curso, próximas (la más cercana primero) y después pasadas o canceladas (`orderLookupRentals`). Las manuales sin orden en la web dicen «Reserva · Cliente».
+- Mientras llega la respuesta quedan las anteriores que siguen coincidiendo, así la lista no parpadea al tipear.
+- Verificado: tsc, lint, tests (+5 en `command-palette.test.ts`), Playwright a 375px contra la base local con 3 reservas de prueba (tildes y ñ, orden, manual sin N°, «caja» sigue mostrando solo la sección, N° y Enter). Datos de prueba borrados.

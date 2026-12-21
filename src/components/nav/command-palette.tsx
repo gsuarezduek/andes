@@ -7,7 +7,9 @@ import {
   bookingLookupCommand,
   filterCommands,
   getCommands,
-  parseBookingNumber,
+  normalizeSearch,
+  parseRentalLookup,
+  rentalLookupKey,
   type BookingLookupResult,
 } from "@/lib/command-palette";
 import { SearchIcon } from "@/components/ui/icons";
@@ -38,14 +40,14 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const activeRef = useRef<HTMLLIElement>(null);
-  // Búsqueda por N° de reserva: va al servidor (ruta /api, no Server Action) con
-  // un respiro de 200 ms para no consultar por cada tecla. Solo se muestran
-  // resultados del número que sigue escrito.
-  const [lookup, setLookup] = useState<{ number: number; items: BookingLookupResult[] } | null>(null);
-  const [lookingUp, setLookingUp] = useState<number | null>(null);
+  // Búsqueda de reservas por N° o por nombre del cliente: va al servidor (ruta
+  // /api, no Server Action) con un respiro para no consultar por cada tecla.
+  const [lookup, setLookup] = useState<{ key: string; items: BookingLookupResult[] } | null>(null);
+  const [lookingUp, setLookingUp] = useState<string | null>(null);
   const lookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lookupAbort = useRef<AbortController | null>(null);
-  const bookingNumber = parseBookingNumber(query);
+  const rentalLookup = useMemo(() => parseRentalLookup(query), [query]);
+  const rentalKey = rentalLookup ? rentalLookupKey(rentalLookup) : null;
 
   useEffect(
     () => () => {
@@ -58,34 +60,56 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
   function scheduleLookup(text: string) {
     if (lookupTimer.current) clearTimeout(lookupTimer.current);
     lookupAbort.current?.abort();
-    const n = parseBookingNumber(text);
-    if (n == null) {
+    const parsed = parseRentalLookup(text);
+    const key = parsed ? rentalLookupKey(parsed) : null;
+    if (key == null) {
       setLookingUp(null);
       return;
     }
-    if (lookup?.number === n) return;
-    setLookingUp(n);
-    lookupTimer.current = setTimeout(async () => {
-      const controller = new AbortController();
-      lookupAbort.current = controller;
-      try {
-        const res = await fetch(`/api/rentals/lookup?n=${n}`, { signal: controller.signal });
-        const items: BookingLookupResult[] = res.ok ? await res.json() : [];
-        setLookup({ number: n, items });
-      } catch {
-        if (controller.signal.aborted) return;
-        setLookup({ number: n, items: [] });
-      }
-      setLookingUp((current) => (current === n ? null : current));
-    }, 200);
+    if (lookup?.key === key) {
+      setLookingUp(null);
+      return;
+    }
+    setLookingUp(key);
+    lookupTimer.current = setTimeout(
+      async () => {
+        const controller = new AbortController();
+        lookupAbort.current = controller;
+        try {
+          const res = await fetch(`/api/rentals/lookup?q=${encodeURIComponent(text.trim())}`, {
+            signal: controller.signal,
+          });
+          const items: BookingLookupResult[] = res.ok ? await res.json() : [];
+          setLookup({ key, items });
+        } catch {
+          if (controller.signal.aborted) return;
+          setLookup({ key, items: [] });
+        }
+        setLookingUp((current) => (current === key ? null : current));
+      },
+      parsed?.kind === "number" ? 200 : 300,
+    );
   }
 
   const results = useMemo(() => {
-    const bookings =
-      bookingNumber != null && lookup?.number === bookingNumber ? lookup.items.map(bookingLookupCommand) : [];
-    return [...bookings, ...filterCommands(getCommands(isAdmin), query)];
-  }, [isAdmin, query, bookingNumber, lookup]);
-  const searching = bookingNumber != null && lookingUp === bookingNumber;
+    const commands = filterCommands(getCommands(isAdmin), query);
+    if (!rentalLookup || !lookup) return commands;
+    if (rentalLookup.kind === "number") {
+      // Un N° va arriba: es lo que se buscó. Solo el resultado de ese número.
+      return lookup.key === rentalKey ? [...lookup.items.map(bookingLookupCommand), ...commands] : commands;
+    }
+    // Por nombre, después de las secciones. Mientras llega la respuesta nueva
+    // quedan las anteriores que siguen coincidiendo, así la lista no parpadea.
+    const bookings = lookup.key.startsWith("c:")
+      ? lookup.items.filter((r) => {
+          const name = normalizeSearch(r.clientName);
+          return rentalLookup.terms.every((t) => name.includes(t));
+        })
+      : [];
+    return [...commands, ...bookings.map(bookingLookupCommand)];
+  }, [isAdmin, query, rentalLookup, rentalKey, lookup]);
+  const searching = rentalKey != null && lookingUp === rentalKey;
+  const bookingNumber = rentalLookup?.kind === "number" ? rentalLookup.number : null;
   // Si la lista se achica al tipear, el índice no puede quedar afuera.
   const activeIndex = Math.min(active, Math.max(results.length - 1, 0));
 
@@ -164,7 +188,7 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
               setActive(0);
               scheduleLookup(e.target.value);
             }}
-            placeholder="Ir a…  (alquileres, caja, N° de reserva)"
+            placeholder="Ir a…  (caja, N° de reserva, cliente)"
             // 16px: por debajo iOS hace zoom al enfocar el campo. El outline va
             // inline porque el `:focus-visible` global (sin layer) le gana a la
             // utilidad; acá el propio diálogo ya enmarca el único control.
@@ -179,7 +203,9 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
         {results.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-foreground/50">
             {searching
-              ? `Buscando la reserva #${bookingNumber}…`
+              ? bookingNumber != null
+                ? `Buscando la reserva #${bookingNumber}…`
+                : "Buscando reservas…"
               : bookingNumber != null
                 ? `No hay una reserva #${bookingNumber}.`
                 : `Sin resultados para «${query.trim()}».`}

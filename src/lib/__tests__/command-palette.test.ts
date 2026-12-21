@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { bookingLookupCommand, filterCommands, getCommands, normalizeSearch, parseBookingNumber } from "@/lib/command-palette";
+import {
+  bookingLookupCommand,
+  filterCommands,
+  getCommands,
+  normalizeSearch,
+  orderLookupRentals,
+  parseBookingNumber,
+  parseRentalLookup,
+  rentalLookupKey,
+} from "@/lib/command-palette";
 
 describe("getCommands", () => {
   it("el empleado no ve destinos de admin", () => {
@@ -94,5 +103,52 @@ describe("bookingLookupCommand", () => {
     expect(cmd.href).toBe("/rentals/abc");
     expect(cmd.label).toBe("Reserva #42 · Ana");
     expect(cmd.group).toBe("Reserva");
+    expect(bookingLookupCommand({ id: "x", number: null, clientName: "Ana", detail: "" }).label).toBe("Reserva · Ana");
+  });
+});
+
+describe("parseRentalLookup", () => {
+  it("un número busca por N° de reserva", () => {
+    expect(parseRentalLookup("#1234")).toEqual({ kind: "number", number: 1234 });
+  });
+
+  it("un texto busca por cliente, sin tildes y por palabra", () => {
+    expect(parseRentalLookup("  Pérez  Juan ")).toEqual({ kind: "client", terms: ["perez", "juan"] });
+  });
+
+  it("menos de 3 letras no consulta al servidor", () => {
+    expect(parseRentalLookup("ju")).toBeNull();
+    expect(parseRentalLookup("a b")).toBeNull();
+    expect(parseRentalLookup("")).toBeNull();
+  });
+
+  it("la clave distingue número de nombre", () => {
+    expect(rentalLookupKey({ kind: "number", number: 12 })).toBe("n:12");
+    expect(rentalLookupKey({ kind: "client", terms: ["ana", "gil"] })).toBe("c:ana gil");
+  });
+});
+
+describe("orderLookupRentals", () => {
+  const now = new Date("2026-12-21T12:00:00Z");
+  const r = (id: string, status: string, start: string, end: string) => ({
+    id,
+    status,
+    startAt: new Date(start),
+    endAt: new Date(end),
+  });
+
+  it("en curso, después próximas (la más cercana primero), al final pasadas y canceladas", () => {
+    const ordered = orderLookupRentals(
+      [
+        r("past-old", "finished", "2025-01-01", "2025-01-05"),
+        r("far", "reserved", "2027-03-01", "2027-03-05"),
+        r("cancelled", "cancelled", "2027-01-01", "2027-01-05"),
+        r("active", "active", "2026-12-18", "2026-12-25"),
+        r("soon", "reserved", "2026-12-23", "2026-12-26"),
+        r("past-new", "finished", "2026-11-01", "2026-11-05"),
+      ],
+      now,
+    );
+    expect(ordered.map((x) => x.id)).toEqual(["active", "soon", "far", "cancelled", "past-new", "past-old"]);
   });
 });
