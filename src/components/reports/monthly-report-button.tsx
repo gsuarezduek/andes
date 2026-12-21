@@ -6,7 +6,7 @@ import type { ReportPeriod } from "@/lib/reports";
 
 const REASON_LABEL: Record<Exclude<MonthlyReportResult, { sent: true }>["reason"], string> = {
   "email-no-configurado": "Falta configurar el email (Resend) en el servidor.",
-  "ia-no-configurada": "Falta configurar ANTHROPIC_API_KEY en el servidor.",
+  "ia-no-configurada": "Falta configurar la clave de la IA (Configuración → Consumo de IA).",
   "error-ia": "La IA no pudo generar el informe — probá de nuevo.",
   "sin-destinatarios": "No hay destinatarios: elegilos en Configuración → Correos electrónicos.",
 };

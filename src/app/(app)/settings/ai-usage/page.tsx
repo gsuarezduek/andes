@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { SectionHeading } from "@/components/ui/section-heading";
-import { formatDate } from "@/lib/datetime";
+import { formatDate, formatDateTime } from "@/lib/datetime";
 import {
   LLM_FEATURES,
   formatTokens,
@@ -14,6 +14,8 @@ import {
 import { currentMonth, isMonthKey, monthLabel, shiftMonth } from "@/lib/llm-usage/months";
 import { getLlmUsageHistory, getLlmUsageMonthDetail, getLlmUsageSince, type LlmUsageTotals } from "@/lib/llm-usage/queries";
 import { SettingsBackLink } from "@/components/settings/settings-back-link";
+import { getLlmKeyStatus } from "@/lib/llm-key";
+import { LlmKeyCard, type LlmKeyCardStatus } from "./llm-key-card";
 
 export const metadata: Metadata = { title: "Consumo de IA — Andes" };
 export const dynamic = "force-dynamic";
@@ -46,16 +48,26 @@ function ShareBar({ ratio }: { ratio: number }) {
 }
 
 export default async function AiUsagePage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const { month: rawMonth } = await searchParams;
   const thisMonth = currentMonth();
   const month = isMonthKey(rawMonth) && rawMonth <= thisMonth ? rawMonth : thisMonth;
 
-  const [detail, history, since] = await Promise.all([
+  const [detail, history, since, keyStatus] = await Promise.all([
     getLlmUsageMonthDetail(month),
     getLlmUsageHistory(),
     getLlmUsageSince(),
+    // La clave la ve y la cambia solo el propietario (con "Ver como…", tampoco).
+    user.owner ? getLlmKeyStatus() : null,
   ]);
+  const keyCard: LlmKeyCardStatus | null = keyStatus && {
+    source: keyStatus.source,
+    last4: keyStatus.last4,
+    hasEnvKey: keyStatus.hasEnvKey,
+    updatedLabel: keyStatus.updatedAt
+      ? `Cargada${keyStatus.updatedByName ? ` por ${keyStatus.updatedByName}` : ""} el ${formatDateTime(keyStatus.updatedAt)}.`
+      : null,
+  };
   const { totals } = detail;
   const shareBase = totals.costUsd > 0 ? totals.costUsd : null;
 
@@ -68,6 +80,8 @@ export default async function AiUsagePage({ searchParams }: { searchParams: Prom
           Tokens que usó Claude en Andes y su costo estimado, por mes y por herramienta.
         </p>
       </div>
+
+      {keyCard && <LlmKeyCard status={keyCard} />}
 
       {/* Mes elegido */}
       <section className="flex flex-col gap-4">

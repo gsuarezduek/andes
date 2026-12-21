@@ -190,7 +190,7 @@ async function callModelForFinal(
   dataTools: Anthropic.Tool[],
 ): Promise<RespondInput> {
   if (model.finalMode === "forced_tool") {
-    const msg = await client().messages.create({
+    const msg = await (await client()).messages.create({
       ...baseParams(model),
       system,
       tools: [RESPOND_TOOL],
@@ -203,7 +203,7 @@ async function callModelForFinal(
     return toolUse.input as RespondInput;
   }
 
-  const msg = await client().messages.create({
+  const msg = await (await client()).messages.create({
     model: model.id,
     max_tokens: model.maxTokens,
     output_config: {
@@ -266,7 +266,7 @@ async function gatherToolData(
   const messages: Anthropic.MessageParam[] = transcript.map((t) => ({ role: t.role, content: t.content }));
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const msg = await client().messages.create({
+    const msg = await (await client()).messages.create({
       ...baseParams(model),
       system,
       tools: dataToolsFor(tools),

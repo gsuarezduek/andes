@@ -1,6 +1,5 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
-import { env } from "@/lib/env";
+import { anthropicClient } from "@/lib/llm-key";
 import { recordMessageUsage } from "@/lib/llm-usage/record";
 import { formatArs } from "@/lib/contract";
 import type { Reports } from "@/lib/reports";
@@ -10,10 +9,6 @@ import { minutesOrDash, type DurationSummary, type WhatsAppMetrics } from "@/lib
 // mensual), no clasificación acotada como en competitor-prices/llm.ts — se
 // usa una vez al mes, así que la calidad del texto pesa más que el costo.
 const MODEL = "claude-sonnet-5";
-
-function client(): Anthropic {
-  return new Anthropic({ apiKey: env.llm.apiKey });
-}
 
 function formatPercent(value: number | null): string {
   return value == null ? "sin datos" : `${value.toFixed(1).replace(".", ",")}%`;
@@ -107,7 +102,7 @@ export type MonthlyAiSummary = { headline: string; highlights: string[]; narrati
  * estructurada — mismo patrón que `competitor-prices/llm.ts`.
  */
 export async function generateMonthlySummary(figures: string, monthLabel: string): Promise<MonthlyAiSummary> {
-  const msg = await client().messages.create({
+  const msg = await (await anthropicClient()).messages.create({
     model: MODEL,
     max_tokens: 1200,
     system:

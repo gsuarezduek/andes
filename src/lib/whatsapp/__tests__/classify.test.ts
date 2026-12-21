@@ -12,7 +12,7 @@ const { prismaMock, create } = vi.hoisted(() => ({
   create: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
-vi.mock("@/lib/env", () => ({ env: { hasLlm: true } }));
+vi.mock("@/lib/llm-key", () => ({ hasLlmKey: async () => true }));
 vi.mock("@/lib/llm-usage/record", () => ({ recordMessageUsage: vi.fn() }));
 vi.mock("@/lib/competitor-prices/llm", () => ({ MODEL: "test", client: () => ({ messages: { create } }) }));
 

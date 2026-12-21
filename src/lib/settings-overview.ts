@@ -123,7 +123,7 @@ export function buildSettingsOverview(f: SettingsFacts): SettingsOverview {
   }
 
   if (!f.hasLlm) {
-    pendings.push({ text: "Falta la clave de la IA (ANTHROPIC_API_KEY) en Railway: el bot, las etiquetas y la lectura de comprobantes no andan.", href: "/settings/whatsapp/bot" });
+    pendings.push({ text: "Falta la clave de la IA (se carga en Consumo de IA): el bot, las etiquetas y la lectura de comprobantes no andan.", href: "/settings/ai-usage" });
   }
   if (f.bot) {
     const model = llmModelLabel(f.bot.model).replace(/^Claude /, "");
@@ -148,7 +148,8 @@ export function buildSettingsOverview(f: SettingsFacts): SettingsOverview {
   if (f.activeApiTokens) set("settings-api-tokens", { text: plural(f.activeApiTokens, "token activo", "tokens activos"), tone: "muted" });
 
   // Uso y costos
-  if (f.aiCostThisMonth != null) set("settings-ai-usage", { text: `${formatUsd(f.aiCostThisMonth)} este mes`, tone: "muted" });
+  if (!f.hasLlm) set("settings-ai-usage", { text: "Sin clave", tone: "warn" });
+  else if (f.aiCostThisMonth != null) set("settings-ai-usage", { text: `${formatUsd(f.aiCostThisMonth)} este mes`, tone: "muted" });
   if (f.fileBytes != null) {
     const ratio = f.fileBytes / f.fileLimitBytes;
     set("settings-cloud", {

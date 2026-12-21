@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { env } from "@/lib/env";
+import { hasLlmKey } from "@/lib/llm-key";
 import type { Competitor, CompetitorPriceStatus } from "@prisma/client";
 import { getCompetitorPriceSettings, resolveOffsetsToWindows } from "./settings";
 import { getAdapter } from "./adapters";
@@ -311,7 +311,7 @@ async function resolveItemPrice(
     if (grounded) return { ...grounded, citationJson: null };
   }
 
-  if (env.hasLlm) {
+  if (await hasLlmKey()) {
     try {
       const citation = await extractPriceCitation(item.rawText);
       if (citation) {
@@ -338,7 +338,7 @@ async function resolveCategoryMapping(
   if (existing) return existing.categoryId;
 
   let suggestedCategoryId: string | null = null;
-  if (env.hasLlm) {
+  if (await hasLlmKey()) {
     try {
       suggestedCategoryId = await suggestCategory(rawLabel, categories);
     } catch {

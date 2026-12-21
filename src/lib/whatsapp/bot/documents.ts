@@ -51,7 +51,7 @@ async function extractRawText(buffer: Buffer, type: DetectedType): Promise<strin
 
 /** Resumen con IA, acotado al mismo tope que un documento normal. */
 async function summarizeText(text: string): Promise<string> {
-  const msg = await client().messages.create({
+  const msg = await (await client()).messages.create({
     model: MODEL,
     max_tokens: 4096,
     tools: [

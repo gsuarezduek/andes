@@ -11,7 +11,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import type Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/prisma";
-import { env } from "@/lib/env";
+import { hasLlmKey } from "@/lib/llm-key";
 import { storage } from "@/lib/storage";
 import { client } from "@/lib/competitor-prices/llm";
 import { recordMessageUsage } from "@/lib/llm-usage/record";
@@ -122,7 +122,7 @@ async function askModel(
     { type: "text", text: caption ? `Texto que mandó el cliente con el archivo: «${caption.slice(0, 500)}»` : "El cliente no escribió nada con el archivo." },
   ];
   if (model.finalMode === "forced_tool") {
-    const msg = await client().messages.create({
+    const msg = await (await client()).messages.create({
       model: model.id,
       max_tokens: 1024,
       system: SYSTEM,
@@ -135,7 +135,7 @@ async function askModel(
     if (!use || use.type !== "tool_use") throw new Error("El modelo no devolvió la lectura.");
     return parseAnalysis(use.input);
   }
-  const msg = await client().messages.create({
+  const msg = await (await client()).messages.create({
     model: model.id,
     max_tokens: 4000,
     // Leer un comprobante es percepción, no razonamiento: poco pensamiento, respuesta rápida.
@@ -167,7 +167,7 @@ export async function readAttachment(
     skipped,
   });
   if (!isAnalyzableMime(mime)) return failed("unsupported");
-  if (!env.hasLlm) return failed("model_failed");
+  if (!(await hasLlmKey())) return failed("model_failed");
   try {
     const prepared = await prepareContent(buffer, mime);
     if ("skipped" in prepared) return failed(prepared.skipped);

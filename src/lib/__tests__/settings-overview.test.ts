@@ -66,7 +66,7 @@ describe("buildSettingsOverview", () => {
   it("sin clave de IA, el bot lo avisa aunque esté encendido", () => {
     const { status, pendings } = buildSettingsOverview(facts({ hasLlm: false }));
     expect(status["settings-whatsapp-bot"].tone).toBe("warn");
-    expect(pendings[0].text).toContain("ANTHROPIC_API_KEY");
+    expect(pendings[0].text).toContain("clave de la IA");
   });
 
   it("un dato que no se pudo consultar deja la fila sin estado y sin aviso", () => {

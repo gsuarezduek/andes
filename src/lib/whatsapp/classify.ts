@@ -8,7 +8,7 @@
  */
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { env } from "@/lib/env";
+import { hasLlmKey } from "@/lib/llm-key";
 import { client, MODEL } from "@/lib/competitor-prices/llm";
 import { recordMessageUsage } from "@/lib/llm-usage/record";
 import { formatDateInput } from "@/lib/datetime";
@@ -86,7 +86,7 @@ const TOOL = {
 };
 
 async function askModel(transcript: string, context: string, todayKey: string): Promise<Classification> {
-  const msg = await client().messages.create({
+  const msg = await (await client()).messages.create({
     model: MODEL,
     max_tokens: 1024,
     system: SYSTEM,
@@ -138,7 +138,7 @@ export async function classifyAfterInbound(conversationId: string, inboundAt: Da
 }
 
 export async function classifyConversation(conversationId: string): Promise<void> {
-  if (!env.hasLlm) return;
+  if (!(await hasLlmKey())) return;
   const config = await inboxConfig();
   if (!config.classifyEnabled) return;
 
@@ -249,7 +249,7 @@ export async function classifyConversation(conversationId: string): Promise<void
  * crédito, caída): se reintenta en la próxima corrida del cron.
  */
 export async function classifyPending(): Promise<{ classified: number; error?: string }> {
-  if (!env.hasLlm || !(await inboxConfig()).classifyEnabled) return { classified: 0 };
+  if (!(await hasLlmKey()) || !(await inboxConfig()).classifyEnabled) return { classified: 0 };
   const pending = await prisma.whatsAppConversation.findMany({
     where: {
       archivedAt: null,

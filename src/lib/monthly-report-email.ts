@@ -1,11 +1,11 @@
 import "server-only";
-import { env } from "@/lib/env";
 import { formatArs } from "@/lib/contract";
 import { getReports, reportPeriodLabel, resolveReportPeriod, type Reports, type ReportPeriod } from "@/lib/reports";
 import { getWhatsAppMetrics } from "@/lib/whatsapp/metrics-queries";
 import { minutesOrDash, type WhatsAppMetrics } from "@/lib/whatsapp/metrics";
 import { getMonthlyReportRecipients, resolveFromAddress } from "@/lib/email/settings";
 import { buildReportFigures, generateMonthlySummary, type MonthlyAiSummary } from "@/lib/reports-ai-summary";
+import { hasLlmKey } from "@/lib/llm-key";
 
 function formatPercent(value: number | null): string {
   return value == null ? "—" : `${value.toFixed(1).replace(".", ",")}%`;
@@ -99,8 +99,8 @@ export async function sendMonthlyReportEmail(period: ReportPeriod): Promise<Mont
     console.warn("[monthly-report] Resend no configurado — email omitido");
     return { sent: false, reason: "email-no-configurado" };
   }
-  if (!env.hasLlm) {
-    console.warn("[monthly-report] ANTHROPIC_API_KEY no configurada — informe omitido");
+  if (!(await hasLlmKey())) {
+    console.warn("[monthly-report] clave de la IA no configurada — informe omitido");
     return { sent: false, reason: "ia-no-configurada" };
   }
 

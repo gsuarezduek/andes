@@ -157,3 +157,12 @@ Pedido del dueño: el aviso «2 cuentas propias no tienen CBU/CVU ni alias» no 
 - Migración `20261217160000_payment_method_no_bank_reference` (columna con default false, sin tocar datos).
 - Verificado: tsc, lint, build, tests (+2 en `settings-overview.test.ts`), Playwright a 375px contra la base local: aviso con el nombre, badge, casilla guardada y aviso en 0 (usuario de prueba borrado, dato restaurado).
 - **Desplegado** en Railway el 17/12/2026 (migración aplicada en el Pre-Deploy).
+
+## v260 — Clave de la API de Anthropic editable desde Consumo de IA
+
+Pedido del dueño: cambiar la clave de Claude desde Configuración en vez de tocar Railway y redeployar.
+- **Tabla nueva** `llm_settings` (singleton id=1, migración `20261223120000_llm_settings`): `apiKeyEnc` cifrada con AES-256-GCM (`ENCRYPTION_KEY`, igual que el token de WhatsApp), `apiKeyLast4` y quién la cargó (`updatedByName` congelado).
+- **Un solo punto de lectura**: `src/lib/llm-key.ts`. Manda la clave de Configuración; sin ella (o si no se puede descifrar) usa `ANTHROPIC_API_KEY` de Railway, que queda como respaldo. Caché de 1 minuto en memoria, que se borra al guardar o quitar. `env.llm`/`env.hasLlm` se sacaron: `client()` de `competitor-prices/llm.ts` ahora es async y `hasLlmKey()` reemplaza a `env.hasLlm` en los 8 lugares.
+- **Pantalla**: tarjeta «Clave de la API» arriba de `/settings/ai-usage`, **solo para el propietario** (con «Ver como…» tampoco aparece). Muestra el origen y el final de la clave. «Cargar/Reemplazar clave» la prueba contra Anthropic (`models.list`, sin consumo de tokens) antes de guardarla. «Quitar» vuelve a la de Railway y avisa si no hay de respaldo.
+- Los avisos de «falta la clave» (resumen de Configuración, informe mensual) apuntan a Consumo de IA; la fila de Consumo de IA muestra «Sin clave» si no hay ninguna.
+- Verificado: tsc, lint, build, tests (+5 en `llm-key.test.ts`). Playwright a 375px contra la base local con un propietario de prueba: formato inválido, rechazo real de Anthropic con una clave inventada (el campo conserva lo tipeado), estado con clave guardada, quitar con confirmación y tarjeta oculta en «Ver como admin». Usuario y datos de prueba borrados. No se probó guardar una clave válida (no hay una en local).

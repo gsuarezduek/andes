@@ -401,6 +401,7 @@ model User {
   reviewedCashCounts             CashCount[]                 @relation("CashCountReviewer")
   adjustedCashCounts             CashCount[]                 @relation("CashCountAdjuster")
   voidedCashCountAdjustments     CashCount[]                 @relation("CashCountVoider")
+  llmSettingsUpdates             LlmSettings[]               @relation("LlmSettingsUpdater")
 
   @@map("users")
 }
@@ -4522,6 +4523,23 @@ model LlmUsage {
 
   @@index([createdAt])
   @@map("llm_usage")
+}
+
+/// Clave de la API de Anthropic cargada desde Configuración → Consumo de IA
+/// (v260). Singleton id = 1. Cifrada (AES-256-GCM, src/lib/encryption.ts);
+/// sin fila o sin clave, la app usa ANTHROPIC_API_KEY de Railway. Solo la ve
+/// y la cambia el propietario. Se lee con `src/lib/llm-key.ts`.
+model LlmSettings {
+  id            Int       @id @default(1)
+  apiKeyEnc     String?   @map("api_key_enc") @db.Text
+  /// Últimos 4 caracteres, para mostrar qué clave está cargada sin descifrarla.
+  apiKeyLast4   String?   @map("api_key_last4")
+  updatedById   String?   @map("updated_by_id")
+  updatedBy     User?     @relation("LlmSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedByName String?   @map("updated_by_name")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@map("llm_settings")
 }
 
 // ---------------------------------------------------------------------------

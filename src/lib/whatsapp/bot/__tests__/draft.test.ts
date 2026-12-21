@@ -5,7 +5,7 @@ const { prismaMock, generateBotReply } = vi.hoisted(() => ({
   generateBotReply: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
-vi.mock("@/lib/env", () => ({ env: { hasLlm: true } }));
+vi.mock("@/lib/llm-key", () => ({ hasLlmKey: async () => true }));
 vi.mock("@/lib/whatsapp/bot/reply", () => ({ generateBotReply }));
 vi.mock("@/lib/whatsapp/bot/context", async (original) => ({
   ...(await original<object>()),

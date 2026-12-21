@@ -1,6 +1,6 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
-import { env } from "@/lib/env";
+import type Anthropic from "@anthropic-ai/sdk";
+import { anthropicClient } from "@/lib/llm-key";
 import type { LlmCitation } from "./grounding";
 import { recordMessageUsage } from "@/lib/llm-usage/record";
 
@@ -11,8 +11,9 @@ import { recordMessageUsage } from "@/lib/llm-usage/record";
 // el mismo modelo sin repetir el string.
 export const MODEL = "claude-haiku-4-5-20251001";
 
-export function client(): Anthropic {
-  return new Anthropic({ apiKey: env.llm.apiKey });
+/** Cliente con la clave vigente (Configuración o Railway, ver `llm-key.ts`). */
+export function client(): Promise<Anthropic> {
+  return anthropicClient();
 }
 
 /**
@@ -28,7 +29,7 @@ export async function suggestCategory(
   categories: { id: string; label: string }[],
 ): Promise<string | null> {
   if (categories.length === 0) return null;
-  const msg = await client().messages.create({
+  const msg = await (await client()).messages.create({
     model: MODEL,
     max_tokens: 200,
     tools: [
@@ -74,7 +75,7 @@ export async function suggestCategory(
  * de confiar en ella. `null` si el LLM no encontró nada claro.
  */
 export async function extractPriceCitation(rawText: string): Promise<LlmCitation | null> {
-  const msg = await client().messages.create({
+  const msg = await (await client()).messages.create({
     model: MODEL,
     max_tokens: 300,
     tools: [

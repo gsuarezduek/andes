@@ -1,7 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { env } from "@/lib/env";
+import { hasLlmKey } from "@/lib/llm-key";
 import { R2_FREE_TIER_BYTES, getFileUsage } from "@/lib/cloud-usage";
 import { usingR2 } from "@/lib/storage";
 import { monthRangeUtc } from "@/lib/cash-period";
@@ -118,7 +118,7 @@ export async function getSettingsOverview(): Promise<SettingsOverview> {
       model: bot.row?.model ?? DEFAULT_BOT_MODEL,
       depositPercent: bot.row?.depositPercent ?? null,
     },
-    hasLlm: env.hasLlm,
+    hasLlm: await hasLlmKey(),
     activeUsers,
     activeApiTokens,
     aiCostThisMonth: aiCost ? (aiCost._sum.costUsd ?? 0) : null,

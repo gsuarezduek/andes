@@ -137,14 +137,8 @@ export const env = {
     };
   },
 
-  /** Claude (Anthropic) para normalización de categorías y extracción de
-   *  respaldo en precios de competencia (src/lib/competitor-prices). */
-  get llm() {
-    return { apiKey: required("ANTHROPIC_API_KEY") };
-  },
-  get hasLlm(): boolean {
-    return Boolean(optional("ANTHROPIC_API_KEY"));
-  },
+  // La clave de Claude (ANTHROPIC_API_KEY) no se lee acá: puede venir de
+  // Configuración → Consumo de IA, ver src/lib/llm-key.ts (v260).
 
   /** Clave de cifrado (AES-256-GCM) para credenciales guardadas en la base,
    *  ej. el access token de WhatsApp (src/lib/encryption.ts). Hex de 64

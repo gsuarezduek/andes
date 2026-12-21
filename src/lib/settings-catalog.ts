@@ -167,9 +167,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         id: "settings-ai-usage",
         href: "/settings/ai-usage",
         title: "Consumo de IA",
-        description: "Tokens y costo estimado por mes.",
+        description: "Tokens, costo estimado por mes y clave de la API.",
         icon: "sparkles",
-        keywords: ["tokens", "costo", "claude", "anthropic", "bot", "gasto", "ia"],
+        keywords: ["tokens", "costo", "claude", "anthropic", "bot", "gasto", "ia", "clave", "api key"],
       },
       {
         id: "settings-cloud",

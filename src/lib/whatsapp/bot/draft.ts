@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { env } from "@/lib/env";
+import { hasLlmKey } from "@/lib/llm-key";
 import { generateBotReply } from "@/lib/whatsapp/bot/reply";
 import { recordLlmUsage } from "@/lib/llm-usage/record";
 import { buildReplyInput, toTranscript, TRANSCRIPT_LIMIT, TRANSCRIPT_MEDIA_INCLUDE } from "@/lib/whatsapp/bot/context";
@@ -17,7 +17,7 @@ const FOLLOW_UP_TURN =
 
 /** Borrador de respuesta para que lo revise el operador. No envía nada ni cambia el chat. */
 export async function draftReply(conversationId: string): Promise<ReplyDraft> {
-  if (!env.hasLlm) throw new Error("Falta configurar la clave de la IA.");
+  if (!(await hasLlmKey())) throw new Error("Falta configurar la clave de la IA.");
   const [config, conversation] = await Promise.all([
     prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} }),
     prisma.whatsAppConversation.findUnique({
