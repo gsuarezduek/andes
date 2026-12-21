@@ -301,3 +301,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v263 — Paleta de comandos: buscar reservas por nombre del cliente | [plataforma](plataforma.md) |
 | v264 — Cotización con horas extra en check_availability (bot y API) y regla única de hora extra | [whatsapp](whatsapp.md) |
 | v265 — Paleta de comandos: buscar chats de WhatsApp pegando un teléfono | [plataforma](plataforma.md) |
+| v266 — Paleta de comandos: reservas por teléfono del cliente | [plataforma](plataforma.md) |

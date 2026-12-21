@@ -23,7 +23,7 @@ const MAX_RESULTS = 6;
 /** Candidatas por nombre antes de ordenar (en curso y próximas primero). */
 const MAX_CLIENT_CANDIDATES = 60;
 
-const EMPTY: PaletteSearchResponse = { rentals: [], chats: [] };
+const EMPTY: PaletteSearchResponse = { rentals: [], chats: [], phoneRentals: [] };
 
 /**
  * Búsqueda de la paleta de comandos (`?q=`), según lo que se tipeó
@@ -34,8 +34,10 @@ const EMPTY: PaletteSearchResponse = { rentals: [], chats: [] };
  * - Un nombre (v263): el del cliente de la reserva, sin mayúsculas ni tildes
  *   (`andes_search_fold`, la función del buscador de WhatsApp) y con cada
  *   palabra en cualquier orden.
- * - Un teléfono (v265): los chats de WhatsApp con ese número, con el mismo
- *   criterio que el buscador de la bandeja (dígitos o los últimos 7).
+ * - Un teléfono: los chats de WhatsApp con ese número (v265) y las reservas
+ *   con ese teléfono de cliente (v266), con el mismo criterio que el buscador
+ *   de la bandeja (los dígitos o los últimos 7). `clientPhone` es texto libre:
+ *   «+54 261 555 0100» (sin el 9 de WhatsApp) se encuentra por los últimos 7.
  * Es una ruta y no una Server Action porque se llama mientras se tipea y el ID
  * de una acción cambia en cada deploy.
  */
@@ -46,58 +48,91 @@ export async function GET(req: NextRequest) {
   const lookup = parsePaletteLookup(req.nextUrl.searchParams.get("q") ?? "");
   if (!lookup) return NextResponse.json(EMPTY);
 
-  const [rentals, chats] = await Promise.all([findRentals(lookup), findChats(lookup)]);
-  const body: PaletteSearchResponse = { rentals, chats };
+  const [rentals, chats, phoneRentals] = await Promise.all([
+    findRentals(lookup),
+    findChats(lookup),
+    findPhoneRentals(lookup),
+  ]);
+  const shown = new Set(rentals.map((r) => r.id));
+  const body: PaletteSearchResponse = {
+    rentals,
+    chats,
+    // La que ya salió por N° no se repite.
+    phoneRentals: phoneRentals.filter((r) => !shown.has(r.id)),
+  };
   return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
 }
 
+const RENTAL_SELECT = {
+  id: true,
+  clientName: true,
+  startAt: true,
+  endAt: true,
+  status: true,
+  bookingModel: true,
+  wpBookingId: true,
+  webHold: { select: { wpOrderId: true } },
+  vehicle: { select: { name: true, brand: true, model: true, plate: true } },
+} satisfies Prisma.RentalSelect;
+
+type FoundRental = Prisma.RentalGetPayload<{ select: typeof RENTAL_SELECT }>;
+
+function toLookupResult(r: FoundRental): BookingLookupResult {
+  const car = r.vehicle ? `${vehicleDisplayName(r.vehicle)} · ${r.vehicle.plate}` : (r.bookingModel ?? "Sin auto");
+  return {
+    id: r.id,
+    number: r.wpBookingId ?? r.webHold?.wpOrderId ?? null,
+    clientName: r.clientName,
+    detail: `${car} · ${formatDate(r.startAt)} → ${formatDate(r.endAt)} · ${rentalStatusLabels[r.status]}`,
+  };
+}
+
+/** Reservas a partir de ids sacados por SQL: en curso y próximas primero. */
+async function orderedRentals(ids: string[]): Promise<BookingLookupResult[]> {
+  if (ids.length === 0) return [];
+  const rentals = await prisma.rental.findMany({ where: { id: { in: ids } }, select: RENTAL_SELECT });
+  return orderLookupRentals(rentals, new Date()).slice(0, MAX_RESULTS).map(toLookupResult);
+}
+
+/** Por N° de reserva o por nombre del cliente. */
 async function findRentals(lookup: PaletteLookup): Promise<BookingLookupResult[]> {
-  let where: Prisma.RentalWhereInput;
   if (lookup.number != null) {
-    where = { OR: [{ wpBookingId: lookup.number }, { webHold: { wpOrderId: lookup.number } }] };
-  } else if (lookup.clientTerms) {
-    // Prisma no sabe comparar sin tildes: los ids salen de SQL y el resto, de Prisma.
-    const conditions = lookup.clientTerms.map(
-      (term) => Prisma.sql`andes_search_fold(client_name) LIKE andes_search_fold(${`%${escapeLike(term)}%`})`,
-    );
-    const rows = await prisma.$queryRaw<{ id: string }[]>`
-      SELECT id FROM rentals
-      WHERE ${Prisma.join(conditions, " AND ")}
-      ORDER BY start_at DESC
-      LIMIT ${MAX_CLIENT_CANDIDATES}`;
-    if (rows.length === 0) return [];
-    where = { id: { in: rows.map((r) => r.id) } };
-  } else {
-    return [];
+    const rentals = await prisma.rental.findMany({
+      where: { OR: [{ wpBookingId: lookup.number }, { webHold: { wpOrderId: lookup.number } }] },
+      orderBy: { startAt: "desc" },
+      take: MAX_RESULTS,
+      select: RENTAL_SELECT,
+    });
+    return rentals.map(toLookupResult);
   }
+  if (!lookup.clientTerms) return [];
+  // Prisma no sabe comparar sin tildes: los ids salen de SQL y el resto, de Prisma.
+  const conditions = lookup.clientTerms.map(
+    (term) => Prisma.sql`andes_search_fold(client_name) LIKE andes_search_fold(${`%${escapeLike(term)}%`})`,
+  );
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM rentals
+    WHERE ${Prisma.join(conditions, " AND ")}
+    ORDER BY start_at DESC
+    LIMIT ${MAX_CLIENT_CANDIDATES}`;
+  return orderedRentals(rows.map((r) => r.id));
+}
 
-  const rentals = await prisma.rental.findMany({
-    where,
-    orderBy: { startAt: "desc" },
-    take: lookup.clientTerms ? MAX_CLIENT_CANDIDATES : MAX_RESULTS,
-    select: {
-      id: true,
-      clientName: true,
-      startAt: true,
-      endAt: true,
-      status: true,
-      bookingModel: true,
-      wpBookingId: true,
-      webHold: { select: { wpOrderId: true } },
-      vehicle: { select: { name: true, brand: true, model: true, plate: true } },
-    },
-  });
-
-  const ordered = lookup.clientTerms ? orderLookupRentals(rentals, new Date()) : rentals;
-  return ordered.slice(0, MAX_RESULTS).map((r) => {
-    const car = r.vehicle ? `${vehicleDisplayName(r.vehicle)} · ${r.vehicle.plate}` : (r.bookingModel ?? "Sin auto");
-    return {
-      id: r.id,
-      number: r.wpBookingId ?? r.webHold?.wpOrderId ?? null,
-      clientName: r.clientName,
-      detail: `${car} · ${formatDate(r.startAt)} → ${formatDate(r.endAt)} · ${rentalStatusLabels[r.status]}`,
-    };
-  });
+/** Por el teléfono del cliente cargado en la reserva. */
+async function findPhoneRentals(lookup: PaletteLookup): Promise<BookingLookupResult[]> {
+  if (!lookup.phone) return [];
+  const like = `%${lookup.phone.digits}%`;
+  const suffix = lookup.phone.suffix ? `%${lookup.phone.suffix}` : null;
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM rentals
+    WHERE client_phone IS NOT NULL
+      AND (
+        regexp_replace(client_phone, '[^0-9]', '', 'g') LIKE ${like}
+        OR (${suffix}::text IS NOT NULL AND regexp_replace(client_phone, '[^0-9]', '', 'g') LIKE ${suffix}::text)
+      )
+    ORDER BY start_at DESC
+    LIMIT ${MAX_CLIENT_CANDIDATES}`;
+  return orderedRentals(rows.map((r) => r.id));
 }
 
 async function findChats(lookup: PaletteLookup): Promise<ChatLookupResult[]> {

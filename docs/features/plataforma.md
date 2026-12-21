@@ -194,3 +194,11 @@ Pedido del dueño: pegar un número de WhatsApp en la paleta y llegar a la conve
 - La ruta pasó de `/api/rentals/lookup` a **`/api/palette-search`** y devuelve `{ rentals, chats }`: una pestaña con el JS anterior recibe 404 y no muestra resultados, en vez de romperse con la forma nueva.
 - Verificado: tsc, lint, tests (22 en `command-palette.test.ts`), Playwright a 375px contra la base local con un chat, un cliente y una reserva de prueba (tres formatos de número, N° ambiguo, número inexistente, Enter abre el chat). Datos de prueba borrados.
 - **Desplegado** en Railway el 21/12/2026 (sin migraciones). Falta probarlo en producción pegando un número real.
+
+## v266 — Paleta de comandos: reservas por teléfono del cliente
+
+Pedido del dueño: al pegar un teléfono, además de los chats (v265), que aparezcan las reservas de ese cliente.
+- Busca en `Rental.clientPhone` (texto libre) con las mismas reglas que los chats: los dígitos o los últimos 7, así «+54 261 555 0100» (sin el 9 de WhatsApp) o «0261 15 555-0100» se encuentran pegando `+5492615550100`.
+- Orden en la paleta: la reserva con ese N° (si lo es), los chats y después las reservas por teléfono (en curso, próximas y pasadas, como por nombre; hasta 6). La que ya salió por N° no se repite.
+- `/api/palette-search` suma `phoneRentals` a la respuesta (aditivo: una pestaña con el JS de v265 lo ignora).
+- Verificado: tsc, lint, tests, Playwright a 375px contra la base local con un chat y 4 reservas de prueba (tres formatos de teléfono guardado, otro cliente excluido, N° que es también teléfono sin repetir, número inexistente, click a la reserva). Datos de prueba borrados.

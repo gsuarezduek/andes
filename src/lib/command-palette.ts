@@ -148,7 +148,7 @@ export const PHONE_SEARCH_MIN_DIGITS = 6;
 export type PaletteLookup = {
   /** N° de reserva (v262). */
   number: number | null;
-  /** Teléfono de un chat de WhatsApp (v265), con las reglas de la bandeja. */
+  /** Teléfono: chats de WhatsApp (v265) y reservas (v266), con las reglas de la bandeja. */
   phone: PhoneQuery | null;
   /** Nombre del cliente de una reserva, por palabra (v263). */
   clientTerms: string[] | null;
@@ -157,7 +157,8 @@ export type PaletteLookup = {
 /**
  * - Un N° de reserva busca por número; si además tiene `PHONE_SEARCH_MIN_DIGITS`
  *   dígitos, también por teléfono.
- * - Lo que parece un teléfono («+54 9 261 555-1234», «0261 15 555 1234») busca chats.
+ * - Lo que parece un teléfono («+54 9 261 555-1234», «0261 15 555 1234») busca
+ *   chats y reservas con ese número.
  * - Otro texto de `CLIENT_SEARCH_MIN` letras o más busca por nombre del
  *   cliente, cada palabra en cualquier orden («perez juan» → Juan Pérez).
  * Null = no consultar al servidor.
@@ -217,7 +218,14 @@ export function chatLookupCommand(c: ChatLookupResult): Command {
   };
 }
 
-export type PaletteSearchResponse = { rentals: BookingLookupResult[]; chats: ChatLookupResult[] };
+export type PaletteSearchResponse = {
+  /** Por N° de reserva o por nombre del cliente. */
+  rentals: BookingLookupResult[];
+  /** Chats de WhatsApp por teléfono (v265). */
+  chats: ChatLookupResult[];
+  /** Reservas por el teléfono del cliente (v266), sin repetir las de `rentals`. */
+  phoneRentals: BookingLookupResult[];
+};
 
 /**
  * Orden de las reservas encontradas por nombre: primero las que están en

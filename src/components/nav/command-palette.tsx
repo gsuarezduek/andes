@@ -76,7 +76,7 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
       async () => {
         const controller = new AbortController();
         lookupAbort.current = controller;
-        let data: PaletteSearchResponse = { rentals: [], chats: [] };
+        let data: PaletteSearchResponse = { rentals: [], chats: [], phoneRentals: [] };
         try {
           const res = await fetch(`/api/palette-search?q=${encodeURIComponent(text.trim())}`, {
             signal: controller.signal,
@@ -107,11 +107,13 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
         : [];
       return [...commands, ...bookings.map(bookingLookupCommand)];
     }
-    // Un N° o un teléfono va arriba: es lo que se buscó. Solo la respuesta de eso.
+    // Un N° o un teléfono va arriba: es lo que se buscó. Solo la respuesta de
+    // eso: la reserva con ese N°, los chats y las reservas con ese teléfono.
     if (lookup.key !== paletteKey) return commands;
     return [
       ...lookup.data.rentals.map(bookingLookupCommand),
       ...lookup.data.chats.map(chatLookupCommand),
+      ...(lookup.data.phoneRentals ?? []).map(bookingLookupCommand),
       ...commands,
     ];
   }, [isAdmin, query, palette, paletteKey, lookup]);
@@ -213,11 +215,11 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
             {searching
               ? "Buscando…"
               : bookingNumber != null && phoneSearch
-                ? `No hay una reserva #${bookingNumber} ni un chat con ese número.`
+                ? `No hay una reserva #${bookingNumber} ni chats o reservas con ese teléfono.`
                 : bookingNumber != null
                   ? `No hay una reserva #${bookingNumber}.`
                   : phoneSearch
-                    ? "No hay un chat de WhatsApp con ese número."
+                    ? "No hay chats ni reservas con ese número."
                     : `Sin resultados para «${query.trim()}».`}
           </p>
         ) : (
