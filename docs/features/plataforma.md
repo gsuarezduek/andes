@@ -184,3 +184,4 @@ Pedido del dueño: que la paleta también encuentre reservas por el nombre del c
 - Hasta 6 reservas, **debajo** de las secciones (un N° sigue yendo arriba): en curso, próximas (la más cercana primero) y después pasadas o canceladas (`orderLookupRentals`). Las manuales sin orden en la web dicen «Reserva · Cliente».
 - Mientras llega la respuesta quedan las anteriores que siguen coincidiendo, así la lista no parpadea al tipear.
 - Verificado: tsc, lint, tests (+5 en `command-palette.test.ts`), Playwright a 375px contra la base local con 3 reservas de prueba (tildes y ñ, orden, manual sin N°, «caja» sigue mostrando solo la sección, N° y Enter). Datos de prueba borrados.
+- **Desplegado** en Railway el 21/12/2026 (sin migraciones: `andes_search_fold` ya existe desde v250). Falta probarlo en producción con clientes reales.
