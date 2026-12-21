@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { isDateKey } from "@/lib/rooms/dates";
@@ -9,11 +10,12 @@ import { formatArs } from "@/lib/contract";
 import { daysInRange, parseFxRate, parseUsdPrice, PRICE_CATEGORIES, type ModelUsdPrices } from "@/lib/usd-pricing/core";
 import { refreshPricingFx, setAutoPricingFx, setManualPricingFx } from "@/lib/usd-pricing/fx-server";
 import { addSpecialDays, logFxEdit, removeSpecialDays, saveHighMonths, saveModelPrices } from "@/lib/usd-pricing/server";
+import { requestPricingPublish, requestPricingRestore, runPricingPublish } from "@/lib/usd-pricing/publish-server";
 
 /**
  * Vehículos → Tarifas → Precios en USD (v267). Cualquier usuario puede
  * cambiarlos (decisión del dueño): todo queda en el historial con su nombre.
- * Todavía no escriben nada en la web.
+ * Recién «Publicar en la web» (v268) los lleva a VikRentCar.
  */
 
 const PATH = "/rates/prices";
@@ -90,6 +92,30 @@ export async function setAutoFxAction(): Promise<{ error?: string }> {
   await setAutoPricingFx();
   await logFxEdit("Dólar de precios: vuelve al blue automático", displayName(user));
   await refreshPricingFx({ force: true });
+  revalidatePath(PATH);
+  return {};
+}
+
+/** «Publicar en la web» (v268): queda pendiente y la corrida va después de responder. */
+export async function publishPricingAction(): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const res = await requestPricingPublish(displayName(user));
+  if (res.error) return res;
+  after(async () => {
+    await runPricingPublish().catch((err) => console.error("usd pricing publish failed", err));
+  });
+  revalidatePath(PATH);
+  return {};
+}
+
+/** «Restaurar la web de antes» (v268): vuelve las temporadas y la tabla de precios a la foto. */
+export async function restorePricingAction(): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const res = await requestPricingRestore(displayName(user));
+  if (res.error) return res;
+  after(async () => {
+    await runPricingPublish().catch((err) => console.error("usd pricing restore failed", err));
+  });
   revalidatePath(PATH);
   return {};
 }

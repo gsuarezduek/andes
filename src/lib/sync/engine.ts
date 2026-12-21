@@ -5,6 +5,7 @@ import { createBookingSource } from "./source";
 import { upsertBooking } from "./booking-upsert";
 import { syncCarRates } from "./car-rates";
 import { applyWebRateRule } from "@/lib/web-rate-rule-server";
+import { syncPricingPublish } from "@/lib/usd-pricing/publish-server";
 import { syncWpPaymentGateways } from "./payment-gateways-sync";
 import { syncLocationCatalog } from "./location-catalog-sync";
 import { syncOptionalsCatalog } from "./optionals-catalog-sync";
@@ -131,6 +132,14 @@ export async function runBookingSync(source?: BookingSource): Promise<SyncSummar
       if (rule.error) problems.push(`regla de precios en la web: ${rule.error}`);
     } catch (e) {
       problems.push(`regla de precios en la web: ${errMsg(e)}`);
+    }
+    // Precios en USD (v268): reintenta una publicación pendiente o fallida y
+    // republica sola si el dólar de precios se movió más de 2 % (nunca tira).
+    try {
+      const usd = await syncPricingPublish();
+      if (usd.error) problems.push(`precios en USD en la web: ${usd.error}`);
+    } catch (e) {
+      problems.push(`precios en USD en la web: ${errMsg(e)}`);
     }
     // Métodos de pago activos en VikRentCar (best-effort, igual que las tarifas).
     try {

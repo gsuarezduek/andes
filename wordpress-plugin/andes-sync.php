@@ -2,9 +2,17 @@
 /**
  * Plugin Name: Andes Sync (VikRentCar → Andes)
  * Description: Expone las reservas de VikRentCar por REST, de solo lectura y con token, para que la app Andes las sincronice sin abrir el MySQL a internet.
- * Version: 1.17.0
+ * Version: 1.18.0
  * Author: MDZ Rent a Car
  *
+ * v1.18.0: Andes maneja las temporadas de la web (precios en USD de Andes):
+ *          PUT /seasons (token de escritura) reemplaza TODAS las temporadas de
+ *          VikRentCar por las que manda Andes, en una transacción, y la
+ *          primera vez pasa `diffcost` a 4 decimales (el % exacto para que el
+ *          precio de 1 día dé justo en pesos). GET /seasons?raw=1 devuelve
+ *          todas las columnas de todas (la foto para restaurar), y /seasons
+ *          normal ahora también trae los descuentos (type=2) con el % en
+ *          negativo.
  * v1.17.0: PUT /rates/{idcar} (token de escritura): Andes arma la tabla de
  *          precios por cantidad de días desde el precio de 1 día y la regla
  *          de alquiler largo. Solo cambia `cost` de las filas que ya existen
@@ -281,9 +289,17 @@ add_action('rest_api_init', function () {
     ]);
 
     register_rest_route('andes/v1', '/seasons', [
-        'methods'             => 'GET',
-        'callback'            => 'andes_sync_seasons',
-        'permission_callback' => 'andes_sync_authorized',
+        [
+            'methods'             => 'GET',
+            'callback'            => 'andes_sync_seasons',
+            'permission_callback' => 'andes_sync_authorized',
+            'args'                => ['raw' => ['sanitize_callback' => 'absint']],
+        ],
+        [
+            'methods'             => 'PUT',
+            'callback'            => 'andes_sync_seasons_replace',
+            'permission_callback' => 'andes_sync_write_authorized',
+        ],
     ]);
 
     register_rest_route('andes/v1', '/rates', [
@@ -591,23 +607,39 @@ function andes_sync_rates(WP_REST_Request $request)
 }
 
 /**
- * Temporadas de ajuste de tarifa (solo porcentaje: type=1, val_pcent=2). `from`/
- * `to` son segundos dentro del año; `idcars` es "-8-,-5-,". Espeja el adaptador
- * MySQL de Andes (src/lib/sync/mysql-source.ts).
+ * Temporadas de ajuste de tarifa en porcentaje (val_pcent=2): recargos (type=1)
+ * con el % en positivo y, desde 1.18.0, descuentos (type=2) en negativo.
+ * `from`/`to` son segundos dentro del año; `idcars` es "-8-,-5-,". Espeja el
+ * adaptador MySQL de Andes (src/lib/sync/mysql-source.ts).
+ *
+ * Con ?raw=1 (1.18.0): todas las filas con todas sus columnas, tal cual, para
+ * la foto que Andes guarda antes de reemplazarlas (y que vuelve al restaurar).
  */
 function andes_sync_seasons(WP_REST_Request $request)
 {
+    global $wpdb;
+    $p = $wpdb->prefix . 'vikrentcar_';
+
+    // La foto completa (1.18.0) que guarda Andes antes de reemplazar las
+    // temporadas: siempre, aunque la tarifa no se comparta (si no, la foto
+    // quedaría vacía y «Restaurar» borraría todo). `raw: true` le confirma a
+    // Andes que el plugin entendió el pedido.
+    if ((int) $request->get_param('raw') === 1) {
+        $raw = $wpdb->get_results("SELECT * FROM {$p}seasons ORDER BY id", ARRAY_A);
+        if ($raw === null) {
+            return new WP_Error('andes_db', 'Error de base de datos', ['status' => 500]);
+        }
+        return new WP_REST_Response(['seasons' => $raw, 'raw' => true], 200);
+    }
+
     // Si la tarifa está apagada, no tiene sentido devolver temporadas.
     if (!andes_sync_share('share_rates')) {
         return new WP_REST_Response(['seasons' => []], 200);
     }
 
-    global $wpdb;
-    $p = $wpdb->prefix . 'vikrentcar_';
-
     $rows = $wpdb->get_results(
-        "SELECT `from`, `to`, year, diffcost, idcars
-         FROM {$p}seasons WHERE type = 1 AND val_pcent = 2",
+        "SELECT `from`, `to`, year, diffcost, idcars, type
+         FROM {$p}seasons WHERE type IN (1, 2) AND val_pcent = 2",
         ARRAY_A
     );
     if ($rows === null) {
@@ -627,7 +659,7 @@ function andes_sync_seasons(WP_REST_Request $request)
             'from'        => (int) $r['from'],
             'to'          => (int) $r['to'],
             'year'        => andes_sync_int_or_null($r['year']),
-            'diffPercent' => (float) $r['diffcost'],
+            'diffPercent' => (int) $r['type'] === 2 ? -(float) $r['diffcost'] : (float) $r['diffcost'],
             'idcars'      => $idcars,
         ];
     }
@@ -1572,4 +1604,180 @@ function andes_sync_rates_update(WP_REST_Request $request)
     }
 
     return new WP_REST_Response(['idcar' => $idcar, 'updated' => $updated, 'missing' => $missing], 200);
+}
+
+/* -------------------------------------------------------------------------
+ * Temporadas desde Andes (1.18.0)
+ * ---------------------------------------------------------------------- */
+
+/** Columnas de `seasons` que acepta PUT /seasons, con su valor por defecto. */
+function andes_sync_season_columns()
+{
+    return [
+        'type'             => 1,
+        'from'             => null,
+        'to'               => null,
+        'diffcost'         => null,
+        'idcars'           => '',
+        'locations'        => 0,
+        'spname'           => '',
+        'wdays'            => '',
+        'pickupincl'       => 0,
+        'val_pcent'        => 2,
+        'losoverride'      => '',
+        'keepfirstdayrate' => 0,
+        'roundmode'        => null,
+        'year'             => null,
+        'idprices'         => '',
+        'promo'            => 0,
+        'promotxt'         => '',
+        'promodaysadv'     => null,
+        'promominlos'      => 0,
+        'promolastmin'     => 0,
+        'promofinalprice'  => 0,
+    ];
+}
+
+/** `diffcost` con 4 decimales (la primera vez): el % exacto para que el precio de 1 día dé justo en pesos. */
+function andes_sync_seasons_widen_diffcost()
+{
+    global $wpdb;
+    $p   = $wpdb->prefix . 'vikrentcar_';
+    $col = $wpdb->get_row("SHOW COLUMNS FROM {$p}seasons LIKE 'diffcost'", ARRAY_A);
+    if (!$col) {
+        return false;
+    }
+    if (stripos((string) $col['Type'], 'decimal(12,4)') === 0) {
+        return true;
+    }
+    return $wpdb->query("ALTER TABLE {$p}seasons MODIFY `diffcost` decimal(12,4) DEFAULT NULL") !== false;
+}
+
+/** Valida y normaliza una fila: devuelve las columnas listas para insertar o un texto con el error. */
+function andes_sync_season_clean($r, $car_ids)
+{
+    if (!is_array($r)) {
+        return 'Fila inválida.';
+    }
+    $out = andes_sync_season_columns();
+    foreach ($out as $col => $default) {
+        if (array_key_exists($col, $r)) {
+            $out[$col] = $r[$col];
+        }
+    }
+    $type = (int) $out['type'];
+    $vp   = (int) $out['val_pcent'];
+    if (!in_array($type, [1, 2], true) || !in_array($vp, [1, 2], true)) {
+        return 'Tipo de temporada inválido.';
+    }
+    $year_s = 366 * 86400;
+    if (!is_numeric($out['from']) || !is_numeric($out['to']) || $out['from'] < 0 || $out['to'] < 0 || $out['from'] > $year_s || $out['to'] > $year_s) {
+        return 'Fechas de temporada inválidas.';
+    }
+    if (!is_numeric($out['diffcost']) || $out['diffcost'] < 0 || $out['diffcost'] > 100000) {
+        return 'Porcentaje de temporada inválido.';
+    }
+    if ($out['year'] !== null && $out['year'] !== '' && ((int) $out['year'] < 2000 || (int) $out['year'] > 2100)) {
+        return 'Año de temporada inválido.';
+    }
+    // idcars: lista de ids (lo que arma Andes) o "-8-,-5-," (la foto, tal cual).
+    $ids = [];
+    if (is_array($out['idcars'])) {
+        $ids = array_map('intval', $out['idcars']);
+    } elseif (preg_match_all('/-(\d+)-/', (string) $out['idcars'], $m)) {
+        $ids = array_map('intval', $m[1]);
+    }
+    if (count($ids) === 0) {
+        return 'Temporada sin modelos.';
+    }
+    foreach ($ids as $id) {
+        if (!isset($car_ids[$id])) {
+            return 'Temporada con un modelo que no existe en la web (' . $id . ').';
+        }
+    }
+    $allowed_round = [null, '', 'PHP_ROUND_HALF_UP', 'PHP_ROUND_HALF_DOWN', 'PHP_ROUND_HALF_EVEN', 'PHP_ROUND_HALF_ODD'];
+    if (!in_array($out['roundmode'], $allowed_round, true)) {
+        return 'Redondeo inválido.';
+    }
+    $nullable_int = function ($v) {
+        return ($v === null || $v === '') ? null : (int) $v;
+    };
+    return [
+        'type'             => $type,
+        'from'             => (int) $out['from'],
+        'to'               => (int) $out['to'],
+        'diffcost'         => number_format((float) $out['diffcost'], 4, '.', ''),
+        'idcars'           => implode('', array_map(function ($id) { return '-' . $id . '-,'; }, array_values(array_unique($ids)))),
+        'locations'        => (int) $out['locations'],
+        'spname'           => mb_substr((string) $out['spname'], 0, 64),
+        'wdays'            => mb_substr((string) $out['wdays'], 0, 16),
+        'pickupincl'       => (int) $out['pickupincl'] ? 1 : 0,
+        'val_pcent'        => $vp,
+        'losoverride'      => mb_substr((string) $out['losoverride'], 0, 512),
+        'keepfirstdayrate' => (int) $out['keepfirstdayrate'] ? 1 : 0,
+        'roundmode'        => ($out['roundmode'] === '' ? null : $out['roundmode']),
+        'year'             => $nullable_int($out['year']),
+        'idprices'         => mb_substr((string) $out['idprices'], 0, 256),
+        'promo'            => (int) $out['promo'] ? 1 : 0,
+        'promotxt'         => (string) $out['promotxt'],
+        'promodaysadv'     => $nullable_int($out['promodaysadv']),
+        'promominlos'      => (int) $out['promominlos'],
+        'promolastmin'     => (int) $out['promolastmin'],
+        'promofinalprice'  => (int) $out['promofinalprice'] ? 1 : 0,
+    ];
+}
+
+/**
+ * PUT /seasons — reemplaza TODAS las temporadas de VikRentCar por las que
+ * manda Andes (`{ seasons: [...], author }`), en una sola transacción: si una
+ * fila es inválida o falla una inserción, la web queda como estaba. Una lista
+ * vacía deja la web sin temporadas.
+ */
+function andes_sync_seasons_replace(WP_REST_Request $request)
+{
+    global $wpdb;
+    $p    = $wpdb->prefix . 'vikrentcar_';
+    $body = $request->get_json_params();
+    $rows = is_array($body) && isset($body['seasons']) && is_array($body['seasons']) ? $body['seasons'] : null;
+    if ($rows === null || count($rows) > 3000) {
+        return andes_sync_block_error('andes_bad_input', 'Faltan las temporadas.', 400);
+    }
+
+    $car_ids = [];
+    foreach ((array) $wpdb->get_col("SELECT id FROM {$p}cars") as $id) {
+        $car_ids[(int) $id] = true;
+    }
+    $clean = [];
+    foreach (array_values($rows) as $i => $r) {
+        $row = andes_sync_season_clean($r, $car_ids);
+        if (is_string($row)) {
+            return andes_sync_block_error('andes_bad_input', $row . ' (fila ' . ($i + 1) . ')', 400);
+        }
+        $clean[] = $row;
+    }
+
+    if (!andes_sync_seasons_widen_diffcost()) {
+        return andes_sync_block_error('andes_db', 'No se pudo preparar la tabla de temporadas (diffcost a 4 decimales).', 500);
+    }
+
+    $wpdb->query('START TRANSACTION');
+    $deleted = $wpdb->query("DELETE FROM {$p}seasons");
+    if ($deleted === false) {
+        $wpdb->query('ROLLBACK');
+        return andes_sync_block_error('andes_db', 'No se pudieron borrar las temporadas.', 500);
+    }
+    foreach ($clean as $row) {
+        $formats = [];
+        foreach ($row as $v) {
+            $formats[] = is_int($v) ? '%d' : '%s';
+        }
+        if ($wpdb->insert("{$p}seasons", $row, $formats) === false) {
+            $error = $wpdb->last_error;
+            $wpdb->query('ROLLBACK');
+            return andes_sync_block_error('andes_db', 'No se pudo guardar una temporada: ' . $error, 500);
+        }
+    }
+    $wpdb->query('COMMIT');
+
+    return new WP_REST_Response(['deleted' => (int) $deleted, 'inserted' => count($clean)], 200);
 }

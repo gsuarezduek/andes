@@ -30,7 +30,7 @@ Este archivo tiene solo lo que aplica a cualquier tarea. **El detalle de cada fu
 - Kilometraje siempre entero en km. Nivel de nafta como entero 0–8 (octavos de tanque).
 - Componentes de UI reutilizables entre entrega y devolución: son el mismo formulario con variantes, no duplicar.
 - Las inspecciones firmadas son **inmutables**: no exponer edición ni borrado; correcciones solo como notas de admin.
-- Contra la base de WordPress: **solo SELECT**. Jamás escribir, jamás importar el esquema de WP a Prisma. Única excepción (v198, v201, v216, v221): los bloqueos de autos, la ocupación de las reservas manuales, los cambios de Andes a las órdenes de la web y la tabla de precios por días (`dispcost`, desde la regla de alquiler largo), que escribe el plugin andes-sync con su propio token.
+- Contra la base de WordPress: **solo SELECT**. Jamás escribir, jamás importar el esquema de WP a Prisma. Única excepción (v198, v201, v216, v221, v268): los bloqueos de autos, la ocupación de las reservas manuales, los cambios de Andes a las órdenes de la web, la tabla de precios por días (`dispcost`, desde la regla de alquiler largo) y las temporadas (`seasons`, desde los precios en USD), que escribe el plugin andes-sync con su propio token.
 
 ## Notas sobre VikRentCar
 
@@ -96,7 +96,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Saldo de una cuenta propia** = movimientos + traspasos + ajuste manual + **ajustes de arqueo vigentes + rendimientos de fondos** (los dos vienen de `getAdjustmentEvents`, `src/lib/cash-count-adjustments.ts`). Un cálculo nuevo de saldo o de su evolución los suma; Reportes los incluye en el Neto, no en Ingresos/Egresos (v157, v159). El saldo deja afuera el ingreso de lo retenido de una garantía (`BALANCE_MOVEMENT_WHERE`, `src/lib/guarantee-balance.ts`): ya está en toma − devolución (v199). Un cheque diferido (v205) mueve el saldo en su `debitDate`, no en `createdAt`: un cálculo nuevo de saldo filtra con `debitedWhere(now)` y fecha cada movimiento con `balanceDate` (`src/lib/deferred-check.ts`); Reportes y Movimientos siguen con `createdAt` (emisión).
 - **Garantías** (`CashMovement.isGuarantee`) vinculadas a una reserva o estadía nunca cuentan como cobrado: toda suma de lo pagado filtra `isGuarantee: false`.
 - **Tareas abiertas** (v227): pendiente, en proceso y bloqueada cuentan igual. Toda consulta o control nuevo de "tarea sin hacer" usa `OPEN_TASK_WHERE` / `isOpenTaskStatus` (`src/lib/task-status.ts`), nunca `status: "pending"`. Terminar va siempre por `completeTaskTx` (guarda el estado previo y deja la línea en el hilo).
-- **Singletons** `id=1`: `ConditionSettings`, `EmailSettings`, `WhatsAppSettings`, `WhatsAppBotConfig`, `PricingFxSettings`.
+- **Singletons** `id=1`: `ConditionSettings`, `EmailSettings`, `WhatsAppSettings`, `WhatsAppBotConfig`, `PricingFxSettings`, `PricingPublish`.
 - **Reportes** está cacheado (`unstable_cache`, tag `reports`): un cambio que lo afecte llama a `revalidateTag("reports")`. El dashboard del Home no se cachea a propósito.
 - **Etiquetas de WhatsApp** (v175): el estado del chat lo mueven solo `applyAutoStatus` (reglas, siempre hacia adelante y sin pisar lo puesto a mano, salvo Confirmado por la reserva) y `setChatStatus` (a mano; con `null` recalcula desde los hechos, v179), en `src/lib/whatsapp/conversations.ts`. Tema y fuente son listas cerradas (`categories.ts`): la IA nunca crea etiquetas. Un lugar nuevo que mande un precio al cliente llama a `markQuotedIfPrice` (`send.ts`).
 - **Métricas de WhatsApp:** solo salen de `getWhatsAppMetrics` (`src/lib/whatsapp/metrics-queries.ts`), con las definiciones de `METRIC_DEFINITIONS`. Una pantalla nueva no las vuelve a calcular por su cuenta (v153).
@@ -152,7 +152,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v268.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v269.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -166,7 +166,7 @@ Así este archivo no vuelve a crecer:
 - Comprobante por WhatsApp (v237): mandarlo a un teléfono propio y confirmar que llega; si el chat dice «No le llegó», pasar el motivo.
 - Multas (v251, v252): tocar «Consultar ahora» en Ciudad y en Guaymallén y, si aparece un acta, revisar que la fecha, la infracción y el monto se lean bien (la lectura de un acta real está sin verificar), y probar en el portal de Provincia si «N° de documento» acepta el CUIT de la empresa.
 - Racha de Tareas (v256): apagar «Con racha» a Andrés en Usuarios.
-- Precios en USD (v267): revisar el borrador de temporadas y fines de semana largos de 2027 en Vehículos → Tarifas → Precios en USD (faltan los feriados que la web no tenía como temporada), cargar los 4 precios de cada modelo y pasar el archivo del override del paso de pago que usa `mdz-fx`.
+- Precios en USD (v267, v268): revisar el borrador de temporadas y fines de semana largos de 2027 en Vehículos → Tarifas → Precios en USD (faltan los feriados que la web no tenía como temporada), cargar los 4 precios de cada modelo, instalar andes-sync 1.18.0 (`wordpress-plugin/andes-sync.php.zip`, reemplaza al actual) y tocar «Publicar en la web». Pasar el archivo del override del paso de pago que usa `mdz-fx`.
 - WordPress: el usuario MySQL de `.env` tiene todos los permisos; crear en hPanel uno de solo lectura (`SELECT`) y sacar las IPs de «MySQL remoto» que no se usen.
 - Programar el cron diario de `POST /api/daily-summary` en Railway (mismo mecanismo que `/api/sync`).
 - PROD-03: decidir cómo se arman las plantillas de condiciones por modelo/segmento (3 opciones en `docs/features/plataforma.md`, v12).

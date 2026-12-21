@@ -74,6 +74,7 @@ type SeasonRow = {
   year: number | null;
   diffcost: string | number | null;
   idcars: string | null;
+  type: number | null;
 };
 
 function clean(v: string | null): string | null {
@@ -205,9 +206,10 @@ export class MysqlBookingSource implements BookingSource {
   }
 
   async fetchSeasons(): Promise<RawSeason[]> {
-    // Solo temporadas de ajuste porcentual (type=1, val_pcent=2): las que usa MDZ.
-    const sql = `SELECT \`from\`, \`to\`, year, diffcost, idcars
-      FROM \`${PREFIX}seasons\` WHERE type = 1 AND val_pcent = 2`;
+    // Temporadas en porcentaje (val_pcent=2): recargos (type=1) y descuentos
+    // (type=2, con el % en negativo), igual que /seasons de andes-sync 1.18.0.
+    const sql = `SELECT \`from\`, \`to\`, year, diffcost, idcars, type
+      FROM \`${PREFIX}seasons\` WHERE type IN (1, 2) AND val_pcent = 2`;
     const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(sql);
     return (rows as SeasonRow[])
       .filter((r) => r.from != null && r.to != null)
@@ -215,7 +217,7 @@ export class MysqlBookingSource implements BookingSource {
         from: r.from as number,
         to: r.to as number,
         year: r.year ?? null,
-        diffPercent: num(r.diffcost) ?? 0,
+        diffPercent: (r.type === 2 ? -1 : 1) * (num(r.diffcost) ?? 0),
         idcars: parseIdCars(r.idcars),
       }));
   }

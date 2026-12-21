@@ -122,7 +122,13 @@ A diferencia del precio por reserva (arriba), la **tarifa del modelo** sí está
   (`dailyRate` + `dailyRateUpdatedAt`). Se muestra en la ficha del auto. Solo actualiza, no crea.
 - **Transportes**: el mu-plugin expone `baseDailyRate` en `/cars` y un endpoint `/seasons`
   (crudo); el motor JS hace el cálculo (única fuente de verdad). v1 solo soporta temporadas de
-  porcentaje; otros modos se ignoran (quedan en base).
+  porcentaje; otros modos se ignoran (quedan en base). Desde andes-sync 1.18.0 (v268) también
+  vienen los descuentos (`type = 2`) con el % en negativo.
+- **Escritura (v268, andes-sync 1.18.0):** con los precios en USD publicados, Andes **reemplaza
+  todas** las filas de `seasons` (`PUT /seasons`, transacción InnoDB) y pasa `diffcost` a
+  `decimal(12,4)`. Sus filas llevan `spname` «Andes · …», `roundmode` `PHP_ROUND_HALF_UP` e
+  `idprices`/`wdays` vacíos (= todos). En años bisiestos `from`/`to` siguen la resta de un día
+  después del 29/02 del wp-admin (`vrcSeasonWindow` en `src/lib/usd-pricing/publish.ts`).
 
 ### Temporadas, anticipación y dólares en la web — verificado el 21/12/2026 (v267, paso 0)
 

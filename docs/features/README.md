@@ -303,3 +303,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v265 — Paleta de comandos: buscar chats de WhatsApp pegando un teléfono | [plataforma](plataforma.md) |
 | v266 — Paleta de comandos: reservas por teléfono del cliente | [plataforma](plataforma.md) |
 | v267 — Precios en USD por modelo, temporadas y fines de semana largos, con dólar blue (carga y vista previa, sin publicar) | [sync-vikrentcar](sync-vikrentcar.md) |
+| v268 — Precios en USD: publicar en VikRentCar (precio de 1 día, temporadas de Andes, republicación por el dólar, restaurar; andes-sync 1.18.0) | [sync-vikrentcar](sync-vikrentcar.md) |

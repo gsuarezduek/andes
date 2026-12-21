@@ -604,7 +604,7 @@ model SeasonRate {
   fromSeconds Int      @map("from_seconds") // "segundos dentro del año" (día del año − 1) × 86400
   toSeconds   Int      @map("to_seconds")
   year        Int? // null = recurrente todos los años
-  diffPercent Decimal  @map("diff_percent") @db.Decimal(6, 2)
+  diffPercent Decimal  @map("diff_percent") @db.Decimal(9, 4) // 4 decimales desde v268 (los % que publica Andes); negativo = descuento
   carIds      Int[]    @map("car_ids") // wp_car_id de los modelos a los que aplica
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -2028,6 +2028,37 @@ model PricingFxRate {
 
   @@index([createdAt])
   @@map("pricing_fx_rates")
+}
+
+/// Publicación de los precios en USD en VikRentCar (v268, singleton id=1).
+/// Con `enabled`, Andes maneja todas las temporadas de la web y el precio por
+/// días de los modelos con los cuatro precios. Publicar es un botón; el sync
+/// solo reintenta lo pendiente y republica si el dólar se movió más de 2 %.
+model PricingPublish {
+  id              Int       @id @default(1)
+  enabled         Boolean   @default(false)
+  /// Lo publicado (o por publicar): precios completos y calendario (`PublishedInputs`).
+  inputs          Json?
+  /// Dólar con el que se publicó (o se va a publicar).
+  rate            Decimal?  @db.Decimal(12, 2)
+  /// "idle" | "pending" (falta mandarlo) | "ok" | "error" (se reintenta) | "restoring" | "restore-error"
+  status          String    @default("idle")
+  lastError       String?   @map("last_error")
+  lastAttemptAt   DateTime? @map("last_attempt_at")
+  publishedAt     DateTime? @map("published_at")
+  publishedByName String?   @map("published_by_name")
+  /// Quién pidió la publicación pendiente (o "Andes (dólar)" si la pidió el sync).
+  requestedByName String?   @map("requested_by_name")
+  /// Candado de una corrida (vence solo).
+  lockedUntil     DateTime? @map("locked_until")
+  /// Foto de la web antes de la primera publicación: lo que vuelve con «Restaurar».
+  seasonsSnapshot Json?     @map("seasons_snapshot")
+  ratesSnapshot   Json?     @map("rates_snapshot")
+  snapshotAt      DateTime? @map("snapshot_at")
+  /// Resumen de lo último que se mandó (temporadas y modelos).
+  lastSummary     String?   @map("last_summary")
+
+  @@map("pricing_publish")
 }
 
 /// Historial de cambios de los precios en dólares y su calendario.

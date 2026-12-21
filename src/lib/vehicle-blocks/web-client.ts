@@ -187,3 +187,53 @@ export async function updateWebRates(
   const missing = Array.isArray(r.data.missing) ? r.data.missing.filter((d): d is number => typeof d === "number") : [];
   return { ok: true, updated: typeof r.data.updated === "number" ? r.data.updated : 0, missing };
 }
+
+/** Una fila de `wp_vikrentcar_seasons` tal cual la devuelve `GET /seasons?raw=1` (andes-sync 1.18.0). */
+export type RawWebSeasonRow = Record<string, string | number | null>;
+
+/**
+ * Todas las temporadas de la web con todas sus columnas: la foto que guarda
+ * Andes antes de reemplazarlas (precios en USD, v268). Con el token de lectura.
+ */
+export async function fetchWebSeasonsRaw(): Promise<
+  { ok: true; seasons: RawWebSeasonRow[] } | { ok: false; kind: "config" | "error"; message: string }
+> {
+  if (!env.hasWpRest) return { ok: false, kind: "config", message: "La conexión con la web no está configurada." };
+  const { url, token } = env.wpRest;
+  let res: Response;
+  try {
+    res = await fetch(`${url.replace(/\/$/, "")}/seasons?raw=1`, {
+      headers: { "X-Andes-Token": token, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (e) {
+    return { ok: false, kind: "error", message: `No se pudo conectar con la web (${e instanceof Error ? e.message : String(e)}).` };
+  }
+  const data = (await res.json().catch(() => null)) as { seasons?: unknown; raw?: unknown } | null;
+  if (!res.ok || !data || !Array.isArray(data.seasons)) {
+    return { ok: false, kind: "error", message: `La web respondió ${res.status} al leer las temporadas.` };
+  }
+  // Un plugin < 1.18.0 ignora ?raw=1 y devuelve el formato resumido (o nada, con la tarifa sin compartir):
+  // sin la marca `raw` la foto podría quedar vacía y «Restaurar» borraría todo.
+  const rows = data.seasons as RawWebSeasonRow[];
+  if (data.raw !== true || rows.some((r) => !("id" in r) || !("diffcost" in r))) {
+    return { ok: false, kind: "config", message: "El plugin andes-sync de la web es viejo: hace falta la versión 1.18.0 o posterior." };
+  }
+  return { ok: true, seasons: rows };
+}
+
+export type WebSeasonsResult =
+  | { ok: true; deleted: number; inserted: number }
+  | { ok: false; kind: "unavailable" | "gone" | "config" | "error"; message: string };
+
+/** Reemplaza TODAS las temporadas de la web (andes-sync 1.18.0, en una transacción). */
+export async function replaceWebSeasons(seasons: unknown[], author: string | null): Promise<WebSeasonsResult> {
+  const r = await send("PUT", "seasons", { seasons, author: author ?? "" }, "1.18.0");
+  if (!r.ok) return r;
+  return {
+    ok: true,
+    deleted: typeof r.data.deleted === "number" ? r.data.deleted : 0,
+    inserted: typeof r.data.inserted === "number" ? r.data.inserted : 0,
+  };
+}

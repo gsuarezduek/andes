@@ -211,3 +211,37 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
   - un solo dólar en toda la web (`mdz-fx`, el PayPal en USD y el conversor de VikRentCar);
   - el aviso de más de 30 días;
   - después, cobrar en dólares.
+
+## v268 — Precios en USD: publicar en VikRentCar (paso 2)
+
+- **Qué hace:** «Publicar en la web» (Vehículos → Tarifas → Precios en USD, cualquier usuario, con confirmación). Escribe dos cosas en VikRentCar:
+  - en cada modelo con los 4 precios, el precio de 1 día = baja base en pesos y el resto de la tabla `dispcost` con la regla de alquiler largo (`ruleCost`, igual que v221);
+  - **todas** las temporadas de la web, reemplazadas por las de Andes: una por tramo de días seguidos de la misma categoría (sin la baja base), en % sobre la baja base con 4 decimales (`type` 2 si es menor). Nunca cruzan el año, arrancan el 1° del mes en curso y llevan `spname` «Andes · Alta especial · Carnaval». Los modelos con el mismo % comparten fila.
+
+  Los modelos sin los 4 precios quedan con su precio de 1 día y sin temporadas. La lógica pura está en `src/lib/usd-pricing/publish.ts`; `vrcSeasonWindow` copia `createseason_new` del wp-admin, bisiestos incluidos, y se probó contra 4 filas reales.
+- **Decisiones del dueño:** Andes maneja todas las temporadas de la web; un cambio cargado después no se publica solo (la pantalla avisa «Hay cambios sin publicar»); el sync republica solo si el dólar de precios se movió **más de 2 %** contra el publicado (autor «Andes (dólar)»).
+- **Corrida** (`src/lib/usd-pricing/publish-server.ts`, singleton `PricingPublish`):
+  - el botón deja la publicación pendiente y la corre con `after()`, con candado de 3 min;
+  - la pantalla sigue el estado por `/api/usd-pricing/publish-status`;
+  - cada sync reintenta lo pendiente o fallido;
+  - la primera vez se guarda una **foto** (todas las columnas de `seasons` + la tabla de precios) y «Restaurar la web de antes» la devuelve, apaga la republicación y borra la foto;
+  - Andes copia lo publicado en `SeasonRate`/`WpCarRate` sin esperar al sync, y todo queda en el historial.
+- **andes-sync 1.18.0:**
+  - `PUT /seasons` reemplaza todas las temporadas en una transacción (las tablas son InnoDB, verificado) y la primera vez pasa `diffcost` a `decimal(12,4)`;
+  - `GET /seasons?raw=1` devuelve la foto con la marca `raw: true`, aunque la tarifa no se comparta;
+  - `/seasons` ahora trae los descuentos (`type` 2) en negativo; el lector MySQL directo también.
+
+  Desde ahí Andes cotiza los −15 % de abril–mayo 2027 que antes ignoraba. Con 1.17.0, publicar falla sin escribir nada («plugin viejo»).
+- **Migración** `usd_pricing_publish`: `season_rates.diff_percent` pasa a `DECIMAL(9,4)` y se crea `pricing_publish`.
+- **Verificado:**
+  - tsc, lint, build y 2048 tests (+12);
+  - arnés PHP de `PUT /seasons` sobre SQLite con 13 casos: foto, reemplazo, fila inválida, rollback a mitad, restaurar, lista vacía;
+  - de punta a punta a 375px contra una web falsa local: publicar, «cambios sin publicar», error con reintento desde el sync, republicación con +3,2 % (no con +1,8 %) y restaurar;
+  - migración ensayada con rollback;
+  - datos de prueba borrados.
+
+  No se probó contra la web real: falta instalar 1.18.0.
+- **Falta:**
+  - instalar andes-sync 1.18.0 y publicar;
+  - después, paso 3 (un solo dólar en la web y aviso de más de 30 días);
+  - Andes no aplica la resta de un día de VikRentCar en años bisiestos al leer temporadas (`matchSeason`): en 2028, desde el 01/03, Andes cotiza corrido un día (la web cobra bien).

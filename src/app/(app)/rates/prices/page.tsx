@@ -14,10 +14,13 @@ import {
   type CoverageWarning,
 } from "@/lib/usd-pricing/core";
 import { getUsdPricingData, toCalendar } from "@/lib/usd-pricing/server";
+import { publishedInputs } from "@/lib/usd-pricing/publish";
+import { getPricingPublishState, planFor } from "@/lib/usd-pricing/publish-server";
 import { RatesTabs } from "../rates-tabs";
 import { FxPanel } from "./fx-panel";
 import { ModelPrices } from "./model-prices";
 import { CalendarPanel } from "./calendar-panel";
+import { PublishPanel } from "./publish-panel";
 import { CATEGORY_CELL, CATEGORY_SWATCH } from "./category-style";
 
 export const metadata: Metadata = { title: "Precios en USD — Andes" };
@@ -54,8 +57,8 @@ function warningText(w: CoverageWarning): string {
 /**
  * Vehículos → Tarifas → Precios en USD (v267): los cuatro precios en dólares
  * de cada modelo, el dólar de precios y el calendario de temporadas, con la
- * vista previa contra lo que cobra hoy la web. Todavía no se publica nada en
- * VikRentCar. Cualquier usuario puede cambiarlos.
+ * vista previa contra lo que cobra hoy la web. «Publicar en la web» (v268) los
+ * lleva a VikRentCar. Cualquier usuario puede cambiarlos.
  */
 export default async function UsdPricesPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   await requireUser();
@@ -67,6 +70,11 @@ export default async function UsdPricesPage({ searchParams }: { searchParams: Pr
   const calendar = toCalendar(data);
   const rate = data.fx.rate;
   const warnings = coverageWarnings(todayKey, calendar, data.models);
+  const inputs = publishedInputs(data.models, data.years, data.specialDays);
+  const [publish, plan] = await Promise.all([
+    getPricingPublishState(inputs),
+    rate != null ? planFor(inputs, rate, data.web, now) : Promise.resolve(null),
+  ]);
 
   const webInput: RatesInput = {
     seasonRows: data.web.seasonRows,
@@ -93,8 +101,8 @@ export default async function UsdPricesPage({ searchParams }: { searchParams: Pr
         <h1 className="text-2xl font-bold tracking-tight">Precios en USD</h1>
         <p className="text-sm text-foreground/60">
           El precio de 1 día de cada modelo en dólares, en temporada alta y baja, y los fines de semana largos. En pesos
-          se pasa con el dólar de precios y se redondea a $1.000. <strong>Por ahora no cambia nada en la web</strong>:
-          abajo se ve cómo quedaría comparado con lo que cobra hoy.
+          se pasa con el dólar de precios y se redondea a $1.000. Los cambios llegan a la web recién al tocar{" "}
+          <strong>Publicar en la web</strong>: abajo se ve cómo quedaría comparado con lo que cobra hoy.
         </p>
       </div>
 
@@ -116,6 +124,25 @@ export default async function UsdPricesPage({ searchParams }: { searchParams: Pr
         manualSetByName={data.fx.manualSetByName}
         lastCheckedAt={data.fx.lastCheckedAt?.toISOString() ?? null}
         lastError={data.fx.lastError}
+      />
+
+      <PublishPanel
+        status={publish.status}
+        enabled={publish.enabled}
+        publishedRate={publish.rate}
+        publishedAt={publish.publishedAt?.toISOString() ?? null}
+        publishedByName={publish.publishedByName}
+        lastError={publish.lastError}
+        lastSummary={publish.lastSummary}
+        hasSnapshot={publish.hasSnapshot}
+        snapshotAt={publish.snapshotAt?.toISOString() ?? null}
+        unpublishedChanges={publish.unpublishedChanges}
+        plan={
+          plan
+            ? { seasons: plan.seasons.length, cars: plan.cars.map((c) => c.name), skipped: plan.skipped.map(({ name, reason }) => ({ name, reason })) }
+            : null
+        }
+        currentRate={rate}
       />
 
       <section className="flex flex-col gap-2">
