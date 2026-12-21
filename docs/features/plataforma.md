@@ -167,3 +167,11 @@ Pedido del dueño: cambiar la clave de Claude desde Configuración en vez de toc
 - Los avisos de «falta la clave» (resumen de Configuración, informe mensual) apuntan a Consumo de IA; la fila de Consumo de IA muestra «Sin clave» si no hay ninguna.
 - Verificado: tsc, lint, build, tests (+5 en `llm-key.test.ts`). Playwright a 375px contra la base local con un propietario de prueba: formato inválido, rechazo real de Anthropic con una clave inventada (el campo conserva lo tipeado), estado con clave guardada, quitar con confirmación y tarjeta oculta en «Ver como admin». Usuario y datos de prueba borrados. No se probó guardar una clave válida (no hay una en local).
 - **Desplegado** en Railway el 21/12/2026 (migración aplicada en el Pre-Deploy). Falta que el dueño cargue su clave y confirme que la IA sigue andando.
+
+## v262 — Paleta de comandos: buscar por N° de reserva
+
+Pedido del dueño: que Ctrl/⌘ + K también encuentre una reserva por su número.
+- Si lo tipeado es un N° («1234», «#1234», «reserva 1234», «orden 1234», «n° 1234»; `parseBookingNumber` en `src/lib/command-palette.ts`), la paleta consulta `GET /api/rentals/lookup?n=` (ruta y no Server Action: se llama mientras se tipea) con 200 ms de respiro y muestra arriba «Reserva #N · Cliente» con auto, fechas y estado. Enter lleva a la reserva.
+- El N° es el de la orden de VikRentCar: `wpBookingId` o, en una manual publicada en la web, `webHold.wpOrderId` (mismo criterio que la lista de Alquileres, v246). Lo ven todos los usuarios logueados, como la lista.
+- Mensajes «Buscando la reserva #N…» y «No hay una reserva #N.»; en el celular se oculta la etiqueta del grupo en esas filas para que entre el nombre.
+- Verificado: tsc, lint, tests (+3 en `command-palette.test.ts`), Playwright a 375px contra la base local con una reserva y un usuario de prueba (encontrar con «#N» y «reserva N», N inexistente, Enter navega). Datos de prueba borrados.

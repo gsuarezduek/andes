@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCommands, getCommands, normalizeSearch } from "@/lib/command-palette";
+import { bookingLookupCommand, filterCommands, getCommands, normalizeSearch, parseBookingNumber } from "@/lib/command-palette";
 
 describe("getCommands", () => {
   it("el empleado no ve destinos de admin", () => {
@@ -65,5 +65,34 @@ describe("filterCommands", () => {
 
   it("un empleado no encuentra lo de admin ni por sinónimo", () => {
     expect(filterCommands(getCommands(false), "reportes")).toEqual([]);
+  });
+});
+
+describe("parseBookingNumber", () => {
+  it("reconoce el número solo o con prefijo", () => {
+    expect(parseBookingNumber("1234")).toBe(1234);
+    expect(parseBookingNumber(" #1234 ")).toBe(1234);
+    expect(parseBookingNumber("Reserva 1234")).toBe(1234);
+    expect(parseBookingNumber("orden #1234")).toBe(1234);
+    expect(parseBookingNumber("N° 1234")).toBe(1234);
+    expect(parseBookingNumber("nro. 1234")).toBe(1234);
+  });
+
+  it("ignora lo que no es un número de reserva", () => {
+    expect(parseBookingNumber("")).toBeNull();
+    expect(parseBookingNumber("caja")).toBeNull();
+    expect(parseBookingNumber("10%")).toBeNull();
+    expect(parseBookingNumber("0")).toBeNull();
+    expect(parseBookingNumber("9999999999")).toBeNull();
+    expect(parseBookingNumber("reserva")).toBeNull();
+  });
+});
+
+describe("bookingLookupCommand", () => {
+  it("lleva a la reserva", () => {
+    const cmd = bookingLookupCommand({ id: "abc", number: 42, clientName: "Ana", detail: "Gol · PAT123" });
+    expect(cmd.href).toBe("/rentals/abc");
+    expect(cmd.label).toBe("Reserva #42 · Ana");
+    expect(cmd.group).toBe("Reserva");
   });
 });

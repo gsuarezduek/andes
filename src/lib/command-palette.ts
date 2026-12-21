@@ -9,7 +9,7 @@
 
 import { SETTINGS_ITEMS } from "@/lib/settings-catalog";
 
-export type CommandGroup = "Ir a" | "Crear" | "Configuración";
+export type CommandGroup = "Ir a" | "Crear" | "Configuración" | "Reserva";
 
 export type Command = {
   id: string;
@@ -19,6 +19,8 @@ export type Command = {
   /** Sinónimos para encontrarlo escribiendo otra palabra ("plata" → Caja). */
   keywords?: string[];
   adminOnly?: boolean;
+  /** Segunda línea (reservas encontradas por número: auto, fechas, estado). */
+  detail?: string;
 };
 
 const COMMANDS: Command[] = [
@@ -116,4 +118,37 @@ export function filterCommands(commands: Command[], query: string): Command[] {
     .filter((r) => r.s > 0)
     .sort((a, b) => b.s - a.s || a.index - b.index)
     .map((r) => r.command);
+}
+
+/** Tope de un Int de Postgres: más grande no puede ser un N° de orden. */
+const MAX_BOOKING_NUMBER = 2_147_483_647;
+
+/**
+ * Si la consulta es un N° de reserva ("1234", "#1234", "reserva 1234",
+ * "orden 1234", "n° 1234"), lo devuelve; si no, null. Es el N° de la orden de
+ * VikRentCar, el mismo que busca la lista de Alquileres (v246).
+ */
+export function parseBookingNumber(query: string): number | null {
+  const match = /^(?:(?:reserva|orden|n[°º]?|nro\.?)\s*)?#?\s*(\d{1,10})$/.exec(normalizeSearch(query));
+  if (!match) return null;
+  const n = Number(match[1]);
+  return n > 0 && n <= MAX_BOOKING_NUMBER ? n : null;
+}
+
+/** Lo que devuelve `GET /api/rentals/lookup` por cada reserva encontrada. */
+export type BookingLookupResult = {
+  id: string;
+  number: number;
+  clientName: string;
+  detail: string;
+};
+
+export function bookingLookupCommand(r: BookingLookupResult): Command {
+  return {
+    id: `rental-${r.id}`,
+    label: `Reserva #${r.number} · ${r.clientName}`,
+    href: `/rentals/${r.id}`,
+    group: "Reserva",
+    detail: r.detail,
+  };
 }

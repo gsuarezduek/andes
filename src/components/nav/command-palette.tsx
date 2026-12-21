@@ -3,7 +3,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { filterCommands, getCommands } from "@/lib/command-palette";
+import {
+  bookingLookupCommand,
+  filterCommands,
+  getCommands,
+  parseBookingNumber,
+  type BookingLookupResult,
+} from "@/lib/command-palette";
 import { SearchIcon } from "@/components/ui/icons";
 
 /**
@@ -32,8 +38,54 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const activeRef = useRef<HTMLLIElement>(null);
+  // Búsqueda por N° de reserva: va al servidor (ruta /api, no Server Action) con
+  // un respiro de 200 ms para no consultar por cada tecla. Solo se muestran
+  // resultados del número que sigue escrito.
+  const [lookup, setLookup] = useState<{ number: number; items: BookingLookupResult[] } | null>(null);
+  const [lookingUp, setLookingUp] = useState<number | null>(null);
+  const lookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lookupAbort = useRef<AbortController | null>(null);
+  const bookingNumber = parseBookingNumber(query);
 
-  const results = useMemo(() => filterCommands(getCommands(isAdmin), query), [isAdmin, query]);
+  useEffect(
+    () => () => {
+      if (lookupTimer.current) clearTimeout(lookupTimer.current);
+      lookupAbort.current?.abort();
+    },
+    [],
+  );
+
+  function scheduleLookup(text: string) {
+    if (lookupTimer.current) clearTimeout(lookupTimer.current);
+    lookupAbort.current?.abort();
+    const n = parseBookingNumber(text);
+    if (n == null) {
+      setLookingUp(null);
+      return;
+    }
+    if (lookup?.number === n) return;
+    setLookingUp(n);
+    lookupTimer.current = setTimeout(async () => {
+      const controller = new AbortController();
+      lookupAbort.current = controller;
+      try {
+        const res = await fetch(`/api/rentals/lookup?n=${n}`, { signal: controller.signal });
+        const items: BookingLookupResult[] = res.ok ? await res.json() : [];
+        setLookup({ number: n, items });
+      } catch {
+        if (controller.signal.aborted) return;
+        setLookup({ number: n, items: [] });
+      }
+      setLookingUp((current) => (current === n ? null : current));
+    }, 200);
+  }
+
+  const results = useMemo(() => {
+    const bookings =
+      bookingNumber != null && lookup?.number === bookingNumber ? lookup.items.map(bookingLookupCommand) : [];
+    return [...bookings, ...filterCommands(getCommands(isAdmin), query)];
+  }, [isAdmin, query, bookingNumber, lookup]);
+  const searching = bookingNumber != null && lookingUp === bookingNumber;
   // Si la lista se achica al tipear, el índice no puede quedar afuera.
   const activeIndex = Math.min(active, Math.max(results.length - 1, 0));
 
@@ -110,8 +162,9 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
             onChange={(e) => {
               setQuery(e.target.value);
               setActive(0);
+              scheduleLookup(e.target.value);
             }}
-            placeholder="Ir a…  (alquileres, caja, medios de pago)"
+            placeholder="Ir a…  (alquileres, caja, N° de reserva)"
             // 16px: por debajo iOS hace zoom al enfocar el campo. El outline va
             // inline porque el `:focus-visible` global (sin layer) le gana a la
             // utilidad; acá el propio diálogo ya enmarca el único control.
@@ -125,7 +178,11 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
 
         {results.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-foreground/50">
-            Sin resultados para «{query.trim()}».
+            {searching
+              ? `Buscando la reserva #${bookingNumber}…`
+              : bookingNumber != null
+                ? `No hay una reserva #${bookingNumber}.`
+                : `Sin resultados para «${query.trim()}».`}
           </p>
         ) : (
           <ul id={listId} role="listbox" aria-label="Secciones" className="max-h-[50vh] overflow-y-auto p-2">
@@ -144,8 +201,13 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
                     selected ? "bg-foreground/10 text-foreground" : "text-foreground/80"
                   }`}
                 >
-                  <span className="truncate font-medium">{cmd.label}</span>
-                  <span className="shrink-0 text-xs text-foreground/40">{cmd.group}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate font-medium">{cmd.label}</span>
+                    {cmd.detail && <span className="truncate text-xs text-foreground/50">{cmd.detail}</span>}
+                  </span>
+                  <span className={`shrink-0 text-xs text-foreground/40 ${cmd.detail ? "hidden sm:block" : ""}`}>
+                    {cmd.group}
+                  </span>
                 </li>
               );
             })}
