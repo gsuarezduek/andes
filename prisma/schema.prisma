@@ -1950,6 +1950,99 @@ model WebRateChange {
   @@map("web_rate_changes")
 }
 
+// ---------------------------------------------------------------------------
+// Precios en dólares (v267, Vehículos → Tarifas → Precios en USD). Andes es la
+// fuente: cuatro precios de 1 día por modelo de la web, en dólares enteros, y
+// el calendario de cada año (meses de temporada alta + fines de semana
+// largos). La web sigue en pesos: el precio en pesos sale del dólar de precios
+// (`PricingFxSettings`/`PricingFxRate`, blue de venta), que es otro que el de
+// Caja (`UsdRate`). En v267 solo se cargan y se previsualizan; publicarlos en
+// VikRentCar es el paso siguiente. Lógica pura en `src/lib/usd-pricing/`.
+// ---------------------------------------------------------------------------
+
+/// Precio de 1 día de un modelo de la web, en dólares enteros, por categoría
+/// de día. `null` = sin cargar.
+model PricingModelPrice {
+  wpCarId       Int      @id @map("wp_car_id")
+  lowBase       Int?     @map("low_base")
+  lowSpecial    Int?     @map("low_special")
+  highBase      Int?     @map("high_base")
+  highSpecial   Int?     @map("high_special")
+  /// Quién lo cambió por última vez (texto congelado).
+  updatedByName String?  @map("updated_by_name")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("pricing_model_prices")
+}
+
+/// Meses de temporada alta de un año (1–12). Un año sin fila no tiene
+/// calendario cargado: la pantalla avisa.
+model PricingYear {
+  year          Int      @id
+  highMonths    Int[]    @map("high_months")
+  updatedByName String?  @map("updated_by_name")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("pricing_years")
+}
+
+/// Un día de fin de semana largo (feriado o fecha festiva no laborable): el
+/// precio "especial" de la temporada de su mes.
+model PricingSpecialDay {
+  date          DateTime @id @db.Date
+  /// Nombre del fin de semana largo ("Carnaval"), compartido por los días seguidos.
+  label         String?
+  createdByName String?  @map("created_by_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("pricing_special_days")
+}
+
+/// Dólar de precios (singleton id=1). `auto`: el último blue de venta que
+/// trajo la API (`PricingFxRate`); `manual`: `manualRate` hasta que alguien
+/// vuelva a automático.
+model PricingFxSettings {
+  id              Int       @id @default(1)
+  mode            String    @default("auto")
+  manualRate      Decimal?  @map("manual_rate") @db.Decimal(12, 2)
+  manualSetByName String?   @map("manual_set_by_name")
+  manualSetAt     DateTime? @map("manual_set_at")
+  /// Última consulta a la API, haya cambiado o no el valor.
+  lastCheckedAt   DateTime? @map("last_checked_at")
+  /// Error de la última consulta (null si salió bien).
+  lastError       String?   @map("last_error")
+
+  @@map("pricing_fx_settings")
+}
+
+/// Historial del dólar de precios (append-only): una fila cada vez que la API
+/// trae un valor distinto del anterior, o alguien fija uno a mano.
+model PricingFxRate {
+  id            String   @id @default(cuid())
+  /// Pesos por 1 USD.
+  rate          Decimal  @db.Decimal(12, 2)
+  /// "dolarapi" | "bluelytics" | "manual"
+  source        String
+  createdByName String?  @map("created_by_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("pricing_fx_rates")
+}
+
+/// Historial de cambios de los precios en dólares y su calendario.
+model PricingEdit {
+  id         String   @id @default(cuid())
+  /// "price" | "months" | "special" | "fx"
+  kind       String
+  summary    String
+  authorName String   @map("author_name")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("pricing_edits")
+}
+
 /// Catálogo de nombres de método de pago vistos en VikRentCar (`orders.idpayment`,
 /// ej. "Stripe", "Transferencia de Banco"). Se completa solo, a medida que el sync
 /// ve nombres reales en las reservas, y desde el plugin v1.8.0 también con la

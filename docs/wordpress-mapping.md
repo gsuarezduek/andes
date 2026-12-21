@@ -124,6 +124,31 @@ A diferencia del precio por reserva (arriba), la **tarifa del modelo** sí está
   (crudo); el motor JS hace el cálculo (única fuente de verdad). v1 solo soporta temporadas de
   porcentaje; otros modos se ignoran (quedan en base).
 
+### Temporadas, anticipación y dólares en la web — verificado el 21/12/2026 (v267, paso 0)
+
+Revisado con `SELECT` contra la base real, el código de la versión MDZ de VikRentCar (`~/mdz-work-1210/new/vikrentcar`) y la API pública de la web:
+
+- **`seasons`:**
+  - `diffcost` es `decimal(12,2)`;
+  - `year` ata una temporada a un año y las que cruzan el año (`from > to`) funcionan;
+  - `from`/`to` son segundos dentro del año: el wp-admin resta un día después del 29/02 en años bisiestos (`createseason_new`, `admin/controller.php`), así que hay que convertirlos con esa misma lógica.
+- **Cómo aplica VikRentCar las temporadas** (`applySeasonalPrices`, `site/helpers/lib.vikrentcar.php`): el % va sobre el precio promedio por día de la fila de N días de `dispcost` (o sea que conserva el descuento por alquiler largo). Las temporadas superpuestas **se suman**, y las de `type = 2` son descuentos.
+  - Andes (`/seasons` de andes-sync y `computeDailyRate`) trae solo recargos y los **multiplica**. Con las temporadas de hoy, Andes cotiza abril y mayo de 2027 un 15 % más caro que la web: hay un +15 % de «Marzo, Abril» que en realidad llega al 30/06 y un −15 % de abril a mayo.
+- **Temporadas cargadas hoy:** 15, todas atadas a 2026 o 2027 y para todos los modelos. Recargos de +10 y +15 %, dos descuentos de −15 % y varias superpuestas (Vendimia, Semana Santa, Malvinas e Independencia caen dentro de rangos más largos).
+- **`config`:**
+  - `maxdate = +12m`: se reserva hasta 12 meses adelante;
+  - `mindaysadvance = 0`;
+  - moneda `ARS` (`currencysymb = Arg$`).
+- **Un solo plan de precios** (`prices.id = 1`). `dispcost` llega hasta 60 días (90 para el idcar 19). Hay 14 modelos en `cars`, de los que 15, 19 y 23 tienen `avail = 0`, y filas sueltas de `dispcost` para idcar 11, 12 y 13, que no existen en `cars`.
+- **andes-sync 1.17.0 está instalado:** la web expone `/rates/{idcar}` y `/orders/{id}`.
+- **Hoy la web convierte con tres dólares distintos:**
+  - el conversor de moneda de VikRentCar (`site/helpers/currencyconverter.php`, floatrates, alrededor de $1.621);
+  - el plugin `mdz-fx` (oficial de venta de dolarapi, en caché 6 h; fuente en `wordpress-plugin/mdz-fx/`), que usa un override del paso de pago que no está en la base (tema u overrides de VikRentCar);
+  - el snippet 90 de Code Snippets, «MDZ — PayPal Checkout USD (dólar oficial)», que **cobra en USD** pasando el total con el oficial de venta.
+  
+  Decisión del dueño (v267): un solo dólar en toda la web, el de precios de Andes.
+- **El usuario MySQL de `.env` tiene `ALL PRIVILEGES`** sobre la base de WordPress, no es de solo lectura. Hay que reemplazarlo por uno con solo `SELECT`.
+
 ### Timestamps — confirmado
 
 `ritiro`/`consegna`/`ts` son **Unix en segundos**, pero **NO son epoch UTC

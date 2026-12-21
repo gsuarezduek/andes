@@ -189,3 +189,24 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
 - Una sola regla: `webOrderNumber` / `WEB_ORDER_SELECT` (`src/lib/vikrentcar.ts`). Si la orden se liberó, no muestra número.
 - **No cambia:** la API de agentes (`booking_id` sigue siendo solo la orden de la web) ni los movimientos de Caja.
 - **Verificado:** tsc, lint y 1925 tests (+3). No se miró en el navegador.
+
+## v267 — Precios en USD: carga y vista previa en Andes (paso 1, sin escribir en la web)
+
+- **Pedido del dueño:** cargar en Andes el precio de 1 día de cada modelo en dólares (alta base, alta especial, baja base, baja especial) y las fechas de cada año, para después publicarlos en VikRentCar. **Decisiones:** temporada alta en ene, feb, mar, jul, oct, nov y dic, y baja en abr, may, jun, ago y sep; «especial» = fin de semana largo (feriado o fecha festiva no laborable), marcado día por día y año por año; lo no marcado es baja base. El dólar de precios es el **blue de venta**, automático y editable a mano, y es otro que el de Caja. Los pesos se redondean a $1.000 y los dólares van enteros. **Cualquier usuario** puede editar. La web sigue en pesos (diseñado para poder pasarla a USD) y el bot no cambia.
+- **Pantalla** `/rates/prices`, pestaña «Precios en USD» dentro de Vehículos → Tarifas:
+  - el dólar de precios;
+  - los 4 precios por modelo, con el equivalente en pesos y lo que cobra hoy la web;
+  - el calendario del año: meses de alta y fines de semana largos, más un calendario chico con los 4 colores;
+  - la vista previa de 30 días (precio nuevo contra el de hoy) y el historial.
+  
+  Arriba avisa si falta el calendario de un año que la web ya vende (la web deja reservar 12 meses), si un año siguiente no tiene fines de semana largos o si a un modelo le faltan precios.
+- **Datos** (migración `usd_pricing`): `PricingModelPrice`, `PricingYear`, `PricingSpecialDay`, `PricingFxSettings` (singleton), `PricingFxRate` (historial) y `PricingEdit` (historial con nombre congelado). La migración deja un **borrador**: 2026 y 2027 con los meses del dueño, y como fines de semana largos las fechas festivas que la web tenía como temporada (Navidad, Fin de año, Año Nuevo, Carnaval, Vendimia, Semana Santa, Malvinas e Independencia).
+- **Dólar:** el cron del sync consulta una vez por hora dolarapi.com (`/v1/dolares/blue`, venta) y, si falla, bluelytics. Solo guarda una fila cuando el valor cambia. Ambas APIs se probaron con llamadas reales el 21/12/2026. «Fijar a mano» manda hasta «Volver a automático».
+- **Lógica pura** en `src/lib/usd-pricing/core.ts` (categoría del día, pesos, avisos) y `fx.ts` (lectores de las APIs y cuál vale).
+- **Verificado:** tsc, lint, build y 2036 tests (+22). Probado de punta a punta con Playwright a 375px y en escritorio como empleado, contra la base local: blue traído de la API real, precios guardados, fin de semana largo agregado y vista previa con su categoría. Sin desborde horizontal ni errores en la consola. Datos de prueba borrados.
+- **Paso 0 (verificación contra la web real, solo lectura):** ver `docs/wordpress-mapping.md`.
+- **Falta (pasos siguientes):**
+  - publicar en VikRentCar con andes-sync 1.18.0: precio de 1 día = baja base en pesos y temporadas de Andes en porcentaje, con `diffcost` a 4 decimales en la versión MDZ;
+  - un solo dólar en toda la web (`mdz-fx`, el PayPal en USD y el conversor de VikRentCar);
+  - el aviso de más de 30 días;
+  - después, cobrar en dólares.

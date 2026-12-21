@@ -11,6 +11,7 @@ import { autoCloseInactiveConversations, syncConfirmedStatuses } from "@/lib/wha
 import { linkAccountContacts } from "@/lib/whatsapp/account-contacts";
 import { maybeRunMonthlyFineCheck } from "@/lib/traffic-fines/server";
 import { recordTaskStreakDays } from "@/lib/task-streak-server";
+import { refreshPricingFx } from "@/lib/usd-pricing/fx-server";
 
 export const runtime = "nodejs";
 // El sync puede tardar unos segundos; no lo cachees.
@@ -84,6 +85,11 @@ export async function POST(req: NextRequest) {
   // apenas pasa la medianoche queda fijo el día anterior. Idempotente.
   after(async () => {
     await recordTaskStreakDays().catch((err) => console.error("task streak days failed", err));
+  });
+  // Dólar de precios (v267): el blue de venta, una vez por hora. Nunca tira:
+  // si la API falla, queda el error en la pantalla y se usa el último valor.
+  after(async () => {
+    await refreshPricingFx().catch((err) => console.error("pricing fx refresh failed", err));
   });
   const status = summary.result === "error" ? 502 : 200;
   return NextResponse.json({ ...summary, rooms, competitorAlerts, checkAlerts }, { status });

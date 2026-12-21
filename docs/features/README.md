@@ -302,3 +302,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v264 — Cotización con horas extra en check_availability (bot y API) y regla única de hora extra | [whatsapp](whatsapp.md) |
 | v265 — Paleta de comandos: buscar chats de WhatsApp pegando un teléfono | [plataforma](plataforma.md) |
 | v266 — Paleta de comandos: reservas por teléfono del cliente | [plataforma](plataforma.md) |
+| v267 — Precios en USD por modelo, temporadas y fines de semana largos, con dólar blue (carga y vista previa, sin publicar) | [sync-vikrentcar](sync-vikrentcar.md) |

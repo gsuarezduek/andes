@@ -11,6 +11,7 @@ import { seasonDateRange } from "@/lib/sync/rates";
 import { formatLongRentalTiers } from "@/lib/long-rental-discount";
 import { RatesGrid } from "./rates-grid";
 import { WebRulePanel, type RulePreviewModel } from "./web-rule-panel";
+import { RatesTabs } from "./rates-tabs";
 
 export const metadata: Metadata = { title: "Tarifas de la web — Andes" };
 
@@ -81,6 +82,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <FleetTabs active="rates" />
+      <RatesTabs active="web" />
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Tarifas de la web</h1>
         <p className="text-sm text-foreground/60">
