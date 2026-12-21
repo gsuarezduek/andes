@@ -127,8 +127,11 @@ A diferencia del precio por reserva (arriba), la **tarifa del modelo** sí está
 - **Escritura (v268, andes-sync 1.18.0):** con los precios en USD publicados, Andes **reemplaza
   todas** las filas de `seasons` (`PUT /seasons`, transacción InnoDB) y pasa `diffcost` a
   `decimal(12,4)`. Sus filas llevan `spname` «Andes · …», `roundmode` `PHP_ROUND_HALF_UP` e
-  `idprices`/`wdays` vacíos (= todos). En años bisiestos `from`/`to` siguen la resta de un día
-  después del 29/02 del wp-admin (`vrcSeasonWindow` en `src/lib/usd-pricing/publish.ts`).
+  `idprices`/`wdays` vacíos (= todos).
+- **Años bisiestos (v269):** al cobrar, VikRentCar corre un día hacia adelante toda temporada cuyo
+  inicio (`1° de enero + from`) cae después del 29/02 del año del retiro, y su wp-admin la guarda con
+  un día menos. Andes lee igual (`matchSeason`) y escribe días reales hasta el 29/02 y un día menos
+  desde el 02/03 (`vrcSeasonWindow`). El 01/03 de un bisiesto no puede ser inicio de temporada.
 
 ### Temporadas, anticipación y dólares en la web — verificado el 21/12/2026 (v267, paso 0)
 

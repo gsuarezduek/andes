@@ -44,6 +44,20 @@ export function secondsIntoYear(now: Date): { year: number; seconds: number } {
   return { year, seconds };
 }
 
+/** 29 de febrero a las 00:00, en "segundos dentro del año" de un año bisiesto. */
+const LEAP_DAY_S = 59 * 86_400;
+
+/**
+ * Años bisiestos (v268): el wp-admin de VikRentCar guarda las temporadas que
+ * arrancan después del 29/02 con un día menos, y al cobrar las corre un día
+ * para adelante (`applySeasonalPrices`: si el inicio cae después del 29/02 del
+ * año del retiro, suma 86400 al inicio y al fin). Andes hace lo mismo para
+ * cotizar igual que la web. Las que arrancan hasta el 29/02 no se corren.
+ */
+function leapShift(season: Pick<SeasonWindow, "from">, fromYear: number): number {
+  return isLeap(fromYear) && season.from > LEAP_DAY_S ? 86_400 : 0;
+}
+
 /** Ventana mínima de una temporada para chequear vigencia / convertir a fechas. */
 type SeasonWindow = { from: number; to: number; year: number | null };
 
@@ -60,13 +74,16 @@ type SeasonMatch = { active: boolean; fromYear: number };
  */
 function matchSeason(season: SeasonWindow, now: Date): SeasonMatch {
   const { year, seconds } = secondsIntoYear(now);
+  // En un bisiesto, la temporada corrida un día equivale a mirar el día anterior.
+  const shifted = seconds - leapShift(season, year);
   if (season.from <= season.to) {
     const active =
-      (season.year == null || season.year === year) && seconds >= season.from && seconds <= season.to;
+      (season.year == null || season.year === year) && shifted >= season.from && shifted <= season.to;
     return { active, fromYear: year };
   }
   // Cruza fin de año: `now` cae en la cola (diciembre) o en la cabeza (enero).
-  if (seconds >= season.from) {
+  // La cabeza (enero) nunca se corre: VikRentCar solo corre si el inicio es del año del retiro.
+  if (shifted >= season.from) {
     return { active: season.year == null || season.year === year, fromYear: year };
   }
   if (seconds <= season.to) {
@@ -118,8 +135,8 @@ export function seasonFromYear(season: SeasonWindow, now: Date): number | null {
  * fechas calendario reales ("YYYY-MM-DD", hora de Mendoza), a partir del año
  * de `from` (`year`) — el inverso de `secondsIntoYear`. Como `from`/`to` son
  * siempre límites de día completo, sumar los segundos a la medianoche del 1°
- * de enero cae directo en el día correcto (sin lidiar con años bisiestos a
- * mano: el propio avance de fechas ya contempla el 29 de febrero). Si
+ * de enero cae directo en el día correcto; en un año bisiesto, las que
+ * arrancan después del 29/02 se corren un día como en VikRentCar (`leapShift`). Si
  * `to < from` (cruza fin de año), `to` se cuenta desde el 1° de enero del año
  * SIGUIENTE a `year`.
  */
@@ -128,9 +145,10 @@ export function seasonDateRange(
   year: number,
 ): { start: string; end: string } {
   const jan1 = mendozaWallTimeToUtc(`${year}-01-01T00:00`);
-  const start = formatDateInput(new Date(jan1.getTime() + season.from * 1000));
+  const shift = leapShift(season, year);
+  const start = formatDateInput(new Date(jan1.getTime() + (season.from + shift) * 1000));
   const wraps = season.to < season.from;
   const endJan1 = wraps ? mendozaWallTimeToUtc(`${year + 1}-01-01T00:00`) : jan1;
-  const end = formatDateInput(new Date(endJan1.getTime() + season.to * 1000));
+  const end = formatDateInput(new Date(endJan1.getTime() + (season.to + (wraps ? 0 : shift)) * 1000));
   return { start, end };
 }

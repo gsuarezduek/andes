@@ -28,7 +28,7 @@ describe("vrcSeasonWindow", () => {
   });
 
   it("en un año bisiesto resta un día después del 29/02", () => {
-    expect(vrcSeasonWindow("2028-03-01", "2028-03-05")).toEqual({ from: 5097600, to: 5443200, year: 2028 });
+    expect(vrcSeasonWindow("2028-03-02", "2028-03-05")).toEqual({ from: 5184000, to: 5443200, year: 2028 });
     expect(vrcSeasonWindow("2028-02-29", "2028-02-29")).toEqual({ from: 5097600, to: 5097600 + 86399, year: 2028 });
     expect(vrcSeasonWindow("2028-01-10", "2028-01-12").from).toBe(9 * 86400);
   });

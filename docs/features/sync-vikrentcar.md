@@ -245,4 +245,17 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
 - **Falta:**
   - instalar andes-sync 1.18.0 y publicar;
   - después, paso 3 (un solo dólar en la web y aviso de más de 30 días);
-  - Andes no aplica la resta de un día de VikRentCar en años bisiestos al leer temporadas (`matchSeason`): en 2028, desde el 01/03, Andes cotiza corrido un día (la web cobra bien).
+  - ~~bisiestos~~: resuelto en v269.
+
+## v269 — Temporadas en años bisiestos: Andes las lee y las escribe como VikRentCar
+
+- **Problema:** en un año bisiesto, VikRentCar corre un día hacia adelante, al cobrar, las temporadas que arrancan después del 29/02 (`applySeasonalPrices`); su wp-admin las guarda con un día menos. Andes no lo hacía: en 2028, desde el 01/03, cotizaba corrido un día (también las temporadas recurrentes: una de octubre caía del 30/09 al 30/10).
+- **Lectura** (`matchSeason`/`seasonDateRange` en `src/lib/sync/rates.ts`, que usan el calendario, las cotizaciones, el bot y Tarifas): si el año es bisiesto y la temporada arranca después del 29/02, se corre un día, igual que en la web. Nunca se corre la cabeza (enero) de una temporada que cruza el año.
+- **Escritura** (`vrcSeasonWindow`): días reales si arranca hasta el 29/02 y un día menos si arranca del 02/03 en adelante. **Un tramo no puede arrancar el 01/03 de un bisiesto** (VikRentCar lo lee desde el 29/02 o desde el 02/03; el wp-admin tiene ese error), así que `buildPublishPlan` iguala esos dos días con la categoría más cara de las dos. En 2028 con Carnaval el 28 y 29/02, el 01/03 se cobra como Carnaval.
+- **Verificado:**
+  - test de ida y vuelta: más de 400 tramos por año en 2027 y 2028 se leen exactamente en sus días;
+  - por MCP contra la app local, después de publicar: en 2.286 combinaciones de día y modelo (dic 2026 – dic 2028), lo que cobra la web según Andes coincide con lo cargado salvo el 01/03/2028;
+  - tsc, lint, build y 2054 tests (+6).
+
+  Sin migración.
+

@@ -59,13 +59,22 @@ function utcSeconds(key: string): number {
 }
 
 /**
- * `from`/`to`/`year` de una temporada como los guarda el wp-admin de
- * VikRentCar (`createseason_new` en `admin/controller.php`): segundos desde el
- * 1° de enero de cada fecha; un solo día termina a las 23:59:59; en un año
- * bisiesto, después del 29/02 se resta un día (y el fin, solo si también se
- * restó el inicio). `year` = año del inicio (temporada atada al año).
+ * `from`/`to`/`year` de una temporada para que VikRentCar la lea en esas
+ * fechas: segundos desde el 1° de enero; un solo día termina a las 23:59:59;
+ * `year` = año del inicio (temporada atada al año). En un año bisiesto, si
+ * arranca después del 29/02 se resta un día al inicio y al fin (como el
+ * wp-admin, `createseason_new`), porque al cobrar VikRentCar los corre un día
+ * para adelante.
+ *
+ * Una temporada que arranca el **1° de marzo de un bisiesto no se puede
+ * escribir**: restando el día, VikRentCar la lee desde el 29/02; sin restar,
+ * desde el 02/03 (el wp-admin tiene ese error). `buildPublishPlan` nunca la
+ * pide (iguala el 29/02 y el 01/03).
  */
 export function vrcSeasonWindow(fromKey: string, toKey: string): { from: number; to: number; year: number } {
+  if (fromKey.endsWith("-03-01") && isLeap(Number(fromKey.slice(0, 4)))) {
+    throw new Error(`VikRentCar no puede empezar una temporada el ${fromKey} (1° de marzo de un año bisiesto).`);
+  }
   const fromYear = Number(fromKey.slice(0, 4));
   const toYear = Number(toKey.slice(0, 4));
   const first = utcSeconds(fromKey);
@@ -149,6 +158,25 @@ export function buildPublishPlan(input: PublishInput): PublishPlan {
       rates: table.map(([days]) => ({ days, cost: days === 1 ? base : ruleCost(base, days, input.tiers) })),
     });
 
+    const dayInfo = (key: string) => {
+      const category = categoryForDay(key, input.calendar) ?? "lowBase";
+      const label = category === "highSpecial" || category === "lowSpecial" ? (input.labels.get(key) ?? null) : null;
+      return { category, label };
+    };
+    // Bisiestos: no puede haber un corte justo el 1° de marzo (ver `vrcSeasonWindow`). Si el 29/02 y
+    // el 01/03 son distintos, el más barato de los dos toma la categoría del más caro.
+    const overrides = new Map<string, { category: PriceCategory; label: string | null }>();
+    for (let y = Number(input.fromKey.slice(0, 4)); y <= Number(input.toKey.slice(0, 4)); y++) {
+      const feb29 = `${y}-02-29`;
+      const mar1 = `${y}-03-01`;
+      if (!isLeap(y) || feb29 < input.fromKey || mar1 > input.toKey) continue;
+      const a = dayInfo(feb29);
+      const b = dayInfo(mar1);
+      if (a.category === b.category && a.label === b.label) continue;
+      if (ars[a.category] >= ars[b.category]) overrides.set(mar1, a);
+      else overrides.set(feb29, b);
+    }
+
     // Tramos de días seguidos con la misma categoría (y el mismo nombre de fin de semana largo).
     let run: { from: string; to: string; category: PriceCategory; label: string | null } | null = null;
     const flush = () => {
@@ -165,8 +193,7 @@ export function buildPublishPlan(input: PublishInput): PublishPlan {
       else rows.set(key, { type, ...w, diffcost, val_pcent: 2, idcars: [m.wpCarId], spname, roundmode: "PHP_ROUND_HALF_UP" });
     };
     for (let key = input.fromKey; key <= input.toKey; key = addDaysKey(key, 1)) {
-      const category = categoryForDay(key, input.calendar) ?? "lowBase";
-      const label = category === "highSpecial" || category === "lowSpecial" ? (input.labels.get(key) ?? null) : null;
+      const { category, label } = overrides.get(key) ?? dayInfo(key);
       const sameYear = run != null && run.from.slice(0, 4) === key.slice(0, 4);
       if (run && sameYear && run.category === category && run.label === label) {
         run.to = key;

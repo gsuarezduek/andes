@@ -110,12 +110,14 @@ describe("seasonDateRange", () => {
     });
   });
 
-  it("respeta años bisiestos (el corrimiento post-febrero no se rompe)", () => {
-    // Mismo `from`/`to` (oct-ish), en un año bisiesto (2028) vs. no bisiesto.
+  it("en un año bisiesto corre un día lo que arranca después del 29/02, como VikRentCar (v268)", () => {
+    // Una temporada recurrente de octubre cae en octubre también en 2028.
     const range2027 = seasonDateRange({ from: 23_587_200, to: 26_179_200 }, 2027);
     const range2028 = seasonDateRange({ from: 23_587_200, to: 26_179_200 }, 2028);
     expect(range2027).toEqual({ start: "2027-10-01", end: "2027-10-31" });
-    expect(range2028).toEqual({ start: "2028-09-30", end: "2028-10-30" });
+    expect(range2028).toEqual({ start: "2028-10-01", end: "2028-10-31" });
+    // Lo que arranca hasta el 29/02 no se corre (ni su fin, aunque pase el 29/02).
+    expect(seasonDateRange({ from: 50 * 86_400, to: 64 * 86_400 }, 2028)).toEqual({ start: "2028-02-20", end: "2028-03-05" });
   });
 
   it("temporada que cruza fin de año: `to` cae en el 1° de enero del año siguiente", () => {
