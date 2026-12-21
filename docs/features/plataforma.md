@@ -202,3 +202,4 @@ Pedido del dueño: al pegar un teléfono, además de los chats (v265), que apare
 - Orden en la paleta: la reserva con ese N° (si lo es), los chats y después las reservas por teléfono (en curso, próximas y pasadas, como por nombre; hasta 6). La que ya salió por N° no se repite.
 - `/api/palette-search` suma `phoneRentals` a la respuesta (aditivo: una pestaña con el JS de v265 lo ignora).
 - Verificado: tsc, lint, tests, Playwright a 375px contra la base local con un chat y 4 reservas de prueba (tres formatos de teléfono guardado, otro cliente excluido, N° que es también teléfono sin repetir, número inexistente, click a la reserva). Datos de prueba borrados.
+- **Desplegado** en Railway el 21/12/2026 (sin migraciones). Falta probarlo en producción pegando un número real.
