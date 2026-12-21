@@ -14,7 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { formatDateInput, formatTime } from "@/lib/datetime";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
-import { buildQuoteRange } from "@/lib/quote-estimate";
+import { buildQuoteRange, quoteDaysBreakdown } from "@/lib/quote-estimate";
 import type { SeasonRateRow } from "@/lib/calendar";
 import { getLocationCatalog } from "@/lib/location-catalog";
 import { defaultPlaceId, placesForCar, quoteDeliveryFee, type LocationPlace } from "@/lib/location-fees";
@@ -71,6 +71,13 @@ export type BookingLinkResult =
       /** Precios por medio de pago, con el traslado incluido; null si la fecha está fuera de la ventana de precio confirmado. */
       prices: BotQuotePrice[] | null;
       deliveryFee: number;
+      /**
+       * Con 1 a 4 horas extra (v264): la web no cobra por hora, cobra el día
+       * completo — verificado en mdzrentacar.com el 2026-12-21. Aviso para que
+       * el bot no contradiga sin explicar la cotización con horas extra de
+       * check_availability. null si no hay diferencia.
+       */
+      extraHoursNote: string | null;
     }
   | { ok: false; error: string };
 
@@ -131,7 +138,7 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
   const query = normalize(req.vehicle);
   if (query.length < 2) return { ok: false, error: "Decime qué auto quiere el cliente." };
 
-  const [available, catalog, config, seasonRates, priceAdjustments, longRentalTiers] = await Promise.all([
+  const [available, catalog, config, seasonRates, priceAdjustments, longRentalTiers, conditions] = await Promise.all([
     findAvailableVehicles({
       startDate: req.pickupDate,
       endDate: req.returnDate,
@@ -145,6 +152,7 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
     prisma.seasonRate.findMany({ select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true } }),
     getPaymentPriceAdjustments(),
     getLongRentalTiers(),
+    prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true } }),
   ]);
 
   // Mismo nombre que devuelve check_availability, o una parte del modelo.
@@ -176,6 +184,12 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
   if (!ret.ok) return ret;
 
   const days = webBookingDays(startAt, endAt);
+  const extraPercent = conditions?.extraHourPercent ?? null;
+  const andes = quoteDaysBreakdown(startAt, endAt, extraPercent);
+  const extraHoursNote =
+    extraPercent != null && andes.extraHours > 0 && days > andes.days
+      ? `La web no cobra horas extra: por las ${andes.extraHours} h de más cobra ${days} días completos. Este precio (el del link) es el que va a pagar; si prefiere, devolviendo a las ${formatTime(startAt)} no paga ese día.`
+      : null;
   const deliveryFee = quoteDeliveryFee(catalog, pickup.place.id, ret.place.id, days);
   const seasonRows: SeasonRateRow[] = seasonRates.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) }));
   const quote = isPriceConfirmedForDate(startAt, now)
@@ -285,5 +299,6 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
     days,
     prices: quote?.prices ?? null,
     deliveryFee,
+    extraHoursNote,
   };
 }

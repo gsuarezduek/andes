@@ -3,11 +3,12 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getDashboardData } from "@/lib/dashboard";
-import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
 import { transmissionLabel, vehicleTransmission, vehicleTypeLabel } from "@/lib/vehicle-specs";
 import {
   BOT_QUOTE_ASSUMPTIONS,
+  availabilityRangeWithTimes,
+  botQuoteAssumptionsWithTimes,
   MAX_AVAILABILITY_HORIZON_DAYS,
   MAX_AVAILABILITY_RANGE_DAYS,
   findAvailableVehicles,
@@ -117,7 +118,7 @@ const listVehicles = defineTool({
 const checkAvailability = defineTool({
   name: "check_availability",
   title: "Autos libres para unas fechas",
-  description: `Qué autos están libres entre dos fechas, con la cotización de la web (la misma que usa el bot de WhatsApp y el presupuestador del Calendario). Sin horarios, el auto tiene que estar libre los días completos; con pickup_time y return_time se respeta el horario. El retiro no puede ser en el pasado ni más de ${MAX_AVAILABILITY_HORIZON_DAYS} días adelante, y el rango no puede superar ${MAX_AVAILABILITY_RANGE_DAYS} días. Del más barato al más caro.`,
+  description: `Qué autos están libres entre dos fechas, con la cotización de la web (la misma que usa el bot de WhatsApp y el presupuestador del Calendario). Sin horarios, el auto tiene que estar libre los días completos; con pickup_time y return_time se respeta el horario y la cotización suma las horas extra al % de Configuración → Condiciones (extra_hours, extra_hours_cost); desde el tope (5 h con el 20 %) cobra un día completo más (billable_days). included_km = billable_days × km por día. El retiro no puede ser en el pasado ni más de ${MAX_AVAILABILITY_HORIZON_DAYS} días adelante, y el rango no puede superar ${MAX_AVAILABILITY_RANGE_DAYS} días. Del más barato al más caro.`,
   input: z.object({
     from: dayKey("Fecha de retiro"),
     to: dayKey("Fecha de devolución"),
@@ -130,17 +131,21 @@ const checkAvailability = defineTool({
     const now = new Date();
     const parsed = parseAvailabilityRange(args.from, args.to, now);
     if (!parsed.ok) throw new ToolInputError(parsed.error);
-    let range = parsed.range;
-    if (args.pickup_time && args.return_time) {
-      const startUtc = mendozaWallTimeToUtc(`${args.from}T${args.pickup_time}`);
-      const endUtc = mendozaWallTimeToUtc(`${args.to}T${args.return_time}`);
-      if (endUtc <= startUtc) throw new ToolInputError("La devolución tiene que ser posterior al retiro.");
-      range = { startUtc, endUtc };
-    }
+    const ranged = availabilityRangeWithTimes(args.from, args.to, args.pickup_time, args.return_time, parsed.range);
+    if (!ranged.ok) throw new ToolInputError(ranged.error);
     const priceConfirmed = isPriceConfirmedForDate(parsed.range.startUtc, now);
     const query = args.vehicle_query;
+    // Con horarios, la cotización suma las horas extra (o el día extra desde el tope), v264.
     const available = await findAvailableVehicles(
-      { startDate: args.from, endDate: args.to, range, priceConfirmed, now },
+      {
+        startDate: args.from,
+        endDate: args.to,
+        pickupTime: args.pickup_time,
+        returnTime: args.return_time,
+        range: ranged.range,
+        priceConfirmed,
+        now,
+      },
       query
         ? {
             OR: [
@@ -164,7 +169,10 @@ const checkAvailability = defineTool({
       to: args.to,
       // Sin precio más allá de la ventana confirmada: puede haber una temporada todavía sin cargar en la web.
       price_confirmed: priceConfirmed,
-      quote_assumptions: args.pickup_time ? null : BOT_QUOTE_ASSUMPTIONS,
+      quote_assumptions:
+        args.pickup_time && args.return_time
+          ? botQuoteAssumptionsWithTimes(args.pickup_time, args.return_time)
+          : BOT_QUOTE_ASSUMPTIONS,
       count: available.length,
       available: available.map(({ vehicle, quote }) => ({
         id: vehicle.id,
@@ -177,6 +185,10 @@ const checkAvailability = defineTool({
         quote: quote
           ? {
               days: quote.days,
+              billable_days: quote.days,
+              extra_hours: quote.extraHours,
+              extra_hours_cost: quote.extraHoursCost,
+              included_km: quote.includedKm,
               list_total: quote.listTotal,
               list_price_per_day: quote.listPricePerDay,
               long_rental_discount: quote.longRentalDiscount,

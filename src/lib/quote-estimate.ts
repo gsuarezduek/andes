@@ -16,6 +16,7 @@
 import { formatDateInput, formatTime, mendozaWallTimeToUtc } from "@/lib/datetime";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MINUTES_PER_DAY = 24 * 60;
 
 export type SeasonDiff = { diffPercent: number };
 
@@ -28,15 +29,31 @@ function seasonMultiplier(seasons: SeasonDiff[]): number {
 
 /** A partir de este resto de horas sobre los días completos, conviene cobrar
  *  directamente el día entero en vez de seguir sumando por hora extra — con
- *  el 20% por hora que se usa hoy, 5 horas ya igualan el 100% de un día. */
+ *  el 20% por hora que se usa hoy, 5 horas ya igualan el 100% de un día. Es
+ *  el tope por defecto: con el % de Condiciones cargado manda
+ *  `extraHourDayThreshold`. */
 export const EXTRA_HOUR_DAY_THRESHOLD = 5;
+
+/**
+ * Horas de resto desde las que se cobra el día completo: las que hacen falta
+ * para que las horas extra igualen o superen el 100% de la tarifa diaria
+ * (`ceil(100 / %)`: 5 con el 20%, 4 con el 25%). Sin % configurado, el tope
+ * por defecto (igual el resto se cobra como día completo, ver
+ * `estimateQuoteTotal`).
+ */
+export function extraHourDayThreshold(extraHourPercent: number | null | undefined): number {
+  if (extraHourPercent == null || !Number.isFinite(extraHourPercent) || extraHourPercent <= 0) {
+    return EXTRA_HOUR_DAY_THRESHOLD;
+  }
+  return Math.max(1, Math.ceil(100 / extraHourPercent));
+}
 
 export type QuoteDaysBreakdown = {
   /** Días completos de 24hs (nunca menos de 1). */
   days: number;
-  /** Horas del resto que se cobran aparte como "hora extra" — 0 si no hay
-   *  resto, o si el resto ya se redondeó a un día completo por superar
-   *  `EXTRA_HOUR_DAY_THRESHOLD`. */
+  /** Horas enteras del resto que se cobran aparte como "hora extra" — 0 si
+   *  no hay resto, o si el resto ya se redondeó a un día completo por llegar
+   *  a `extraHourDayThreshold`. */
   extraHours: number;
 };
 
@@ -48,25 +65,32 @@ export type QuoteDaysBreakdown = {
  * Condiciones). Ejemplo: retiro hoy 9am, devolución mañana 9am = 1 día
  * exacto (antes daba 2, porque esas son las columnas de calendario que hay
  * que bloquear, no los días facturables).
+ *
+ * Las horas del resto se redondean **hacia arriba** (una hora empezada se
+ * cobra, mismo criterio que la devolución tardía, `lateReturnBreakdown`),
+ * contadas al minuto. Desde `extraHourDayThreshold(extraHourPercent)` horas
+ * (5 con el 20%) se cobra el día completo. Lo comparten el presupuestador del
+ * Calendario, el alta manual, `check_availability` (bot y API) — v264.
  */
-export function quoteDaysBreakdown(startAt: Date, endAt: Date): QuoteDaysBreakdown {
-  // Redondeado al minuto: evita que un resto de milisegundos (ej. por cómo
-  // se arman los `Date`) cuente como si hubiera una hora extra real.
-  const diffHours = Math.max(0, Math.round((endAt.getTime() - startAt.getTime()) / 60_000) / 60);
-  if (diffHours <= 24) return { days: 1, extraHours: 0 };
-  const fullDays = Math.floor(diffHours / 24);
-  const restHours = diffHours - fullDays * 24;
-  if (restHours < 1 / 60) return { days: fullDays, extraHours: 0 };
-  if (restHours >= EXTRA_HOUR_DAY_THRESHOLD) return { days: fullDays + 1, extraHours: 0 };
-  return { days: fullDays, extraHours: restHours };
+export function quoteDaysBreakdown(startAt: Date, endAt: Date, extraHourPercent?: number | null): QuoteDaysBreakdown {
+  // En minutos enteros: un resto de milisegundos (por cómo se arman los
+  // `Date`) no cuenta como hora extra, y no hay coma flotante en el borde.
+  const diffMinutes = Math.max(0, Math.round((endAt.getTime() - startAt.getTime()) / 60_000));
+  if (diffMinutes <= MINUTES_PER_DAY) return { days: 1, extraHours: 0 };
+  const fullDays = Math.floor(diffMinutes / MINUTES_PER_DAY);
+  const restMinutes = diffMinutes - fullDays * MINUTES_PER_DAY;
+  if (restMinutes === 0) return { days: fullDays, extraHours: 0 };
+  const extraHours = Math.ceil(restMinutes / 60);
+  if (extraHours >= extraHourDayThreshold(extraHourPercent)) return { days: fullDays + 1, extraHours: 0 };
+  return { days: fullDays, extraHours };
 }
 
 /** Días a efectos de mostrar/dividir en un número entero (mensaje de
  *  WhatsApp, vista de solo lectura del detalle): el resto de horas extra, si
  *  lo hay, se redondea hacia arriba a un día más. Para el desglose real en
  *  pesos (día + % de hora extra) usar `quoteDaysBreakdown` + `estimateQuoteTotal`. */
-export function quoteBillableDays(startAt: Date, endAt: Date): number {
-  const { days, extraHours } = quoteDaysBreakdown(startAt, endAt);
+export function quoteBillableDays(startAt: Date, endAt: Date, extraHourPercent?: number | null): number {
+  const { days, extraHours } = quoteDaysBreakdown(startAt, endAt, extraHourPercent);
   return extraHours > 0 ? days + 1 : days;
 }
 

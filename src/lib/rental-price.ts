@@ -175,7 +175,7 @@ export function estimateRent(input: {
   longRentalTiers: LongRentalTier[];
 }): RentEstimate | null {
   if (input.dailyRate == null || input.endAt <= input.startAt) return null;
-  const breakdown = quoteDaysBreakdown(input.startAt, input.endAt);
+  const breakdown = quoteDaysBreakdown(input.startAt, input.endAt, input.extraHourPercent);
   const calendarDays = breakdown.days + (breakdown.extraHours > 0 ? 1 : 0);
   const daySeasons = Array.from({ length: calendarDays }, (_, i) =>
     seasonsForDayAndCar(input.seasonRows, new Date(input.startAt.getTime() + i * DAY_MS), input.wpCarId),
@@ -187,7 +187,7 @@ export function estimateRent(input: {
   const longRental = longRentalTierFor(breakdown.days, input.longRentalTiers);
   const rent = longRental ? Math.round(estimate.total * (1 - longRental.percent / 100)) : estimate.total;
   return {
-    days: quoteBillableDays(input.startAt, input.endAt),
+    days: quoteBillableDays(input.startAt, input.endAt, input.extraHourPercent),
     listRent: estimate.total,
     rent,
     longRental,

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildQuoteRange,
   estimateQuoteTotal,
+  extraHourDayThreshold,
   quoteBillableDays,
   quoteDaysBreakdown,
   quotePricePerDay,
@@ -103,6 +104,34 @@ describe("quoteDaysBreakdown", () => {
     expect(quoteDaysBreakdown(new Date("2026-07-18T09:00:00Z"), new Date("2026-07-20T09:00:00Z"))).toEqual(
       noExtra(2),
     );
+  });
+
+  it("una hora empezada se cobra entera (v264)", () => {
+    expect(quoteDaysBreakdown(new Date("2026-07-18T09:00:00Z"), new Date("2026-07-19T11:30:00Z"), 20)).toEqual({
+      days: 1,
+      extraHours: 3,
+    });
+    expect(quoteDaysBreakdown(new Date("2026-07-18T09:00:00Z"), new Date("2026-07-19T09:01:00Z"), 20)).toEqual({
+      days: 1,
+      extraHours: 1,
+    });
+  });
+
+  it("el tope de día completo sale del % de hora extra (v264)", () => {
+    const from = new Date("2026-07-18T09:00:00Z");
+    const plus4h = new Date("2026-07-19T13:00:00Z");
+    expect(quoteDaysBreakdown(from, plus4h, 20)).toEqual({ days: 1, extraHours: 4 });
+    expect(quoteDaysBreakdown(from, plus4h, 25)).toEqual(noExtra(2));
+  });
+});
+
+describe("extraHourDayThreshold", () => {
+  it("ceil(100 / %), y 5 sin % configurado", () => {
+    expect(extraHourDayThreshold(20)).toBe(5);
+    expect(extraHourDayThreshold(25)).toBe(4);
+    expect(extraHourDayThreshold(30)).toBe(4);
+    expect(extraHourDayThreshold(null)).toBe(5);
+    expect(extraHourDayThreshold(0)).toBe(5);
   });
 });
 

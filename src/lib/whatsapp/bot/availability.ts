@@ -104,6 +104,34 @@ const BOT_QUOTE_TIME = "09:00";
  */
 export const BOT_QUOTE_ASSUMPTIONS = `Precio de referencia con retiro y devolución a las ${BOT_QUOTE_TIME} en la oficina, sin traslado. Con otro horario puede sumarse una hora extra; entregar o devolver en el aeropuerto o un hotel suma el traslado. Cotizá igual con estos supuestos y aclaralo.`;
 
+/** Supuestos de una cotización con los horarios del cliente (v264): ya trae las horas extra. */
+export function botQuoteAssumptionsWithTimes(pickupTime: string, returnTime: string): string {
+  return `Precio con retiro a las ${pickupTime} y devolución a las ${returnTime} en la oficina, sin traslado; las horas extra (o el día extra, si llegan al tope) ya están incluidas. Entregar o devolver en el aeropuerto o un hotel suma el traslado.`;
+}
+
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Rango de disponibilidad con los horarios del cliente (v264): el auto tiene
+ * que estar libre desde la hora de retiro hasta la de devolución, no los días
+ * enteros. Sin horarios, el rango de días completos de `parseAvailabilityRange`.
+ */
+export function availabilityRangeWithTimes(
+  startDate: string,
+  endDate: string,
+  pickupTime: string | undefined,
+  returnTime: string | undefined,
+  dayRange: AvailabilityRange,
+): AvailabilityRangeResult {
+  if (!pickupTime && !returnTime) return { ok: true, range: dayRange };
+  if (!pickupTime || !returnTime) return { ok: false, error: "Mandá las dos horas (retiro y devolución) o ninguna." };
+  if (!HH_MM.test(pickupTime) || !HH_MM.test(returnTime)) return { ok: false, error: "Horario inválido. Usá el formato HH:MM (24 h)." };
+  const startUtc = mendozaWallTimeToUtc(`${startDate}T${pickupTime}`);
+  const endUtc = mendozaWallTimeToUtc(`${endDate}T${returnTime}`);
+  if (endUtc <= startUtc) return { ok: false, error: "La devolución tiene que ser posterior al retiro." };
+  return { ok: true, range: { startUtc, endUtc } };
+}
+
 export type BotQuotePrice = {
   /** A quién aplica: "con Transferencia Argentina o Cripto (−5 %)", "con otros medios de pago", "con cualquier medio de pago". */
   paymentMethods: string;
@@ -114,10 +142,16 @@ export type BotQuotePrice = {
 };
 
 export type BotQuote = {
-  /** Total del rango a precio de lista (sin ningún descuento), con la temporada de cada día aplicada. */
+  /** Total del rango a precio de lista (sin ningún descuento), con la temporada de cada día aplicada y las horas extra incluidas. */
   listTotal: number;
-  /** Días que se cobran. */
+  /** Días completos que se cobran (`billable_days`): con un resto que llega al tope de hora extra, ya incluye ese día. */
   days: number;
+  /** Horas extra cobradas aparte (1 hasta el tope − 1), 0 si no hay. */
+  extraHours: number;
+  /** Importe de lista de esas horas extra (ya dentro de `listTotal`), 0 si no hay. */
+  extraHoursCost: number;
+  /** Km incluidos: días completos × km por día de Condiciones; null sin km por día cargado. */
+  includedKm: number | null;
   /** Promedio por día de lista (listTotal ÷ días). */
   listPricePerDay: number | null;
   /** Descuento por alquiler largo ya aplicado en `prices`, o null si no corresponde. */
@@ -152,20 +186,45 @@ export function estimateBotQuote(input: {
    * web (sin hora extra aparte), en vez de las 09:00 por defecto.
    */
   exact?: { startAt: Date; endAt: Date; days: number };
+  /**
+   * Horarios del cliente (HH:MM, v264): con los dos, las horas de más sobre
+   * los días completos se cobran como hora extra (o como un día más desde el
+   * tope), igual que el presupuestador del Calendario. Sin ellos, 09:00 y 09:00.
+   */
+  pickupTime?: string;
+  returnTime?: string;
+  /** % de la tarifa diaria por hora extra (Configuración → Condiciones). Sin él, el resto se cobra como día completo. */
+  extraHourPercent?: number | null;
+  /** Km incluidos por día (Configuración → Condiciones), para `includedKm`. */
+  kmPerDay?: number | null;
   /** Traslado, que entra en los precios por medio de pago (como el presupuestador). */
   deliveryFee?: number;
 }): BotQuote | null {
+  const times = input.pickupTime && input.returnTime;
   const { startAt, endAt } =
-    input.exact ?? buildQuoteRange(input.startDate, input.endDate, BOT_QUOTE_TIME, BOT_QUOTE_TIME);
-  const breakdown = input.exact ? { days: input.exact.days, extraHours: 0 } : quoteDaysBreakdown(startAt, endAt);
+    input.exact ??
+    buildQuoteRange(
+      input.startDate,
+      input.endDate,
+      times ? input.pickupTime! : BOT_QUOTE_TIME,
+      times ? input.returnTime! : BOT_QUOTE_TIME,
+    );
+  const percent = input.extraHourPercent ?? null;
+  const raw = input.exact ? { days: input.exact.days, extraHours: 0 } : quoteDaysBreakdown(startAt, endAt, percent);
+  // Sin % de hora extra configurado, el resto se cobra como un día más
+  // (`estimateQuoteTotal`): se informa así, como días completos.
+  const breakdown = raw.extraHours > 0 && percent == null ? { days: raw.days + 1, extraHours: 0 } : raw;
   // Una entrada por día de calendario desde el retiro (igual que la grilla
-  // del Calendario); `estimateQuoteTotal` cobra los primeros `breakdown.days`.
-  const daySeasons = Array.from({ length: breakdown.days }, (_, i) =>
+  // del Calendario); `estimateQuoteTotal` cobra los primeros `breakdown.days`
+  // y las horas extra con la tarifa del día siguiente (el de la devolución).
+  const daySeasons = Array.from({ length: breakdown.days + (breakdown.extraHours > 0 ? 1 : 0) }, (_, i) =>
     seasonsForDayAndCar(input.seasonRows, new Date(startAt.getTime() + i * DAY_MS), input.wpCarId ?? null),
   );
   const todaySeasons = seasonsForDayAndCar(input.seasonRows, input.now, input.wpCarId ?? null);
-  const estimate = estimateQuoteTotal(input.dailyRate, todaySeasons, daySeasons, breakdown, null);
+  const estimate = estimateQuoteTotal(input.dailyRate, todaySeasons, daySeasons, breakdown, percent);
   if (!estimate) return null;
+  // Descuento del medio de pago (−5 % transferencia/cripto, +5 % PayPal) sobre
+  // el total con horas extra y traslado, como la web ajusta el total de la orden.
   const options = quotePriceOptions(
     estimate.total,
     breakdown.days,
@@ -176,6 +235,9 @@ export function estimateBotQuote(input: {
   return {
     listTotal: estimate.total,
     days: breakdown.days,
+    extraHours: breakdown.extraHours,
+    extraHoursCost: estimate.extraAmount,
+    includedKm: input.kmPerDay != null && input.kmPerDay > 0 ? breakdown.days * input.kmPerDay : null,
     listPricePerDay: quotePricePerDay(estimate.total, breakdown.days),
     longRentalDiscount: options[0]?.longRental ?? null,
     prices: options.map((o) => ({
@@ -242,20 +304,29 @@ export type AvailabilityToolResult =
  * puntual. Sin patente en la respuesta a propósito — es un chat, no hace
  * falta identificar la unidad física exacta antes de reservar.
  */
-export async function checkAvailability(input: {
+export type AvailabilityToolInput = {
   startDate: string;
   endDate: string;
+  /** Horarios del cliente (HH:MM, v264): libre en ese horario y cotizado con horas extra. */
+  pickupTime?: string;
+  returnTime?: string;
   vehicleQuery?: string;
-}): Promise<AvailabilityToolResult> {
+};
+
+export async function checkAvailability(input: AvailabilityToolInput): Promise<AvailabilityToolResult> {
   const now = new Date();
   const parsed = parseAvailabilityRange(input.startDate, input.endDate, now);
   if (!parsed.ok) return parsed;
+  const pickupTime = input.pickupTime?.trim() || undefined;
+  const returnTime = input.returnTime?.trim() || undefined;
+  const ranged = availabilityRangeWithTimes(input.startDate, input.endDate, pickupTime, returnTime, parsed.range);
+  if (!ranged.ok) return ranged;
   const priceConfirmed = isPriceConfirmedForDate(parsed.range.startUtc, now);
 
   const query = input.vehicleQuery?.trim();
   const [adjustments, cash, tiers] = await Promise.all([getPaymentPriceAdjustments(), getCashDiscount(), getLongRentalTiers()]);
   const available = await findAvailableVehicles(
-    { ...input, range: parsed.range, priceConfirmed, now },
+    { ...input, pickupTime, returnTime, range: ranged.range, priceConfirmed, now },
     query
       ? {
           OR: [
@@ -276,7 +347,7 @@ export async function checkAvailability(input: {
       quote,
     })),
     truncated: available.length > MAX_AVAILABILITY_RESULTS,
-    quoteAssumptions: BOT_QUOTE_ASSUMPTIONS,
+    quoteAssumptions: pickupTime && returnTime ? botQuoteAssumptionsWithTimes(pickupTime, returnTime) : BOT_QUOTE_ASSUMPTIONS,
     paymentDiscounts: botPaymentDiscounts(webPaymentDiscounts(adjustments), cash),
     longRentalDiscounts: formatLongRentalTiers(tiers),
     priceConfirmed,
@@ -291,6 +362,9 @@ export async function findAvailableVehicles(
   input: {
     startDate: string;
     endDate: string;
+    /** Horarios (HH:MM) para cotizar con horas extra (v264); sin ellos, 09:00 y 09:00. */
+    pickupTime?: string;
+    returnTime?: string;
     range: AvailabilityRange;
     priceConfirmed: boolean;
     now: Date;
@@ -316,7 +390,7 @@ export async function findAvailableVehicles(
   if (vehicles.length === 0) return [];
 
   const vehicleIds = vehicles.map((v) => v.id);
-  const [rentals, holds, blocks, seasonRates, priceAdjustments, longRentalTiers] = await Promise.all([
+  const [rentals, holds, blocks, seasonRates, priceAdjustments, longRentalTiers, conditions] = await Promise.all([
     prisma.rental.findMany({
       where: { vehicleId: { in: vehicleIds }, status: { in: [...BLOCKING_STATUSES] } },
       select: { vehicleId: true, startAt: true, endAt: true },
@@ -342,6 +416,7 @@ export async function findAvailableVehicles(
     }),
     getPaymentPriceAdjustments(),
     getLongRentalTiers(),
+    prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true, kmPerDay: true } }),
   ]);
   const seasonRows: SeasonRateRow[] = seasonRates.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) }));
 
@@ -359,9 +434,13 @@ export async function findAvailableVehicles(
             seasonRows,
             startDate: input.startDate,
             endDate: input.endDate,
+            pickupTime: input.pickupTime,
+            returnTime: input.returnTime,
             now: input.now,
             priceAdjustments,
             longRentalTiers,
+            extraHourPercent: conditions?.extraHourPercent ?? null,
+            kmPerDay: conditions?.kmPerDay ?? null,
           })
         : null,
     }))

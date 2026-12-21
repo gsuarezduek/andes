@@ -123,6 +123,9 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
     expect(q).toEqual({
       listTotal: 240000,
       days: 3,
+      extraHours: 0,
+      extraHoursCost: 0,
+      includedKm: null,
       listPricePerDay: 80000,
       longRentalDiscount: null,
       prices: [{ paymentMethods: "con cualquier medio de pago", total: 240000, pricePerDay: 80000, paymentDiscountPercent: null }],
@@ -135,6 +138,9 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
     expect(q).toEqual({
       listTotal: 272000,
       days: 3,
+      extraHours: 0,
+      extraHoursCost: 0,
+      includedKm: null,
       listPricePerDay: 90667,
       longRentalDiscount: null,
       prices: [{ paymentMethods: "con cualquier medio de pago", total: 272000, pricePerDay: 90667, paymentDiscountPercent: null }],
@@ -155,6 +161,9 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
     expect(q).toEqual({
       listTotal: 240000,
       days: 3,
+      extraHours: 0,
+      extraHoursCost: 0,
+      includedKm: null,
       listPricePerDay: 80000,
       longRentalDiscount: null,
       prices: [
@@ -202,9 +211,71 @@ describe("estimateBotQuote (mismo cálculo que el presupuestador del Calendario)
     expect(q).toEqual({
       listTotal: 96000,
       days: 1,
+      extraHours: 0,
+      extraHoursCost: 0,
+      includedKm: null,
       listPricePerDay: 96000,
       longRentalDiscount: null,
       prices: [{ paymentMethods: "con cualquier medio de pago", total: 96000, pricePerDay: 96000, paymentDiscountPercent: null }],
+    });
+  });
+
+  describe("con horarios: horas extra o día extra (v264)", () => {
+    // Fixture del Cronos 1.3 Automático: tarifa base 110.000 y +5 % del 1 al 4/1
+    // → 115.500 el 3 y el 4, 110.000 el 5 y el 6.
+    const JAN = { fromSeconds: sec("2027-01-01"), toSeconds: sec("2027-01-04"), year: 2027, diffPercent: 5, carIds: [5] };
+    const cronos = {
+      dailyRate: 110000,
+      wpCarId: 5,
+      now: NOW,
+      seasonRows: [JAN],
+      startDate: "2027-01-03",
+      endDate: "2027-01-05",
+      pickupTime: "09:00",
+      extraHourPercent: 20,
+      kmPerDay: 200,
+      priceAdjustments: [
+        { name: "Transferencia Argentina", value: -5, unit: "percent" as const },
+        { name: "Cripto", value: -5, unit: "percent" as const },
+        { name: "PayPal", value: 5, unit: "percent" as const },
+      ],
+    };
+
+    it("devolución a la misma hora: 2 días, sin horas extra", () => {
+      const q = estimateBotQuote({ ...cronos, returnTime: "09:00" });
+      expect(q).toMatchObject({ days: 2, extraHours: 0, extraHoursCost: 0, listTotal: 231000, includedKm: 400 });
+    });
+
+    it("3 horas extra: 2 días + 60 % de la tarifa del día de la devolución", () => {
+      const q = estimateBotQuote({ ...cronos, returnTime: "12:00" });
+      // 231.000 + 3 × 20 % × 110.000 (tarifa del 5/1) = 297.000.
+      expect(q).toMatchObject({ days: 2, extraHours: 3, extraHoursCost: 66000, listTotal: 297000, includedKm: 400 });
+      // El ajuste del medio de pago va sobre el alquiler con las horas extra.
+      expect(q?.prices.map((p) => p.total)).toEqual([282150, 297000, 311850]);
+    });
+
+    it("una hora empezada se cobra entera", () => {
+      const q = estimateBotQuote({ ...cronos, returnTime: "10:30" });
+      expect(q).toMatchObject({ days: 2, extraHours: 2, extraHoursCost: 44000, listTotal: 275000 });
+    });
+
+    it("8 horas extra pasan el tope: 3 días completos, igual que devolver el 6/1 a las 09:00", () => {
+      const q = estimateBotQuote({ ...cronos, returnTime: "17:00" });
+      expect(q).toMatchObject({ days: 3, extraHours: 0, extraHoursCost: 0, listTotal: 341000, includedKm: 600 });
+      const sixth = estimateBotQuote({ ...cronos, endDate: "2027-01-06", returnTime: "09:00" });
+      expect(sixth?.listTotal).toBe(341000);
+      expect(q?.prices).toEqual(sixth?.prices);
+    });
+
+    it("5 horas con el 20 % ya son un día; con el 25 % el tope baja a 4", () => {
+      expect(estimateBotQuote({ ...cronos, returnTime: "14:00" })).toMatchObject({ days: 3, extraHours: 0 });
+      expect(estimateBotQuote({ ...cronos, returnTime: "13:00" })).toMatchObject({ days: 2, extraHours: 4 });
+      expect(estimateBotQuote({ ...cronos, returnTime: "13:00", extraHourPercent: 25 })).toMatchObject({ days: 3, extraHours: 0 });
+    });
+
+    it("sin % de hora extra configurado, el resto se cobra como un día más", () => {
+      const q = estimateBotQuote({ ...cronos, returnTime: "12:00", extraHourPercent: null });
+      expect(q).toMatchObject({ days: 3, extraHours: 0, listTotal: 341000 });
     });
   });
 

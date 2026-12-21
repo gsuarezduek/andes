@@ -119,7 +119,7 @@ export function QuoteFormModal({
   );
   const { startAt, endAt } = buildQuoteRange(startKey, endKey, pickupTime || null, returnTime || null);
   const timesInvalid = endAt.getTime() <= startAt.getTime();
-  const breakdown = timesInvalid ? { days, extraHours: 0 } : quoteDaysBreakdown(startAt, endAt);
+  const breakdown = timesInvalid ? { days, extraHours: 0 } : quoteDaysBreakdown(startAt, endAt, extraHourPercent);
 
   const places = useQuotePlaces(
     locationCatalog,

@@ -299,3 +299,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v261 — Bot: caché de 1 hora del prompt, caché del chat y una llamada menos por respuesta con los modelos 5.x | [whatsapp](whatsapp.md) |
 | v262 — Paleta de comandos: buscar una reserva por su N° | [plataforma](plataforma.md) |
 | v263 — Paleta de comandos: buscar reservas por nombre del cliente | [plataforma](plataforma.md) |
+| v264 — Cotización con horas extra en check_availability (bot y API) y regla única de hora extra | [whatsapp](whatsapp.md) |

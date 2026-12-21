@@ -6,7 +6,7 @@ import { toWhatsAppFormat } from "@/lib/whatsapp/bot/whatsapp-format";
 import { findMatch } from "@/lib/whatsapp/bot/security";
 import { buildExamplesBlock, buildStaticSystemText, type GeneralConditions, type BotPolicy } from "@/lib/whatsapp/bot/prompt";
 import { exampleQuery, selectRelevantExamples, type BotExample } from "@/lib/whatsapp/bot/example-selection";
-import type { AvailabilityToolResult } from "@/lib/whatsapp/bot/availability";
+import type { AvailabilityToolInput, AvailabilityToolResult } from "@/lib/whatsapp/bot/availability";
 import type { ReservationSummary } from "@/lib/whatsapp/bot/my-reservations";
 import type { BookingLinkRequest, BookingLinkResult } from "@/lib/booking-links/create";
 
@@ -60,7 +60,7 @@ function addUsage(acc: BotUsage, msg: Anthropic.Message) {
 /** Ejecutores reales de las tools de datos — inyectados por el llamador (respond.ts /
  *  el Playground) para que este módulo no toque Prisma directo y siga siendo testeable. */
 export type BotTools = {
-  checkAvailability: (input: { startDate: string; endDate: string; vehicleQuery?: string }) => Promise<AvailabilityToolResult>;
+  checkAvailability: (input: AvailabilityToolInput) => Promise<AvailabilityToolResult>;
   getMyReservations: (input: { bookingNumber?: string }) => Promise<ReservationSummary[]>;
   /** Link de reserva (v172). Sin esto la herramienta no se ofrece (borrador con IA). */
   createBookingLink?: (input: BookingLinkRequest) => Promise<BookingLinkResult>;
@@ -95,6 +95,11 @@ const CHECK_AVAILABILITY_TOOL = {
     properties: {
       startDate: { type: "string", description: "Fecha de retiro, formato YYYY-MM-DD." },
       endDate: { type: "string", description: "Fecha de devolución, formato YYYY-MM-DD." },
+      pickupTime: {
+        type: "string",
+        description: "Opcional: hora de retiro que ya dijo el cliente, HH:MM (24 h). Mandala junto con returnTime: el precio ya sale con las horas extra.",
+      },
+      returnTime: { type: "string", description: "Opcional: hora de devolución que ya dijo el cliente, HH:MM (24 h). Va junto con pickupTime." },
       vehicleQuery: {
         type: "string",
         description: 'Opcional: marca/modelo puntual que pidió el cliente (ej. "Cronos", "camioneta"). Dejalo vacío para ver todos los disponibles.',
@@ -269,7 +274,7 @@ async function callModelForFinal(
 async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools, trace: ToolTrace): Promise<unknown> {
   try {
     if (use.name === "check_availability") {
-      return await tools.checkAvailability(use.input as { startDate: string; endDate: string; vehicleQuery?: string });
+      return await tools.checkAvailability(use.input as AvailabilityToolInput);
     }
     if (use.name === "get_my_reservations") {
       return await tools.getMyReservations(use.input as { bookingNumber?: string });

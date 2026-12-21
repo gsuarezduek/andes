@@ -69,6 +69,9 @@ describe("generateBotReply", () => {
           quote: {
             listTotal: 160000,
             days: 2,
+            extraHours: 0,
+            extraHoursCost: 0,
+            includedKm: 400,
             listPricePerDay: 80000,
             longRentalDiscount: null,
             prices: [{ paymentMethods: "con cualquier medio de pago", total: 160000, pricePerDay: 80000, paymentDiscountPercent: null }],
