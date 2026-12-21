@@ -193,3 +193,4 @@ Pedido del dueño: pegar un número de WhatsApp en la paleta y llegar a la conve
 - Solo dígitos es ambiguo: si además es un N° de orden posible busca las dos cosas (la reserva arriba, después los chats). Con «+», espacios o guiones es solo teléfono. `parsePaletteLookup` en `src/lib/command-palette.ts` decide qué buscar.
 - La ruta pasó de `/api/rentals/lookup` a **`/api/palette-search`** y devuelve `{ rentals, chats }`: una pestaña con el JS anterior recibe 404 y no muestra resultados, en vez de romperse con la forma nueva.
 - Verificado: tsc, lint, tests (22 en `command-palette.test.ts`), Playwright a 375px contra la base local con un chat, un cliente y una reserva de prueba (tres formatos de número, N° ambiguo, número inexistente, Enter abre el chat). Datos de prueba borrados.
+- **Desplegado** en Railway el 21/12/2026 (sin migraciones). Falta probarlo en producción pegando un número real.
