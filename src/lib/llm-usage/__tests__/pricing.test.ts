@@ -30,7 +30,19 @@ describe("countsFromApiUsage", () => {
   it("toma los campos del usage de la API como una llamada", () => {
     expect(
       countsFromApiUsage({ input_tokens: 10, output_tokens: 3, cache_read_input_tokens: 100, cache_creation_input_tokens: null }),
-    ).toEqual({ calls: 1, inputTokens: 10, cacheReadTokens: 100, cacheWriteTokens: 0, outputTokens: 3 });
+    ).toEqual({ calls: 1, inputTokens: 10, cacheReadTokens: 100, cacheWriteTokens: 0, outputTokens: 3, cacheWrite1hTokens: 0 });
+  });
+
+  it("separa la escritura del caché de 1 hora, que cuesta el doble de la entrada", () => {
+    const counts = countsFromApiUsage({
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_creation_input_tokens: 3_000_000,
+      cache_creation: { ephemeral_1h_input_tokens: 1_000_000 },
+    });
+    expect(counts.cacheWrite1hTokens).toBe(1_000_000);
+    // Sonnet 5.5: 2M a 5 minutos (US$ 2,50) + 1M a 1 hora (2 × US$ 2) = US$ 9.
+    expect(estimateCostUsd("claude-sonnet-5-5", counts)).toBeCloseTo(9);
   });
 });
 

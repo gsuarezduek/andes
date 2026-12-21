@@ -1,5 +1,5 @@
 import "server-only";
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { client } from "@/lib/competitor-prices/llm";
 import { resolveBotModel, type BotModelOption } from "@/lib/whatsapp/bot/models";
 import { toWhatsAppFormat } from "@/lib/whatsapp/bot/whatsapp-format";
@@ -32,10 +32,18 @@ export type BotReplyResult = {
 /** Lo que hicieron las herramientas en una respuesta. */
 type ToolTrace = { bookingLinkCreated: boolean };
 
-export type BotUsage = { calls: number; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number };
+export type BotUsage = {
+  calls: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+  /** Parte de `cacheWriteTokens` con el caché de 1 hora (cuesta distinto, ver pricing.ts). */
+  cacheWrite1hTokens: number;
+};
 
 function emptyUsage(): BotUsage {
-  return { calls: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 };
+  return { calls: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, cacheWrite1hTokens: 0 };
 }
 
 function addUsage(acc: BotUsage, msg: Anthropic.Message) {
@@ -46,6 +54,7 @@ function addUsage(acc: BotUsage, msg: Anthropic.Message) {
   acc.cacheReadTokens += u.cache_read_input_tokens ?? 0;
   acc.cacheWriteTokens += u.cache_creation_input_tokens ?? 0;
   acc.outputTokens += u.output_tokens ?? 0;
+  acc.cacheWrite1hTokens += u.cache_creation?.ephemeral_1h_input_tokens ?? 0;
 }
 
 /** Ejecutores reales de las tools de datos — inyectados por el llamador (respond.ts /
@@ -160,13 +169,52 @@ type RespondInput = { reply: string; escalate: boolean; escalateReason?: string;
 /** El modelo se negó a responder (`stop_reason: "refusal"`, clasificadores de seguridad de los modelos 5.x): se deriva a una persona. */
 class ModelRefusalError extends Error {}
 
+/**
+ * Caché (v260). El prompt fijo (personalidad, políticas, precios,
+ * conocimiento) es igual para todos los chats: va con el caché de 1 hora para
+ * que sobreviva a los ratos sin mensajes (con el de 5 minutos, cada mensaje
+ * después de una pausa volvía a pagarlo entero, y al 125%). Lo que sigue
+ * (contexto, ejemplos, chat y consultas) cambia con cada mensaje: lo cachea el
+ * caché automático de 5 minutos, que alcanza para las llamadas siguientes de
+ * la misma respuesta. El de 1 hora tiene que ir antes que el de 5 minutos.
+ */
+const STATIC_CACHE: Anthropic.CacheControlEphemeral = { type: "ephemeral", ttl: "1h" };
+const TAIL_CACHE: Anthropic.CacheControlEphemeral = { type: "ephemeral" };
+
 /** Parámetros comunes a todas las llamadas según el modelo elegido: Haiku 4.5 no acepta `effort`; los 5.x piensan y necesitan más `max_tokens`. */
 function baseParams(model: BotModelOption) {
   return {
     model: model.id,
     max_tokens: model.maxTokens,
+    cache_control: TAIL_CACHE,
     ...(model.effort ? { output_config: { effort: model.effort } } : {}),
   };
+}
+
+/** Respuesta final como salida estructurada (`finalMode: "json"`). */
+function jsonOutputConfig(model: BotModelOption): Anthropic.OutputConfig {
+  return {
+    ...(model.effort ? { effort: model.effort } : {}),
+    format: { type: "json_schema", schema: RESPOND_SCHEMA },
+  };
+}
+
+/** El JSON de la respuesta final, o null si el modelo no lo devolvió completo. */
+function parseJsonReply(msg: Anthropic.Message): RespondInput | null {
+  if (msg.stop_reason === "max_tokens") return null;
+  // Leer por tipo de bloque: los modelos 5.x pueden devolver bloques `thinking` antes del texto.
+  const text = msg.content
+    .filter((c): c is Anthropic.TextBlock => c.type === "text")
+    .map((c) => c.text)
+    .join("");
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as RespondInput;
+    if (typeof parsed.reply !== "string" || typeof parsed.escalate !== "boolean") return null;
+    return { ...parsed, escalateReason: parsed.escalateReason?.trim() || undefined };
+  } catch {
+    return null;
+  }
 }
 
 function assertNotRefused(msg: Anthropic.Message, usage: BotUsage) {
@@ -204,12 +252,8 @@ async function callModelForFinal(
   }
 
   const msg = await (await client()).messages.create({
-    model: model.id,
-    max_tokens: model.maxTokens,
-    output_config: {
-      ...(model.effort ? { effort: model.effort } : {}),
-      format: { type: "json_schema", schema: RESPOND_SCHEMA },
-    },
+    ...baseParams(model),
+    output_config: jsonOutputConfig(model),
     system,
     tools: dataTools,
     tool_choice: { type: "none" },
@@ -217,14 +261,9 @@ async function callModelForFinal(
   });
   assertNotRefused(msg, usage);
   if (msg.stop_reason === "max_tokens") throw new Error("La respuesta del modelo quedó cortada.");
-  // Leer por tipo de bloque: los modelos 5.x pueden devolver bloques `thinking` antes del texto.
-  const text = msg.content
-    .filter((c): c is Anthropic.TextBlock => c.type === "text")
-    .map((c) => c.text)
-    .join("");
-  if (!text) throw new Error("El modelo no devolvió una respuesta.");
-  const parsed = JSON.parse(text) as RespondInput;
-  return { ...parsed, escalateReason: parsed.escalateReason?.trim() || undefined };
+  const parsed = parseJsonReply(msg);
+  if (!parsed) throw new Error("El modelo no devolvió una respuesta.");
+  return parsed;
 }
 
 async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools, trace: ToolTrace): Promise<unknown> {
@@ -251,9 +290,13 @@ async function executeDataTool(use: Anthropic.ToolUseBlock, tools: BotTools, tra
  * Fase de consulta: el modelo puede llamar `check_availability`/
  * `get_my_reservations` con `tool_choice: "auto"` (solo esas dos tools —
  * ver nota en `DATA_TOOLS`). En cuanto una respuesta no pide más datos
- * (`toolUses.length === 0`), corta — la respuesta final se genera aparte,
- * siempre estructurada (`callModelForFinal`). Devuelve el
- * historial con los intercambios de tools ya resueltos.
+ * (`toolUses.length === 0`), corta.
+ *
+ * Con `finalMode: "json"` (v260) cada llamada ya pide la salida estructurada:
+ * la que no pide datos ES la respuesta final (`final`), y se ahorra la
+ * llamada aparte de `callModelForFinal` que antes repetía todo el prompt.
+ * Esa llamada queda solo si se agotan las rondas o el JSON no vino completo.
+ * Con Haiku 4.5 (`forced_tool`) la respuesta final sigue siendo aparte.
  */
 async function gatherToolData(
   model: BotModelOption,
@@ -262,20 +305,35 @@ async function gatherToolData(
   tools: BotTools,
   usage: BotUsage,
   trace: ToolTrace,
-): Promise<Anthropic.MessageParam[]> {
+): Promise<{ messages: Anthropic.MessageParam[]; final: RespondInput | null }> {
   const messages: Anthropic.MessageParam[] = transcript.map((t) => ({ role: t.role, content: t.content }));
+  let withJson = model.finalMode === "json";
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const msg = await (await client()).messages.create({
+    const params = {
       ...baseParams(model),
       system,
       tools: dataToolsFor(tools),
-      tool_choice: { type: "auto" },
+      tool_choice: { type: "auto" } as const,
       messages,
-    });
+    };
+    let msg: Anthropic.Message;
+    try {
+      msg = await (await client()).messages.create(withJson ? { ...params, output_config: jsonOutputConfig(model) } : params);
+    } catch (err) {
+      // Red de seguridad: si la API no aceptara la salida estructurada junto
+      // con las tools en modo "auto", se sigue como antes (respuesta aparte).
+      if (!withJson || !(err instanceof Anthropic.BadRequestError)) throw err;
+      console.error("[bot] salida estructurada en la consulta rechazada, sigue con la respuesta aparte:", err.message);
+      withJson = false;
+      msg = await (await client()).messages.create(params);
+    }
     assertNotRefused(msg, usage);
     const toolUses = msg.content.filter((c): c is Anthropic.ToolUseBlock => c.type === "tool_use");
-    if (toolUses.length === 0) break; // el modelo ya tiene lo que necesita para responder
+    if (toolUses.length === 0) {
+      // el modelo ya tiene lo que necesita para responder
+      return { messages, final: withJson ? parseJsonReply(msg) : null };
+    }
 
     // El turno completo, con los bloques `thinking` tal cual (los modelos 5.x los necesitan intactos).
     messages.push({ role: "assistant", content: msg.content as unknown as Anthropic.ContentBlockParam[] });
@@ -286,7 +344,7 @@ async function gatherToolData(
     messages.push({ role: "user", content: toolResults });
   }
 
-  return messages;
+  return { messages, final: null };
 }
 
 /**
@@ -381,16 +439,16 @@ async function generateWithModel(
     bookingLinkMinutes: input.tools.createBookingLink ? (input.bookingLinkMinutes ?? 30) : null,
   });
   const system: Anthropic.TextBlockParam[] = [
-    { type: "text", text: staticText, cache_control: { type: "ephemeral" } },
+    { type: "text", text: staticText, cache_control: STATIC_CACHE },
     {
       type: "text",
       text: [input.contextLine, allInCache ? null : buildExamplesBlock(examples)].filter(Boolean).join("\n\n"),
     },
   ];
 
-  const messages = await gatherToolData(model, system, input.transcript, input.tools, usage, trace);
+  const gathered = await gatherToolData(model, system, input.transcript, input.tools, usage, trace);
   const dataTools = dataToolsFor(input.tools);
-  const first = await callModelForFinal(model, system, messages, usage, dataTools);
+  const first = gathered.final ?? (await callModelForFinal(model, system, gathered.messages, usage, dataTools));
   if (first.escalate) {
     return {
       reply: first.reply,

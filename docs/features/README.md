@@ -296,3 +296,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v258 — /users agrupado por rol (empleados, admins, finanzas, socios, propietario) e inactivos como archivados | [usuarios-auth](usuarios-auth.md) |
 | v259 — Gráfico de km por período con escala ajustada, lecturas dudosas y corrección de km por un admin | [vehiculos](vehiculos.md) |
 | v260 — Clave de la API de Anthropic editable por el propietario desde Consumo de IA (Railway queda de respaldo) | [plataforma](plataforma.md) |
+| v261 — Bot: caché de 1 hora del prompt, caché del chat y una llamada menos por respuesta con los modelos 5.x | [whatsapp](whatsapp.md) |

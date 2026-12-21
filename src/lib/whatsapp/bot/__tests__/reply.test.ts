@@ -168,7 +168,32 @@ describe("generateBotReply con un modelo 5.x (salida estructurada)", () => {
     ],
   });
 
-  it("no fuerza ninguna tool: pide la respuesta final como JSON, con las mismas tools de datos", async () => {
+  it("sin datos que consultar responde en una sola llamada, con JSON y las tools de datos (v260)", async () => {
+    createMock.mockResolvedValueOnce(jsonReply({ reply: "¡Hola!", escalate: false, escalateReason: "", outcome: "none" }));
+
+    const result = await generateBotReply({
+      config: sonnetConfig,
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "Hola" }],
+      tools: makeTools(),
+    });
+
+    expect(result).toMatchObject({ reply: "¡Hola!", escalate: false, escalateReason: null, escalateTrigger: null, outcome: "none" });
+    expect(createMock).toHaveBeenCalledTimes(1);
+    const [only] = createMock.mock.calls[0];
+    expect(only.model).toBe("claude-sonnet-5-5");
+    expect(only.tool_choice).toEqual({ type: "auto" });
+    expect(only.tools.map((t: { name: string }) => t.name)).toEqual(["check_availability", "get_my_reservations"]);
+    expect(only.output_config.effort).toBe("medium");
+    expect(only.output_config.format.type).toBe("json_schema");
+    // Caché: el prompt fijo a 1 hora, el resto con el automático de 5 minutos.
+    expect(only.system[0].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(only.system[1].cache_control).toBeUndefined();
+    expect(only.cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it("si el JSON no vino completo, pide la respuesta aparte, sin forzar ninguna tool", async () => {
     createMock
       .mockResolvedValueOnce(textOnly("nada que consultar"))
       .mockResolvedValueOnce(jsonReply({ reply: "¡Hola!", escalate: false, escalateReason: "", outcome: "none" }));
@@ -181,10 +206,9 @@ describe("generateBotReply con un modelo 5.x (salida estructurada)", () => {
       tools: makeTools(),
     });
 
-    expect(result).toMatchObject({ reply: "¡Hola!", escalate: false, escalateReason: null, escalateTrigger: null, outcome: "none" });
+    expect(result).toMatchObject({ reply: "¡Hola!", escalate: false, outcome: "none" });
     const [gather, final] = createMock.mock.calls.map((c) => c[0]);
-    expect(gather.model).toBe("claude-sonnet-5-5");
-    expect(gather.output_config).toEqual({ effort: "medium" });
+    expect(gather.output_config.format.type).toBe("json_schema");
     expect(final.tool_choice).toEqual({ type: "none" });
     expect(final.tools.map((t: { name: string }) => t.name)).toEqual(gather.tools.map((t: { name: string }) => t.name));
     expect(final.output_config.effort).toBe("medium");
@@ -204,10 +228,9 @@ describe("generateBotReply con un modelo 5.x (salida estructurada)", () => {
     };
     createMock
       .mockResolvedValueOnce(toolTurn)
-      .mockResolvedValueOnce(textOnly("listo"))
       .mockResolvedValueOnce(jsonReply({ reply: "No encuentro reservas.", escalate: false, escalateReason: "", outcome: "none" }));
 
-    await generateBotReply({
+    const result = await generateBotReply({
       config: sonnetConfig,
       knowledgeBlock: null,
       contextLine: "contexto",
@@ -215,9 +238,35 @@ describe("generateBotReply con un modelo 5.x (salida estructurada)", () => {
       tools,
     });
 
-    const finalMessages = createMock.mock.calls[2][0].messages;
+    expect(result.reply).toBe("No encuentro reservas.");
+    expect(createMock).toHaveBeenCalledTimes(2);
+    const finalMessages = createMock.mock.calls[1][0].messages;
     expect(finalMessages[1]).toEqual({ role: "assistant", content: toolTurn.content });
     expect(finalMessages[2].content[0]).toMatchObject({ type: "tool_result", tool_use_id: "t1" });
+  });
+
+  it("si la API rechazara el JSON junto con las tools, sigue como antes (respuesta aparte)", async () => {
+    const Anthropic = (await import("@anthropic-ai/sdk")).default;
+    const rejected = new Anthropic.BadRequestError(400, { type: "error" }, "format not supported", new Headers());
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    createMock
+      .mockRejectedValueOnce(rejected)
+      .mockResolvedValueOnce(textOnly("nada que consultar"))
+      .mockResolvedValueOnce(jsonReply({ reply: "¡Hola!", escalate: false, escalateReason: "", outcome: "none" }));
+
+    const result = await generateBotReply({
+      config: sonnetConfig,
+      knowledgeBlock: null,
+      contextLine: "contexto",
+      transcript: [{ role: "user", content: "Hola" }],
+      tools: makeTools(),
+    });
+
+    expect(result.reply).toBe("¡Hola!");
+    const [first, retry, final] = createMock.mock.calls.map((c) => c[0]);
+    expect(first.output_config.format).toBeDefined();
+    expect(retry.output_config).toEqual({ effort: "medium" });
+    expect(final.tool_choice).toEqual({ type: "none" });
   });
 
   it("deriva a una persona si el modelo se niega a responder", async () => {
@@ -301,12 +350,13 @@ describe("generateBotReply — ejemplos y tokens (v171)", () => {
     const result = await run();
 
     const system = createMock.mock.calls[0][0].system;
-    expect(system[0].cache_control).toEqual({ type: "ephemeral" });
+    expect(system[0].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(createMock.mock.calls[0][0].cache_control).toEqual({ type: "ephemeral" });
     expect(system[0].text).not.toContain("Ejemplos de cómo responder");
     expect(system[1].text).toContain("¿Cuánto cobran las horas extra?");
     expect(result.examplesUsed).toHaveLength(6);
     expect(result.examplesUsed).toContain("¿Cuánto cobran las horas extra?");
-    expect(result.usage).toEqual({ calls: 2, inputTokens: 220, cacheReadTokens: 1800, cacheWriteTokens: 0, outputTokens: 25 });
+    expect(result.usage).toEqual({ calls: 2, inputTokens: 220, cacheReadTokens: 1800, cacheWriteTokens: 0, outputTokens: 25, cacheWrite1hTokens: 0 });
   });
 
   it('"all" manda todos dentro del bloque cacheado, como antes', async () => {
@@ -377,7 +427,10 @@ describe("generateBotReply — registro del consumo (v233)", () => {
 
   it("registra una vez el total de la respuesta, con el modelo elegido", async () => {
     createMock
-      .mockResolvedValueOnce({ ...textOnly("listo"), usage: { input_tokens: 100, cache_creation_input_tokens: 50, output_tokens: 5 } })
+      .mockResolvedValueOnce({
+        ...textOnly("listo"),
+        usage: { input_tokens: 100, cache_creation_input_tokens: 50, cache_creation: { ephemeral_1h_input_tokens: 40 }, output_tokens: 5 },
+      })
       .mockResolvedValueOnce({
         stop_reason: "end_turn",
         content: [{ type: "text", text: JSON.stringify({ reply: "Hola!", escalate: false, escalateReason: "", outcome: "none" }) }],
@@ -394,6 +447,7 @@ describe("generateBotReply — registro del consumo (v233)", () => {
       cacheReadTokens: 0,
       cacheWriteTokens: 50,
       outputTokens: 25,
+      cacheWrite1hTokens: 40,
     });
   });
 

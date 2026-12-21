@@ -28,9 +28,15 @@ export type LlmTokenCounts = {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   outputTokens: number;
+  /**
+   * Parte de `cacheWriteTokens` escrita con el caché de 1 hora (v260), que
+   * cuesta el doble de la entrada en vez de 1,25×. Solo se usa para el costo:
+   * no se guarda aparte.
+   */
+  cacheWrite1hTokens?: number;
 };
 
-/** USD por millón de tokens. Precios de lista de Anthropic (API directa). `cacheWrite` es la escritura de 5 minutos (la única que usa Andes). */
+/** USD por millón de tokens. Precios de lista de Anthropic (API directa). `cacheWrite` es la escritura de 5 minutos; la de 1 hora es el doble de `input`. */
 type ModelPrice = { label: string; input: number; output: number; cacheRead: number; cacheWrite: number };
 
 /**
@@ -64,8 +70,14 @@ export function llmModelLabel(model: string): string {
 export function estimateCostUsd(model: string, t: LlmTokenCounts): number | null {
   const p = priceFor(model);
   if (!p) return null;
+  const write1h = Math.min(t.cacheWrite1hTokens ?? 0, t.cacheWriteTokens);
+  const write5m = t.cacheWriteTokens - write1h;
   return (
-    (t.inputTokens * p.input + t.outputTokens * p.output + t.cacheReadTokens * p.cacheRead + t.cacheWriteTokens * p.cacheWrite) /
+    (t.inputTokens * p.input +
+      t.outputTokens * p.output +
+      t.cacheReadTokens * p.cacheRead +
+      write5m * p.cacheWrite +
+      write1h * p.input * 2) /
     1_000_000
   );
 }
@@ -77,6 +89,7 @@ export function countsFromApiUsage(
     output_tokens?: number | null;
     cache_read_input_tokens?: number | null;
     cache_creation_input_tokens?: number | null;
+    cache_creation?: { ephemeral_1h_input_tokens?: number | null } | null;
   } | null | undefined,
 ): LlmTokenCounts {
   return {
@@ -85,6 +98,7 @@ export function countsFromApiUsage(
     cacheReadTokens: usage?.cache_read_input_tokens ?? 0,
     cacheWriteTokens: usage?.cache_creation_input_tokens ?? 0,
     outputTokens: usage?.output_tokens ?? 0,
+    cacheWrite1hTokens: usage?.cache_creation?.ephemeral_1h_input_tokens ?? 0,
   };
 }
 

@@ -119,7 +119,9 @@ export default async function AiUsagePage({ searchParams }: { searchParams: Prom
           <div className="rounded-xl border border-foreground/10 p-4">
             <p className="text-xs text-foreground/60">Tokens de entrada</p>
             <p className="text-lg font-semibold">{formatTokens(totalInputTokens(totals))}</p>
-            <p className="text-xs text-foreground/50">{formatTokens(totals.cacheReadTokens)} desde caché</p>
+            <p className="text-xs text-foreground/50">
+              {formatTokens(totals.cacheReadTokens)} leídos de caché · {formatTokens(totals.cacheWriteTokens)} escritos
+            </p>
           </div>
           <div className="rounded-xl border border-foreground/10 p-4">
             <p className="text-xs text-foreground/60">Tokens de salida</p>
@@ -201,7 +203,9 @@ export default async function AiUsagePage({ searchParams }: { searchParams: Prom
           {since
             ? `Andes registra el consumo desde el ${formatDate(since)}; lo anterior no quedó guardado.`
             : "Andes registra el consumo desde esta versión; lo anterior no quedó guardado."}{" "}
-          Los tokens leídos desde caché cuestan entre 10 y 20 veces menos que los normales.
+          Los tokens leídos de caché cuestan entre 10 y 20 veces menos que los normales; escribirlos cuesta más que un
+          token normal (1,25 veces, o el doble con el caché de 1 hora del bot), así que conviene que se lean mucho más de lo
+          que se escriben.
         </p>
         <p>
           Herramientas que se miden: {Object.values(LLM_FEATURES).map((f) => f.label).join(", ")}.
