@@ -204,6 +204,7 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
 - **Dólar:** el cron del sync consulta una vez por hora dolarapi.com (`/v1/dolares/blue`, venta) y, si falla, bluelytics. Solo guarda una fila cuando el valor cambia. Ambas APIs se probaron con llamadas reales el 21/12/2026. «Fijar a mano» manda hasta «Volver a automático».
 - **Lógica pura** en `src/lib/usd-pricing/core.ts` (categoría del día, pesos, avisos) y `fx.ts` (lectores de las APIs y cuál vale).
 - **Verificado:** tsc, lint, build y 2036 tests (+22). Probado de punta a punta con Playwright a 375px y en escritorio como empleado, contra la base local: blue traído de la API real, precios guardados, fin de semana largo agregado y vista previa con su categoría. Sin desborde horizontal ni errores en la consola. Datos de prueba borrados.
+- **Desplegado** en Railway el 21/12/2026 (migración `usd_pricing` aplicada, con el borrador). No se probó la pantalla en producción; el blue se empieza a traer en el primer cron después del deploy.
 - **Paso 0 (verificación contra la web real, solo lectura):** ver `docs/wordpress-mapping.md`.
 - **Falta (pasos siguientes):**
   - publicar en VikRentCar con andes-sync 1.18.0: precio de 1 día = baja base en pesos y temporadas de Andes en porcentaje, con `diffcost` a 4 decimales en la versión MDZ;
