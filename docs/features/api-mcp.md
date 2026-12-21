@@ -75,3 +75,24 @@ Pedido del dueño: que el agente de MDZ (token con «Carga Caja») cargue rendim
 - **`update_cash_movement`**: solo fecha, categoría (egresos) y detalle, sobre cualquier movimiento (también los de personas). Rechaza garantías, la fecha de una comisión suelta y cualquier otro campo (`strict`). La fecha conserva la hora del movimiento (`resolveMovementRedate`) y mueve la de su comisión automática; no crea comisiones. Historial con motivo, «vía agente» y `CashMovementEdit.apiTokenId`; una edición del mismo token no cuenta como «la editó alguien del equipo» para borrar. No desverifica la reserva (no cambia plata).
 - **Fix de Caja (web y pedidos aprobados):** editar un movimiento recalcula o elimina su comisión, pero **nunca crea una nueva** (`createIfMissing: false`). Antes, corregir el monto de un «Rendimiento MP» cargado como ingreso le volvía a generar la comisión borrada a mano (reproducido contra la base local: $ 7,41 de más). Efecto lateral, a confirmar con el dueño: pasar un ingreso de Efectivo a una cuenta con comisión tampoco la genera.
 - Verificado contra la base local con la app levantada, por MCP («SAS Mercado Pago QA v190» 0,6 %, datos borrados después): rendimiento de $ 1 → saldo $ 9.940 → $ 9.941, sin comisión, Reportes con rendimientos $ 1 y el Neto +$ 1 (ingresos sin cambios); reintento con la misma clave no duplica; borrado → saldo $ 9.940. Cambio de fecha de un ingreso con comisión: las dos al mismo día, sigue habiendo una comisión. Errores: fecha futura o de más de un año, cero, sin `request_key`, cuenta sin fondos, borrar lo de una persona, editar garantía/comisión/categoría de ingreso, `amount`. Línea «vía agente» a 375px con Playwright. tsc, lint y tests en verde. **Desplegado en Railway el 12/12/2026** (deploy de `b55a1fd`, migración `agent_fund_yields_and_edits` aplicada). No se probó en producción.
+
+## v270 — Agentes: precios en USD de la web (alcance `pricing:write`)
+
+- **Pedido del dueño:** que su agente de IA vea, cargue y edite los precios en USD.
+- **Lectura** (todo token):
+  - `get_usd_pricing`: precios por modelo (USD y pesos), precio de 1 día de la web hoy, meses de alta por año, fines de semana largos, dólar de precios, avisos, estado de la publicación con lo que se mandaría (`would_publish`) y los últimos cambios;
+  - `get_usd_price_preview`: hasta 62 días, la categoría de cada día y, por modelo, USD, pesos y lo que cobra hoy la web.
+- **Escritura**, con la casilla nueva «Puede cargar y publicar los precios en USD de la web» al crear el token (badge «Precios USD»):
+  - `set_usd_model_prices` (lo que no se manda queda igual);
+  - `set_high_season_months`, `add_long_weekend`, `remove_long_weekend`;
+  - `set_pricing_dollar` (fijo o automático);
+  - `publish_usd_prices_to_web`, que espera a que termine. Las instrucciones le piden al agente mostrar `would_publish` y confirmar antes.
+
+  «Restaurar la web de antes» sigue solo en la pantalla.
+- **Misma validación que la pantalla:** salió de las Server Actions a `src/lib/usd-pricing/edit.ts`, que usan las dos. El historial queda como «<usuario> · vía agente «token»». Sin migración: los alcances son texto.
+- **Verificado por MCP y REST** contra la app local y una web falsa (tokens de prueba borrados):
+  - el token de solo lectura ve 2 herramientas y el de precios, 8; REST con solo lectura da 403;
+  - cargas completas y parciales, meses, fines de semana largos (alta y baja), dólar manual con decimales y publicación;
+  - errores: decimales, modelo inexistente, campo desconocido, más de US$ 10.000, mes 13, más de 31 días, manual sin valor, sin permiso.
+- tsc, lint, build y 2054 tests en verde.
+

@@ -304,3 +304,5 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v266 — Paleta de comandos: reservas por teléfono del cliente | [plataforma](plataforma.md) |
 | v267 — Precios en USD por modelo, temporadas y fines de semana largos, con dólar blue (carga y vista previa, sin publicar) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v268 — Precios en USD: publicar en VikRentCar (precio de 1 día, temporadas de Andes, republicación por el dólar, restaurar; andes-sync 1.18.0) | [sync-vikrentcar](sync-vikrentcar.md) |
+| v269 — Temporadas en años bisiestos: Andes lee y escribe como VikRentCar (el 01/03 se iguala al 29/02) | [sync-vikrentcar](sync-vikrentcar.md) |
+| v270 — Agentes: ver, cargar y publicar los precios en USD (alcance `pricing:write`) | [api-mcp](api-mcp.md) |

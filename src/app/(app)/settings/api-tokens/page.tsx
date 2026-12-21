@@ -67,7 +67,9 @@ export default async function ApiTokensSettingsPage() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{t.name}</span>
                   <span className="flex shrink-0 gap-1">
-                    {t.scopes.includes(API_SCOPES.cashWrite) ? <Badge tone="amber">Carga Caja</Badge> : <Badge>Solo lectura</Badge>}
+                    {t.scopes.includes(API_SCOPES.cashWrite) && <Badge tone="amber">Carga Caja</Badge>}
+                    {t.scopes.includes(API_SCOPES.pricingWrite) && <Badge tone="amber">Precios USD</Badge>}
+                    {!t.scopes.includes(API_SCOPES.cashWrite) && !t.scopes.includes(API_SCOPES.pricingWrite) && <Badge>Solo lectura</Badge>}
                     {t.revokedAt ? <Badge tone="red">Revocado</Badge> : <Badge tone="emerald">Activo</Badge>}
                   </span>
                 </div>

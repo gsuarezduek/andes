@@ -15,6 +15,8 @@ export const API_TOKEN_PREFIX = "andes_";
 export const API_SCOPES = {
   read: "read",
   cashWrite: "cash:write",
+  /** Precios en USD de la web (v268): cargar, editar y publicar. */
+  pricingWrite: "pricing:write",
 } as const;
 
 export type ApiScope = (typeof API_SCOPES)[keyof typeof API_SCOPES];

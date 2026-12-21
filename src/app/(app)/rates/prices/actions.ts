@@ -4,12 +4,16 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
-import { isDateKey } from "@/lib/rooms/dates";
-import { getWebRatesData } from "@/lib/web-rates-data";
-import { formatArs } from "@/lib/contract";
-import { daysInRange, parseFxRate, parseUsdPrice, PRICE_CATEGORIES, type ModelUsdPrices } from "@/lib/usd-pricing/core";
-import { refreshPricingFx, setAutoPricingFx, setManualPricingFx } from "@/lib/usd-pricing/fx-server";
-import { addSpecialDays, logFxEdit, removeSpecialDays, saveHighMonths, saveModelPrices } from "@/lib/usd-pricing/server";
+import type { ModelUsdPrices } from "@/lib/usd-pricing/core";
+import { refreshPricingFx } from "@/lib/usd-pricing/fx-server";
+import {
+  editAddSpecialDays,
+  editAutoFx,
+  editHighMonths,
+  editManualFx,
+  editModelPrices,
+  editRemoveSpecialDays,
+} from "@/lib/usd-pricing/edit";
 import { requestPricingPublish, requestPricingRestore, runPricingPublish } from "@/lib/usd-pricing/publish-server";
 
 /**
@@ -19,51 +23,38 @@ import { requestPricingPublish, requestPricingRestore, runPricingPublish } from 
  */
 
 const PATH = "/rates/prices";
-const MAX_SPECIAL_RUN_DAYS = 31;
 
 export async function saveModelPricesAction(
   wpCarId: number,
   raw: Record<keyof ModelUsdPrices, string>,
 ): Promise<{ error?: string; changed?: number }> {
   const user = await requireUser();
-  const model = (await getWebRatesData()).models.find((m) => m.wpCarId === wpCarId);
-  if (!model) return { error: "Ese modelo no está vinculado a un auto propio." };
-  const next = {} as ModelUsdPrices;
-  for (const c of PRICE_CATEGORIES) {
-    const parsed = parseUsdPrice(raw[c] ?? "");
-    if ("error" in parsed) return { error: parsed.error };
-    next[c] = parsed.value;
-  }
-  const res = await saveModelPrices(wpCarId, model.name, next, displayName(user));
+  const res = await editModelPrices(wpCarId, raw, displayName(user));
+  if ("error" in res) return res;
   revalidatePath(PATH);
   return { changed: res.changed };
 }
 
 export async function saveHighMonthsAction(year: number, months: number[]): Promise<{ error?: string }> {
   const user = await requireUser();
-  if (!Number.isInteger(year) || year < 2025 || year > 2100) return { error: "Año inválido." };
-  if (!months.every((m) => Number.isInteger(m) && m >= 1 && m <= 12)) return { error: "Mes inválido." };
-  await saveHighMonths(year, months, displayName(user));
+  const res = await editHighMonths(year, months, displayName(user));
+  if ("error" in res) return res;
   revalidatePath(PATH);
   return {};
 }
 
 export async function addSpecialDaysAction(from: string, to: string, label: string): Promise<{ error?: string }> {
   const user = await requireUser();
-  if (!isDateKey(from) || !isDateKey(to)) return { error: "Elegí las fechas." };
-  if (to < from) return { error: "La fecha «hasta» es anterior a «desde»." };
-  const keys = daysInRange(from, to);
-  if (keys.length > MAX_SPECIAL_RUN_DAYS) return { error: `Un fin de semana largo no puede tener más de ${MAX_SPECIAL_RUN_DAYS} días.` };
-  const name = label.trim().slice(0, 60);
-  await addSpecialDays(keys, name || null, displayName(user));
+  const res = await editAddSpecialDays(from, to, label, displayName(user));
+  if ("error" in res) return res;
   revalidatePath(PATH);
   return {};
 }
 
 export async function removeSpecialDaysAction(from: string, to: string): Promise<{ error?: string }> {
   const user = await requireUser();
-  if (!isDateKey(from) || !isDateKey(to) || to < from) return { error: "Fechas inválidas." };
-  await removeSpecialDays(from, to, displayName(user));
+  const res = await editRemoveSpecialDays(from, to, displayName(user));
+  if ("error" in res) return res;
   revalidatePath(PATH);
   return {};
 }
@@ -78,20 +69,15 @@ export async function refreshFxAction(): Promise<{ error?: string; rate?: number
 
 export async function setManualFxAction(raw: string): Promise<{ error?: string }> {
   const user = await requireUser();
-  const parsed = parseFxRate(raw);
-  if ("error" in parsed) return { error: parsed.error };
-  const name = displayName(user);
-  await setManualPricingFx(parsed.value, name);
-  await logFxEdit(`Dólar de precios fijado a mano en ${formatArs(parsed.value)}`, name);
+  const res = await editManualFx(raw, displayName(user));
+  if ("error" in res) return res;
   revalidatePath(PATH);
   return {};
 }
 
 export async function setAutoFxAction(): Promise<{ error?: string }> {
   const user = await requireUser();
-  await setAutoPricingFx();
-  await logFxEdit("Dólar de precios: vuelve al blue automático", displayName(user));
-  await refreshPricingFx({ force: true });
+  await editAutoFx(displayName(user));
   revalidatePath(PATH);
   return {};
 }

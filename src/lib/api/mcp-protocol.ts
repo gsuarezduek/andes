@@ -12,12 +12,14 @@ export const MCP_SERVER_INFO = { name: "andes", title: "Andes — MDZ Rent a Car
 
 const INSTRUCTIONS =
   "Datos de Andes (MDZ Rent a Car, Mendoza): reservas de autos, Caja (movimientos, saldos, cuentas, garantías, rendimientos de fondos), " +
-  "flota y disponibilidad por fechas, alertas del día, estadías de Habitaciones, tareas del equipo y Reportes. " +
+  "flota y disponibilidad por fechas, alertas del día, estadías de Habitaciones, tareas del equipo, Reportes y los precios en USD de la web (get_usd_pricing). " +
   "Fechas de entrada YYYY-MM-DD en hora de Mendoza (America/Argentina/Mendoza); las de salida vienen en ISO (UTC) y en hora local. " +
   "Montos en la moneda indicada: pesos (ars) y dólares (usd) nunca se suman entre sí. " +
   "Si el token tiene permiso de escritura, create_cash_movement carga ingresos y egresos de Caja, update_cash_movement corrige su fecha, categoría o detalle, " +
   "create_fund_yield carga rendimientos de fondos o de cuentas que rinden sobre el saldo (no son ingresos) y delete_cash_movement / delete_fund_yield borran lo que cargó ese mismo token: " +
-  "confirmá con el usuario antes de cargar, editar o borrar.";
+  "confirmá con el usuario antes de cargar, editar o borrar. " +
+  "Con permiso de precios, set_usd_model_prices, set_high_season_months, add_long_weekend, remove_long_weekend y set_pricing_dollar editan los precios en USD (no cambian la web) " +
+  "y publish_usd_prices_to_web los publica en VikRentCar reemplazando todas sus temporadas: antes de publicar, mostrale al usuario qué se mandaría y pedile confirmación.";
 
 export type McpToolListing = {
   name: string;

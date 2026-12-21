@@ -14,6 +14,7 @@ import { createApiToken } from "./actions";
 export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
   const [name, setName] = useState("");
   const [cashWrite, setCashWrite] = useState(false);
+  const [pricingWrite, setPricingWrite] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -21,7 +22,7 @@ export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
   function create() {
     setError(undefined);
     startTransition(async () => {
-      const result = await createApiToken(name, { cashWrite });
+      const result = await createApiToken(name, { cashWrite, pricingWrite });
       if (result.error) setError(result.error);
       else if (result.token) {
         setToken(result.token);
@@ -81,9 +82,29 @@ export function ApiTokenCreator({ baseUrl }: { baseUrl: string }) {
           </span>
         </span>
       </label>
+      <label className="flex items-start gap-2 text-sm text-foreground/70">
+        <input
+          type="checkbox"
+          checked={pricingWrite}
+          onChange={(e) => setPricingWrite(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-foreground/30"
+        />
+        <span>
+          Puede cargar y publicar los precios en USD de la web
+          <span className="block text-xs text-foreground/50">
+            Precios por modelo, meses de temporada alta, fines de semana largos y el dólar de precios, y «Publicar en la
+            web» (cambia los precios y temporadas de VikRentCar). Queda en el historial «vía agente». Restaurar la web
+            sigue siendo solo desde la pantalla.
+          </span>
+        </span>
+      </label>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <Button type="button" onClick={create} disabled={pending || !name.trim()}>
-        {pending ? "Creando…" : cashWrite ? "Crear token con carga de Caja" : "Crear token de solo lectura"}
+        {pending
+          ? "Creando…"
+          : cashWrite || pricingWrite
+            ? `Crear token con ${[cashWrite && "carga de Caja", pricingWrite && "precios en USD"].filter(Boolean).join(" y ")}`
+            : "Crear token de solo lectura"}
       </Button>
     </div>
   );

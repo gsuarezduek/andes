@@ -10,6 +10,7 @@ import { TASK_TOOLS } from "@/lib/api/tools/tasks";
 import { REPORT_TOOLS } from "@/lib/api/tools/reports";
 import { CASH_WRITE_TOOLS } from "@/lib/api/tools/cash-write";
 import { FUND_READ_TOOLS, FUND_WRITE_TOOLS } from "@/lib/api/tools/funds";
+import { PRICING_READ_TOOLS, PRICING_WRITE_TOOLS } from "@/lib/api/tools/pricing";
 
 /**
  * Herramientas de la API para agentes. Una sola lista que exponen el servidor
@@ -33,9 +34,10 @@ export const READ_TOOLS: ApiTool[] = [
   ...ROOM_TOOLS,
   ...TASK_TOOLS,
   ...REPORT_TOOLS,
+  ...PRICING_READ_TOOLS,
 ];
 
-export const WRITE_TOOLS: ApiTool[] = [...CASH_WRITE_TOOLS, ...FUND_WRITE_TOOLS];
+export const WRITE_TOOLS: ApiTool[] = [...CASH_WRITE_TOOLS, ...FUND_WRITE_TOOLS, ...PRICING_WRITE_TOOLS];
 
 const ALL_TOOLS: ApiTool[] = [...READ_TOOLS, ...WRITE_TOOLS];
 
