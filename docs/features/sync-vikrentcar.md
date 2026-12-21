@@ -241,6 +241,7 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
   - datos de prueba borrados.
 
   No se probó contra la web real: falta instalar 1.18.0.
+- **Desplegado** en Railway el 21/12/2026 (migración `usd_pricing_publish` aplicada). Nada se publicó todavía.
 - **Falta:**
   - instalar andes-sync 1.18.0 y publicar;
   - después, paso 3 (un solo dólar en la web y aviso de más de 30 días);
