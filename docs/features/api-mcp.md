@@ -95,4 +95,5 @@ Pedido del dueño: que el agente de MDZ (token con «Carga Caja») cargue rendim
   - cargas completas y parciales, meses, fines de semana largos (alta y baja), dólar manual con decimales y publicación;
   - errores: decimales, modelo inexistente, campo desconocido, más de US$ 10.000, mes 13, más de 31 días, manual sin valor, sin permiso.
 - tsc, lint, build y 2054 tests en verde.
+- **Desplegado** en Railway el 21/12/2026 junto con v269 (sin migración). Falta que el dueño cree el token y lo pruebe con su agente.
 
