@@ -185,3 +185,11 @@ Pedido del dueño: que la paleta también encuentre reservas por el nombre del c
 - Mientras llega la respuesta quedan las anteriores que siguen coincidiendo, así la lista no parpadea al tipear.
 - Verificado: tsc, lint, tests (+5 en `command-palette.test.ts`), Playwright a 375px contra la base local con 3 reservas de prueba (tildes y ñ, orden, manual sin N°, «caja» sigue mostrando solo la sección, N° y Enter). Datos de prueba borrados.
 - **Desplegado** en Railway el 21/12/2026 (sin migraciones: `andes_search_fold` ya existe desde v250). Falta probarlo en producción con clientes reales.
+
+## v265 — Paleta de comandos: buscar chats de WhatsApp por teléfono
+
+Pedido del dueño: pegar un número de WhatsApp en la paleta y llegar a la conversación.
+- Con las reglas del buscador de la bandeja (`phoneQuery`, v250): por dígitos o por los últimos 7, así «+54 9 261 555-1234», «0261 15 555 1234» y «2615551234» encuentran `+5492615551234`. Desde 6 dígitos. Muestra nombre del cliente y número, estado del chat (o «Cerrada») y fecha del último mensaje; Enter abre `/whatsapp/[id]`.
+- Solo dígitos es ambiguo: si además es un N° de orden posible busca las dos cosas (la reserva arriba, después los chats). Con «+», espacios o guiones es solo teléfono. `parsePaletteLookup` en `src/lib/command-palette.ts` decide qué buscar.
+- La ruta pasó de `/api/rentals/lookup` a **`/api/palette-search`** y devuelve `{ rentals, chats }`: una pestaña con el JS anterior recibe 404 y no muestra resultados, en vez de romperse con la forma nueva.
+- Verificado: tsc, lint, tests (22 en `command-palette.test.ts`), Playwright a 375px contra la base local con un chat, un cliente y una reserva de prueba (tres formatos de número, N° ambiguo, número inexistente, Enter abre el chat). Datos de prueba borrados.

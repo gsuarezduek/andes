@@ -7,10 +7,12 @@ import {
   bookingLookupCommand,
   filterCommands,
   getCommands,
+  chatLookupCommand,
   normalizeSearch,
-  parseRentalLookup,
-  rentalLookupKey,
-  type BookingLookupResult,
+  paletteLookupKey,
+  parsePaletteLookup,
+  type PaletteLookup,
+  type PaletteSearchResponse,
 } from "@/lib/command-palette";
 import { SearchIcon } from "@/components/ui/icons";
 
@@ -40,14 +42,17 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const activeRef = useRef<HTMLLIElement>(null);
-  // Búsqueda de reservas por N° o por nombre del cliente: va al servidor (ruta
-  // /api, no Server Action) con un respiro para no consultar por cada tecla.
-  const [lookup, setLookup] = useState<{ key: string; items: BookingLookupResult[] } | null>(null);
+  // Búsqueda de reservas (por N° o nombre del cliente) y de chats de WhatsApp
+  // (por teléfono): va al servidor (ruta /api, no Server Action) con un
+  // respiro para no consultar por cada tecla.
+  const [lookup, setLookup] = useState<{ key: string; query: PaletteLookup; data: PaletteSearchResponse } | null>(
+    null,
+  );
   const [lookingUp, setLookingUp] = useState<string | null>(null);
   const lookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lookupAbort = useRef<AbortController | null>(null);
-  const rentalLookup = useMemo(() => parseRentalLookup(query), [query]);
-  const rentalKey = rentalLookup ? rentalLookupKey(rentalLookup) : null;
+  const palette = useMemo(() => parsePaletteLookup(query), [query]);
+  const paletteKey = palette ? paletteLookupKey(palette) : null;
 
   useEffect(
     () => () => {
@@ -60,13 +65,9 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
   function scheduleLookup(text: string) {
     if (lookupTimer.current) clearTimeout(lookupTimer.current);
     lookupAbort.current?.abort();
-    const parsed = parseRentalLookup(text);
-    const key = parsed ? rentalLookupKey(parsed) : null;
-    if (key == null) {
-      setLookingUp(null);
-      return;
-    }
-    if (lookup?.key === key) {
+    const parsed = parsePaletteLookup(text);
+    const key = parsed ? paletteLookupKey(parsed) : null;
+    if (!parsed || key == null || lookup?.key === key) {
       setLookingUp(null);
       return;
     }
@@ -75,41 +76,48 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
       async () => {
         const controller = new AbortController();
         lookupAbort.current = controller;
+        let data: PaletteSearchResponse = { rentals: [], chats: [] };
         try {
-          const res = await fetch(`/api/rentals/lookup?q=${encodeURIComponent(text.trim())}`, {
+          const res = await fetch(`/api/palette-search?q=${encodeURIComponent(text.trim())}`, {
             signal: controller.signal,
           });
-          const items: BookingLookupResult[] = res.ok ? await res.json() : [];
-          setLookup({ key, items });
+          if (res.ok) data = await res.json();
         } catch {
           if (controller.signal.aborted) return;
-          setLookup({ key, items: [] });
         }
+        setLookup({ key, query: parsed, data });
         setLookingUp((current) => (current === key ? null : current));
       },
-      parsed?.kind === "number" ? 200 : 300,
+      parsed.clientTerms ? 300 : 200,
     );
   }
 
   const results = useMemo(() => {
     const commands = filterCommands(getCommands(isAdmin), query);
-    if (!rentalLookup || !lookup) return commands;
-    if (rentalLookup.kind === "number") {
-      // Un N° va arriba: es lo que se buscó. Solo el resultado de ese número.
-      return lookup.key === rentalKey ? [...lookup.items.map(bookingLookupCommand), ...commands] : commands;
+    if (!palette || !lookup) return commands;
+    if (palette.clientTerms) {
+      // Por nombre, después de las secciones. Mientras llega la respuesta nueva
+      // quedan las anteriores que siguen coincidiendo, así la lista no parpadea.
+      const terms = palette.clientTerms;
+      const bookings = lookup.query.clientTerms
+        ? lookup.data.rentals.filter((r) => {
+            const name = normalizeSearch(r.clientName);
+            return terms.every((t) => name.includes(t));
+          })
+        : [];
+      return [...commands, ...bookings.map(bookingLookupCommand)];
     }
-    // Por nombre, después de las secciones. Mientras llega la respuesta nueva
-    // quedan las anteriores que siguen coincidiendo, así la lista no parpadea.
-    const bookings = lookup.key.startsWith("c:")
-      ? lookup.items.filter((r) => {
-          const name = normalizeSearch(r.clientName);
-          return rentalLookup.terms.every((t) => name.includes(t));
-        })
-      : [];
-    return [...commands, ...bookings.map(bookingLookupCommand)];
-  }, [isAdmin, query, rentalLookup, rentalKey, lookup]);
-  const searching = rentalKey != null && lookingUp === rentalKey;
-  const bookingNumber = rentalLookup?.kind === "number" ? rentalLookup.number : null;
+    // Un N° o un teléfono va arriba: es lo que se buscó. Solo la respuesta de eso.
+    if (lookup.key !== paletteKey) return commands;
+    return [
+      ...lookup.data.rentals.map(bookingLookupCommand),
+      ...lookup.data.chats.map(chatLookupCommand),
+      ...commands,
+    ];
+  }, [isAdmin, query, palette, paletteKey, lookup]);
+  const searching = paletteKey != null && lookingUp === paletteKey;
+  const bookingNumber = palette?.number ?? null;
+  const phoneSearch = palette?.phone != null;
   // Si la lista se achica al tipear, el índice no puede quedar afuera.
   const activeIndex = Math.min(active, Math.max(results.length - 1, 0));
 
@@ -188,7 +196,7 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
               setActive(0);
               scheduleLookup(e.target.value);
             }}
-            placeholder="Ir a…  (caja, N° de reserva, cliente)"
+            placeholder="Ir a…  (caja, N° de reserva, cliente, teléfono)"
             // 16px: por debajo iOS hace zoom al enfocar el campo. El outline va
             // inline porque el `:focus-visible` global (sin layer) le gana a la
             // utilidad; acá el propio diálogo ya enmarca el único control.
@@ -203,12 +211,14 @@ function PaletteContent({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
         {results.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-foreground/50">
             {searching
-              ? bookingNumber != null
-                ? `Buscando la reserva #${bookingNumber}…`
-                : "Buscando reservas…"
-              : bookingNumber != null
-                ? `No hay una reserva #${bookingNumber}.`
-                : `Sin resultados para «${query.trim()}».`}
+              ? "Buscando…"
+              : bookingNumber != null && phoneSearch
+                ? `No hay una reserva #${bookingNumber} ni un chat con ese número.`
+                : bookingNumber != null
+                  ? `No hay una reserva #${bookingNumber}.`
+                  : phoneSearch
+                    ? "No hay un chat de WhatsApp con ese número."
+                    : `Sin resultados para «${query.trim()}».`}
           </p>
         ) : (
           <ul id={listId} role="listbox" aria-label="Secciones" className="max-h-[50vh] overflow-y-auto p-2">

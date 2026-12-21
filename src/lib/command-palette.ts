@@ -8,8 +8,9 @@
  */
 
 import { SETTINGS_ITEMS } from "@/lib/settings-catalog";
+import { phoneQuery, type PhoneQuery } from "@/lib/whatsapp/inbox-search-query";
 
-export type CommandGroup = "Ir a" | "Crear" | "Configuración" | "Reserva";
+export type CommandGroup = "Ir a" | "Crear" | "Configuración" | "Reserva" | "WhatsApp";
 
 export type Command = {
   id: string;
@@ -19,7 +20,7 @@ export type Command = {
   /** Sinónimos para encontrarlo escribiendo otra palabra ("plata" → Caja). */
   keywords?: string[];
   adminOnly?: boolean;
-  /** Segunda línea (reservas encontradas por número: auto, fechas, estado). */
+  /** Segunda línea de un resultado buscado (reserva: auto, fechas, estado; chat: estado). */
   detail?: string;
 };
 
@@ -137,29 +138,48 @@ export function parseBookingNumber(query: string): number | null {
 
 /** Letras mínimas para buscar reservas por nombre del cliente. */
 export const CLIENT_SEARCH_MIN = 3;
-
-/** Qué reservas buscar en el servidor para lo tipeado en la paleta. */
-export type RentalLookupQuery = { kind: "number"; number: number } | { kind: "client"; terms: string[] };
+/** Dígitos mínimos para buscar chats de WhatsApp por teléfono. */
+export const PHONE_SEARCH_MIN_DIGITS = 6;
 
 /**
- * Un N° de reserva busca por número; otro texto de `CLIENT_SEARCH_MIN` letras
- * o más busca por nombre del cliente, con cada palabra en cualquier orden
- * («perez juan» encuentra a Juan Pérez). Null = no consultar al servidor.
+ * Qué buscar en el servidor para lo tipeado en la paleta. Puede ser más de una
+ * cosa: «2615551234» es a la vez un N° de reserva posible y un teléfono.
  */
-export function parseRentalLookup(query: string): RentalLookupQuery | null {
+export type PaletteLookup = {
+  /** N° de reserva (v262). */
+  number: number | null;
+  /** Teléfono de un chat de WhatsApp (v265), con las reglas de la bandeja. */
+  phone: PhoneQuery | null;
+  /** Nombre del cliente de una reserva, por palabra (v263). */
+  clientTerms: string[] | null;
+};
+
+/**
+ * - Un N° de reserva busca por número; si además tiene `PHONE_SEARCH_MIN_DIGITS`
+ *   dígitos, también por teléfono.
+ * - Lo que parece un teléfono («+54 9 261 555-1234», «0261 15 555 1234») busca chats.
+ * - Otro texto de `CLIENT_SEARCH_MIN` letras o más busca por nombre del
+ *   cliente, cada palabra en cualquier orden («perez juan» → Juan Pérez).
+ * Null = no consultar al servidor.
+ */
+export function parsePaletteLookup(query: string): PaletteLookup | null {
   const number = parseBookingNumber(query);
-  if (number != null) return { kind: "number", number };
+  const rawPhone = phoneQuery(query);
+  const phone = rawPhone && rawPhone.digits.length >= PHONE_SEARCH_MIN_DIGITS ? rawPhone : null;
+  if (number != null || phone) return { number, phone, clientTerms: null };
+  // Algo con forma de número que no alcanza para ninguna de las dos no es un nombre.
+  if (rawPhone) return null;
   const text = normalizeSearch(query);
   if (text.replace(/\s+/g, "").length < CLIENT_SEARCH_MIN) return null;
-  return { kind: "client", terms: text.split(/\s+/).filter(Boolean).slice(0, 5) };
+  return { number: null, phone: null, clientTerms: text.split(/\s+/).filter(Boolean).slice(0, 5) };
 }
 
-/** Clave estable de una consulta: para no repetirla y descartar respuestas viejas. */
-export function rentalLookupKey(lookup: RentalLookupQuery): string {
-  return lookup.kind === "number" ? `n:${lookup.number}` : `c:${lookup.terms.join(" ")}`;
+/** Clave estable de una búsqueda: para no repetirla y descartar respuestas viejas. */
+export function paletteLookupKey(lookup: PaletteLookup): string {
+  return [lookup.number ?? "", lookup.phone?.digits ?? "", lookup.clientTerms?.join(" ") ?? ""].join("|");
 }
 
-/** Lo que devuelve `GET /api/rentals/lookup` por cada reserva encontrada. */
+/** Cada reserva encontrada por `GET /api/palette-search`. */
 export type BookingLookupResult = {
   id: string;
   /** N° de la orden de VikRentCar; null en una manual que no está en la web. */
@@ -177,6 +197,27 @@ export function bookingLookupCommand(r: BookingLookupResult): Command {
     detail: r.detail,
   };
 }
+
+/** Cada chat de WhatsApp encontrado por teléfono en `GET /api/palette-search`. */
+export type ChatLookupResult = {
+  id: string;
+  /** Nombre del cliente del chat; null si no se sabe. */
+  name: string | null;
+  phone: string;
+  detail: string;
+};
+
+export function chatLookupCommand(c: ChatLookupResult): Command {
+  return {
+    id: `chat-${c.id}`,
+    label: c.name ? `${c.name} · ${c.phone}` : c.phone,
+    href: `/whatsapp/${c.id}`,
+    group: "WhatsApp",
+    detail: c.detail,
+  };
+}
+
+export type PaletteSearchResponse = { rentals: BookingLookupResult[]; chats: ChatLookupResult[] };
 
 /**
  * Orden de las reservas encontradas por nombre: primero las que están en
