@@ -297,3 +297,4 @@ El dueño vio el gráfico de km «casi una línea recta abajo». Había dos caus
 - La fila del Calendario muestra la tarifa y, abajo, el titular (antes el titular reemplazaba la tarifa). El alta dice «con la tarifa del auto» en un tercero.
 - Pendiente para más adelante (decisión del dueño): lo que se le paga al dueño por día y el margen.
 - Sin migración. tsc y lint en verde. Los 4 tests que fallan en `vehicle-blocks/__tests__/server.test.ts` ya fallaban antes de este cambio. Probado con Playwright a 375 px contra la base local como empleado: alta con «45.000», ficha, edición (precargada; «abc» da error), Calendario («$ 50.000/día» + titular), presupuesto (sugerido $250.000 por 5 días) y alta de la reserva ($150.000 por 3 días). Datos de prueba borrados.
+- **Desplegado en Railway el 22/12/2026** (deploy de `7d3ad96`, sin migración).
