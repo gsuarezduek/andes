@@ -15,13 +15,14 @@ export default async function EditVehiclePage({
   const { id } = await params;
   await requireUser();
 
-  // omit: dailyRate es un Decimal — un Server Component no puede pasárselo
-  // tal cual a VehicleForm (Client Component); tampoco se usa en el form.
-  const [vehicle, competitorCategories] = await Promise.all([
-    prisma.vehicle.findUnique({ where: { id }, omit: { dailyRate: true } }),
+  // dailyRate es un Decimal: un Server Component no puede pasárselo tal cual a
+  // VehicleForm (Client Component), así que va aparte como número.
+  const [found, competitorCategories] = await Promise.all([
+    prisma.vehicle.findUnique({ where: { id } }),
     prisma.competitorCategory.findMany({ orderBy: { ordering: "asc" }, select: { id: true, label: true } }),
   ]);
-  if (!vehicle) notFound();
+  if (!found) notFound();
+  const { dailyRate, ...vehicle } = found;
 
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-5">
@@ -29,6 +30,7 @@ export default async function EditVehiclePage({
       <VehicleForm
         action={updateVehicle.bind(null, id)}
         vehicle={vehicle}
+        dailyRate={dailyRate != null ? Number(dailyRate) : null}
         cancelHref={`/vehicles/${id}`}
         competitorCategories={competitorCategories}
       />

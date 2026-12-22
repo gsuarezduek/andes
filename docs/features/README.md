@@ -306,3 +306,5 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v268 — Precios en USD: publicar en VikRentCar (precio de 1 día, temporadas de Andes, republicación por el dólar, restaurar; andes-sync 1.18.0) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v269 — Temporadas en años bisiestos: Andes lee y escribe como VikRentCar (el 01/03 se iguala al 29/02) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v270 — Agentes: ver, cargar y publicar los precios en USD (alcance `pricing:write`) | [api-mcp](api-mcp.md) |
+| v271 — Presupuesto: el encabezado muestra los días que se facturan, no las columnas del calendario | [calendario](calendario.md) |
+| v272 — Autos de terceros: tarifa por día cargada a mano (precio en Calendario, presupuesto, alta y bot) | [vehiculos](vehiculos.md) |

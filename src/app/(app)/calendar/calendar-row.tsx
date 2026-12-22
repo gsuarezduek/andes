@@ -255,12 +255,13 @@ export function Row({
               {row.label}
             </span>
           )}
-          {row.ownerName ? (
-            <span className="hidden truncate text-[11px] font-medium text-foreground/60 sm:block">Titular: {row.ownerName}</span>
-          ) : row.dailyRate != null ? (
+          {row.dailyRate != null ? (
             <span className="hidden truncate text-[11px] font-medium text-foreground/60 sm:block">
               {formatArs(row.dailyRate)}/día
             </span>
+          ) : null}
+          {row.ownerName ? (
+            <span className="hidden truncate text-[11px] text-foreground/45 sm:block">Titular: {row.ownerName}</span>
           ) : null}
           {focused && (
             <Link

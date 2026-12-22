@@ -15,7 +15,8 @@ export type PriceEditProps = {
   extras: WebExtra[];
   initial: PriceEditInitial;
   catalog: Pick<RentalPriceCatalog, "adjustments" | "cashDiscounts">;
-  /** Alquiler como lo cobraría hoy la web (autos propios con tarifa), para «Usar». */
+  /** Alquiler con la tarifa de hoy (la de la web en un auto propio, la de la
+   *  ficha en uno de tercero), para «Usar». */
   webRent: number | null;
 };
 
@@ -65,7 +66,7 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
             {days} {days === 1 ? "día" : "días"}
             {webRent != null && Math.abs(webRent - rent) >= 1 && (
               <>
-                {" · "}como la web hoy: {formatArs(webRent)}{" "}
+                {" · "}con la tarifa de hoy: {formatArs(webRent)}{" "}
                 <button type="button" className="font-medium underline" onClick={() => setRentInput(money(webRent))}>
                   Usar
                 </button>

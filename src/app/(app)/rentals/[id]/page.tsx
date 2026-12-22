@@ -136,8 +136,10 @@ export default async function RentalDetailPage({
     ? await getRentalPriceCatalog().then((catalog) => {
         const form = priceEditFormData(rental, catalog.extras);
         const v = rental.vehicle;
+        // Auto propio: la tarifa de la web; de tercero, la cargada en la ficha
+        // (sin temporadas, v272). La cuenta es la misma.
         const web =
-          v && v.ownership === "own"
+          v
             ? estimateRent({
                 dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null,
                 wpCarId: v.wpCarId,

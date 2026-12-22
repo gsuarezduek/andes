@@ -113,22 +113,26 @@ export function RentalPriceFields({
   const parsedDiscount = discountInputFromRaw(discountState.mode, discountState.raw, discountState.label, parseAmount);
   const discountAmount = discountAmountFor(rent + fee + extrasTotal, parsedDiscount === "invalid" ? null : parsedDiscount);
 
+  // Un auto de tercero no está en la web: su tarifa es la de la ficha (v272).
+  const rateSource = vehicle?.thirdParty ? "la tarifa del auto" : "la tarifa de la web";
   const rentHint = !datesOk
     ? "Elegí el retiro y la devolución para calcularlo"
     : rentOverride != null
       ? estimate
-        ? `Calculado como la web: ${formatArs(estimate.rent)}`
+        ? `Calculado con ${rateSource}: ${formatArs(estimate.rent)}`
         : `${days} ${days === 1 ? "día" : "días"}`
       : estimate
         ? [
-            `${days} ${days === 1 ? "día" : "días"} con la tarifa de la web`,
+            `${days} ${days === 1 ? "día" : "días"} con ${rateSource}`,
             estimate.hasSeason ? "con temporada" : null,
             estimate.longRental ? `−${estimate.longRental.percent.toLocaleString("es-AR")} % por alquiler largo` : null,
           ]
             .filter(Boolean)
             .join(", ")
         : vehicle
-          ? "Este auto no tiene tarifa de la web: escribí el precio"
+          ? vehicle.thirdParty
+            ? "Este auto no tiene tarifa: cargala en su ficha o escribí el precio"
+            : "Este auto no tiene tarifa de la web: escribí el precio"
           : "Sin auto asignado: escribí el precio o elegí el auto para calcularlo";
 
   return (

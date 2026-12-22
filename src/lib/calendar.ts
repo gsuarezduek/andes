@@ -175,7 +175,8 @@ export type CalendarRow = {
   /** Solo el modelo (sin marca) — línea secundaria compacta en mobile. */
   model: string | null;
   label: string;
-  /** Tarifa de referencia (1 día), traída de VikRentCar (`Vehicle.dailyRate`).
+  /** Tarifa de referencia (1 día), `Vehicle.dailyRate`: traída de VikRentCar
+   *  en un auto propio, cargada a mano en uno de tercero (v272).
    *  `null` si el modelo no tiene tarifa cargada, o la fila es una reserva sin
    *  unidad asignada. */
   dailyRate: number | null;
@@ -183,8 +184,8 @@ export type CalendarRow = {
    *  retiro/devolución ofrece el presupuestador (ver `placesForCar`). */
   wpCarId: number | null;
   /** Titular del auto (solo filas de `ownership: "third_party"`, `null` en
-   *  el resto) — se muestra en vez de la tarifa, que casi siempre va vacía
-   *  para un auto que no sincroniza con VikRentCar. */
+   *  el resto) — se muestra debajo de la tarifa, que en un auto de tercero
+   *  se carga a mano en la ficha (v272). */
   ownerName: string | null;
   /** Camioneta: qué pack de km de la web se le ofrece en el presupuesto (v230). */
   isTruck: boolean;

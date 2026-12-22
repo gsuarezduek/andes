@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireUser } from "@/lib/auth-helpers";
+import { parseAmount } from "@/lib/competitor-prices/quote-input";
 
 export type FormState = { error?: string };
 
@@ -71,6 +72,27 @@ const vehicleSchema = z
     path: ["ownerName"],
   });
 
+/**
+ * Tarifa de 1 día de un auto de tercero, cargada a mano: no está en la web, así
+ * que el sync de VikRentCar nunca se la trae (solo toca autos con `wpCarId`).
+ * Con ella salen el precio del Calendario, el presupuesto y el alta. En un auto
+ * propio no se toca: la escribe el sync. Vacío = sin tarifa.
+ */
+function thirdPartyRate(
+  formData: FormData,
+  ownership: "own" | "third_party",
+): { error: string } | { data: { dailyRate?: number | null; dailyRateUpdatedAt?: Date | null } } {
+  if (ownership !== "third_party") return { data: {} };
+  const raw = formData.get("dailyRate");
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (text === "") return { data: { dailyRate: null, dailyRateUpdatedAt: null } };
+  const amount = parseAmount(text);
+  if (amount == null || !Number.isFinite(amount) || amount <= 0) {
+    return { error: "Revisá la tarifa por día: tiene que ser un monto en pesos." };
+  }
+  return { data: { dailyRate: Math.round(amount * 100) / 100, dailyRateUpdatedAt: new Date() } };
+}
+
 function parse(formData: FormData) {
   return vehicleSchema.safeParse({
     currentKm: formData.get("currentKm"),
@@ -109,9 +131,11 @@ export async function createVehicle(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
+  const rate = thirdPartyRate(formData, parsed.data.ownership);
+  if ("error" in rate) return rate;
 
   try {
-    await prisma.vehicle.create({ data: { ...parsed.data, plate: parsed.data.plate.toUpperCase() } });
+    await prisma.vehicle.create({ data: { ...parsed.data, ...rate.data, plate: parsed.data.plate.toUpperCase() } });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return { error: "Ya existe un vehículo con esa patente." };
@@ -134,11 +158,20 @@ export async function updateVehicle(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
+  const rate = thirdPartyRate(formData, parsed.data.ownership);
+  if ("error" in rate) return rate;
+  // Misma tarifa: no se mueve la fecha de «act.» de la ficha.
+  if (rate.data.dailyRate != null) {
+    const current = await prisma.vehicle.findUnique({ where: { id }, select: { dailyRate: true } });
+    if (current?.dailyRate != null && Number(current.dailyRate) === rate.data.dailyRate) {
+      delete rate.data.dailyRateUpdatedAt;
+    }
+  }
 
   try {
     await prisma.vehicle.update({
       where: { id },
-      data: { ...parsed.data, plate: parsed.data.plate.toUpperCase() },
+      data: { ...parsed.data, ...rate.data, plate: parsed.data.plate.toUpperCase() },
     });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -149,6 +182,7 @@ export async function updateVehicle(
 
   revalidatePath("/vehicles");
   revalidatePath("/third-party-vehicles");
+  revalidatePath("/calendar");
   revalidatePath(`/vehicles/${id}`);
   redirect(`/vehicles/${id}`);
 }

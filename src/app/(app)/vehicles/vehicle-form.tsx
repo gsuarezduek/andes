@@ -16,11 +16,15 @@ export function VehicleForm({
   cancelHref,
   defaultOwnership,
   competitorCategories,
+  dailyRate,
 }: {
   action: Action;
   // Sin dailyRate: es un Decimal, no se puede pasar de Server a Client
-  // Component, y este form no lo usa (se sincroniza solo desde VikRentCar).
+  // Component. Va aparte, como número (`dailyRate`).
   vehicle?: Omit<Vehicle, "dailyRate">;
+  /** Tarifa de 1 día guardada. Solo se edita en un auto de tercero: la de un
+   *  auto propio la trae el sync de VikRentCar. */
+  dailyRate?: number | null;
   cancelHref: string;
   /** Preselección del tipo al cargar uno nuevo desde la pestaña "Terceros". */
   defaultOwnership?: VehicleOwnership;
@@ -51,6 +55,17 @@ export function VehicleForm({
           <TextField id="ownerEmail" type="email" label="Email del titular" hint="Opcional. Recibe la copia del contrato de cesión." defaultValue={vehicle?.ownerEmail ?? ""} />
           <div className="sm:col-span-2">
             <TextField id="ownerAddress" label="Domicilio del titular" hint="Opcional. Se precarga en el contrato de cesión." defaultValue={vehicle?.ownerAddress ?? ""} />
+          </div>
+          <div className="sm:col-span-2">
+            <TextField
+              id="dailyRate"
+              label="Tarifa por día"
+              type="text"
+              inputMode="decimal"
+              prefix="$"
+              hint="Precio de 1 día en pesos, fijo todo el año. Con ella salen el precio del Calendario, los presupuestos y el alta de la reserva."
+              defaultValue={dailyRate != null ? String(dailyRate) : ""}
+            />
           </div>
         </div>
       ) : null}
