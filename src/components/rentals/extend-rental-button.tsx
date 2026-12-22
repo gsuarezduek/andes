@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { TextField, TextareaField } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { TabBar } from "@/components/ui/tabs";
 import { ExtendIcon } from "@/components/ui/icons";
 import { formatArs } from "@/lib/contract";
 import { formatDateTimeInput, mendozaWallTimeToUtc } from "@/lib/datetime";
@@ -13,7 +14,12 @@ import { extendRental } from "@/app/(app)/rentals/[id]/extension-actions";
 import { resendActaEmail } from "@/app/(app)/rentals/[id]/acta-actions";
 
 /**
- * Botón-ícono en el header de la reserva para registrar que el cliente
+ * Botón-ícono de fechas en el header de la reserva (v274): un cuadro con dos
+ * pestañas. «Cambiar fecha u horario» es la corrección sin cargo
+ * (`scheduleForm`, el mismo `EditScheduleForm` de siempre) y «Extender», la
+ * extensión con cargo de abajo.
+ *
+ * «Extender» registra que el cliente
  * extendió el alquiler (típico al momento de devolver, o al retirar: también
  * antes de la entrega, v243). A diferencia de
  * "Editar devolución" (sin cargo), esto suma el importe al contrato — el
@@ -30,13 +36,17 @@ export function ExtendRentalButton({
   currentEndAt,
   dailyRate,
   handoverInspectionId,
+  scheduleForm,
 }: {
   rentalId: string;
   currentEndAt: Date;
   dailyRate: number | null;
   handoverInspectionId?: string;
+  /** Formulario de fechas sin cargo (pestaña 1). Sin él, el cuadro es solo «Extender». */
+  scheduleForm?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState(0);
   const [newEndAt, setNewEndAt] = useState("");
   const [amount, setAmount] = useState("");
   const [amountTouched, setAmountTouched] = useState(false);
@@ -73,7 +83,19 @@ export function ExtendRentalButton({
     setDone(false);
     setOverlap(null);
     setResendResult(null);
+    setTab(0);
     setOpen(true);
+  }
+
+  // Al pasar a «Extender», la devolución de partida es la vigente: si recién
+  // se corrigió en la otra pestaña, `currentEndAt` ya llega actualizada.
+  function changeTab(i: number) {
+    if (i === 1) {
+      setNewEndAt(formatDateTimeInput(currentEndAt));
+      setOverlap(null);
+      setError(undefined);
+    }
+    setTab(i);
   }
 
   function confirm() {
@@ -113,15 +135,33 @@ export function ExtendRentalButton({
       <button
         type="button"
         onClick={openModal}
-        title="Extender alquiler"
-        aria-label="Extender alquiler"
+        title="Cambiar fechas o extender"
+        aria-label="Cambiar fechas o extender"
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-foreground/60 transition-colors hover:bg-foreground/5 hover:text-foreground"
       >
         <ExtendIcon />
       </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Extender alquiler">
-        {done ? (
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={scheduleForm ? "Fechas del alquiler" : "Extender alquiler"}
+        className="max-w-md"
+      >
+        {scheduleForm && !done && (
+          <div className="mb-4">
+            <TabBar sections={["Cambiar fecha u horario", "Extender"]} active={tab} onChange={changeTab} />
+          </div>
+        )}
+        {scheduleForm && tab === 0 && !done ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-foreground/60">
+              Corrige el retiro o la devolución sin cobrar nada. Si el cliente se queda más días y hay que cobrarle,
+              usá «Extender».
+            </p>
+            {scheduleForm}
+          </div>
+        ) : done ? (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-emerald-600">
               Extensión confirmada — la nueva fecha de devolución ya figura en la reserva.

@@ -346,6 +346,18 @@ export default async function RentalDetailPage({
                 (rental.bookingPricePerDay != null ? Number(rental.bookingPricePerDay) : null)
               }
               handoverInspectionId={rental.inspections.find((i) => i.type === "handover")?.id}
+              scheduleForm={
+                canEditReturn ? (
+                  <ScheduleEditSection
+                    rental={rental}
+                    canEditPickup={canEditPickup}
+                    canEditReturn={canEditReturn}
+                    bookingInfo={bookingInfoOptions}
+                    price={bookingInfoOptions ? (priceEdit ?? undefined) : undefined}
+                    embedded
+                  />
+                ) : undefined
+              }
             />
           )}
           {wpOrderUrl && (
@@ -575,15 +587,10 @@ export default async function RentalDetailPage({
           )
         }
         inspecciones={
-          (!canEditReturn || bookingInfoOptions) && rental.inspections.length === 0 ? (
+          rental.inspections.length === 0 ? (
             <TabEmpty>Todavía no hay inspecciones registradas.</TabEmpty>
           ) : (
-            <>
-              {!bookingInfoOptions && (
-                <ScheduleEditSection rental={rental} canEditPickup={canEditPickup} canEditReturn={canEditReturn} />
-              )}
-              <InspectionsSection rentalId={rental.id} inspections={rental.inspections} />
-            </>
+            <InspectionsSection rentalId={rental.id} inspections={rental.inspections} />
           )
         }
         whatsapp={

@@ -9,6 +9,7 @@ export function ScheduleEditSection({
   canEditReturn,
   bookingInfo,
   price,
+  embedded,
 }: {
   rental: RentalDetail;
   canEditPickup: boolean;
@@ -18,6 +19,8 @@ export function ScheduleEditSection({
   bookingInfo?: { placeOptions: string[]; paymentOptions: string[] };
   /** Alquiler, extras y total (v229): solo junto con `bookingInfo`. */
   price?: PriceEditProps;
+  /** Dentro del cuadro de fechas del encabezado (v274). */
+  embedded?: boolean;
 }) {
   if (!canEditReturn) return null;
 
@@ -31,6 +34,7 @@ export function ScheduleEditSection({
       returnPlace={rental.bookingReturnPlace ?? ""}
       isActive={rental.status === "active"}
       price={price}
+      embedded={embedded}
       bookingInfo={
         bookingInfo && {
           ...bookingInfo,

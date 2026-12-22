@@ -33,6 +33,7 @@ export function EditScheduleForm({
   isActive,
   bookingInfo,
   price,
+  embedded = false,
 }: {
   rentalId: string;
   canEditPickup: boolean;
@@ -48,6 +49,8 @@ export function EditScheduleForm({
     paymentOptions: string[];
   };
   price?: PriceEditProps;
+  /** Dentro del cuadro de fechas del encabezado (v274): solo el formulario, sin el desplegable. */
+  embedded?: boolean;
 }) {
   const [state, formAction] = useActionState<FormState, FormData>(updateRentalSchedule, {});
   // Controlados: el reset nativo del <form action> los volvería al valor de
@@ -88,14 +91,13 @@ export function EditScheduleForm({
     <TextField id="returnPlace" label="Lugar de devolución" defaultValue={returnPlace} placeholder={placeHint} />
   );
 
-  return (
-    <details className="rounded-xl border border-foreground/10">
-      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-foreground/70">
-        {bookingInfo
-          ? "Editar datos de pago y retiro"
-          : `Modificar hora/lugar de ${canEditPickup ? "retiro y devolución" : "devolución"}`}
-      </summary>
-      <form action={formAction} className="flex flex-col gap-4 border-t border-foreground/10 p-4">
+  const extendHint = embedded ? "pasá a la pestaña «Extender»" : "usá el ícono de fechas de arriba → «Extender»";
+
+  const form = (
+      <form
+        action={formAction}
+        className={embedded ? "flex flex-col gap-4" : "flex flex-col gap-4 border-t border-foreground/10 p-4"}
+      >
         <input type="hidden" name="rentalId" value={rentalId} />
         <input type="hidden" name="confirmOverlapFor" value={state.overlapKey ?? ""} />
 
@@ -160,8 +162,8 @@ export function EditScheduleForm({
         {isActive && (
           <p className="text-xs text-foreground/50">
             {price
-              ? "Cambiar la fecha no cambia el alquiler: si hay que cobrar, ajustalo en «Precio» o usá «Extender alquiler» (ícono de arriba)."
-              : "Esto solo corrige el dato, sin cargo. Si el cliente extiende el alquiler y hay que cobrar, usá «Extender alquiler» (ícono de arriba)."}
+              ? `Cambiar la fecha no cambia el alquiler: si hay que cobrar, ajustalo en «Precio» o ${extendHint}.`
+              : `Esto solo corrige el dato, sin cargo. Si el cliente extiende el alquiler y hay que cobrar, ${extendHint}.`}
           </p>
         )}
 
@@ -184,6 +186,17 @@ export function EditScheduleForm({
 
         <SubmitButton pendingLabel="Guardando…">{state.overlapConfirm ? "Guardar igual" : "Guardar cambios"}</SubmitButton>
       </form>
+  );
+
+  if (embedded) return form;
+  return (
+    <details className="rounded-xl border border-foreground/10">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-foreground/70">
+        {bookingInfo
+          ? "Editar datos de pago y retiro"
+          : `Modificar hora/lugar de ${canEditPickup ? "retiro y devolución" : "devolución"}`}
+      </summary>
+      {form}
     </details>
   );
 }

@@ -29,7 +29,7 @@ export function EditPriceForm({
         {isActive && (
           <p className="text-xs text-foreground/50">
             El auto ya está entregado: el cambio va al contrato y queda en el historial y en el acta. Si el cliente
-            extiende el alquiler, usá «Extender alquiler».
+            extiende el alquiler, usá el ícono de fechas de arriba → «Extender».
           </p>
         )}
         {fromWeb && (
