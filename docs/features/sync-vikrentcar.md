@@ -281,4 +281,5 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
     - al publicar, el dólar publicado con el aviso;
     - con el dólar +1 % no manda nada; con +3 % republica y manda el nuevo;
     - el panel a 375px cambia los días y llega a la web con el token de escritura.
+- **Desplegado** en Railway el 22/12/2026 (migración `usd_pricing_web_fx` aplicada). Hasta instalar 1.19.0, el panel muestra «plugin viejo» y cada sync lo reintenta sin afectar lo demás.
 - **Falta:** instalar andes-sync 1.19.0 y mdz-fx 1.1.0, pegar el snippet 90 nuevo, prender el aviso y verificarlo en la web real. Después, paso 4 (cobrar el saldo en USD).
