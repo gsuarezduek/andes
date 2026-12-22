@@ -187,3 +187,4 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - El formulario sale de Inspecciones. En un alquiler manual de un auto de tercero, el cuadro trae el formulario completo (método de pago, idioma y precio, si no la acción los borraría) y «Editar datos de pago y retiro» sigue también en Datos.
 - Al pasar a «Extender», la devolución de partida es la vigente (si recién se corrigió en la otra pestaña, arranca de la nueva).
 - Sin migraciones. **Verificado:** tsc, lint, 2063 tests y en local a 375 px con Playwright (cambio de la devolución guardado, «Extender» con la fecha nueva, Inspecciones sin el formulario). Reserva de prueba devuelta a su fecha original.
+- **Desplegado en Railway el 22/12/2026** (deploy de `a0f9992`, sin migraciones). Falta probarlo en producción con una reserva real.
