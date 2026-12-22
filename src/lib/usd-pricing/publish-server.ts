@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { formatArs } from "@/lib/contract";
 import { formatDateInput } from "@/lib/datetime";
 import { getWebRatesData, type WebRatesData } from "@/lib/web-rates-data";
-import { fetchWebSeasonsRaw, replaceWebSeasons, updateWebRates, type RawWebSeasonRow } from "@/lib/vehicle-blocks/web-client";
+import { fetchWebSeasonsRaw, putWebFx, replaceWebSeasons, updateWebRates, type RawWebSeasonRow } from "@/lib/vehicle-blocks/web-client";
 import { getPricingFx } from "./fx-server";
 import { getUsdPricingData } from "./server";
 import {
@@ -17,6 +17,7 @@ import {
   type PublishedInputs,
   type VrcSeasonRow,
 } from "./publish";
+import { desiredWebFx, parseWebFxPayload, sameWebFx, WEB_NOTICE_DAYS_DEFAULT, type WebFxPayload } from "./web-fx";
 
 /**
  * Publicar los precios en USD en VikRentCar (v268). El botón solo deja la
@@ -303,10 +304,59 @@ export async function runPricingPublish(): Promise<{ ran: boolean; error: string
         ...(res.error ? { status: action === "publish" ? "error" : "restore-error", lastError: res.error.slice(0, 1000) } : {}),
       },
     });
+    // Los pesos de la web cambiaron: el dólar de la web (y el aviso) van detrás.
+    if (!res.error) await syncWebFx(fresh.requestedByName ?? "Andes");
     return { ran: true, error: res.error };
   } finally {
     await releaseLock();
   }
+}
+
+async function noticeSettings(): Promise<{ enabled: boolean; days: number }> {
+  const s = await prisma.pricingFxSettings.findUnique({ where: { id: 1 } });
+  return { enabled: s?.webNoticeEnabled ?? false, days: s?.webNoticeDays ?? WEB_NOTICE_DAYS_DEFAULT };
+}
+
+/** Lo que tiene que tener la web hoy (dólar y aviso) y lo último que aceptó. */
+async function webFxNow(): Promise<{ desired: WebFxPayload | null; sent: WebFxPayload | null }> {
+  const [row, fx, notice] = await Promise.all([ensureRow(), getPricingFx(), noticeSettings()]);
+  const sent = parseWebFxPayload(row.webFxSent);
+  const desired = desiredWebFx({
+    publishEnabled: row.enabled,
+    publishStatus: row.status as PublishStatus,
+    publishedRate: row.rate != null ? Number(row.rate) : null,
+    currentRate: fx.rate,
+    noticeEnabled: notice.enabled,
+    noticeDays: notice.days,
+    sent,
+  });
+  return { desired, sent };
+}
+
+/**
+ * Manda a la web (andes-sync `PUT /fx`) el dólar y el aviso si cambiaron
+ * contra lo último que aceptó (v273). Lo llaman el sync, una publicación que
+ * terminó bien y la llave del aviso. Nunca tira: el error queda en
+ * `PricingPublish.webFxError` y se reintenta en el próximo sync.
+ */
+export async function syncWebFx(author = "Andes"): Promise<{ sent: boolean; error: string | null }> {
+  const { desired, sent } = await webFxNow();
+  const row = await ensureRow();
+  if (!desired || (sameWebFx(desired, sent) && !row.webFxError)) return { sent: false, error: null };
+  const res = await putWebFx(desired, author).catch((e: unknown) => ({
+    ok: false as const,
+    kind: "error" as const,
+    message: e instanceof Error ? e.message : String(e),
+  }));
+  if (!res.ok) {
+    await prisma.pricingPublish.update({ where: { id: 1 }, data: { webFxError: res.message.slice(0, 500) } });
+    return { sent: false, error: res.message };
+  }
+  await prisma.pricingPublish.update({
+    where: { id: 1 },
+    data: { webFxSent: desired as unknown as Prisma.InputJsonValue, webFxSentAt: new Date(), webFxError: null },
+  });
+  return { sent: true, error: null };
 }
 
 /**
@@ -335,6 +385,8 @@ export async function syncPricingPublish(): Promise<{ error: string | null }> {
     }
   }
   const res = await runPricingPublish();
+  // Sin corrida (o si falló), igual se mantiene al día el dólar de la web.
+  if (!res.ran || res.error) await syncWebFx();
   return { error: res.error };
 }
 
@@ -351,11 +403,22 @@ export type PublishState = {
   snapshotAt: Date | null;
   /** Lo cargado hoy no es lo publicado. */
   unpublishedChanges: boolean;
+  /** El dólar y el aviso de la web (v273). */
+  webFx: {
+    sent: WebFxPayload | null;
+    sentAt: Date | null;
+    error: string | null;
+    /** Lo que corresponde no es lo que tiene la web (se manda en el próximo sync). */
+    outdated: boolean;
+    noticeEnabled: boolean;
+    noticeDays: number;
+  };
 };
 
 export async function getPricingPublishState(current?: PublishedInputs): Promise<PublishState> {
   const row = await ensureRow();
   const inputs = current ?? (await currentInputs()).inputs;
+  const [{ desired, sent }, notice] = await Promise.all([webFxNow(), noticeSettings()]);
   return {
     enabled: row.enabled,
     status: row.status as PublishStatus,
@@ -368,6 +431,14 @@ export async function getPricingPublishState(current?: PublishedInputs): Promise
     hasSnapshot: row.seasonsSnapshot != null,
     snapshotAt: row.snapshotAt,
     unpublishedChanges: row.enabled && !sameInputs(row.inputs as unknown as PublishedInputs | null, inputs),
+    webFx: {
+      sent,
+      sentAt: row.webFxSentAt,
+      error: row.webFxError,
+      outdated: desired != null && !sameWebFx(desired, sent),
+      noticeEnabled: notice.enabled,
+      noticeDays: notice.days,
+    },
   };
 }
 

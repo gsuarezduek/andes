@@ -237,3 +237,20 @@ export async function replaceWebSeasons(seasons: unknown[], author: string | nul
     inserted: typeof r.data.inserted === "number" ? r.data.inserted : 0,
   };
 }
+
+export type WebFxResult = { ok: true } | { ok: false; kind: "unavailable" | "gone" | "config" | "error"; message: string };
+
+/** El dólar que usa toda la web y el aviso de retiros lejanos (andes-sync 1.19.0, v273). */
+export async function putWebFx(
+  payload: { rate: number; noticeEnabled: boolean; noticeDays: number },
+  author: string | null,
+): Promise<WebFxResult> {
+  const r = await send(
+    "PUT",
+    "fx",
+    { rate: payload.rate, notice_enabled: payload.noticeEnabled, notice_days: payload.noticeDays, author: author ?? "" },
+    "1.19.0",
+  );
+  if (!r.ok) return r;
+  return { ok: true };
+}

@@ -67,6 +67,8 @@ VikRentCar no está activo, vuelve a **Ajustes → Andes Sync**. La URL vieja
 | PUT | `/wp-json/andes/v1/rates/<idcar>` | (v1.17.0, token de escritura) `{ rates: [{ days, cost }], author }` → `{ idcar, updated, missing }`. Cambia `cost` en todos los planes de precios de ese modelo, solo en las filas que ya existen (no crea ni borra: las órdenes guardan `idtar`). Lo usa Andes para que la tabla siga la regla de alquiler largo |
 | GET | `/wp-json/andes/v1/seasons` | `{ seasons: RawSeason[] }` (v1.1.0, ajustes de tarifa por temporada; desde v1.18.0 incluye los descuentos, `type` 2, con `diffPercent` negativo). Con `?raw=1` (v1.18.0): `{ seasons, raw: true }` con todas las columnas de `seasons`, aunque la tarifa no se comparta: es la foto que guarda Andes antes de publicar |
 | PUT | `/wp-json/andes/v1/seasons` | (v1.18.0, token de escritura) `{ seasons: [...], author }` → `{ deleted, inserted }`. Reemplaza **todas** las temporadas de VikRentCar en una transacción (InnoDB): si una fila es inválida (fechas, %, un modelo que no existe) o falla una inserción, la web queda como estaba. `idcars` como lista de ids o `"-8-,-5-,"`. La primera vez pasa `diffcost` a `decimal(12,4)`. Lo usan «Publicar en la web» y «Restaurar» de los precios en USD (v268) |
+| GET | `/wp-json/andes/v1/fx` | (v1.19.0) `{ fx: { rate, notice_enabled, notice_days, updated_at, author } \| null }`: el dólar de la web y el aviso de retiros lejanos que mandó Andes |
+| PUT | `/wp-json/andes/v1/fx` | (v1.19.0, token de escritura) `{ rate, notice_enabled, notice_days, author }` → `{ ok, fx }`. Guarda la opción `andes_sync_pricing_fx` (no toca tablas de VikRentCar). La lee `mdz-fx` 1.1.0 (v273) |
 | GET | `/wp-json/andes/v1/optionals` | `{ optionals: RawOptional[] }` (v1.4.0, catálogo de opcionales: packs de km, mejora de seguro) |
 | GET | `/wp-json/andes/v1/payments` | `{ gateways, seenNames }` (v1.8.0, métodos de pago de `gpayments` con su estado publicado + cada `"id=Nombre"` visto en las órdenes; Andes muestra solo los activos y detecta renombres). v1.9.0: cada método trae `priceAdjustment` `{ value, unit }` (descuento/recargo que VikRentCar aplica al total; `value` negativo = descuento) o `null` |
 | GET | `/wp-json/andes/v1/receipts/<id>` | (v1.12.0) El archivo de un comprobante de pago (JPG, PNG, WEBP o PDF) que el cliente subió en la página de la orden. Lo sirve el módulo MDZ-RECEIPTS del VikRentCar de MDZ; sin ese módulo, 404. Además, cada orden de `/bookings` trae `receipts: [{ id, ts, mime, locked }]`. Grupo Económico |
@@ -164,3 +166,31 @@ nulos; si apagás **Cliente**, usa el placeholder "Sin nombre" para el contrato.
 - **Token:** compara con `hash_equals` (tiempo constante). Sin token definido no
   expone nada (503).
 - Serví siempre por HTTPS. Rotá el token cambiándolo en los dos lados a la vez.
+
+## mdz-fx (un solo dólar en la web, v273)
+
+Plugin aparte (`wordpress-plugin/mdz-fx/`, zip `mdz-fx.zip` armado comprimiendo
+la **carpeta**). Desde 1.1.0:
+
+- `mdz_fx_ars_per('USD')` devuelve el dólar que manda Andes (opción
+  `andes_sync_pricing_fx`, por `PUT /fx` de andes-sync 1.19.0). Si Andes todavía
+  no mandó nada, el blue de venta de dolarapi.com. El real va cruzado por ese
+  dólar. Lo usa el override del paso de pago (`mdz_fx_from_ars`).
+- Conversor de moneda de VikRentCar: hook `vikrentcar_get_conversion_rate`
+  (evento `onGetConversionRateVikRentCar`, antes que la caché de la sesión).
+  ARS→USD con el dólar de Andes; las demás monedas, cruzadas por el dólar con
+  el proveedor de VikRentCar.
+- Aviso «el precio está fijado en dólares» en la búsqueda (`task=search`), los
+  extras (`showprc`) y el paso de pago (`oconfirm`) cuando el retiro es en más
+  de N días (lo prende Andes). Va debajo de la barra de pasos
+  (`.vrcstepsbarcont`), en el idioma de la página (es/en/pt).
+
+## Snippet de PayPal en USD (Code Snippets, v273)
+
+`code-snippets/mdz-paypal-usd.php` es el snippet 90 «MDZ — PayPal Checkout USD»
+(copiado de la web el 21/12/2026) con dos cambios: la cotización sale de
+`mdz_fx_ars_per('USD')` (sin mdz-fx, el oficial de antes) y los textos para el
+cliente ya no dicen «oficial». Se instala pegándolo en **Fragmentos de código →
+snippet 90** (reemplaza todo el código). No guarda claves: las lee del medio de
+pago de VikRentCar.
+

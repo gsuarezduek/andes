@@ -2,9 +2,11 @@ import "server-only";
 import { isDateKey } from "@/lib/rooms/dates";
 import { formatArs } from "@/lib/contract";
 import { getWebRatesData } from "@/lib/web-rates-data";
+import { prisma } from "@/lib/prisma";
 import { daysInRange, parseFxRate, parseUsdPrice, PRICE_CATEGORIES, type ModelUsdPrices } from "./core";
 import { refreshPricingFx, setAutoPricingFx, setManualPricingFx } from "./fx-server";
 import { addSpecialDays, logFxEdit, removeSpecialDays, saveHighMonths, saveModelPrices } from "./server";
+import { parseNoticeDays } from "./web-fx";
 
 /**
  * Cambios de los precios en USD (v267, v268) con su validación: los usan la
@@ -82,4 +84,29 @@ export async function editAutoFx(authorName: string): Promise<{ rate: number | n
   const res = await refreshPricingFx({ force: true });
   if (res.status === "error") return { rate: null, error: `No se pudo traer el dólar blue: ${res.error}` };
   return { rate: res.status === "skipped" ? null : res.rate };
+}
+
+/**
+ * Aviso en la web para retiros a más de N días (v273): el precio está en USD y
+ * los pesos dependen del dólar del día en que se paga. Solo guarda: lo manda
+ * a la web `syncWebFx` (el que llama decide si en el momento o con `after()`).
+ */
+export async function editWebNotice(
+  enabled: boolean,
+  rawDays: string | number,
+  authorName: string,
+): Promise<{ error: string } | { changed: boolean; enabled: boolean; days: number }> {
+  const parsed = parseNoticeDays(rawDays);
+  if ("error" in parsed) return { error: parsed.error };
+  const days = parsed.value;
+  const prev = await prisma.pricingFxSettings.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
+  if (prev.webNoticeEnabled === enabled && prev.webNoticeDays === days) return { changed: false, enabled, days };
+  await prisma.pricingFxSettings.update({ where: { id: 1 }, data: { webNoticeEnabled: enabled, webNoticeDays: days } });
+  await logFxEdit(
+    enabled
+      ? `Aviso en la web para retiros a más de ${days} días: prendido`
+      : "Aviso en la web para retiros lejanos: apagado",
+    authorName,
+  );
+  return { changed: true, enabled, days };
 }

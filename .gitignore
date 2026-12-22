@@ -44,6 +44,8 @@ yarn-error.log*
 
 # zip de build del plugin Andes Sync (se regenera desde el .php)
 /wordpress-plugin/andes-sync.php.zip
+# zip de build de mdz-fx (se regenera comprimiendo la carpeta)
+/wordpress-plugin/mdz-fx.zip
 
 # preview de diseño suelto del ícono/loader (scratch, no usado por la app)
 /public/icons/preview.html

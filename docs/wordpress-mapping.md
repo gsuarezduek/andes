@@ -155,7 +155,7 @@ Revisado con `SELECT` contra la base real, el código de la versión MDZ de VikR
   - el plugin `mdz-fx` (oficial de venta de dolarapi, en caché 6 h; fuente en `wordpress-plugin/mdz-fx/`), que usa un override del paso de pago que no está en la base (tema u overrides de VikRentCar);
   - el snippet 90 de Code Snippets, «MDZ — PayPal Checkout USD (dólar oficial)», que **cobra en USD** pasando el total con el oficial de venta.
   
-  Decisión del dueño (v267): un solo dólar en toda la web, el de precios de Andes.
+  Decisión del dueño (v267): un solo dólar en toda la web, el de precios de Andes. Resuelto en v273: Andes lo manda por andes-sync 1.19.0 (`PUT /fx`) y `mdz-fx` 1.1.0 lo usa en el conversor (hook `vikrentcar_get_conversion_rate`), el paso de pago y el PayPal (snippet 90 nuevo).
 - **El usuario MySQL de `.env` tiene `ALL PRIVILEGES`** sobre la base de WordPress, no es de solo lectura. Hay que reemplazarlo por uno con solo `SELECT`.
 
 ### Timestamps — confirmado

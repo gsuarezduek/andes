@@ -259,3 +259,26 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
 
   Sin migración.
 
+
+## v273 — Precios en USD: un solo dólar en toda la web y aviso de retiros lejanos (paso 3)
+
+- **Qué hace:** Andes manda a la web el dólar que tiene que usar (andes-sync 1.19.0, `PUT /fx`, opción `andes_sync_pricing_fx`) y `mdz-fx` 1.1.0 lo usa en todos lados. Ese dólar es el de la **última publicación** de los precios en USD, para que un auto de USD 50 se vea a USD 50; sin publicar, el dólar de precios de hoy. Mientras una republicación está en curso o falló, la web sigue con el que tenía. Va en cada sync si cambió (`syncWebFx` en `publish-server.ts`, lógica pura en `web-fx.ts`) y detrás de cada publicación que termina bien.
+- **Dónde se usa en la web:**
+  - el paso de pago (el override que llama a `mdz_fx_from_ars`): no hizo falta tocarlo;
+  - el conversor de moneda de VikRentCar (hook `vikrentcar_get_conversion_rate`), con las demás monedas cruzadas por el dólar;
+  - el PayPal en USD: snippet 90 actualizado en `wordpress-plugin/code-snippets/mdz-paypal-usd.php`, que además deja de decir «oficial» al cliente;
+  - sin Andes, `mdz-fx` usa el blue de venta de dolarapi (antes, el oficial).
+- **Aviso** (Vehículos → Tarifas → Precios en USD, panel «Dólar de la web», cualquier usuario; agentes: `set_web_usd_notice`). Si el retiro es en más de N días (30 por defecto, de 1 a 365), muestra en la búsqueda, los extras y el paso de pago, en es/en/pt: «el precio de este alquiler está fijado en dólares; los pesos usan el dólar de hoy y el monto final en pesos depende de la cotización del día en que pagues el total». Solo sale con los precios publicados. Viene **apagado**, porque Andes todavía no cobra el saldo en dólares (paso 4).
+- **Migración** `usd_pricing_web_fx`: `pricing_fx_settings.web_notice_enabled` / `web_notice_days` y `pricing_publish.web_fx_sent` / `web_fx_sent_at` / `web_fx_error`.
+- **Verificado:**
+  - tsc, lint, build y 2063 tests (+9);
+  - arnés PHP (34 casos) de `/fx` y de `mdz-fx`: dólar de Andes y respaldo, caché, real cruzado, conversor (USD, cruzado, otras monedas), días hasta el retiro como VikRentCar y en qué pasos sale el aviso;
+  - snippet: cobra con el dólar de `mdz-fx` ($85.250 = USD 50);
+  - el aviso insertado en la página real de búsqueda de la web, a 375px y en escritorio: queda debajo de la barra de pasos, sin desborde;
+  - de punta a punta contra una web falsa:
+    - con 1.18.0, error «plugin viejo» sin romper el sync;
+    - sin publicar, el dólar de hoy y sin aviso;
+    - al publicar, el dólar publicado con el aviso;
+    - con el dólar +1 % no manda nada; con +3 % republica y manda el nuevo;
+    - el panel a 375px cambia los días y llega a la web con el token de escritura.
+- **Falta:** instalar andes-sync 1.19.0 y mdz-fx 1.1.0, pegar el snippet 90 nuevo, prender el aviso y verificarlo en la web real. Después, paso 4 (cobrar el saldo en USD).

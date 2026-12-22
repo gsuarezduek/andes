@@ -21,6 +21,7 @@ import { FxPanel } from "./fx-panel";
 import { ModelPrices } from "./model-prices";
 import { CalendarPanel } from "./calendar-panel";
 import { PublishPanel } from "./publish-panel";
+import { WebFxPanel } from "./web-fx-panel";
 import { CATEGORY_CELL, CATEGORY_SWATCH } from "./category-style";
 
 export const metadata: Metadata = { title: "Precios en USD — Andes" };
@@ -143,6 +144,17 @@ export default async function UsdPricesPage({ searchParams }: { searchParams: Pr
             : null
         }
         currentRate={rate}
+      />
+
+      <WebFxPanel
+        sentRate={publish.webFx.sent?.rate ?? null}
+        sentNotice={publish.webFx.sent?.noticeEnabled ?? false}
+        sentAt={publish.webFx.sentAt?.toISOString() ?? null}
+        error={publish.webFx.error}
+        outdated={publish.webFx.outdated}
+        noticeEnabled={publish.webFx.noticeEnabled}
+        noticeDays={publish.webFx.noticeDays}
+        published={publish.enabled}
       />
 
       <section className="flex flex-col gap-2">

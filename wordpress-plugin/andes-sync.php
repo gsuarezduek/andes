@@ -302,6 +302,19 @@ add_action('rest_api_init', function () {
         ],
     ]);
 
+    register_rest_route('andes/v1', '/fx', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'andes_sync_fx_get',
+            'permission_callback' => 'andes_sync_authorized',
+        ],
+        [
+            'methods'             => 'PUT',
+            'callback'            => 'andes_sync_fx_put',
+            'permission_callback' => 'andes_sync_write_authorized',
+        ],
+    ]);
+
     register_rest_route('andes/v1', '/rates', [
         'methods'             => 'GET',
         'callback'            => 'andes_sync_rates',
@@ -1780,4 +1793,62 @@ function andes_sync_seasons_replace(WP_REST_Request $request)
     $wpdb->query('COMMIT');
 
     return new WP_REST_Response(['deleted' => (int) $deleted, 'inserted' => count($clean)], 200);
+}
+
+/* -------------------------------------------------------------------------
+ * v1.19.0 — Dólar de la web (Andes → mdz-fx)
+ * ---------------------------------------------------------------------- */
+
+define('ANDES_SYNC_FX_OPTION', 'andes_sync_pricing_fx');
+
+/**
+ * Dólar de precios de Andes y aviso de retiros lejanos, o null si Andes todavía
+ * no mandó nada. ['rate' => float (pesos por USD), 'notice_enabled' => bool,
+ * 'notice_days' => int, 'updated_at' => int (unix), 'author' => string]
+ */
+function andes_sync_pricing_fx()
+{
+    $v = get_option(ANDES_SYNC_FX_OPTION);
+    if (!is_array($v) || empty($v['rate']) || (float) $v['rate'] <= 0) {
+        return null;
+    }
+    return [
+        'rate'           => (float) $v['rate'],
+        'notice_enabled' => !empty($v['notice_enabled']),
+        'notice_days'    => isset($v['notice_days']) ? (int) $v['notice_days'] : 30,
+        'updated_at'     => isset($v['updated_at']) ? (int) $v['updated_at'] : 0,
+        'author'         => isset($v['author']) ? (string) $v['author'] : '',
+    ];
+}
+
+function andes_sync_fx_get(WP_REST_Request $request)
+{
+    return new WP_REST_Response(['fx' => andes_sync_pricing_fx()], 200);
+}
+
+function andes_sync_fx_put(WP_REST_Request $request)
+{
+    $b = $request->get_json_params();
+    $b = is_array($b) ? $b : [];
+    $rate = isset($b['rate']) && is_numeric($b['rate']) ? (float) $b['rate'] : 0.0;
+    if ($rate < 1 || $rate > 10000000) {
+        return andes_sync_block_error('andes_bad_input', 'Dólar inválido.', 400);
+    }
+    if (!isset($b['notice_enabled']) || !is_bool($b['notice_enabled'])) {
+        return andes_sync_block_error('andes_bad_input', 'Falta notice_enabled (true o false).', 400);
+    }
+    $days = isset($b['notice_days']) && is_numeric($b['notice_days']) ? (int) $b['notice_days'] : 0;
+    if ($days < 1 || $days > 365 || (string) $days !== (string) $b['notice_days']) {
+        return andes_sync_block_error('andes_bad_input', 'Los días del aviso van de 1 a 365.', 400);
+    }
+    $author = isset($b['author']) && is_string($b['author']) ? sanitize_text_field(substr($b['author'], 0, 120)) : '';
+    $value = [
+        'rate'           => round($rate, 4),
+        'notice_enabled' => $b['notice_enabled'],
+        'notice_days'    => $days,
+        'updated_at'     => time(),
+        'author'         => $author,
+    ];
+    update_option(ANDES_SYNC_FX_OPTION, $value, true);
+    return new WP_REST_Response(['ok' => true, 'fx' => andes_sync_pricing_fx()], 200);
 }

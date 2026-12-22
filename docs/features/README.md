@@ -308,3 +308,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v270 — Agentes: ver, cargar y publicar los precios en USD (alcance `pricing:write`) | [api-mcp](api-mcp.md) |
 | v271 — Presupuesto: el encabezado muestra los días que se facturan, no las columnas del calendario | [calendario](calendario.md) |
 | v272 — Autos de terceros: tarifa por día cargada a mano (precio en Calendario, presupuesto, alta y bot) | [vehiculos](vehiculos.md) |
+| v273 — Precios en USD: un solo dólar en toda la web (conversor, PayPal, paso de pago) y aviso de retiros lejanos (andes-sync 1.19.0, mdz-fx 1.1.0) | [sync-vikrentcar](sync-vikrentcar.md) |

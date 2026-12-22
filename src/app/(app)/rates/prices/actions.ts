@@ -13,8 +13,9 @@ import {
   editManualFx,
   editModelPrices,
   editRemoveSpecialDays,
+  editWebNotice,
 } from "@/lib/usd-pricing/edit";
-import { requestPricingPublish, requestPricingRestore, runPricingPublish } from "@/lib/usd-pricing/publish-server";
+import { requestPricingPublish, requestPricingRestore, runPricingPublish, syncWebFx } from "@/lib/usd-pricing/publish-server";
 
 /**
  * Vehículos → Tarifas → Precios en USD (v267). Cualquier usuario puede
@@ -102,6 +103,21 @@ export async function restorePricingAction(): Promise<{ error?: string }> {
   after(async () => {
     await runPricingPublish().catch((err) => console.error("usd pricing restore failed", err));
   });
+  revalidatePath(PATH);
+  return {};
+}
+
+/** Aviso en la web para retiros a más de N días (v273): se guarda y se manda a la web después de responder. */
+export async function saveWebNoticeAction(enabled: boolean, days: string): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const author = displayName(user);
+  const res = await editWebNotice(enabled, days, author);
+  if ("error" in res) return res;
+  if (res.changed) {
+    after(async () => {
+      await syncWebFx(author).catch((err) => console.error("web fx push failed", err));
+    });
+  }
   revalidatePath(PATH);
   return {};
 }

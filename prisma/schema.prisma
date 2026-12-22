@@ -2011,6 +2011,10 @@ model PricingFxSettings {
   lastCheckedAt   DateTime? @map("last_checked_at")
   /// Error de la última consulta (null si salió bien).
   lastError       String?   @map("last_error")
+  /// Aviso en la web para retiros a más de `webNoticeDays` días: el precio está
+  /// en USD y los pesos dependen del dólar del día en que se paga (v273).
+  webNoticeEnabled Boolean  @default(false) @map("web_notice_enabled")
+  webNoticeDays    Int      @default(30) @map("web_notice_days")
 
   @@map("pricing_fx_settings")
 }
@@ -2057,6 +2061,12 @@ model PricingPublish {
   snapshotAt      DateTime? @map("snapshot_at")
   /// Resumen de lo último que se mandó (temporadas y modelos).
   lastSummary     String?   @map("last_summary")
+  /// Dólar y aviso que tiene la web (`WebFxPayload`, v273): lo último que
+  /// aceptó andes-sync. Se reenvía cuando lo que corresponde cambia.
+  webFxSent       Json?     @map("web_fx_sent")
+  webFxSentAt     DateTime? @map("web_fx_sent_at")
+  /// Error del último envío del dólar a la web (se reintenta en cada sync).
+  webFxError      String?   @map("web_fx_error")
 
   @@map("pricing_publish")
 }

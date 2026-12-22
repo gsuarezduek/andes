@@ -22,6 +22,7 @@ import {
   planFor,
   requestPricingPublish,
   runPricingPublish,
+  syncWebFx,
 } from "@/lib/usd-pricing/publish-server";
 import {
   editAddSpecialDays,
@@ -30,6 +31,7 @@ import {
   editManualFx,
   editModelPrices,
   editRemoveSpecialDays,
+  editWebNotice,
 } from "@/lib/usd-pricing/edit";
 import type { ApiActor } from "@/lib/api/auth";
 import { API_SCOPES } from "@/lib/api/token-format";
@@ -79,7 +81,7 @@ function warningText(w: CoverageWarning): string {
 const getUsdPricing = defineTool({
   name: "get_usd_pricing",
   title: "Precios en USD de la web",
-  description: `Todo lo de Vehículos → Tarifas → Precios en USD: el precio de 1 día en dólares de cada modelo de la web (4 categorías), su equivalente en pesos con el dólar de precios (blue de venta, redondeado a $1.000), el precio de 1 día que cobra hoy la web, los meses de temporada alta de cada año, los fines de semana largos, avisos de lo que falta y el estado de la publicación en la web (lo publicado, si hay cambios sin publicar y qué se mandaría al publicar). ${CATEGORY_HELP} El dólar de precios es solo para la web: el de Caja es otro.`,
+  description: `Todo lo de Vehículos → Tarifas → Precios en USD: el precio de 1 día en dólares de cada modelo de la web (4 categorías), su equivalente en pesos con el dólar de precios (blue de venta, redondeado a $1.000), el precio de 1 día que cobra hoy la web, los meses de temporada alta de cada año, los fines de semana largos, avisos de lo que falta y el estado de la publicación en la web (lo publicado, si hay cambios sin publicar y qué se mandaría al publicar), y el dólar que usa toda la web (conversor, PayPal, paso de pago) con el aviso de retiros lejanos. ${CATEGORY_HELP} El dólar de precios es solo para la web: el de Caja es otro.`,
   input: z.object({}),
   async run() {
     const data = await getUsdPricingData();
@@ -133,6 +135,15 @@ const getUsdPricing = defineTool({
               skipped: plan.skipped.map((s) => ({ name: s.name, reason: s.reason })),
             }
           : null,
+      },
+      web_dollar: {
+        rate: publish.webFx.sent?.rate ?? null,
+        sent_at: when(publish.webFx.sentAt),
+        error: publish.webFx.error,
+        pending_send: publish.webFx.outdated,
+        notice_enabled: publish.webFx.noticeEnabled,
+        notice_days: publish.webFx.noticeDays,
+        notice_on_web: publish.webFx.sent?.noticeEnabled ?? false,
       },
       recent_edits: data.edits.slice(0, 10).map((e) => ({ at: when(e.createdAt), by: e.authorName, summary: e.summary })),
       url: appUrl("/rates/prices"),
@@ -326,6 +337,27 @@ const publishUsdPrices = defineTool({
   },
 });
 
+const setWebNotice = defineTool({
+  name: "set_web_usd_notice",
+  title: "Aviso de precio en USD en la web",
+  description:
+    "Prende o apaga el aviso que muestra la web (búsqueda, extras y paso de pago) cuando el retiro es en más de `days` días: «el precio está fijado en dólares y el monto final en pesos depende de la cotización del día en que pagues el total». Solo aparece con los precios en USD publicados. Es un texto para los clientes: confirmalo con el usuario antes.",
+  scope: API_SCOPES.pricingWrite,
+  input: z
+    .object({
+      enabled: z.boolean(),
+      days: z.number().int().optional().describe("Días de anticipación (1 a 365). Si se omite, queda el que estaba (30 por defecto)."),
+    })
+    .strict(),
+  async run(args, actor) {
+    const current = (await getPricingPublishState()).webFx;
+    const res = await editWebNotice(args.enabled, args.days ?? current.noticeDays, agentAuthor(actor));
+    if ("error" in res) throw new ToolInputError(res.error);
+    const push = res.changed ? await syncWebFx(agentAuthor(actor)) : { sent: false, error: null };
+    return { enabled: res.enabled, days: res.days, changed: res.changed, sent_to_web: push.sent, error: push.error };
+  },
+});
+
 export const PRICING_READ_TOOLS = [getUsdPricing, getUsdPricePreview];
 export const PRICING_WRITE_TOOLS = [
   setUsdModelPrices,
@@ -334,4 +366,5 @@ export const PRICING_WRITE_TOOLS = [
   removeLongWeekend,
   setPricingDollar,
   publishUsdPrices,
+  setWebNotice,
 ];

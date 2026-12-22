@@ -30,7 +30,7 @@ Este archivo tiene solo lo que aplica a cualquier tarea. **El detalle de cada fu
 - Kilometraje siempre entero en km. Nivel de nafta como entero 0–8 (octavos de tanque).
 - Componentes de UI reutilizables entre entrega y devolución: son el mismo formulario con variantes, no duplicar.
 - Las inspecciones firmadas son **inmutables**: no exponer edición ni borrado; correcciones solo como notas de admin.
-- Contra la base de WordPress: **solo SELECT**. Jamás escribir, jamás importar el esquema de WP a Prisma. Única excepción (v198, v201, v216, v221, v268): los bloqueos de autos, la ocupación de las reservas manuales, los cambios de Andes a las órdenes de la web, la tabla de precios por días (`dispcost`, desde la regla de alquiler largo) y las temporadas (`seasons`, desde los precios en USD), que escribe el plugin andes-sync con su propio token.
+- Contra la base de WordPress: **solo SELECT**. Jamás escribir, jamás importar el esquema de WP a Prisma. Única excepción (v198, v201, v216, v221, v268, v273): los bloqueos de autos, la ocupación de las reservas manuales, los cambios de Andes a las órdenes de la web, la tabla de precios por días (`dispcost`, desde la regla de alquiler largo), las temporadas (`seasons`, desde los precios en USD) y el dólar de la web (opción `andes_sync_pricing_fx`), que escribe el plugin andes-sync con su propio token.
 
 ## Notas sobre VikRentCar
 
@@ -152,7 +152,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v273.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v274.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño
@@ -166,7 +166,7 @@ Así este archivo no vuelve a crecer:
 - Comprobante por WhatsApp (v237): mandarlo a un teléfono propio y confirmar que llega; si el chat dice «No le llegó», pasar el motivo.
 - Multas (v251, v252): tocar «Consultar ahora» en Ciudad y en Guaymallén y, si aparece un acta, revisar que la fecha, la infracción y el monto se lean bien (la lectura de un acta real está sin verificar), y probar en el portal de Provincia si «N° de documento» acepta el CUIT de la empresa.
 - Racha de Tareas (v256): apagar «Con racha» a Andrés en Usuarios.
-- Precios en USD (v267–v270): el dueño cargó los precios y publicó en la web (22/12/2026, según el dueño; sin verificar de mi lado porque se cerró el acceso MySQL). Para el paso 3 (un solo dólar en la web + aviso de más de 30 días), pasar el archivo del override del paso de pago que usa `mdz-fx`. Paso 4 (cobrar en USD) a decidir.
+- Precios en USD (v267–v270, v273): el dueño cargó los precios y publicó en la web (22/12/2026). Paso 3 (v273): instalar andes-sync 1.19.0 (`andes-sync.php.zip`) y mdz-fx 1.1.0 (`mdz-fx.zip`), pegar en Fragmentos de código → snippet 90 el código de `wordpress-plugin/code-snippets/mdz-paypal-usd.php`, y recién ahí prender el aviso de retiros lejanos en Vehículos → Tarifas → Precios en USD. Paso 4 (cobrar el saldo en USD) a decidir.
 - WordPress: el usuario MySQL de `.env` tiene todos los permisos; crear en hPanel uno de solo lectura (`SELECT`) y sacar las IPs de «MySQL remoto» que no se usen.
 - Programar el cron diario de `POST /api/daily-summary` en Railway (mismo mecanismo que `/api/sync`).
 - PROD-03: decidir cómo se arman las plantillas de condiciones por modelo/segmento (3 opciones en `docs/features/plataforma.md`, v12).
