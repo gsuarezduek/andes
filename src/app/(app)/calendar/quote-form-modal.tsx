@@ -43,6 +43,13 @@ function fmtShortDate(s: string): string {
   return `${d}/${m}`;
 }
 
+/** "5 días", "1 día + 2 horas extra". */
+function billedDaysLabel(b: { days: number; extraHours: number }): string {
+  const days = `${b.days} día${b.days === 1 ? "" : "s"}`;
+  if (b.extraHours <= 0) return days;
+  return `${days} + ${b.extraHours} hora${b.extraHours === 1 ? "" : "s"} extra`;
+}
+
 /** Datos con los que se abre el presupuesto cuando viene de un chat de WhatsApp. */
 export type InitialQuote = {
   vehicleId: string;
@@ -240,9 +247,10 @@ export function QuoteFormModal({
         <div className="rounded-lg border border-foreground/10 bg-foreground/[0.03] p-3 text-sm">
           <p className="font-semibold">{row.name ?? row.plate ?? row.label}</p>
           <p className="text-foreground/60">
-            {singleDay
-              ? `${fmtShortDate(startKey)} · 1 día`
-              : `${fmtShortDate(startKey)} al ${fmtShortDate(endKey)} · ${days} días`}
+            {singleDay ? fmtShortDate(startKey) : `${fmtShortDate(startKey)} al ${fmtShortDate(endKey)}`}
+            {/* Siempre los días que se facturan con los horarios elegidos, no
+                las columnas del calendario (9am a 9am del 23 al 28 = 5, no 6). */}
+            {timesInvalid ? null : ` · ${billedDaysLabel(breakdown)}`}
           </p>
           {onBlockInstead && !initial ? (
             <button
@@ -293,15 +301,7 @@ export function QuoteFormModal({
             </p>
           ) : (
             <p className="mt-2 text-xs text-foreground/60">
-              Se factura <span className="font-semibold">{breakdown.days}</span> día
-              {breakdown.days === 1 ? "" : "s"}
-              {breakdown.extraHours > 0
-                ? ` + ${breakdown.extraHours} hora${breakdown.extraHours === 1 ? "" : "s"} extra`
-                : ""}
-              {breakdown.days + (breakdown.extraHours > 0 ? 1 : 0) !== days
-                ? ` (ocupa ${days} día${days === 1 ? "" : "s"} del calendario)`
-                : ""}
-              .
+              Se factura <span className="font-semibold">{billedDaysLabel(breakdown)}</span>.
             </p>
           )}
         </div>
