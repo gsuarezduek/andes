@@ -1102,6 +1102,13 @@ model RentalQuote {
   // Pasa a la reserva con «Pasar a reserva».
   discountPercent Decimal? @map("discount_percent") @db.Decimal(5, 2)
   discountAmount  Decimal? @map("discount_amount") @db.Decimal(12, 2)
+  // Moneda del presupuesto (v275). En `usd`, el alquiler, el traslado, los
+  // extras y el descuento en monto van en dólares: el alquiler sale de los
+  // precios en USD de Tarifas y el traslado y los extras (en pesos en la web)
+  // se pasan con el dólar de precios, que queda en `fxRate`. «Pasar a
+  // reserva» lo vuelve a pesos con el dólar de precios de ese día.
+  currency Currency @default(ars)
+  fxRate   Decimal? @map("fx_rate") @db.Decimal(12, 2)
 
   conversationId String?               @map("conversation_id")
   conversation   WhatsAppConversation? @relation(fields: [conversationId], references: [id])

@@ -94,8 +94,8 @@ function QuoteTooltipBody({ quote }: { quote: CalendarQuoteBar }) {
       ) : null}
       {quote.estimatedTotal != null ? (
         <p className="mt-1 font-medium text-orange-700 dark:text-orange-400">
-          Estimado: {formatArs(quoteTooltipTotal(quote))}
-          {quote.deliveryFee ? ` (incluye traslado de ${formatArs(quote.deliveryFee)})` : ""}
+          Estimado: {formatMoney(quoteTooltipTotal(quote), quote.currency)}
+          {quote.deliveryFee ? ` (incluye traslado de ${formatMoney(quote.deliveryFee, quote.currency)})` : ""}
           {quote.extras.length > 0 ? ` (incluye extras: ${quoteExtrasLabel(quote.extras)})` : ""}
           {quote.discount ? ` (con descuento ${discountValueLabel(quote.discount)})` : ""}
         </p>

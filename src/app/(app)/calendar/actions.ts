@@ -14,6 +14,9 @@ import { getLongRentalTiers } from "@/lib/long-rental-settings";
 import { discountInputFromForm } from "@/lib/agreed-discount";
 import { parseAmount as parseMoney } from "@/lib/competitor-prices/quote-input";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
+import { extrasIn } from "@/lib/usd-pricing/quote";
+import type { Currency } from "@/lib/currency";
 
 function emptyToNull(v: FormDataEntryValue | null): string | null {
   const s = typeof v === "string" ? v.trim() : "";
@@ -31,7 +34,14 @@ function parsePlaceId(v: FormDataEntryValue | null): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
+async function parseQuoteForm(formData: FormData): Promise<QuoteInput | { error: string }> {
+  // Moneda (v275): en dólares, los extras de la web (en pesos) se pasan con el
+  // dólar de precios, que queda guardado en el presupuesto.
+  const currency: Currency = formData.get("currency") === "usd" ? "usd" : "ars";
+  const fxRate = currency === "usd" ? (await getPricingFx()).rate : null;
+  if (currency === "usd" && fxRate == null) {
+    return { error: "No hay dólar de precios (Vehículos → Tarifas → Precios en USD): no se puede guardar en dólares." };
+  }
   const vehicleId = String(formData.get("vehicleId") ?? "").trim();
   const startDate = String(formData.get("startDate") ?? "").trim();
   const endDate = String(formData.get("endDate") ?? startDate).trim();
@@ -59,7 +69,7 @@ async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
   const extras =
     choices.length > 0 ? quoteExtrasFromChoices(
           choices,
-          await getWebExtras(),
+          extrasIn(await getWebExtras(), currency, fxRate),
           days,
           quoteDayRent(estimatedTotal, days, await getLongRentalTiers()),
         ) : [];
@@ -82,6 +92,8 @@ async function parseQuoteForm(formData: FormData): Promise<QuoteInput> {
     extras,
     discountPercent: validDiscount?.mode === "percent" ? validDiscount.value : null,
     discountAmount: validDiscount?.mode === "amount" ? validDiscount.value : null,
+    currency,
+    fxRate,
     conversationId: emptyToNull(formData.get("conversationId")),
   };
 }
@@ -92,20 +104,23 @@ export type CreateQuoteResult = { id: string; whatsapp?: SendQuoteWhatsAppResult
  *  conversación vinculada apenas se guarda. Si el envío falla (ventana de
  *  24hs cerrada, error de Chakra) el presupuesto queda guardado igual y el
  *  motivo vuelve en `whatsapp` para mostrarlo en el mismo modal. */
-export async function createQuote(formData: FormData, send = false): Promise<CreateQuoteResult> {
+export async function createQuote(formData: FormData, send = false): Promise<CreateQuoteResult | { error: string }> {
   const user = await requireUser();
   const data = await parseQuoteForm(formData);
+  if ("error" in data) return data;
   const quote = await createRentalQuote(data, user.id, displayName(user));
   revalidatePath("/calendar");
   if (!send) return { id: quote.id };
   return { id: quote.id, whatsapp: await sendQuoteWhatsApp(quote.id) };
 }
 
-export async function updateQuote(id: string, formData: FormData) {
+export async function updateQuote(id: string, formData: FormData): Promise<{ error?: string }> {
   const user = await requireUser();
   const data = await parseQuoteForm(formData);
+  if ("error" in data) return data;
   await updateRentalQuote(id, data, user);
   revalidatePath("/calendar");
+  return {};
 }
 
 export async function deleteQuote(id: string) {

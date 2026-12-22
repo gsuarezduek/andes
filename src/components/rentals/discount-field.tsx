@@ -2,7 +2,8 @@
 
 import { TextField } from "@/components/ui/fields";
 import { ToggleButton } from "@/components/ui/toggle-button";
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import type { DiscountMode } from "@/lib/agreed-discount";
 
 /** Estado del campo: lo tipeado tal cual, el modo y a qué responde (atajo elegido). */
@@ -28,6 +29,7 @@ export function DiscountField({
   presets = [],
   hint,
   error,
+  currency = "ars",
 }: {
   value: DiscountState;
   onChange: (next: DiscountState) => void;
@@ -35,6 +37,8 @@ export function DiscountField({
   presets?: DiscountPreset[];
   hint?: React.ReactNode;
   error?: string;
+  /** Moneda del monto fijo (presupuesto en dólares, v275). */
+  currency?: Currency;
 }) {
   const setMode = (mode: DiscountMode) => onChange({ ...value, mode, label: null });
   return (
@@ -47,7 +51,7 @@ export function DiscountField({
             type="text"
             inputMode="decimal"
             placeholder="0"
-            prefix={value.mode === "amount" ? "$" : undefined}
+            prefix={value.mode === "amount" ? (currency === "usd" ? "US$" : "$") : undefined}
             suffix={value.mode === "percent" ? "%" : undefined}
             value={value.raw}
             onChange={(e) => onChange({ ...value, raw: e.target.value, label: null })}
@@ -84,7 +88,7 @@ export function DiscountField({
       )}
       {!error && (amount > 0 || hint) && (
         <p className="text-xs text-foreground/50">
-          {amount > 0 ? `Descuenta ${formatArs(amount)}${value.label ? ` (pago con ${value.label})` : ""}.` : null}
+          {amount > 0 ? `Descuenta ${formatMoney(amount, currency)}${value.label ? ` (pago con ${value.label})` : ""}.` : null}
           {amount > 0 && hint ? " " : null}
           {hint}
         </p>

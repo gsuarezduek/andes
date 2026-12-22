@@ -13,7 +13,13 @@ import { formatDateTimeInput } from "@/lib/datetime";
 import { quoteBillableDays } from "@/lib/quote-estimate";
 import { longRentalTierFor } from "@/lib/long-rental-discount";
 import { parseQuoteExtras, quoteExtraChoices } from "@/lib/quote-extras";
+import type { DiscountInput } from "@/lib/agreed-discount";
 import { wallTimeParam } from "@/lib/new-rental-link";
+import { formatDate } from "@/lib/datetime";
+import { quoteExtrasTotal } from "@/lib/quote-extras";
+import { quotePriceOptions } from "@/lib/quote-price-options";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
+import { usdQuoteTeamNote, usdQuoteToArs } from "@/lib/usd-pricing/quote";
 
 export const metadata: Metadata = { title: "Nuevo alquiler — Andes" };
 
@@ -68,7 +74,48 @@ export default async function NewRentalPage({
     // El presupuesto guarda el alquiler a precio de lista; el alta, con el
     // descuento por alquiler largo ya aplicado (como la web).
     const long = longRentalTierFor(days, priceCatalog.longRentalTiers);
-    const listRent = quote.estimatedTotal != null ? Number(quote.estimatedTotal) : null;
+    let listRent = quote.estimatedTotal != null ? Number(quote.estimatedTotal) : null;
+    let deliveryFee = quote.deliveryFee != null ? Number(quote.deliveryFee) : null;
+    let discount: DiscountInput | null = quoteDiscountInput(quote.discountPercent, quote.discountAmount);
+    let teamNote = quote.note ?? "";
+    let extraNote: string | undefined;
+    // Presupuesto en dólares (v275): la reserva va en pesos, con el dólar de
+    // precios de hoy; lo acordado en dólares queda en la nota del equipo. Los
+    // extras se recalculan en pesos en el alta (van como elección, no importe).
+    if (quote.currency === "usd") {
+      const rate = (await getPricingFx()).rate;
+      const extras = parseQuoteExtras(quote.extras);
+      const totalUsd =
+        listRent != null && listRent > 0
+          ? (quotePriceOptions(
+              listRent,
+              days,
+              [],
+              (deliveryFee ?? 0) + quoteExtrasTotal(extras),
+              priceCatalog.longRentalTiers,
+              discount,
+              "usd",
+            )[0]?.total ?? null)
+          : null;
+      const note = usdQuoteTeamNote(totalUsd, rate, formatDate(new Date()));
+      teamNote = teamNote ? `${note}\n\n${teamNote}` : note;
+      extraNote = `${note} Revisá los montos antes de guardar.`;
+      if (rate != null) {
+        const ars = usdQuoteToArs(
+          { listRent, deliveryFee, discountAmount: discount?.mode === "amount" ? discount.value : null },
+          rate,
+        );
+        listRent = ars.listRent;
+        deliveryFee = ars.deliveryFee;
+        if (discount?.mode === "amount" && ars.discountAmount != null) {
+          discount = { ...discount, value: ars.discountAmount };
+        }
+      } else {
+        listRent = null;
+        deliveryFee = null;
+        if (discount?.mode === "amount") discount = null;
+      }
+    }
     initial = {
       source: "quote",
       conversationId: quote.conversationId,
@@ -81,15 +128,16 @@ export default async function NewRentalPage({
         endAt: formatDateTimeInput(quote.endAt),
         pickupPlace: quote.pickupPlaceName ?? "",
         returnPlace: quote.returnPlaceName ?? "",
-        teamNote: quote.note ?? "",
+        teamNote,
       },
       timesAssumed: false,
       price: {
         rent: listRent != null ? Math.round(listRent * (1 - (long?.percent ?? 0) / 100)) : null,
-        deliveryFee: quote.deliveryFee != null ? Number(quote.deliveryFee) : null,
+        deliveryFee,
         extras: quoteExtraChoices(parseQuoteExtras(quote.extras)),
-        discount: quoteDiscountInput(quote.discountPercent, quote.discountAmount),
+        discount,
       },
+      extraNote,
     };
   } else if (prefill && asked) {
     initial = {

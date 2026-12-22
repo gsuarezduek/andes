@@ -1,4 +1,5 @@
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { priceOptionLabel, quotePriceOptions, type PaymentPriceAdjustment } from "@/lib/quote-price-options";
 import { longRentalLabel, type LongRentalTier } from "@/lib/long-rental-discount";
 import { discountValueLabel, type DiscountInput } from "@/lib/agreed-discount";
@@ -12,35 +13,52 @@ export function PerDayBox({
   days,
   extra,
   delivery,
+  currency = "ars",
 }: {
   perDay: number;
   days: number;
   extra?: { hours: number; amount: number } | null;
   /** Traslado y extras, y el total con ellos (solo si hay alguno). */
   delivery?: { fee: number; extras?: number; total: number } | null;
+  /** Moneda del presupuesto (v275). */
+  currency?: Currency;
 }) {
+  const money = (n: number) => formatMoney(n, currency);
   return (
     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
       <p className="text-xs text-foreground/60">Precio por día</p>
-      <p className="text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">{formatArs(perDay)}</p>
+      <p className="text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">{money(perDay)}</p>
       <p className="text-xs text-foreground/50">
         {days} día{days === 1 ? "" : "s"}
         {extra && extra.hours > 0
-          ? ` + ${extra.hours} hora${extra.hours === 1 ? "" : "s"} extra (${formatArs(extra.amount)})`
+          ? ` + ${extra.hours} hora${extra.hours === 1 ? "" : "s"} extra (${money(extra.amount)})`
           : ""}
       </p>
-      {delivery ? <DeliveryNote fee={delivery.fee} extras={delivery.extras ?? 0} total={delivery.total} /> : null}
+      {delivery ? (
+        <DeliveryNote fee={delivery.fee} extras={delivery.extras ?? 0} total={delivery.total} currency={currency} />
+      ) : null}
     </div>
   );
 }
 
-function DeliveryNote({ fee, extras = 0, total }: { fee: number; extras?: number; total?: number }) {
-  const parts = [fee > 0 ? `traslado de ${formatArs(fee)}` : null, extras > 0 ? `extras por ${formatArs(extras)}` : null]
+function DeliveryNote({
+  fee,
+  extras = 0,
+  total,
+  currency,
+}: {
+  fee: number;
+  extras?: number;
+  total?: number;
+  currency: Currency;
+}) {
+  const money = (n: number) => formatMoney(n, currency);
+  const parts = [fee > 0 ? `traslado de ${money(fee)}` : null, extras > 0 ? `extras por ${money(extras)}` : null]
     .filter(Boolean)
     .join(" y ");
   return (
     <p className="mt-1 text-xs text-foreground/60">
-      {total != null ? `Total ${formatArs(total)} · incluye ${parts}` : `Los totales incluyen ${parts} (a precio de lista)`}
+      {total != null ? `Total ${money(total)} · incluye ${parts}` : `Los totales incluyen ${parts} (a precio de lista)`}
     </p>
   );
 }
@@ -61,6 +79,7 @@ export function QuoteRentWithTotal({
   extrasTotal = 0,
   longRentalTiers = [],
   discount = null,
+  currency = "ars",
 }: {
   field: React.ReactNode;
   hint?: React.ReactNode;
@@ -71,7 +90,10 @@ export function QuoteRentWithTotal({
   longRentalTiers?: LongRentalTier[];
   /** Descuento acordado (v249): entra en el total de al lado. */
   discount?: DiscountInput | null;
+  /** Moneda del presupuesto (v275). */
+  currency?: Currency;
 }) {
+  const money = (n: number) => formatMoney(n, currency);
   const charges = (deliveryFee > 0 ? deliveryFee : 0) + (extrasTotal > 0 ? extrasTotal : 0);
   const hintNode = hint ? <p className="text-xs text-foreground/50">{hint}</p> : null;
   if (charges <= 0 && !(discount && discount.value > 0)) {
@@ -83,14 +105,16 @@ export function QuoteRentWithTotal({
     );
   }
   const option =
-    Number.isFinite(rent) && rent > 0 ? quotePriceOptions(rent, days, [], charges, longRentalTiers, discount)[0] : null;
+    Number.isFinite(rent) && rent > 0
+      ? quotePriceOptions(rent, days, [], charges, longRentalTiers, discount, currency)[0]
+      : null;
   const label = deliveryFee > 0 ? "Total con traslado" : extrasTotal > 0 ? "Total con extras" : "Total con descuento";
   const parts = [
     option?.longRental ? `alquiler −${option.longRental.percent.toLocaleString("es-AR")} % por alquiler largo` : "alquiler",
-    deliveryFee > 0 ? `traslado ${formatArs(deliveryFee)}` : null,
-    extrasTotal > 0 ? `extras ${formatArs(extrasTotal)}` : null,
+    deliveryFee > 0 ? `traslado ${money(deliveryFee)}` : null,
+    extrasTotal > 0 ? `extras ${money(extrasTotal)}` : null,
   ].filter(Boolean);
-  const discountNote = option && option.manualDiscount > 0 ? ` − descuento ${formatArs(option.manualDiscount)}` : "";
+  const discountNote = option && option.manualDiscount > 0 ? ` − descuento ${money(option.manualDiscount)}` : "";
   return (
     <div className="flex flex-col gap-1.5">
       <div className="grid grid-cols-2 items-end gap-2">
@@ -98,7 +122,7 @@ export function QuoteRentWithTotal({
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-foreground/80">{label}</span>
           <div className="flex h-11 items-center rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 text-base font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-            {option ? formatArs(option.total) : "—"}
+            {option ? money(option.total) : "—"}
           </div>
         </div>
       </div>
@@ -126,6 +150,7 @@ export function QuotePriceBox({
   extrasTotal = 0,
   longRentalTiers = [],
   discount = null,
+  currency = "ars",
 }: {
   total: number;
   days: number;
@@ -140,9 +165,12 @@ export function QuotePriceBox({
   longRentalTiers?: LongRentalTier[];
   /** Descuento acordado (v249): ya aplicado en cada opción. */
   discount?: DiscountInput | null;
+  /** Moneda del presupuesto (v275): los ajustes de monto fijo ya vienen en esa moneda. */
+  currency?: Currency;
 }) {
+  const money = (n: number) => formatMoney(n, currency);
   const charges = deliveryFee + extrasTotal;
-  const options = quotePriceOptions(total, days, adjustments, charges, longRentalTiers, discount);
+  const options = quotePriceOptions(total, days, adjustments, charges, longRentalTiers, discount, currency);
   const longRental = options[0]?.longRental ?? null;
   const manualDiscount = options[0]?.manualDiscount ?? 0;
   const longNote =
@@ -153,7 +181,7 @@ export function QuotePriceBox({
         ) : null}
         {discount && manualDiscount > 0 ? (
           <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            🏷️ Descuento {discount.mode === "percent" ? `${discountValueLabel(discount)}: ${formatArs(manualDiscount)} menos` : `de ${formatArs(manualDiscount)}`} (ya aplicado)
+            🏷️ Descuento {discount.mode === "percent" ? `${discountValueLabel(discount)}: ${money(manualDiscount)} menos` : `de ${money(manualDiscount)}`} (ya aplicado)
           </p>
         ) : null}
       </>
@@ -167,6 +195,7 @@ export function QuotePriceBox({
           days={days}
           extra={extra}
           delivery={charges > 0 ? { fee: deliveryFee, extras: extrasTotal, total: option.total } : null}
+          currency={currency}
         />
         {longNote}
       </div>
@@ -188,12 +217,12 @@ export function QuotePriceBox({
                   : "text-lg font-semibold tabular-nums text-foreground/80"
               }
             >
-              {o.perDay != null ? formatArs(o.perDay) : "—"}
+              {o.perDay != null ? money(o.perDay) : "—"}
               <span className="ml-1 text-xs font-normal text-foreground/50">por día</span>
             </p>
             <p className="text-xs text-foreground/60">
               {label.charAt(0).toUpperCase()}
-              {label.slice(1)} · Total {formatArs(o.total)}
+              {label.slice(1)} · Total {money(o.total)}
             </p>
           </div>
         );
@@ -201,10 +230,10 @@ export function QuotePriceBox({
       <p className="text-xs text-foreground/50">
         {days} día{days === 1 ? "" : "s"}
         {extra && extra.hours > 0
-          ? ` + ${extra.hours} hora${extra.hours === 1 ? "" : "s"} extra (${formatArs(extra.amount)}, a precio de lista)`
+          ? ` + ${extra.hours} hora${extra.hours === 1 ? "" : "s"} extra (${money(extra.amount)}, a precio de lista)`
           : ""}
       </p>
-      {charges > 0 ? <DeliveryNote fee={deliveryFee} extras={extrasTotal} /> : null}
+      {charges > 0 ? <DeliveryNote fee={deliveryFee} extras={extrasTotal} currency={currency} /> : null}
     </div>
   );
 }

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { SelectField, TextField } from "@/components/ui/fields";
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import {
   defaultPlaceId,
   deliveryFeeToQuote,
@@ -21,12 +22,16 @@ export type QuotePlaces = {
   computedFee: number;
   /** Lugar "Otro" sin costo cargado: el traslado se cotiza aparte. */
   toQuote: boolean;
+  /** Moneda del traslado (la del presupuesto, v275). */
+  currency: Currency;
   feeInput: string;
   pickupOptions: { id: number; name: string }[];
   returnOptions: { id: number; name: string }[];
   setPickup: (id: number) => void;
   setReturn: (id: number) => void;
   setFeeInput: (value: string) => void;
+  /** Vuelve al traslado calculado (al cambiar la moneda del presupuesto). */
+  resetFee: () => void;
 };
 
 /**
@@ -34,12 +39,16 @@ export type QuotePlaces = {
  * oficina (decisión del dueño) o en lo ya guardado al editar. El traslado
  * sigue al calculado como la web (`quoteDeliveryFee`) mientras no se escriba
  * a mano; cambiar un lugar vuelve al calculado.
+ *
+ * `money` (v275): moneda del presupuesto y cómo pasar a ella el costo de la
+ * web, que está en pesos (en dólares, con el dólar de precios).
  */
 export function useQuotePlaces(
   catalog: LocationCatalog,
   wpCarId: number | null,
   days: number,
   initial?: { pickupPlaceId: number | null; returnPlaceId: number | null; deliveryFee: number | null },
+  money: { currency: Currency; fromArs: (ars: number) => number } = { currency: "ars", fromArs: (ars) => ars },
 ): QuotePlaces {
   const pickupOptions = placesForCar(catalog, wpCarId, "pickup");
   const returnOptions = placesForCar(catalog, wpCarId, "return");
@@ -55,7 +64,7 @@ export function useQuotePlaces(
     initial?.deliveryFee != null && initial.pickupPlaceId != null ? String(initial.deliveryFee) : null,
   );
 
-  const computedFee = enabled ? quoteDeliveryFee(catalog, pickupPlaceId, returnPlaceId, days) : 0;
+  const computedFee = enabled ? money.fromArs(quoteDeliveryFee(catalog, pickupPlaceId, returnPlaceId, days)) : 0;
   const feeInput = feeOverride ?? (computedFee > 0 ? String(computedFee) : "");
   const parsed = Number(feeInput.replace(",", "."));
   const fee = enabled && Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
@@ -71,6 +80,7 @@ export function useQuotePlaces(
     fee,
     computedFee,
     toQuote,
+    currency: money.currency,
     feeInput,
     pickupOptions,
     returnOptions,
@@ -83,6 +93,7 @@ export function useQuotePlaces(
       setFeeOverride(null);
     },
     setFeeInput: setFeeOverride,
+    resetFee: () => setFeeOverride(null),
   };
 }
 
@@ -129,15 +140,17 @@ export function QuotePlaceFields({ places }: { places: QuotePlaces }) {
                 ? "A cotizar (cargado a mano)"
                 : "A cotizar: escribí el costo si ya lo tenés"
               : edited
-                ? `Calculado como la web: ${places.computedFee > 0 ? formatArs(places.computedFee) : "sin costo"}`
+                ? `Calculado como la web: ${places.computedFee > 0 ? formatMoney(places.computedFee, places.currency) : "sin costo"}`
                 : places.computedFee > 0
-                  ? "Calculado como la web, según el auto y los lugares"
+                  ? places.currency === "usd"
+                    ? "Calculado como la web y pasado a dólares con el dólar de precios"
+                    : "Calculado como la web, según el auto y los lugares"
                   : "Sin costo para estos lugares"
           }
           placeholder={places.toQuote ? "A cotizar" : undefined}
           type="text"
           inputMode="decimal"
-          prefix="$"
+          prefix={places.currency === "usd" ? "US$" : "$"}
           value={places.feeInput}
           onChange={(e) => places.setFeeInput(e.target.value)}
         />

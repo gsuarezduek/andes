@@ -1,6 +1,7 @@
 "use client";
 
-import { formatArs } from "@/lib/contract";
+import { formatArs, formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { joinMethods } from "@/lib/quote-price-options";
 import {
   EXTRA_MAX_QTY,
@@ -19,10 +20,10 @@ import {
  * Calendario (v230): el checklist de extras de la web y el recuadro del total.
  */
 
-function priceLabel(extra: WebExtra): string {
+function priceLabel(extra: WebExtra, currency: Currency): string {
   if (isDayRentOptional(extra.name)) return `1 día de alquiler${extra.hasMany ? " c/u" : ""}`;
   if (extra.cost == null) return "sin precio en la web";
-  return `${formatArs(extra.cost)}${extra.perDay ? " por día" : ""}${extra.hasMany ? " c/u" : ""}`;
+  return `${formatMoney(extra.cost, currency)}${extra.perDay ? " por día" : ""}${extra.hasMany ? " c/u" : ""}`;
 }
 
 /** Cantidad elegida por id de opcional (0 = no elegido). */
@@ -57,6 +58,7 @@ export function ExtrasChecklist({
   dayRent = null,
   name = "extras",
   label = "Extras",
+  currency = "ars",
 }: {
   extras: WebExtra[];
   qty: ExtraQty;
@@ -66,6 +68,8 @@ export function ExtrasChecklist({
   dayRent?: number | null;
   name?: string;
   label?: string;
+  /** Moneda en que vienen los precios de `extras` (presupuesto en dólares, v275). */
+  currency?: Currency;
 }) {
   const setQty = (wpId: number, n: number) =>
     onChange({ ...qty, [wpId]: Math.max(0, Math.min(EXTRA_MAX_QTY, n)) });
@@ -82,8 +86,8 @@ export function ExtrasChecklist({
                   <div className="min-w-0 flex-1">
                     <p className="text-sm">{e.name}</p>
                     <p className="text-xs text-foreground/60">
-                      {priceLabel(e)}
-                      {n > 0 ? ` · ${formatArs(extraLineAmount(e, n, days, dayRent))}` : ""}
+                      {priceLabel(e, currency)}
+                      {n > 0 ? ` · ${formatMoney(extraLineAmount(e, n, days, dayRent), currency)}` : ""}
                     </p>
                   </div>
                   {e.hasMany ? (

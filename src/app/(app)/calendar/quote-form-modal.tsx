@@ -9,7 +9,19 @@ import { ConversationPicker } from "@/components/whatsapp/conversation-picker";
 import type { ConversationPickerOption } from "@/lib/rental-quotes";
 import type { CalendarColumn, CalendarRow } from "@/lib/calendar";
 import { buildQuoteRange, estimateQuoteTotal, quoteDaysBreakdown, quotePricePerDay } from "@/lib/quote-estimate";
-import { formatArs } from "@/lib/contract";
+import { formatArs, formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
+import {
+  adjustmentsIn,
+  defaultQuoteCurrency,
+  estimateQuoteTotalUsd,
+  extrasIn,
+  quotePricingCalendar,
+  usdDaysSummary,
+  webAmountIn,
+  type QuoteUsdPricing,
+} from "@/lib/usd-pricing/quote";
+import { QuoteCurrencyField } from "./quote-currency-field";
 import { createQuote } from "./actions";
 import { sendQuoteWhatsApp, type SendQuoteWhatsAppResult } from "./quote-whatsapp-actions";
 import type { PaymentPriceAdjustment } from "@/lib/quote-price-options";
@@ -81,6 +93,7 @@ export function QuoteFormModal({
   longRentalTiers,
   locationCatalog,
   webExtras,
+  usdPricing,
   initial,
   onBlockInstead,
   onClose,
@@ -100,6 +113,8 @@ export function QuoteFormModal({
   locationCatalog: LocationCatalog;
   /** Opcionales de la web (v230), el mismo checklist que el alta de una reserva. */
   webExtras: WebExtra[];
+  /** Precios en USD y dólar de precios, para presupuestar en dólares (v275). */
+  usdPricing: QuoteUsdPricing;
   initial?: InitialQuote | null;
   /** "Bloquear auto" (v198): cambia a un bloqueo con los mismos días. */
   onBlockInstead?: () => void;
@@ -128,6 +143,17 @@ export function QuoteFormModal({
   const timesInvalid = endAt.getTime() <= startAt.getTime();
   const breakdown = timesInvalid ? { days, extraHours: 0 } : quoteDaysBreakdown(startAt, endAt, extraHourPercent);
 
+  // Moneda (v275): en dólares, el alquiler sale de los precios en USD de
+  // Tarifas, y el traslado y los extras de la web (en pesos) se pasan con el
+  // dólar de precios. Arranca en dólares si el retiro es lejano.
+  const usdCalendar = quotePricingCalendar(usdPricing);
+  const usdPrices = row.wpCarId != null ? usdPricing.pricesByCar[row.wpCarId] : undefined;
+  const suggestedUsd = estimateQuoteTotalUsd(usdPrices, startKey, breakdown, extraHourPercent, usdCalendar);
+  const [currency, setCurrency] = useState<Currency>(() =>
+    defaultQuoteCurrency(startKey, usdPricing, suggestedUsd != null),
+  );
+  const fxRate = usdPricing.rate;
+
   const places = useQuotePlaces(
     locationCatalog,
     row.wpCarId,
@@ -139,11 +165,16 @@ export function QuoteFormModal({
           deliveryFee: null,
         }
       : undefined,
+    { currency, fromArs: (ars) => webAmountIn(ars, currency, fxRate) },
   );
   // Extras de la web (v230): opcionales, se suman como el traslado.
-  const extras = extrasForVehicle(webExtras, row.isTruck);
+  const extras = extrasIn(extrasForVehicle(webExtras, row.isTruck), currency, fxRate);
+  const adjustments = adjustmentsIn(priceAdjustments, currency, fxRate);
   const [extraQty, setExtraQty] = useState<ExtraQty>({});
-  const suggested = estimateQuoteTotal(row.dailyRate, row.todaySeasons, daySeasons, breakdown, extraHourPercent);
+  const suggested =
+    currency === "usd"
+      ? suggestedUsd
+      : estimateQuoteTotal(row.dailyRate, row.todaySeasons, daySeasons, breakdown, extraHourPercent);
   const seasonDaysInRange = rangeDays
     .map((c, i) => ({ key: c.key, seasons: daySeasons[i]! }))
     .filter((d) => d.seasons.length > 0);
@@ -178,7 +209,7 @@ export function QuoteFormModal({
   const discount = parsedDiscount === "invalid" ? null : parsedDiscount;
   const discountPreview =
     Number.isFinite(totalNumber) && totalNumber > 0
-      ? (quotePriceOptions(totalNumber, breakdown.days, [], places.fee + extrasTotal, longRentalTiers, discount)[0]
+      ? (quotePriceOptions(totalNumber, breakdown.days, [], places.fee + extrasTotal, longRentalTiers, discount, currency)[0]
           ?.manualDiscount ?? 0)
       : 0;
   const [conversation, setConversation] = useState<ConversationPickerOption | null>(initial?.conversation ?? null);
@@ -195,6 +226,16 @@ export function QuoteFormModal({
   // pide el submit a mano.
   const sendIntent = useRef(false);
   const router = useRouter();
+
+  // Cambiar la moneda vuelve al sugerido y al traslado calculado en la moneda
+  // nueva; un descuento en monto fijo se borra (estaba en la otra moneda).
+  function changeCurrency(next: Currency) {
+    if (next === currency) return;
+    setCurrency(next);
+    setTotalOverride(null);
+    places.resetFee();
+    if (discountState.mode === "amount") setDiscountState(EMPTY_DISCOUNT);
+  }
 
   function closeAndRefresh() {
     onClose();
@@ -218,7 +259,12 @@ export function QuoteFormModal({
     if (conversation) data.set("conversationId", conversation.id);
     start(async () => {
       try {
-        const { id, whatsapp } = await createQuote(data, send);
+        const res = await createQuote(data, send);
+        if ("error" in res) {
+          setError(res.error);
+          return;
+        }
+        const { id, whatsapp } = res;
         if (whatsapp && !whatsapp.sent) {
           setSavedUnsent({ id, result: whatsapp });
           return;
@@ -306,6 +352,13 @@ export function QuoteFormModal({
           )}
         </div>
 
+        <QuoteCurrencyField
+          currency={currency}
+          onChange={changeCurrency}
+          pricing={usdPricing}
+          startKey={startKey}
+        />
+
         <QuotePlaceFields places={places} />
 
         <ExtrasChecklist
@@ -315,6 +368,7 @@ export function QuoteFormModal({
           days={breakdown.days}
           dayRent={dayRent}
           label="Extras (opcional)"
+          currency={currency}
         />
 
         {/* Ya guardado: el calendario se refresca con este mismo presupuesto
@@ -325,7 +379,7 @@ export function QuoteFormModal({
           </p>
         ) : null}
 
-        {seasonDaysInRange.length > 0 ? (
+        {currency === "ars" && seasonDaysInRange.length > 0 ? (
           <p className="rounded-lg border border-purple-500/30 bg-purple-500/5 p-2.5 text-xs text-purple-700 dark:text-purple-400">
             Incluye temporada con aumento (
             {seasonDaysInRange.map((c) => `${fmtShortDate(c.key)} +${c.seasons[0]!.diffPercent}%`).join(", ")}) —
@@ -340,15 +394,21 @@ export function QuoteFormModal({
               label={`${places.fee > 0 || extrasTotal > 0 || discount ? "Alquiler del auto" : "Total estimado"}${hasPriceAdjustments ? " (precio de lista)" : ""}`}
               type="text"
               inputMode="decimal"
-              prefix="$"
+              prefix={currency === "usd" ? "US$" : "$"}
               value={total}
               onChange={(e) => setTotalOverride(e.target.value)}
             />
           }
           hint={
-            suggested != null
-              ? `Sugerido: ${formatArs(suggested.total)} (tarifa × días${seasonDaysInRange.length > 0 ? ", con temporada" : ""})`
-              : "Sin tarifa cargada para este auto"
+            currency === "usd"
+              ? suggested != null
+                ? `Sugerido: ${formatMoney(suggested.total, "usd")} (${
+                    usdDaysSummary(usdPrices, startKey, breakdown.days, usdCalendar) ?? "precios en USD"
+                  }${suggested.extraAmount > 0 ? " + horas extra" : ""})`
+                : "Sin precio en USD para este auto en estas fechas (Vehículos → Tarifas → Precios en USD)"
+              : suggested != null
+                ? `Sugerido: ${formatArs(suggested.total)} (tarifa × días${seasonDaysInRange.length > 0 ? ", con temporada" : ""})`
+                : "Sin tarifa cargada para este auto"
           }
           rent={totalNumber}
           days={breakdown.days}
@@ -356,11 +416,13 @@ export function QuoteFormModal({
           extrasTotal={extrasTotal}
           longRentalTiers={longRentalTiers}
           discount={discount}
+          currency={currency}
         />
         <DiscountField
           value={discountState}
           onChange={setDiscountState}
           amount={discountPreview}
+          currency={currency}
           error={parsedDiscount === "invalid" ? "Un número (el % entre 0 y 100)." : undefined}
           hint="Opcional. Sobre todo lo que paga (alquiler, traslado y extras)."
         />
@@ -368,12 +430,13 @@ export function QuoteFormModal({
           <QuotePriceBox
             total={totalNumber}
             days={breakdown.days}
-            adjustments={priceAdjustments}
+            adjustments={adjustments}
             longRentalTiers={longRentalTiers}
             extra={suggested && suggested.extraAmount > 0 ? { hours: breakdown.extraHours, amount: suggested.extraAmount } : null}
             deliveryFee={places.fee}
             extrasTotal={extrasTotal}
             discount={discount}
+            currency={currency}
           />
         ) : null}
         <TextField id="clientName" label="Cliente" hint="Opcional" type="text" defaultValue={initial?.clientName ?? undefined} />

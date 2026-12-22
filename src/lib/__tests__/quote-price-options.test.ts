@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatArs } from "@/lib/contract";
+import { formatArs, formatMoney } from "@/lib/contract";
 import {
   formatDeliveryLines,
   formatPriceOptionsBlock,
@@ -180,5 +180,31 @@ describe("quotePriceOptions con descuento acordado (v249)", () => {
     expect(formatPriceOptionsBlock(quotePriceOptions(100_000, 2, [], 0, [], fixed), fixed)).toContain(
       `🏷️ Descuento de ${formatArs(20_000)} (ya aplicado)`,
     );
+  });
+});
+
+describe("presupuesto en dólares (v275)", () => {
+  const usd = (n: number) => formatMoney(n, "usd");
+
+  it("los montos del mensaje van en dólares", () => {
+    const options = quotePriceOptions(240, 4, [transfer], 16, [], null, "usd");
+    expect(options).toMatchObject([
+      { kind: "discount", total: 243 }, // (240 + 16) − 5 % = 243,2
+      { kind: "list", total: 256, perDay: 60 },
+    ]);
+    const block = formatPriceOptionsBlock(options, null, "usd");
+    expect(block).toContain(`${usd(60)} por día · Total ${usd(256)}`);
+    expect(block).not.toContain("$ 256");
+    expect(formatPriceOptionsInline(options, "total", "usd")).toContain(usd(243));
+    expect(formatDeliveryLines("Aeropuerto", "Aeropuerto", 16, "usd")).toContain(
+      `🚗 Traslado: ${usd(16)} (incluido en el total)`,
+    );
+  });
+
+  it("un descuento en monto y un ajuste fijo, en dólares", () => {
+    const fixed = { mode: "amount" as const, value: 20 };
+    const options = quotePriceOptions(200, 2, [{ name: "Efectivo", value: -2, unit: "fixed" }], 0, [], fixed, "usd");
+    expect(options[0]).toMatchObject({ adjustmentLabel: `−${usd(2)}`, total: 178 });
+    expect(formatPriceOptionsBlock(options, fixed, "usd")).toContain(`🏷️ Descuento de ${usd(20)} (ya aplicado)`);
   });
 });

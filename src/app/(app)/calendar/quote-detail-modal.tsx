@@ -9,7 +9,9 @@ import { TextField, TextareaField } from "@/components/ui/fields";
 import { ConversationPicker } from "@/components/whatsapp/conversation-picker";
 import type { ConversationPickerOption } from "@/lib/rental-quotes";
 import type { CalendarQuoteBar } from "@/lib/calendar";
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import { adjustmentsIn, extrasIn, webAmountIn, type QuoteUsdPricing } from "@/lib/usd-pricing/quote";
+import { QuoteCurrencyField } from "./quote-currency-field";
 import { buildQuoteRange, quoteBillableDays, quotePricePerDay, splitQuoteRange } from "@/lib/quote-estimate";
 import { updateQuote, deleteQuote } from "./actions";
 import { sendQuoteWhatsApp } from "./quote-whatsapp-actions";
@@ -90,6 +92,7 @@ export function QuoteDetailModal({
   wpCarId,
   isTruck,
   webExtras,
+  usdPricing,
   onClose,
 }: {
   quote: CalendarQuoteBar;
@@ -107,6 +110,8 @@ export function QuoteDetailModal({
   isTruck: boolean;
   /** Opcionales de la web (v230). */
   webExtras: WebExtra[];
+  /** Dólar de precios: en un presupuesto en dólares, traslado y extras de la web se pasan con él (v275). */
+  usdPricing: QuoteUsdPricing;
   onClose: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -141,13 +146,20 @@ export function QuoteDetailModal({
   const savedDays = quoteBillableDays(quote.startAt, quote.endAt);
   const savedPerDay = quotePricePerDay(quote.estimatedTotal, savedDays);
   const savedFee = quote.deliveryFee ?? 0;
-  const places = useQuotePlaces(locationCatalog, wpCarId, Math.max(1, liveDays), quote);
+  // Moneda (v275): la del presupuesto guardado, no cambia al editar.
+  const currency = quote.currency;
+  const formatArs = (n: number | null | undefined) => formatMoney(n, currency);
+  const adjustments = adjustmentsIn(priceAdjustments, currency, usdPricing.rate);
+  const places = useQuotePlaces(locationCatalog, wpCarId, Math.max(1, liveDays), quote, {
+    currency,
+    fromArs: (ars) => webAmountIn(ars, currency, usdPricing.rate),
+  });
   // Un presupuesto anterior a los lugares no muestra "Oficina" hasta que se
   // edite: no se sabe dónde era.
   const showPlaces = editing || quote.pickupPlaceId != null;
   const liveFee = showPlaces ? places.fee : 0;
   // Extras (v230): guardados con su importe; al editar se recalculan con los días.
-  const extras = extrasForVehicle(webExtras, isTruck);
+  const extras = extrasIn(extrasForVehicle(webExtras, isTruck), currency, usdPricing.rate);
   const [extraQty, setExtraQty] = useState<ExtraQty>(() => qtyFromChoices(quoteExtraChoices(quote.extras)));
   const savedExtras = quoteExtrasTotal(quote.extras);
   const liveTotal = Number(totalValue.replace(",", "."));
@@ -164,7 +176,7 @@ export function QuoteDetailModal({
   const liveRent = Number(totalValue.replace(",", "."));
   const discountPreview =
     Number.isFinite(liveRent) && liveRent > 0
-      ? (quotePriceOptions(liveRent, Math.max(1, liveDays), [], liveFee + liveExtras, longRentalTiers, liveDiscount)[0]
+      ? (quotePriceOptions(liveRent, Math.max(1, liveDays), [], liveFee + liveExtras, longRentalTiers, liveDiscount, currency)[0]
           ?.manualDiscount ?? 0)
       : 0;
 
@@ -180,7 +192,11 @@ export function QuoteDetailModal({
     if (conversation) data.set("conversationId", conversation.id);
     startTransition(async () => {
       try {
-        await updateQuote(quote.quoteId, data);
+        const res = await updateQuote(quote.quoteId, data);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
         onClose();
         router.refresh();
       } catch {
@@ -212,6 +228,7 @@ export function QuoteDetailModal({
           {quote.estimatedTotal != null ? (
             <p>
               Total estimado{priceAdjustments.length > 0 || longRentalTiers.length > 0 ? " (precio de lista)" : ""}: {formatArs(quote.estimatedTotal)}
+              {currency === "usd" ? " · en dólares" : ""}
             </p>
           ) : null}
           {quote.pickupPlaceName || quote.returnPlaceName ? (
@@ -231,11 +248,12 @@ export function QuoteDetailModal({
             <QuotePriceBox
               total={quote.estimatedTotal}
               days={savedDays}
-              adjustments={priceAdjustments}
+              adjustments={adjustments}
               longRentalTiers={longRentalTiers}
               deliveryFee={savedFee}
               extrasTotal={savedExtras}
               discount={quote.discount}
+              currency={currency}
             />
           ) : null}
           {saved.pickupTime || saved.returnTime ? (
@@ -322,6 +340,9 @@ export function QuoteDetailModal({
               </p>
             ) : null}
           </details>
+          {currency === "usd" ? (
+            <QuoteCurrencyField currency={currency} pricing={usdPricing} startKey={startValue || saved.startDayKey} />
+          ) : null}
           {showPlaces ? <QuotePlaceFields places={places} /> : null}
           {editing ? (
             <ExtrasChecklist
@@ -331,6 +352,7 @@ export function QuoteDetailModal({
               days={Math.max(1, liveDays)}
               dayRent={dayRent}
               label="Extras (opcional)"
+              currency={currency}
             />
           ) : quote.extras.length > 0 ? (
             <p className="text-sm text-foreground/70">
@@ -344,7 +366,7 @@ export function QuoteDetailModal({
                 label={`${liveFee > 0 || liveExtras > 0 || liveDiscount ? "Alquiler del auto" : "Total estimado"}${priceAdjustments.length > 0 || longRentalTiers.length > 0 ? " (precio de lista)" : ""}`}
                 type="text"
                 inputMode="decimal"
-                prefix="$"
+                prefix={currency === "usd" ? "US$" : "$"}
                 value={totalValue}
                 onChange={(e) => setTotalValue(e.target.value)}
               />
@@ -355,12 +377,14 @@ export function QuoteDetailModal({
             extrasTotal={liveExtras}
             longRentalTiers={longRentalTiers}
             discount={liveDiscount}
+            currency={currency}
           />
           {editing || quote.discount ? (
             <DiscountField
               value={discountState}
               onChange={setDiscountState}
               amount={discountPreview}
+              currency={currency}
               error={parsedDiscount === "invalid" ? "Un número (el % entre 0 y 100)." : undefined}
               hint={editing ? "Opcional. Sobre todo lo que paga (alquiler, traslado y extras)." : undefined}
             />
@@ -369,11 +393,12 @@ export function QuoteDetailModal({
             <QuotePriceBox
               total={Number(totalValue.replace(",", "."))}
               days={liveDays}
-              adjustments={priceAdjustments}
+              adjustments={adjustments}
               longRentalTiers={longRentalTiers}
               deliveryFee={liveFee}
               extrasTotal={liveExtras}
               discount={liveDiscount}
+              currency={currency}
             />
           ) : null}
           <TextField id="clientName" label="Cliente" hint="Opcional" type="text" defaultValue={quote.clientName ?? ""} />

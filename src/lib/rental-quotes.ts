@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma, type UserRole } from "@prisma/client";
 import type { QuoteExtra } from "@/lib/quote-extras";
+import type { Currency } from "@/lib/currency";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 
@@ -21,6 +22,9 @@ export type QuoteInput = {
   /** Descuento acordado (v249): un % o un monto fijo, nunca los dos. */
   discountPercent?: number | null;
   discountAmount?: number | null;
+  /** Moneda (v275) y, en dólares, el dólar de precios con que se pasaron traslado y extras. */
+  currency?: Currency;
+  fxRate?: number | null;
   conversationId: string | null;
 };
 

@@ -21,6 +21,7 @@ import {
 import { isSessionWindowOpen } from "@/lib/whatsapp/conversations";
 import { quoteDiscountInput } from "@/lib/agreed-discount";
 import { sendTextMessage } from "@/lib/whatsapp/send";
+import { adjustmentsIn, USD_QUOTE_NOTE } from "@/lib/usd-pricing/quote";
 
 /** `kind` distingue "avisá al cliente a mano" (sin vincular / ventana cerrada,
  *  aviso ámbar en la UI) de una falla real de envío (rojo). */
@@ -61,11 +62,16 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
     return { error: WINDOW_CLOSED_MESSAGE, kind: "window_closed" };
   }
 
-  const [conditions, settings, priceAdjustments] = await Promise.all([
+  const [conditions, settings, webAdjustments] = await Promise.all([
     prisma.conditionSettings.findUnique({ where: { id: 1 } }),
     prisma.whatsAppSettings.findUnique({ where: { id: 1 } }),
     getPaymentPriceAdjustments(),
   ]);
+  // Presupuesto en dólares (v275): todos sus montos ya están en dólares; un
+  // ajuste de monto fijo del medio de pago (en pesos) se pasa con el dólar
+  // guardado en el presupuesto.
+  const currency = quote.currency;
+  const priceAdjustments = adjustmentsIn(webAdjustments, currency, quote.fxRate != null ? Number(quote.fxRate) : null);
 
   const days = quoteBillableDays(quote.startAt, quote.endAt);
   const total = quote.estimatedTotal != null ? Number(quote.estimatedTotal) : null;
@@ -83,10 +89,10 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
   // Descuento acordado (v249): ya va dentro de cada opción, con su línea.
   const discount = quoteDiscountInput(quote.discountPercent, quote.discountAmount);
   const priceOptions =
-    total != null ? quotePriceOptions(total, days, priceAdjustments, charges, longRentalTiers, discount) : [];
-  const extrasLine = formatExtrasLine(extras);
+    total != null ? quotePriceOptions(total, days, priceAdjustments, charges, longRentalTiers, discount, currency) : [];
+  const extrasLine = formatExtrasLine(extras, currency);
   const deliveryLines = [
-    ...formatDeliveryLines(quote.pickupPlaceName, quote.returnPlaceName, deliveryFee),
+    ...formatDeliveryLines(quote.pickupPlaceName, quote.returnPlaceName, deliveryFee, currency),
     ...(extrasLine ? [extrasLine] : []),
   ];
   const conditionLines = buildConditionLines(
@@ -103,11 +109,12 @@ export async function sendQuoteWhatsApp(quoteId: string): Promise<SendQuoteWhats
   const message = renderQuoteMessage(settings?.budgetMessageTemplate ?? null, {
     auto: vehicleBrandModel(quote.vehicle),
     dias: String(days),
-    precioDia: (perDay != null ? formatPriceOptionsInline(priceOptions, "perDay") : null) ?? "a confirmar",
-    total: formatPriceOptionsInline(priceOptions, "total") ?? "a confirmar",
+    precioDia: (perDay != null ? formatPriceOptionsInline(priceOptions, "perDay", currency) : null) ?? "a confirmar",
+    total: formatPriceOptionsInline(priceOptions, "total", currency) ?? "a confirmar",
     precios: [
       ...deliveryLines,
-      priceOptions.length > 0 ? formatPriceOptionsBlock(priceOptions, discount) : "💵 Total: a confirmar",
+      priceOptions.length > 0 ? formatPriceOptionsBlock(priceOptions, discount, currency) : "💵 Total: a confirmar",
+      ...(currency === "usd" ? [USD_QUOTE_NOTE] : []),
     ].join("\n"),
     condiciones: conditionLines.length > 0 ? `Condiciones:\n${conditionLines.join("\n")}` : "",
     cliente: quote.clientName ? ` ${quote.clientName}` : "",

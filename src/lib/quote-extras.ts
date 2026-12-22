@@ -6,7 +6,8 @@
  * de alquiler largo) y pasan a la reserva con «Pasar a reserva».
  * Pura y sin `server-only`.
  */
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { EXTRA_MAX_QTY, dayRentFor, extraLineAmount, type ExtraChoice, type WebExtra } from "@/lib/rental-price";
 import { longRentalTierFor, type LongRentalTier } from "@/lib/long-rental-discount";
 
@@ -73,8 +74,8 @@ export function quoteExtrasLabel(extras: QuoteExtra[]): string {
 }
 
 /** Línea del mensaje de WhatsApp (va con el traslado, arriba de los precios). */
-export function formatExtrasLine(extras: QuoteExtra[]): string | null {
+export function formatExtrasLine(extras: QuoteExtra[], currency: Currency = "ars"): string | null {
   if (extras.length === 0) return null;
-  const parts = extras.map((e) => `${e.qty > 1 ? `${e.name} ×${e.qty}` : e.name} (${formatArs(e.amount)})`);
+  const parts = extras.map((e) => `${e.qty > 1 ? `${e.name} ×${e.qty}` : e.name} (${formatMoney(e.amount, currency)})`);
   return `➕ Extras: ${parts.join(", ")} (incluidos en el total)`;
 }

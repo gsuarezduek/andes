@@ -8,6 +8,7 @@ import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
 import { getLongRentalTiers } from "@/lib/long-rental-settings";
 import { getLocationCatalog } from "@/lib/location-catalog";
 import { getWebExtras } from "@/lib/rental-price-catalog";
+import { getQuoteUsdPricing } from "@/lib/usd-pricing/quote-server";
 import Link from "next/link";
 import { getChatPrefill } from "@/lib/whatsapp/chat-prefill";
 import { inquiryNote } from "@/lib/whatsapp/classification-parse";
@@ -29,7 +30,7 @@ export default async function CalendarPage({
   // retiro/devolución en cada barra — ver `calendar-row.tsx`): se sacaron
   // los presets de "22 días"/"Mes" a pedido del dueño, para no duplicar la
   // misma información en distintas densidades de columna.
-  const [data, conversationOptions, conditions, priceAdjustments, locationCatalog, prefill, longRentalTiers, webExtras] = await Promise.all([
+  const [data, conversationOptions, conditions, priceAdjustments, locationCatalog, prefill, longRentalTiers, webExtras, usdPricing] = await Promise.all([
     getCalendarData({ from, days: WIDE_DAYS, month }),
     listConversationPickerOptions(),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true } }),
@@ -38,6 +39,7 @@ export default async function CalendarPage({
     quote ? getChatPrefill(chat) : null,
     getLongRentalTiers(),
     getWebExtras(),
+    getQuoteUsdPricing(),
   ]);
   // "Cotizar" desde un chat: abre el presupuesto ya armado (auto, fechas, horarios, lugares y cliente).
   const initialQuote: InitialQuote | null =
@@ -113,6 +115,7 @@ export default async function CalendarPage({
         longRentalTiers={longRentalTiers}
         locationCatalog={locationCatalog}
         webExtras={webExtras}
+        usdPricing={usdPricing}
         userId={user.id}
         isAdmin={hasAdminAccess(user.role)}
         initialQuote={initialQuote}

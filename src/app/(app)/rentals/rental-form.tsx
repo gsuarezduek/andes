@@ -43,6 +43,8 @@ export type RentalFormInitial = {
   /** El cliente no dijo alguna de las horas: la precargada hay que confirmarla. */
   timesAssumed: boolean;
   price?: { rent: number | null; deliveryFee: number | null; extras: ExtraChoice[]; discount?: DiscountInput | null };
+  /** Aviso extra arriba del formulario (presupuesto en dólares pasado a pesos, v275). */
+  extraNote?: string;
 };
 
 const SOURCE_NOTE: Record<RentalFormInitial["source"], string> = {
@@ -134,6 +136,11 @@ export function RentalForm({
             {SOURCE_NOTE[initial.source]}
             {initial.source !== "chat" && initial.conversationId ? " Queda vinculada al chat de WhatsApp." : ""}
           </p>
+          {initial.extraNote ? (
+            <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
+              {initial.extraNote}
+            </p>
+          ) : null}
         </>
       ) : null}
       <TextField

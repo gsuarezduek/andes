@@ -142,3 +142,18 @@ Migración `add_wp_places_and_quote_delivery_fee`. tsc/lint/1259 tests en verde.
 - El encabezado del alta (`quote-form-modal.tsx`) muestra ahora los días facturados con los horarios elegidos («23/12 al 28/12 · 5 días», o «5 días + 2 horas extra») y se actualiza al cambiar la hora. Se sacó la aclaración «(ocupa N días del calendario)» (decisión del dueño: mostrar solo los facturados). El detalle de un presupuesto guardado ya usaba los facturados. La regla de cobro no cambió (`quoteDaysBreakdown`: desde 5 horas de resto, con el 20 %, se cobra el día entero).
 - Sin migración. tsc y lint en verde. Probado con Playwright a 375 px contra la base local: 9→9 da «5 días», 9→11 «5 días + 2 horas extra», 9→15 «6 días».
 - **Desplegado en Railway el 22/12/2026** (deploy de `7d3ad96`, sin migración).
+
+## v275 — Presupuesto en dólares
+
+- **Pedido del dueño:** mandar desde Andes una propuesta en USD para una reserva lejana, como ya avisa la web. **Decisiones** (las recomendadas, aceptadas tal cual):
+  - el empleado elige siempre la moneda, y el presupuesto abre en dólares cuando el retiro es en más días que los del aviso de la web (`webNoticeDays`, 30);
+  - el traslado y los extras se pasan a USD y van dentro del total;
+  - «Pasar a reserva» lo vuelve a pesos con el dólar de precios de ese día y deja lo acordado en USD en la nota del equipo. Cobrar el saldo en dólares sigue siendo el paso 4, sin hacer.
+- **Cómo funciona:** selector «Moneda» (`QuoteCurrencyField`) arriba del traslado. En dólares, el sugerido es la suma día por día del precio en USD de la categoría de cada día, con la misma regla de día + hora extra que en pesos (`estimateQuoteTotalUsd`, `src/lib/usd-pricing/quote.ts`). El traslado, los extras y un ajuste fijo del medio de pago se pasan con el dólar de precios (`webAmountIn`/`extrasIn`/`adjustmentsIn`). Alquiler largo, descuento acordado y descuento por medio de pago, igual que en pesos. Cambiar la moneda vuelve al sugerido y borra un descuento en monto. Al editar un presupuesto guardado, la moneda no cambia.
+- **En pantalla y en el mensaje:** el detalle, el tooltip y el mensaje de WhatsApp muestran «US$». El bloque `{precios}` suma «💱 El precio está fijado en dólares…». Una plantilla propia sin `{precios}` no lleva esa línea, pero sus montos igual salen en US$.
+- **Datos:** migración `rental_quote_currency` (`rental_quotes.currency`, enum `Currency`, default `ars`, y `fx_rate`, el dólar de precios al guardar). Los links del bot y los presupuestos viejos quedan en pesos. Los datos llegan al Calendario con `getQuoteUsdPricing` (`quote-server.ts`).
+- **Verificado:**
+  - tsc, lint, build y 2076 tests (+13);
+  - con Playwright a 375 px contra la base local, con precios en USD de prueba (borrados al terminar): un presupuesto del 06/02/2027 abre en dólares con US$ 210 (3 días alta especial); al guardar quedan `usd` y dólar 1.705; el tooltip y el detalle salen en US$ y se edita sin perder la moneda; «Pasar a reserva» llega con $ 358.000 y la nota en USD; uno del 10/01 abre en pesos y pasa a dólares (US$ 100);
+  - sin desborde ni errores en la consola.
+- **Sin probar:** el envío real por WhatsApp (sin Chakra en local; los formatos en USD tienen tests) y el traslado (la base local no tiene el catálogo de lugares).

@@ -10,7 +10,8 @@
  * Pura y sin `server-only` a propósito: la usan el presupuestador del
  * Calendario (Client Component), el mensaje de WhatsApp y el bot.
  */
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { quotePricePerDay } from "@/lib/quote-estimate";
 import { deliveryFeeToQuote } from "@/lib/location-fees";
 import { longRentalLabel, longRentalTierFor, type LongRentalTier } from "@/lib/long-rental-discount";
@@ -45,10 +46,10 @@ function applyAdjustment(total: number, a: { value: number; unit: "percent" | "f
   return Math.max(0, Math.round(adjusted));
 }
 
-function adjustmentLabel(a: { value: number; unit: "percent" | "fixed" }): string {
+function adjustmentLabel(a: { value: number; unit: "percent" | "fixed" }, currency: Currency): string {
   const sign = a.value < 0 ? "−" : "+";
   const abs = Math.abs(a.value);
-  return a.unit === "percent" ? `${sign}${abs.toLocaleString("es-AR")} %` : `${sign}${formatArs(abs)}`;
+  return a.unit === "percent" ? `${sign}${abs.toLocaleString("es-AR")} %` : `${sign}${formatMoney(abs, currency)}`;
 }
 
 /**
@@ -60,6 +61,9 @@ function adjustmentLabel(a: { value: number; unit: "percent" | "fixed" }): strin
  * también recibe el descuento o recargo del medio de pago, como en la web
  * (VikRentCar ajusta el total de la orden, traslado incluido; decisión del
  * dueño). El precio por día es solo el del auto: el traslado no se prorratea.
+ *
+ * Los montos van en la moneda del presupuesto (`currency`, v275): un ajuste
+ * de monto fijo tiene que venir ya en esa moneda (`adjustmentsIn`).
  */
 export function quotePriceOptions(
   total: number,
@@ -68,6 +72,7 @@ export function quotePriceOptions(
   deliveryFee = 0,
   longRentalTiers: LongRentalTier[] = [],
   discount: DiscountInput | null = null,
+  currency: Currency = "ars",
 ): QuotePriceOption[] {
   // Alquiler largo: solo sobre el alquiler (no el traslado). Un ajuste
   // porcentual del medio de pago va después, sobre el alquiler ya rebajado,
@@ -102,7 +107,7 @@ export function quotePriceOptions(
     return {
       kind: g.value < 0 ? "discount" : "charge",
       methods: g.methods,
-      adjustmentLabel: adjustmentLabel(g),
+      adjustmentLabel: adjustmentLabel(g, currency),
       total: Math.max(0, Math.round(rental + feeAdjusted)),
       perDay: quotePricePerDay(Math.round(rental), days),
       longRental,
@@ -142,28 +147,38 @@ export function priceOptionLabel(option: QuotePriceOption): string {
  * `{precioDia}` de una plantilla de WhatsApp que no use `{precios}`:
  * "$ 202.350 con Transferencia o Cripto (−5 %) · $ 213.000 con otros medios de pago".
  */
-export function formatPriceOptionsInline(options: QuotePriceOption[], field: "total" | "perDay"): string | null {
+export function formatPriceOptionsInline(
+  options: QuotePriceOption[],
+  field: "total" | "perDay",
+  currency: Currency = "ars",
+): string | null {
   const parts = options.flatMap((o) => {
     const amount = field === "total" ? o.total : o.perDay;
     if (amount == null) return [];
-    return [options.length > 1 ? `${formatArs(amount)} ${priceOptionLabel(o)}` : formatArs(amount)];
+    const money = formatMoney(amount, currency);
+    return [options.length > 1 ? `${money} ${priceOptionLabel(o)}` : money];
   });
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** Bloque de precios del mensaje de WhatsApp (placeholder `{precios}`). */
-export function formatPriceOptionsBlock(options: QuotePriceOption[], discount: DiscountInput | null = null): string {
+export function formatPriceOptionsBlock(
+  options: QuotePriceOption[],
+  discount: DiscountInput | null = null,
+  currency: Currency = "ars",
+): string {
+  const money = (n: number) => formatMoney(n, currency);
   const longRental = options[0]?.longRental;
   const longLine = [
     longRental ? `🏷️ ${longRentalLabel(longRental)} (ya aplicado)` : null,
-    manualDiscountLine(options, discount),
+    manualDiscountLine(options, discount, currency),
   ]
     .filter(Boolean)
     .join("\n") || null;
   if (options.length <= 1) {
     const o = options[0];
     if (!o) return "";
-    return [longLine, o.perDay != null ? `💰 Precio por día: ${formatArs(o.perDay)}` : null, `💵 Total: ${formatArs(o.total)}`]
+    return [longLine, o.perDay != null ? `💰 Precio por día: ${money(o.perDay)}` : null, `💵 Total: ${money(o.total)}`]
       .filter(Boolean)
       .join("\n");
   }
@@ -171,8 +186,8 @@ export function formatPriceOptionsBlock(options: QuotePriceOption[], discount: D
     .map((o) => {
       const who = priceOptionLabel(o);
       const head = `${o.kind === "discount" ? "💰" : "💳"} ${who.charAt(0).toUpperCase()}${who.slice(1)}`;
-      const perDay = o.perDay != null ? `${formatArs(o.perDay)} por día · ` : "";
-      return `${head}: ${perDay}Total ${formatArs(o.total)}`;
+      const perDay = o.perDay != null ? `${money(o.perDay)} por día · ` : "";
+      return `${head}: ${perDay}Total ${money(o.total)}`;
     });
   return [longLine, ...lines].filter(Boolean).join("\n");
 }
@@ -183,23 +198,32 @@ export function formatPriceOptionsBlock(options: QuotePriceOption[], discount: D
  * por qué el total es más alto): "📍 Retiro y devolución: Aeropuerto…" y
  * "🚗 Traslado: $ 25.000 (incluido en el total)". Vacío sin lugar cargado.
  */
-export function formatDeliveryLines(pickup: string | null, dropoff: string | null, fee: number): string[] {
+export function formatDeliveryLines(
+  pickup: string | null,
+  dropoff: string | null,
+  fee: number,
+  currency: Currency = "ars",
+): string[] {
   const lines: string[] = [];
   if (pickup && dropoff) {
     lines.push(pickup === dropoff ? `📍 Retiro y devolución: ${pickup}` : `📍 Retiro: ${pickup} · Devolución: ${dropoff}`);
   } else if (pickup || dropoff) {
     lines.push(pickup ? `📍 Retiro: ${pickup}` : `📍 Devolución: ${dropoff}`);
   }
-  if (fee > 0) lines.push(`🚗 Traslado: ${formatArs(fee)} (incluido en el total)`);
+  if (fee > 0) lines.push(`🚗 Traslado: ${formatMoney(fee, currency)} (incluido en el total)`);
   else if (deliveryFeeToQuote(pickup, dropoff, fee)) lines.push("🚗 Traslado: a cotizar (no incluido en el total)");
   return lines;
 }
 
 /** «🏷️ Descuento −10 % (ya aplicado)» / «🏷️ Descuento de $ 20.000 (ya aplicado)» para el mensaje. null sin descuento. */
-export function manualDiscountLine(options: QuotePriceOption[], discount: DiscountInput | null): string | null {
+export function manualDiscountLine(
+  options: QuotePriceOption[],
+  discount: DiscountInput | null,
+  currency: Currency = "ars",
+): string | null {
   const amount = options[0]?.manualDiscount ?? 0;
   if (!discount || amount <= 0) return null;
   return discount.mode === "percent"
     ? `🏷️ Descuento ${discountValueLabel(discount)} (ya aplicado)`
-    : `🏷️ Descuento de ${formatArs(amount)} (ya aplicado)`;
+    : `🏷️ Descuento de ${formatMoney(amount, currency)} (ya aplicado)`;
 }
