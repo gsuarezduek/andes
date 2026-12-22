@@ -59,6 +59,8 @@ import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
 import { getConversationForRental, isSessionWindowOpen } from "@/lib/whatsapp/conversations";
 import { getQuickReplySetup, NO_QUICK_REPLIES } from "@/lib/whatsapp/quick-replies";
 import { ConversationThread } from "@/components/whatsapp/conversation-thread";
+import { SendUsdInfoButton } from "@/components/whatsapp/send-usd-info-button";
+import { suggestedConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { getBuildId } from "@/lib/build-id";
 import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
@@ -603,6 +605,14 @@ export default async function RentalDetailPage({
                   Abrir en WhatsApp →
                 </Link>
               </div>
+              {rental.status !== "cancelled" && rental.status !== "out_of_service" ? (
+                <SendUsdInfoButton
+                  conversationId={conversation.id}
+                  rentalId={rental.id}
+                  suggestedLocale={suggestedConfirmationLocale(rental.language, conversation.phoneE164)}
+                  windowOpen={conversationWindowOpen}
+                />
+              ) : null}
               <ConversationThread
                 conversationId={conversation.id}
                 messages={conversation.messages}

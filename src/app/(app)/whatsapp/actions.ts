@@ -21,6 +21,9 @@ import { getChatRentals } from "@/lib/whatsapp/chat-rentals";
 import { searchInbox, type InboxSearchResult } from "@/lib/whatsapp/inbox-search";
 import { INBOX_SEARCH_PAGE } from "@/lib/whatsapp/inbox-search-query";
 import { renderBookingConfirmation } from "@/lib/booking-confirmation/server";
+import { CONFIRMATION_RENTAL_SELECT } from "@/lib/booking-confirmation/data";
+import { buildUsdRentalMessage } from "@/lib/booking-confirmation/usd-message";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 import { CONFIRMATION_LINK_DAYS, getConfirmationDictionary, isConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
 import {
   setConversationRental,
@@ -424,5 +427,64 @@ export async function sendBookingConfirmation(
   }
   revalidatePath(`/whatsapp/${conversationId}`);
   revalidatePath("/whatsapp");
+  return {};
+}
+
+/** La reserva es de este chat (mismo criterio que el comprobante) y no está cancelada. */
+async function chatRentalError(conversationId: string, rentalId: string): Promise<string | null> {
+  const conversation = await prisma.whatsAppConversation.findUnique({
+    where: { id: conversationId },
+    select: { rentalId: true, phoneE164: true },
+  });
+  if (!conversation) return "No se encontró la conversación.";
+  const rental = (await getChatRentals(conversation)).find((r) => r.id === rentalId);
+  if (!rental) return "Esa reserva no es de este cliente.";
+  if (rental.status === "cancelled") return "La reserva está cancelada.";
+  return null;
+}
+
+/**
+ * «Enviar en dólares» (v276): arma el texto con los datos de la reserva y su
+ * precio pasado a dólares con el dólar de precios de hoy, para revisarlo antes
+ * de mandarlo. No toca la reserva.
+ */
+export async function previewRentalUsdMessage(
+  conversationId: string,
+  rentalId: string,
+  lang: string,
+): Promise<{ text?: string; error?: string }> {
+  await requireUser();
+  if (!isConfirmationLocale(lang)) return { error: "Idioma inválido." };
+  const invalid = await chatRentalError(conversationId, rentalId);
+  if (invalid) return { error: invalid };
+  const [rental, fx] = await Promise.all([
+    prisma.rental.findUnique({ where: { id: rentalId }, select: CONFIRMATION_RENTAL_SELECT }),
+    getPricingFx(),
+  ]);
+  if (!rental || rental.status === "out_of_service") return { error: "No se encontró la reserva." };
+  const res = buildUsdRentalMessage(rental, lang, fx.rate);
+  return "error" in res ? { error: res.error } : { text: res.text };
+}
+
+/** Manda el texto (revisado, y quizás corregido, por el empleado) de «Enviar en dólares». */
+export async function sendRentalUsdMessage(
+  conversationId: string,
+  rentalId: string,
+  text: string,
+): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const body = text.trim();
+  if (!body) return { error: "El mensaje está vacío." };
+  if (body.length > 4000) return { error: "El mensaje es demasiado largo." };
+  const invalid = await chatRentalError(conversationId, rentalId);
+  if (invalid) return { error: invalid };
+  try {
+    await sendTextMessage(conversationId, body, user.id, displayName(user));
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "No se pudo enviar el mensaje." };
+  }
+  revalidatePath(`/whatsapp/${conversationId}`);
+  revalidatePath("/whatsapp");
+  revalidatePath(`/rentals/${rentalId}`);
   return {};
 }

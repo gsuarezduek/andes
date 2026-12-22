@@ -9,6 +9,7 @@ import { vehicleDisplayName } from "@/lib/vehicle-ui";
 import type { ChatRental } from "@/lib/whatsapp/chat-rentals";
 import type { TodayEvent } from "@/lib/whatsapp/triage";
 import { SendConfirmationButton } from "@/components/whatsapp/send-confirmation-button";
+import { SendUsdInfoButton } from "@/components/whatsapp/send-usd-info-button";
 import { confirmationNumber } from "@/lib/booking-confirmation/data";
 import { suggestedConfirmationLocale } from "@/lib/booking-confirmation/dictionary";
 import { webOrderNumber } from "@/lib/vikrentcar";
@@ -114,13 +115,24 @@ export function ChatRentalCard({
         )}
       </div>
       {r.status !== "cancelled" ? (
-        <SendConfirmationButton
-          conversationId={conversationId}
-          rentalId={r.id}
-          number={confirmationNumber(r)}
-          suggestedLocale={suggestedConfirmationLocale(r.language, phoneE164)}
-          windowOpen={windowOpen}
-        />
+        <>
+          <SendConfirmationButton
+            conversationId={conversationId}
+            rentalId={r.id}
+            number={confirmationNumber(r)}
+            suggestedLocale={suggestedConfirmationLocale(r.language, phoneE164)}
+            windowOpen={windowOpen}
+          />
+          {/* v276: con la ventana cerrada ya lo avisa el comprobante: no repetir el aviso. */}
+          {windowOpen ? (
+            <SendUsdInfoButton
+              conversationId={conversationId}
+              rentalId={r.id}
+              suggestedLocale={suggestedConfirmationLocale(r.language, phoneE164)}
+              windowOpen={windowOpen}
+            />
+          ) : null}
+        </>
       ) : null}
       <div className="flex items-center justify-between gap-3">
         <Link href={`/rentals/${r.id}`} className="font-medium underline underline-offset-2">

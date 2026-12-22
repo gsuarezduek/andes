@@ -68,6 +68,11 @@ export type ConfirmationDictionary = {
   whatsappCaption: (number: string) => string;
   /** v237: el link propio al PDF, por si el adjunto no le llega al cliente. */
   whatsappLink: (url: string, days: number) => string;
+  /** v276: los datos de la reserva en dólares, como texto por WhatsApp. */
+  usdIntro: (name: string, number: string) => string;
+  usdPaidInFull: string;
+  /** Aclaración del final: el dólar usado y que en pesos vale el del día del pago. */
+  usdNote: (rate: string) => string;
 };
 
 /** Días que el link propio al comprobante mandado por WhatsApp sigue abierto sin sesión (v237, decisión del dueño). */
@@ -115,6 +120,10 @@ const es: ConfirmationDictionary = {
   footer: "MDZ Rent a Car · Alquiler de autos en Mendoza desde 2003 · ¡Gracias por elegirnos!",
   whatsappCaption: (n) => `Te enviamos el comprobante de tu reserva N.º ${n}. ¡Gracias por elegirnos!`,
   whatsappLink: (url, days) => `Si no ves el archivo, podés descargarlo acá (disponible ${days} días): ${url}`,
+  usdIntro: (name, n) => `¡Hola${name ? ` ${name}` : ""}! Te paso los datos de tu reserva N.º ${n} en dólares:`,
+  usdPaidInFull: "Ya está todo pago. ¡Gracias!",
+  usdNote: (rate) =>
+    `💱 Los valores en dólares son con la cotización de hoy (${rate} por dólar). Si pagás en pesos, se toma la cotización del día en que pagues.`,
 };
 
 const pt: ConfirmationDictionary = {
@@ -159,6 +168,10 @@ const pt: ConfirmationDictionary = {
   footer: "MDZ Rent a Car · Aluguel de carros em Mendoza desde 2003 · Obrigado por nos escolher!",
   whatsappCaption: (n) => `Segue o comprovante da sua reserva N.º ${n}. Obrigado por nos escolher!`,
   whatsappLink: (url, days) => `Se não conseguir ver o arquivo, baixe aqui (disponível por ${days} dias): ${url}`,
+  usdIntro: (name, n) => `Olá${name ? `, ${name}` : ""}! Seguem os dados da sua reserva N.º ${n} em dólares:`,
+  usdPaidInFull: "Está tudo pago. Obrigado!",
+  usdNote: (rate) =>
+    `💱 Os valores em dólares usam a cotação de hoje (${rate} por dólar). Se pagar em pesos, vale a cotação do dia do pagamento.`,
 };
 
 const en: ConfirmationDictionary = {
@@ -203,6 +216,10 @@ const en: ConfirmationDictionary = {
   footer: "MDZ Rent a Car · Car rental in Mendoza since 2003 · Thank you for choosing us!",
   whatsappCaption: (n) => `Here is the confirmation of your booking No. ${n}. Thank you for choosing us!`,
   whatsappLink: (url, days) => `If you can't see the file, download it here (available for ${days} days): ${url}`,
+  usdIntro: (name, n) => `Hi${name ? ` ${name}` : ""}! Here are the details of your booking No. ${n} in US dollars:`,
+  usdPaidInFull: "Everything is paid. Thank you!",
+  usdNote: (rate) =>
+    `💱 US dollar amounts use today's exchange rate (${rate} per dollar). If you pay in Argentine pesos, the rate on the day you pay applies.`,
 };
 
 const DICTIONARIES: Record<ConfirmationLocale, ConfirmationDictionary> = { es, pt, en };

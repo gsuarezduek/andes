@@ -188,3 +188,17 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - Al pasar a «Extender», la devolución de partida es la vigente (si recién se corrigió en la otra pestaña, arranca de la nueva).
 - Sin migraciones. **Verificado:** tsc, lint, 2063 tests y en local a 375 px con Playwright (cambio de la devolución guardado, «Extender» con la fecha nueva, Inspecciones sin el formulario). Reserva de prueba devuelta a su fecha original.
 - **Desplegado en Railway el 22/12/2026** (deploy de `a0f9992`, sin migraciones). Falta probarlo en producción con una reserva real.
+
+## v276 — Enviar la reserva en dólares por WhatsApp
+
+- **Pedido del dueño:** mandarle al cliente los datos de una reserva ya cargada, pero en dólares. **Decisión:** se convierte el precio de la reserva; no se recalcula con los precios en USD de Tarifas.
+- **Botón «💵 Enviar la reserva en dólares»** en la pestaña WhatsApp de la reserva (si tiene un chat vinculado) y en la ficha de la reserva dentro del chat, junto a «Enviar comprobante». Abre una ventana donde se elige el idioma (es/pt/en, sugerido como el comprobante) y se ve el mensaje, que se puede corregir antes de enviar. Con la ventana de 24 h cerrada no se puede mandar.
+- **Mensaje** (`buildUsdRentalMessage`, `src/lib/booking-confirmation/usd-message.ts`, con los textos en el diccionario del comprobante):
+  - auto, retiro, devolución y días, como en el comprobante;
+  - total, pagado y saldo de `computeRentalPayments` pasados con el dólar de precios de hoy, en dólares enteros; el saldo es total − pagado en USD para que la cuenta cierre;
+  - la aclaración del dólar usado («$ 1.705» / «ARS 1,705») y de que en pesos vale la cotización del día del pago.
+- La reserva no cambia: sigue en pesos. Sin migración.
+- **Verificado:**
+  - tsc, lint, build y 2080 tests (+4);
+  - con Playwright a 375 px contra la base local, con un chat y un precio de prueba (borrados al terminar): sugiere inglés para una reserva en inglés, cambia a español, US$ 557 − 59 = 498 con $ 949.500 y $ 100.000 pagados, sin desborde; el envío muestra el error de «sin cuenta de WhatsApp», como corresponde en local.
+- **Sin probar:** el envío real (sin Chakra en local).

@@ -311,3 +311,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v273 — Precios en USD: un solo dólar en toda la web (conversor, PayPal, paso de pago) y aviso de retiros lejanos (andes-sync 1.19.0, mdz-fx 1.1.0) | [sync-vikrentcar](sync-vikrentcar.md) |
 | v274 — Reserva: cambiar fecha u horario y extender en el mismo ícono (dos pestañas) | [reservas](reservas.md) |
 | v275 — Presupuesto en dólares: precios en USD de Tarifas, traslado y extras con el dólar de precios, pasa a reserva en pesos | [calendario](calendario.md) |
+| v276 — Enviar la reserva en dólares por WhatsApp (precio de la reserva con el dólar de precios, es/pt/en) | [reservas](reservas.md) |
