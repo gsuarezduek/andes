@@ -157,3 +157,4 @@ Migración `add_wp_places_and_quote_delivery_fee`. tsc/lint/1259 tests en verde.
   - con Playwright a 375 px contra la base local, con precios en USD de prueba (borrados al terminar): un presupuesto del 06/02/2027 abre en dólares con US$ 210 (3 días alta especial); al guardar quedan `usd` y dólar 1.705; el tooltip y el detalle salen en US$ y se edita sin perder la moneda; «Pasar a reserva» llega con $ 358.000 y la nota en USD; uno del 10/01 abre en pesos y pasa a dólares (US$ 100);
   - sin desborde ni errores en la consola.
 - **Sin probar:** el envío real por WhatsApp (sin Chakra en local; los formatos en USD tienen tests) y el traslado (la base local no tiene el catálogo de lugares).
+- **Desplegado en Railway el 22/12/2026** (deploy de `ebb3008`; migración `rental_quote_currency` aplicada en el Pre-Deploy). Falta probarlo en producción con un presupuesto real.
