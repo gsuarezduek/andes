@@ -202,3 +202,4 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
   - tsc, lint, build y 2080 tests (+4);
   - con Playwright a 375 px contra la base local, con un chat y un precio de prueba (borrados al terminar): sugiere inglés para una reserva en inglés, cambia a español, US$ 557 − 59 = 498 con $ 949.500 y $ 100.000 pagados, sin desborde; el envío muestra el error de «sin cuenta de WhatsApp», como corresponde en local.
 - **Sin probar:** el envío real (sin Chakra en local).
+- **Desplegado en Railway el 22/12/2026** (deploy de `20d4eab`, sin migraciones). Falta probarlo en producción con una reserva real.
