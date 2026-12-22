@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const { prismaMock, web, findOverlapMock } = vi.hoisted(() => ({
   prismaMock: {
@@ -51,11 +51,18 @@ function block(over: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  // Los bloqueos de prueba son del 20 al 22/12/2026: «hoy» queda fijo antes, para que no venzan.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-12T12:00:00Z"));
   vi.clearAllMocks();
   findOverlapMock.mockResolvedValue(null);
   prismaMock.vehicle.findUnique.mockResolvedValue({ archivedAt: null });
   prismaMock.vehicleBlock.create.mockResolvedValue({ id: "blk_abc123" });
   prismaMock.vehicleBlock.updateMany.mockResolvedValue({ count: 1 });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("createVehicleBlock", () => {
