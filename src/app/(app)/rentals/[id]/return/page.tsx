@@ -14,6 +14,7 @@ import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
 import { computeRentalPayments } from "@/lib/rental-payments";
 import { withExtensionDays } from "@/lib/settlement";
 import { KM_CORRECTION_SELECT, effectiveKm } from "@/lib/inspection-km";
+import { isUsdPricing } from "@/lib/rental-currency";
 
 export const metadata: Metadata = { title: "Devolución — Andes" };
 
@@ -43,6 +44,8 @@ export default async function ReturnPage({
   if (rental.status !== "active" || !handover || hasReturn || !rental.vehicle) {
     redirect(`/rentals/${rental.id}`);
   }
+  // v278: la devolución en dólares todavía no está (el aviso está en la reserva).
+  if (isUsdPricing(rental.pricing)) redirect(`/rentals/${rental.id}`);
 
   const [checklistItems, existingDamages, paymentMethods] = await Promise.all([
     prisma.checklistItem.findMany({

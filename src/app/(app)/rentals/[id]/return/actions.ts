@@ -20,6 +20,7 @@ import { computeBalance, paidTotal, roundMoney, type ContractPricing } from "@/l
 import type { InspectionInput, SaveResult } from "@/lib/inspection-input";
 import { resolveSignedContractVersionId } from "@/lib/contract-version";
 import { KM_CORRECTION_SELECT, effectiveKm } from "@/lib/inspection-km";
+import { USD_RENTAL_BLOCKED, isUsdPricing } from "@/lib/rental-currency";
 
 const damageSchema = z.object({
   id: z.string().optional(),
@@ -109,6 +110,8 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
   if (rental.status !== "active") {
     return { ok: false, error: "Solo se puede devolver un alquiler activo." };
   }
+  // v278: la devolución en dólares es la parte 3; hasta entonces no se mezclan pesos con un contrato en US$.
+  if (isUsdPricing(rental.pricing)) return { ok: false, error: USD_RENTAL_BLOCKED };
   const handover = rental.inspections.find((i) => i.type === "handover");
   if (!handover) return { ok: false, error: "Este alquiler no tiene entrega registrada." };
   if (rental.inspections.some((i) => i.type === "return_")) {

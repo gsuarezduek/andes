@@ -15,7 +15,9 @@
  */
 import {
   computeBalance,
+  formatMoney,
   paidTotal,
+  usdPaymentDetail,
   roundMoney,
   type ContractPricing,
   type RentalPayment,
@@ -97,6 +99,29 @@ export function withPaymentLines(pricing: ContractPricing, payments: RentalPayme
     next.balance = computeBalance({ total: pricing.total, sena: pricing.sena, paid }) ?? undefined;
   }
   return next;
+}
+
+/**
+ * Una línea de pago como fila del acta y de la pantalla de firma: medio
+ * (+%), aclaración y, en un contrato en pesos, lo cobrado. En un contrato en
+ * dólares (v278) el valor es lo que salda en dólares y lo cobrado de verdad
+ * va en la etiqueta: «Transferencia ($ 170.550)» → US$ 100,03.
+ */
+export function paymentLineRow(
+  pay: RentalPayment,
+  currency: Currency,
+  fallbackRate?: number | null,
+): { label: string; value: string } {
+  const method = pay.adjustmentPercent
+    ? `${pay.methodName} (${pay.adjustmentPercent > 0 ? "+" : ""}${pay.adjustmentPercent}%)`
+    : pay.methodName;
+  const note = pay.note ? ` — ${pay.note}` : "";
+  const usdDetail = usdPaymentDetail(pay);
+  if (currency === "usd") {
+    const charged = usdDetail ?? formatMoney(pay.adjustedAmount, "ars");
+    return { label: `${method}${note} (${charged})`, value: formatMoney(lineUsdValue(pay, fallbackRate), "usd") };
+  }
+  return { label: `${method}${note}${usdDetail ? ` (${usdDetail})` : ""}`, value: formatMoney(pay.adjustedAmount, "ars") };
 }
 
 /** Importes del contrato que se pasan de moneda (con sus decimales en dólares). */
@@ -210,6 +235,10 @@ export function currencyChangeBlock(status: string): string | null {
   return status === "reserved" ? null : "La moneda solo se cambia antes de la entrega.";
 }
 
-/** Aviso para lo que todavía no funciona con una reserva en dólares. */
+/** Aviso en una reserva en dólares antes de la entrega (v278). */
+export const USD_RENTAL_NOTICE =
+  "Reserva en dólares: el contrato y el acta de la entrega salen en US$. Para volver a pesos, ícono $ → Moneda.";
+
+/** Lo que todavía no funciona con una reserva en dólares (parte 3: devolución y extensiones). */
 export const USD_RENTAL_BLOCKED =
-  "Esta reserva está en dólares: la entrega, la devolución y las extensiones en dólares todavía no están. Volvé a pesos desde el ícono $ para seguir.";
+  "Esta reserva está en dólares: la devolución y las extensiones en dólares todavía no están en Andes.";

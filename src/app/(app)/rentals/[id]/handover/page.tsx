@@ -5,14 +5,15 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
 import { formatDateTime, formatDateInput } from "@/lib/datetime";
-import { KM_PACK_MAX, deductibleConditions, deductiblesFor, kmPackPriceFor, type RentalPayment } from "@/lib/contract";
+import { KM_PACK_MAX, deductibleConditions, deductiblesFor, kmPackPriceFor, type ContractPricing, type RentalPayment } from "@/lib/contract";
 import { InspectionWizard } from "@/components/inspection/inspection-wizard";
 import { getCurrentContract } from "@/lib/contract-version";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import { saveHandover } from "./actions";
 import { createRemoteSignature } from "../remote-sign-actions";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
-import { isUsdPricing } from "@/lib/rental-currency";
+import { isUsdPricing, toUsd } from "@/lib/rental-currency";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 
 export const metadata: Metadata = { title: "Entrega — Andes" };
 
@@ -37,8 +38,14 @@ export default async function HandoverPage({
     // Ya entregado, activo, finalizado o cancelado: no se puede iniciar entrega.
     redirect(`/rentals/${rental.id}`);
   }
-  // v277: la entrega en dólares todavía no está (el aviso está en la reserva).
-  if (isUsdPricing(rental.pricing)) redirect(`/rentals/${rental.id}`);
+  // Reserva en dólares (v278): el contrato se carga en dólares. Lo que no
+  // está en el contrato y viene de la orden o de Condiciones (en pesos) se
+  // pasa al dólar con que se pasó la reserva.
+  const isUsd = isUsdPricing(rental.pricing);
+  const usdRate = isUsd ? ((rental.pricing as ContractPricing).usdRate ?? null) : null;
+  const pricingFxToday = isUsd ? (await getPricingFx()).rate : null;
+  const inCurrency = (v: number | null | undefined, decimals: number) =>
+    v != null && usdRate ? toUsd(v, usdRate, decimals) : v;
 
   const [checklistItems, vehicles, conditions, paymentMethods] = await Promise.all([
     prisma.checklistItem.findMany({
@@ -84,12 +91,16 @@ export default async function HandoverPage({
   // de la reserva): se precargan en "Paga" — ver InspectionWizardProps.
   const initialPayments = (saved.payments as RentalPayment[] | undefined) ?? [];
   const initialPricing: Record<string, string> = {};
-  const deductibles = deductiblesFor(rental.vehicle?.isTruck ?? false, deductibleConditions(conditions));
+  const pesoDeductibles = deductiblesFor(rental.vehicle?.isTruck ?? false, deductibleConditions(conditions));
+  const deductibles = {
+    deductible: inCurrency(pesoDeductibles.deductible, 0) ?? null,
+    deductibleReduced: inCurrency(pesoDeductibles.deductibleReduced, 0) ?? null,
+  };
   const preset = (key: string, value: number | null | undefined) => {
     if (saved[key] !== undefined && saved[key] !== null) initialPricing[key] = String(saved[key]);
     else if (value !== undefined && value !== null) initialPricing[key] = String(value);
   };
-  preset("dailyRate", rental.bookingPricePerDay ? Number(rental.bookingPricePerDay) : null);
+  preset("dailyRate", inCurrency(rental.bookingPricePerDay ? Number(rental.bookingPricePerDay) : null, 2));
   preset("days", rental.bookingDays);
   // OJO: "Seña" NO se precarga desde bookingPaid (totpaid de VikRentCar) a
   // propósito. Ese monto ya entra solo como cobro de Caja vinculado a la
@@ -100,9 +111,9 @@ export default async function HandoverPage({
   // Caja (poco común desde que los pagos se unificaron).
   // order_total de VikRentCar = total con extras (incluye accesorios y, si
   // corresponde, el extra por combinación de lugar de retiro/devolución).
-  preset("total", rental.bookingTotal ? Number(rental.bookingTotal) : null);
+  preset("total", inCurrency(rental.bookingTotal ? Number(rental.bookingTotal) : null, 0));
   preset("kmPerDay", conditions?.kmPerDay);
-  preset("extraKmRate", conditions?.extraKmRate ? Number(conditions.extraKmRate) : null);
+  preset("extraKmRate", inCurrency(conditions?.extraKmRate ? Number(conditions.extraKmRate) : null, 2));
   preset("extraHourPercent", conditions?.extraHourPercent);
   // Packs de km que compró en la reserva (v209): cantidad y lo que pagó por
   // pack, así la devolución le suma esos km. Sin packs, el precio de Condiciones.
@@ -110,15 +121,18 @@ export default async function HandoverPage({
   preset("kmPacks", bookedPacks);
   preset(
     "kmPackPrice",
-    bookedPacks && rental.bookingKmPackPrice != null
-      ? Number(rental.bookingKmPackPrice)
-      : kmPackPriceFor(rental.vehicle?.isTruck ?? false, {
-          kmPackPrice: conditions?.kmPackPrice ? Number(conditions.kmPackPrice) : null,
-          kmPackPriceTruck: conditions?.kmPackPriceTruck ? Number(conditions.kmPackPriceTruck) : null,
-        }),
+    inCurrency(
+      bookedPacks && rental.bookingKmPackPrice != null
+        ? Number(rental.bookingKmPackPrice)
+        : kmPackPriceFor(rental.vehicle?.isTruck ?? false, {
+            kmPackPrice: conditions?.kmPackPrice ? Number(conditions.kmPackPrice) : null,
+            kmPackPriceTruck: conditions?.kmPackPriceTruck ? Number(conditions.kmPackPriceTruck) : null,
+          }),
+      2,
+    ),
   );
   // Accesorios (silla de bebé, etc.; los packs de km van aparte) → importe.
-  preset("accessoriesAmount", rental.bookingAccessoriesAmount ? Number(rental.bookingAccessoriesAmount) : null);
+  preset("accessoriesAmount", inCurrency(rental.bookingAccessoriesAmount ? Number(rental.bookingAccessoriesAmount) : null, 2));
   // Franquicia: la reducida si la reserva trae mejora de seguro; si no, la
   // estándar — la de camionetas si el auto es camioneta (ver deductiblesFor).
   // La mejora de seguro editada en el contrato antes de la entrega (v229) manda.
@@ -137,7 +151,8 @@ export default async function HandoverPage({
   // "payments" es un array (líneas de pago), no un escalar: se maneja aparte
   // en `draft.payments`, nunca como string en `pricing`.
   for (const [k, v] of Object.entries(saved)) {
-    if (k === "payments") continue;
+    // La moneda no es un campo del formulario: el wizard la recibe aparte y la entrega la toma de la reserva.
+    if (k === "payments" || k === "currency" || k === "usdRate") continue;
     if (initialPricing[k] === undefined && v !== null && v !== undefined) initialPricing[k] = String(v);
   }
 
@@ -178,6 +193,8 @@ export default async function HandoverPage({
         deductibleBase={deductibles.deductible || undefined}
         deductibleReduced={deductibles.deductibleReduced || undefined}
         usdRate={(await getCurrentUsdRate())?.rate ?? null}
+        currency={isUsd ? "usd" : "ars"}
+        pricingFxRate={pricingFxToday}
         paymentMethods={paymentMethods.map((m) => ({
           id: m.id,
           name: m.name,

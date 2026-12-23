@@ -242,8 +242,9 @@ function CurrencyPanel({
       </p>
       {to === "usd" && (
         <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-          Mientras esté en dólares todavía no se puede hacer la entrega ni extender (llega en la próxima versión), y el
-          total no se le manda a la orden de la web. Para entregar antes, volvé a pesos acá mismo.
+          La entrega y el acta salen en dólares, y el total no se le manda a la orden de la web. La devolución y las
+          extensiones en dólares todavía no están en Andes: hasta entonces, una reserva en dólares ya entregada no se
+          puede devolver.
         </p>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}

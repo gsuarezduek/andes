@@ -9,13 +9,14 @@ import { resolveEmailConfig } from "@/lib/email/settings";
 import { formatDateTime, formatDate } from "@/lib/datetime";
 import {
   COMPANY,
-  formatArs,
+  formatMoney,
   PRICING_FIELDS,
+  pricingFieldLabel,
   extraHourAmount,
   kmPackAmount,
-  usdPaymentDetail,
   type ContractPricing,
 } from "@/lib/contract";
+import { paymentLineRow, pricingCurrency } from "@/lib/rental-currency";
 import { computeComparison } from "@/lib/comparison";
 import { formatSignedAmount } from "@/lib/rental-total-change";
 import { compressPdfImages } from "@/lib/file-compress";
@@ -132,6 +133,9 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
 
   // Condiciones del alquiler (fechas + importes registrados).
   const pricing = (r.pricing ?? {}) as ContractPricing;
+  // Reserva en dólares (v278): el acta sale con los importes del contrato en US$.
+  const currency = pricingCurrency(pricing);
+  const formatArs = (n: number) => formatMoney(n, currency);
   const termRows: ActaRow[] = [
     { label: t.from, value: formatDateTime(r.startAt, locale) },
     { label: t.to, value: formatDateTime(r.endAt, locale) },
@@ -145,7 +149,7 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
     if (typeof v === "number" && !Number.isNaN(v)) {
       const value =
         f.kind === "money" ? formatArs(v) : f.kind === "percent" ? `${v}%` : String(v);
-      termRows.push({ label: f.label, value });
+      termRows.push({ label: pricingFieldLabel(f.label, currency), value });
     }
   }
   if (pricing.unlimitedKm) {
@@ -202,15 +206,7 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
     termRows.push({ label: t.priceEditAfterHandover, value: formatSignedAmount(priceEditDelta, formatArs) });
   }
   // Medios de pago usados en la entrega (sin la referencia/alias: es interna).
-  for (const pay of pricing.payments ?? []) {
-    const label =
-      (pay.adjustmentPercent
-        ? `${pay.methodName} (${pay.adjustmentPercent > 0 ? "+" : ""}${pay.adjustmentPercent}%)`
-        : pay.methodName) +
-      (pay.note ? ` — ${pay.note}` : "") +
-      (usdPaymentDetail(pay) ? ` (${usdPaymentDetail(pay)})` : "");
-    termRows.push({ label, value: formatArs(pay.adjustedAmount) });
-  }
+  for (const pay of pricing.payments ?? []) termRows.push(paymentLineRow(pay, currency, pricing.usdRate));
 
   // Comparación con la entrega (solo devolución).
   let comparison: ActaData["comparison"];

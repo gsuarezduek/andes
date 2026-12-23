@@ -18,7 +18,7 @@ import {
 } from "@/lib/client/upload-queue";
 import { registerPendingInspection } from "@/lib/client/pending-inspections";
 import { getDictionary } from "@/lib/i18n";
-import { computeBalance, mergeLinkedPayments, paidTotal, sameLinkedPayments, type RentalPayment } from "@/lib/contract";
+import { computeBalance, mergeLinkedPayments, sameLinkedPayments, type RentalPayment } from "@/lib/contract";
 import { computeComparison } from "@/lib/comparison";
 import { formatDateTimeInput } from "@/lib/datetime";
 import { parseDecimal } from "@/lib/number-input";
@@ -27,7 +27,7 @@ import { cancelRemoteSignature, updateRemoteSignatureProgress } from "@/app/(app
 import { fetchHandoverVehicle } from "@/app/(app)/rentals/[id]/handover/actions";
 import { newId } from "./wizard/new-id";
 import { reconcileSavedVehicle, vehicleBoundReset } from "./wizard/draft-vehicle";
-import { buildSettlement, summaryConditions, validateStep, buildInspectionPayload } from "./wizard/logic";
+import { buildSettlement, draftPaidTotal, summaryConditions, validateStep, buildInspectionPayload } from "./wizard/logic";
 import type { StepContext } from "./wizard/context";
 import type { Draft, PhotoItem, DocItem, InspectionWizardProps } from "./wizard/types";
 import { StepDatos } from "./wizard/steps/step-datos";
@@ -188,7 +188,7 @@ export function InspectionWizard(props: InspectionWizardProps) {
           const savedPayments: RentalPayment[] = Array.isArray(saved.payments) ? saved.payments : [];
           const payments = mergeLinkedPayments(d.payments, savedPayments);
           if (!sameLinkedPayments(payments, savedPayments)) {
-            pricing.paid = payments.length ? String(paidTotal(payments)) : "";
+            pricing.paid = payments.length ? String(draftPaidTotal(payments, props)) : "";
             const bal = computeBalance({
               total: parseDecimal(pricing.total),
               sena: parseDecimal(pricing.sena),
@@ -462,7 +462,7 @@ export function InspectionWizard(props: InspectionWizardProps) {
       observations: draft.observations.trim() || undefined,
       clientName: (draft.signerName || draft.clientName || "").trim() || undefined,
       datesLabel: props.datesLabel,
-      ...summaryConditions(draft, isHandover, dict, settlement),
+      ...summaryConditions(draft, isHandover, dict, settlement, props),
       contractVersionId: props.contract.versionId,
     };
   }
@@ -781,7 +781,7 @@ export function InspectionWizard(props: InspectionWizardProps) {
 
   // Condiciones (o liquidación) + legal que el cliente lee y acepta al firmar
   // en este dispositivo. Mismo contenido que ve por QR.
-  const signConditions = summaryConditions(draft, isHandover, dict, settlement);
+  const signConditions = summaryConditions(draft, isHandover, dict, settlement, props);
   const signConditionRows = isHandover ? signConditions.conditions : signConditions.settlementRows;
   const generalContract = props.contract.texts[draft.language];
   const generalParagraphs = generalContract.paragraphs;

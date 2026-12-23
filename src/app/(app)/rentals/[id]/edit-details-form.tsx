@@ -22,10 +22,7 @@ export function EditDetailsForm({
   clientAddress,
   vehicleId,
   vehicles,
-  handoverBlocked = false,
 }: {
-  /** La entrega todavía no se puede hacer (reserva en dólares, v277): sin «Guardar e iniciar entrega». */
-  handoverBlocked?: boolean;
   rentalId: string;
   clientName: string;
   clientEmail: string;
@@ -162,11 +159,9 @@ export function EditDetailsForm({
 
       <div className="flex gap-3">
         <SubmitButton variant="secondary">{state.overlapConfirm ? "Asignar igual" : "Guardar datos"}</SubmitButton>
-        {!handoverBlocked && (
-          <SubmitButton name="intent" value="startHandover" pendingLabel="Guardando…" className="flex-1">
-            Guardar e iniciar entrega
-          </SubmitButton>
-        )}
+        <SubmitButton name="intent" value="startHandover" pendingLabel="Guardando…" className="flex-1">
+          Guardar e iniciar entrega
+        </SubmitButton>
       </div>
     </form>
   );

@@ -17,7 +17,9 @@ import {
   type PaymentAmountState,
 } from "@/components/cash/payment-amount-fields";
 import { InvoiceRequirementFields, isInvoiceRequirementReady } from "@/components/cash/invoice-requirement-fields";
-import { formatArs, guaranteeTotal, paidTotal, roundMoney, usdPaymentDetail, type RentalPayment } from "@/lib/contract";
+import { formatArs, formatMoney, guaranteeTotal, paidTotal, roundMoney, usdPaymentDetail, type RentalPayment } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
+import { contractPaidTotal, lineUsdValue } from "@/lib/rental-currency";
 
 type PaymentMethodOption = {
   id: string;
@@ -44,7 +46,13 @@ export function PaymentsEditor({
   totalLabel = "Paga",
   usdRate = null,
   pendingBalance = null,
+  currency = "ars",
+  pricingFxRate = null,
 }: {
+  /** Moneda del contrato (v278): en dólares, «Paga» suma lo que salda cada línea en US$. */
+  currency?: Currency;
+  /** Dólar de precios de hoy, para lo que salda en dólares una línea nueva en pesos. */
+  pricingFxRate?: number | null;
   payments: RentalPayment[];
   paymentMethods: PaymentMethodOption[];
   onAdd: (payment: RentalPayment) => void;
@@ -70,9 +78,11 @@ export function PaymentsEditor({
   // el comentario de `RentalPayment` en contract.ts. Una garantía no cuenta
   // para ninguna de las dos: se devuelve, no es plata que paga el alquiler.
   const nonGuaranteePayments = payments.filter((p) => !p.isGuarantee);
-  const paid = paidTotal(payments);
+  const usd = currency === "usd";
+  const paid = contractPaidTotal({ currency, usdRate: pricingFxRate ?? undefined }, payments);
+  // Recargo/descuento de los medios: siempre en pesos (lo cobrado vs. la base de cada línea).
   const chargedTotal = nonGuaranteePayments.reduce((a, p) => a + p.adjustedAmount, 0);
-  const surcharge = roundMoney(chargedTotal - paid);
+  const surcharge = roundMoney(chargedTotal - paidTotal(payments));
   const guaranteeAmount = guaranteeTotal(payments);
   const selectedMethod = paymentMethods.find((m) => m.id === payMethodId);
 
@@ -117,7 +127,7 @@ export function PaymentsEditor({
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium text-foreground/80">{totalLabel}</span>
-        <span className="text-sm font-semibold text-foreground">{formatArs(paid)}</span>
+        <span className="text-sm font-semibold text-foreground">{formatMoney(paid, currency)}</span>
       </div>
       {Math.abs(surcharge) > 0.01 && (
         <p className="text-xs text-foreground/50">
@@ -174,6 +184,11 @@ export function PaymentsEditor({
               </div>
               {usdPaymentDetail(p) && (
                 <span className="text-xs text-foreground/50">Recibido en dólares: {usdPaymentDetail(p)}</span>
+              )}
+              {usd && !p.isGuarantee && (
+                <span className="text-xs text-foreground/50">
+                  Salda {formatMoney(lineUsdValue(p, pricingFxRate), "usd")} del contrato
+                </span>
               )}
               {p.note && <span className="text-xs text-foreground/50">{p.note}</span>}
               {p.cashMovementId && (

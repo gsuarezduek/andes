@@ -313,3 +313,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v275 — Presupuesto en dólares: precios en USD de Tarifas, traslado y extras con el dólar de precios, pasa a reserva en pesos | [calendario](calendario.md) |
 | v276 — Enviar la reserva en dólares por WhatsApp (precio de la reserva con el dólar de precios, es/pt/en) | [reservas](reservas.md) |
 | v277 — Reserva en dólares antes de la entrega (pagos con su valor en USD del día) y el ícono $ con pestañas Pagos / Precio y extras / Moneda | [reservas](reservas.md) |
+| v278 — Reserva en dólares: wizard de entrega, contrato y acta en US$ (la devolución sigue trabada) | [reservas](reservas.md) |

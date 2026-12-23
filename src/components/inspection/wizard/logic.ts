@@ -3,10 +3,41 @@ import { lateReturnDetail } from "@/lib/late-return";
 import { parseDecimal } from "@/lib/number-input";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { checkHandoverKm, checkReturnKm } from "@/lib/km-check";
-import { PRICING_FIELDS, extraHourAmount, kmPackAmount, formatArs, paidTotal, usdPaymentDetail, type ContractPricing } from "@/lib/contract";
+import {
+  PRICING_FIELDS,
+  pricingFieldLabel,
+  extraHourAmount,
+  kmPackAmount,
+  formatMoney,
+  usdPaymentDetail,
+  type ContractPricing,
+  type RentalPayment,
+} from "@/lib/contract";
+import { contractPaidTotal, lineUsdValue, paymentLineRow } from "@/lib/rental-currency";
 import type { Dictionary } from "@/lib/i18n";
 import type { InspectionInput, PendingEvidenceInput } from "@/lib/inspection-input";
 import type { Draft, InspectionWizardProps } from "./types";
+
+/**
+ * «Paga» de las líneas del wizard en la moneda del contrato (v278). En una
+ * reserva en dólares, una línea ya guardada trae su valor en dólares y una
+ * nueva vale sus pesos al dólar de precios de hoy (`pricingFxRate`); el
+ * servidor lo vuelve a calcular al guardar.
+ */
+export function draftPaidTotal(
+  payments: RentalPayment[],
+  props: Pick<InspectionWizardProps, "currency" | "pricingFxRate">,
+): number {
+  return contractPaidTotal({ currency: props.currency, usdRate: props.pricingFxRate ?? undefined }, payments);
+}
+
+/** Lo que una línea salda en la moneda del contrato (pesos: su importe base). */
+export function draftLineValue(
+  line: RentalPayment,
+  props: Pick<InspectionWizardProps, "currency" | "pricingFxRate">,
+): number {
+  return props.currency === "usd" ? lineUsdValue(line, props.pricingFxRate) : line.amount;
+}
 
 /**
  * Hora real de devolución declarada en el draft, como instante. `null` si está
@@ -77,7 +108,11 @@ export function summaryConditions(
   isHandover: boolean,
   dict: Dictionary,
   settlement: Settlement | null,
+  money: Pick<InspectionWizardProps, "currency" | "pricingFxRate"> = {},
 ): SummaryConditions {
+  // Moneda del contrato (v278: una reserva en dólares firma en dólares).
+  const currency = money.currency ?? "ars";
+  const formatArs = (n: number) => formatMoney(n, currency);
   if (isHandover) {
     const p: Record<string, number> = {};
     for (const f of PRICING_FIELDS) {
@@ -92,7 +127,7 @@ export function summaryConditions(
       const v = p[f.key];
       if (typeof v !== "number") return [];
       const value = f.kind === "money" ? formatArs(v) : f.kind === "percent" ? `${v}%` : String(v);
-      return [{ label: f.label, value }];
+      return [{ label: pricingFieldLabel(f.label, currency), value }];
     });
     if (draft.unlimitedKm) {
       conditions.push({ label: dict.acta.mileage, value: dict.acta.unlimitedKm });
@@ -121,14 +156,7 @@ export function summaryConditions(
     if (draft.guaranteeForm.trim()) {
       conditions.push({ label: dict.acta.guaranteeForm, value: draft.guaranteeForm.trim() });
     }
-    for (const pay of draft.payments) {
-      const label =
-        (pay.adjustmentPercent
-          ? `${pay.methodName} (${pay.adjustmentPercent > 0 ? "+" : ""}${pay.adjustmentPercent}%)`
-          : pay.methodName) + (pay.note ? ` — ${pay.note}` : "") +
-          (usdPaymentDetail(pay) ? ` (${usdPaymentDetail(pay)})` : "");
-      conditions.push({ label, value: formatArs(pay.adjustedAmount) });
-    }
+    for (const pay of draft.payments) conditions.push(paymentLineRow(pay, currency, money.pricingFxRate));
     return { conditions };
   }
   if (settlement) {
@@ -291,7 +319,7 @@ export function buildInspectionPayload(
   if (draft.guaranteeForm.trim()) pricing.guaranteeForm = draft.guaranteeForm.trim();
   if (draft.payments.length) {
     pricing.payments = draft.payments;
-    pricing.paid = paidTotal(draft.payments);
+    pricing.paid = draftPaidTotal(draft.payments, props);
   }
 
   // holderName en el draft es el id del conductor adicional; al persistir lo

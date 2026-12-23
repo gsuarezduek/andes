@@ -67,7 +67,7 @@ import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
 import { getRentalPriceCatalog } from "@/lib/rental-price-catalog";
 import { estimateRent } from "@/lib/rental-price";
 import { canEditRentalPrice, priceEditFormData } from "@/lib/rental-price-edit-server";
-import { USD_RENTAL_BLOCKED } from "@/lib/rental-currency";
+import { USD_RENTAL_BLOCKED, USD_RENTAL_NOTICE } from "@/lib/rental-currency";
 import { planRentalCurrencyChange, usdListRent } from "@/lib/rental-currency-server";
 import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 import { adjustmentsIn } from "@/lib/usd-pricing/quote";
@@ -462,9 +462,9 @@ export default async function RentalDetailPage({
         </p>
       )}
 
-      {isUsd && rental.status === "reserved" && (
+      {isUsd && (rental.status === "reserved" || rental.status === "active") && (
         <p className="rounded-lg bg-sky-500/10 px-4 py-2 text-xs font-medium text-sky-800 dark:text-sky-300">
-          {USD_RENTAL_BLOCKED}
+          {rental.status === "reserved" ? USD_RENTAL_NOTICE : USD_RENTAL_BLOCKED}
         </p>
       )}
 
@@ -576,12 +576,7 @@ export default async function RentalDetailPage({
       <RentalDetailTabs
         datos={
           <>
-            <ClientInfoSection
-              rental={rental}
-              canStartHandover={canStartHandover}
-              editableVehicles={editableVehicles}
-              handoverBlocked={isUsd}
-            />
+            <ClientInfoSection rental={rental} canStartHandover={canStartHandover} editableVehicles={editableVehicles} />
             <RentalVehicleChangesSection changes={rental.vehicleChanges} autoAssigned={rental.vehicleAutoAssigned} />
             {webHoldView !== "hidden" && <RentalWebHoldSection rentalId={rental.id} hold={rental.webHold} />}
             {rental.webEdit && <RentalWebEditSection rentalId={rental.id} edit={rental.webEdit} />}
@@ -697,7 +692,7 @@ export default async function RentalDetailPage({
         }
       />
 
-      {canStartHandover && !canStartHandoverNow && !isUsd && (
+      {canStartHandover && !canStartHandoverNow && (
         <p className="rounded-lg bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-700 dark:text-amber-400">
           Asigná un vehículo arriba para poder iniciar la entrega.
         </p>
@@ -707,7 +702,7 @@ export default async function RentalDetailPage({
           ("Guardar e iniciar entrega") para no perder ediciones sin guardar. */}
 
       <div className="flex gap-3">
-        {canStartReturn && (
+        {canStartReturn && !isUsd && (
           <ButtonLink href={`/rentals/${rental.id}/return`} className="flex-1">
             Iniciar devolución
           </ButtonLink>

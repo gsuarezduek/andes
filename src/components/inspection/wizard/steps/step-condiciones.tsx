@@ -5,17 +5,17 @@ import { Modal } from "@/components/ui/modal";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import {
   extraHourAmount,
-  formatArs,
+  formatMoney,
   kmPackKm,
   kmPackAmount,
   computeBalance,
-  paidTotal,
   KM_PACK_SIZE,
   KM_PACK_MAX,
   type RentalPayment,
 } from "@/lib/contract";
 import { parseDecimal } from "@/lib/number-input";
 import { PaymentsEditor } from "../payments-editor";
+import { draftPaidTotal } from "../logic";
 import { TabBar, NextSectionLink } from "@/components/ui/tabs";
 import type { StepContext } from "../context";
 
@@ -23,6 +23,10 @@ const SECTIONS = ["Tarifa", "Garantía", "Kilometraje", "Accesorios", "Pago"];
 
 export function StepCondiciones({ ctx }: { ctx: StepContext }) {
   const { draft, patch, props, priceStr, setPrice, setPay } = ctx;
+  // Reserva en dólares (v278): todo el contrato se carga en US$.
+  const usd = props.currency === "usd";
+  const formatArs = (n: number) => formatMoney(n, usd ? "usd" : "ars");
+  const prefix = usd ? "US$" : "$";
   const [section, setSection] = useState(0);
   const [packModalOpen, setPackModalOpen] = useState(false);
   const [packQty, setPackQty] = useState("1");
@@ -80,7 +84,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
   // `paidTotal`/comentario de `RentalPayment` en contract.ts), así que
   // "Total a pagar" no necesita ajustarse por el medio de pago elegido.
   function applyPayments(nextPayments: RentalPayment[]) {
-    const nextPaid = paidTotal(nextPayments);
+    const nextPaid = draftPaidTotal(nextPayments, props);
     const nextPricing: Record<string, string> = {
       ...draft.pricing,
       paid: nextPayments.length ? String(nextPaid) : "",
@@ -107,7 +111,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
       {section === 0 && (
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <TextField id="pricing_dailyRate" label="Precio por día" type="text" inputMode="decimal" prefix="$" value={priceStr("dailyRate")} onChange={(e) => setPrice("dailyRate", e.target.value)} />
+            <TextField id="pricing_dailyRate" label="Precio por día" type="text" inputMode="decimal" prefix={prefix} value={priceStr("dailyRate")} onChange={(e) => setPrice("dailyRate", e.target.value)} />
             <TextField id="pricing_days" label="Cantidad de días" type="number" inputMode="numeric" value={priceStr("days")} onChange={(e) => setPrice("days", e.target.value)} min={0} />
             <TextField id="pricing_extraHourPercent" label="Hora extra (% tarifa)" type="number" inputMode="numeric" value={priceStr("extraHourPercent")} onChange={(e) => setPrice("extraHourPercent", e.target.value)} min={0} />
           </div>
@@ -128,7 +132,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
 
       {section === 1 && (
         <div className="flex flex-col gap-3">
-          <TextField id="pricing_deductible" label="Importe" type="text" inputMode="decimal" prefix="$" value={priceStr("deductible")} onChange={(e) => setPrice("deductible", e.target.value)} />
+          <TextField id="pricing_deductible" label="Importe" type="text" inputMode="decimal" prefix={prefix} value={priceStr("deductible")} onChange={(e) => setPrice("deductible", e.target.value)} />
           <ToggleButton
             active={draft.insuranceUpgrade}
             tone="accent"
@@ -155,7 +159,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
           {!draft.unlimitedKm && (
             <div className="grid grid-cols-2 gap-3">
               <TextField id="pricing_kmPerDay" label="Km por día" type="number" inputMode="numeric" value={priceStr("kmPerDay")} onChange={(e) => setPrice("kmPerDay", e.target.value)} min={0} />
-              <TextField id="pricing_extraKmRate" label="Km extra (c/u)" type="text" inputMode="decimal" prefix="$" value={priceStr("extraKmRate")} onChange={(e) => setPrice("extraKmRate", e.target.value)} />
+              <TextField id="pricing_extraKmRate" label="Km extra (c/u)" type="text" inputMode="decimal" prefix={prefix} value={priceStr("extraKmRate")} onChange={(e) => setPrice("extraKmRate", e.target.value)} />
             </div>
           )}
           <div className="mt-1 grid grid-cols-2 gap-2">
@@ -188,7 +192,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
 
       {section === 3 && (
         <div className="flex flex-col gap-3">
-          <TextField id="pricing_accessoriesAmount" label="Importe" type="text" inputMode="decimal" prefix="$" value={priceStr("accessoriesAmount")} onChange={(e) => setPrice("accessoriesAmount", e.target.value)} />
+          <TextField id="pricing_accessoriesAmount" label="Importe" type="text" inputMode="decimal" prefix={prefix} value={priceStr("accessoriesAmount")} onChange={(e) => setPrice("accessoriesAmount", e.target.value)} />
           <TextareaField id="accessoriesDesc" label="Detalle de accesorios" hint="Ej. silla de bebé, GPS, portaequipaje" value={draft.accessoriesDesc} onChange={(e) => patch({ accessoriesDesc: e.target.value })} rows={2} />
           <NextSectionLink onClick={() => setSection(4)} label="Ir a Pago" />
         </div>
@@ -197,8 +201,8 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
       {section === 4 && (
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <TextField id="pricing_total" label="Total a pagar" type="text" inputMode="decimal" prefix="$" value={priceStr("total")} onChange={(e) => setPay("total", e.target.value)} />
-            <TextField id="pricing_sena" label="Seña" type="text" inputMode="decimal" prefix="$" value={priceStr("sena")} onChange={(e) => setPay("sena", e.target.value)} />
+            <TextField id="pricing_total" label="Total a pagar" type="text" inputMode="decimal" prefix={prefix} value={priceStr("total")} onChange={(e) => setPay("total", e.target.value)} />
+            <TextField id="pricing_sena" label="Seña" type="text" inputMode="decimal" prefix={prefix} value={priceStr("sena")} onChange={(e) => setPay("sena", e.target.value)} />
           </div>
           {totalDiffWarning && (
             <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
@@ -207,17 +211,33 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
             </p>
           )}
 
+          {usd && (
+            <p className="rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-300">
+              Contrato en dólares. Un pago en pesos salda lo que vale en dólares al dólar de precios de hoy
+              {props.pricingFxRate ? ` (${formatMoney(props.pricingFxRate, "ars")})` : ""}; uno en dólares, lo que se
+              pagó en dólares. En Caja cada pago queda en su moneda.
+            </p>
+          )}
           <PaymentsEditor
+            currency={props.currency}
+            pricingFxRate={props.pricingFxRate}
             payments={draft.payments}
             paymentMethods={props.paymentMethods ?? []}
             onAdd={addPayment}
             onRemove={removePayment}
             totalLabel="Paga"
             usdRate={props.usdRate}
-            pendingBalance={computedBalance}
+            // El descuento opcional se precarga en pesos.
+            pendingBalance={
+              usd
+                ? computedBalance != null && props.pricingFxRate
+                  ? Math.round(computedBalance * props.pricingFxRate)
+                  : null
+                : computedBalance
+            }
           />
 
-          <TextField id="pricing_balance" label="Saldo" hint="Total − Seña − Paga (editable)" type="text" inputMode="decimal" prefix="$" value={priceStr("balance")} onChange={(e) => setPay("balance", e.target.value)} />
+          <TextField id="pricing_balance" label="Saldo" hint="Total − Seña − Paga (editable)" type="text" inputMode="decimal" prefix={prefix} value={priceStr("balance")} onChange={(e) => setPay("balance", e.target.value)} />
           {balanceMismatch && (
             <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
               ⚠ El saldo cargado ({formatArs(balanceMismatch.currentBalance)}) no coincide con Total − Seña − Paga (
@@ -248,7 +268,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
           hint="Autos y camionetas tienen precios distintos — ajustá si no coincide."
           type="text"
           inputMode="decimal"
-          prefix="$"
+          prefix={prefix}
           className="mt-3"
           value={priceStr("kmPackPrice")}
           onChange={(e) => setPrice("kmPackPrice", e.target.value)}

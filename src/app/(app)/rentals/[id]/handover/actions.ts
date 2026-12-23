@@ -24,7 +24,6 @@ import {
   deductiblesFor,
   kmPackPriceFor,
   mergeLinkedPayments,
-  paidTotal,
   sameLinkedPayments,
   type ContractPricing,
 } from "@/lib/contract";
@@ -33,7 +32,8 @@ import { resolveSignedContractVersionId } from "@/lib/contract-version";
 import { logVehicleChange } from "@/lib/rental-vehicle-changes";
 import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { readAgreedDiscount } from "@/lib/agreed-discount";
-import { USD_RENTAL_BLOCKED, isUsdPricing } from "@/lib/rental-currency";
+import { contractPaidTotal, isUsdPricing, stampUsdValue, toUsd } from "@/lib/rental-currency";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 
 const optNum = z.number().nonnegative().optional();
 const pricingSchema = z
@@ -142,7 +142,12 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
   if (rental.inspections.length > 0) {
     return { ok: false, error: "Ya existe un acta de entrega para este alquiler." };
   }
-  if (isUsdPricing(rental.pricing)) return { ok: false, error: USD_RENTAL_BLOCKED };
+  // Reserva en dólares (v278): el contrato sigue en dólares y cada pago nuevo
+  // de la entrega vale en dólares al dólar de precios de hoy.
+  const usdFxToday = isUsdPricing(rental.pricing) ? (await getPricingFx()).rate : null;
+  if (isUsdPricing(rental.pricing) && usdFxToday == null) {
+    return { ok: false, error: "La reserva está en dólares y no hay dólar de precios cargado." };
+  }
 
   const vehicle = await prisma.vehicle.findUnique({ where: { id: data.vehicleId } });
   if (!vehicle) return { ok: false, error: "El vehículo no existe." };
@@ -253,12 +258,25 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
       ) {
         pricingToSave = { ...data.pricing, discount: savedDiscount };
       }
+      // La moneda la manda la reserva, nunca el wizard (v278).
+      if (hasPricing && pricingToSave && isUsdPricing(savedPricing)) {
+        pricingToSave = { ...pricingToSave, currency: "usd", usdRate: savedPricing.usdRate };
+      }
       if (hasPricing && pricingToSave && payments.length) {
-        const paid = paidTotal(payments);
-        pricingToSave = { ...pricingToSave, payments, paid };
-        // Se restauró (o descartó) alguna línea que ya estaba en Caja: el
-        // saldo que mandó el wizard quedó viejo.
-        if (!sameLinkedPayments(savedPayments, incomingPayments) && pricingToSave.total != null) {
+        const usd = isUsdPricing(pricingToSave);
+        // Las líneas ya guardadas traen su valor en dólares; las nuevas, al dólar de hoy.
+        const lines = usd
+          ? payments.map((p) => (p.usdValue != null ? p : stampUsdValue(p, usdFxToday)))
+          : payments;
+        const paid = contractPaidTotal(pricingToSave, lines);
+        const wizardPaid = pricingToSave.paid;
+        pricingToSave = { ...pricingToSave, payments: lines, paid };
+        // Se restauró (o descartó) alguna línea que ya estaba en Caja, o (en
+        // dólares) el dólar del wizard no es el de ahora: el saldo quedó viejo.
+        const stale =
+          !sameLinkedPayments(savedPayments, incomingPayments) ||
+          (usd && (wizardPaid == null || Math.abs(wizardPaid - paid) >= 0.01));
+        if (stale && pricingToSave.total != null) {
           pricingToSave.balance =
             computeBalance({ total: pricingToSave.total, sena: pricingToSave.sena, paid }) ?? undefined;
         }
@@ -457,6 +475,11 @@ export async function fetchHandoverVehicle(
     }),
   ]);
 
+  // Reserva en dólares (v278): los precios de Condiciones (en pesos) se pasan
+  // al dólar con que se pasó la reserva, igual que en la página de la entrega.
+  const usdRate = isUsdPricing(rental.pricing) ? ((rental.pricing as ContractPricing).usdRate ?? null) : null;
+  const money = (n: number | null, decimals: number) => (n != null && usdRate ? toUsd(n, usdRate, decimals) : n);
+  const deductibles = deductiblesFor(vehicle.isTruck, deductibleConditions(conditions));
   return {
     ok: true,
     vehicle: {
@@ -464,12 +487,16 @@ export async function fetchHandoverVehicle(
       label: vehicleLabelWithPlate(vehicle),
       currentKm: vehicle.currentKm,
       maxFuel: vehicle.fuelLevels,
-      kmPackPrice: kmPackPriceFor(vehicle.isTruck, {
-        kmPackPrice: conditions?.kmPackPrice ? Number(conditions.kmPackPrice) : null,
-        kmPackPriceTruck: conditions?.kmPackPriceTruck ? Number(conditions.kmPackPriceTruck) : null,
-      }),
+      kmPackPrice: money(
+        kmPackPriceFor(vehicle.isTruck, {
+          kmPackPrice: conditions?.kmPackPrice ? Number(conditions.kmPackPrice) : null,
+          kmPackPriceTruck: conditions?.kmPackPriceTruck ? Number(conditions.kmPackPriceTruck) : null,
+        }),
+        2,
+      ),
       // Franquicia: camionetas y autos tienen valores distintos (deductiblesFor).
-      ...deductiblesFor(vehicle.isTruck, deductibleConditions(conditions)),
+      deductible: money(deductibles.deductible, 0),
+      deductibleReduced: money(deductibles.deductibleReduced, 0),
     },
     existingDamages,
   };

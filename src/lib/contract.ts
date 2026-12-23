@@ -169,6 +169,11 @@ export const PRICING_FIELDS: { key: keyof ContractPricing; label: string; kind: 
   { key: "balance", label: "Saldo", kind: "money" },
 ];
 
+/** Etiqueta de un campo de `PRICING_FIELDS` en la moneda del contrato: en dólares (v278), «Km extra (c/u)» sin el «$». */
+export function pricingFieldLabel(label: string, currency: Currency): string {
+  return currency === "usd" ? label.replace("($ c/u)", "(c/u)") : label;
+}
+
 /** Km que suma cada pack de KM adicional. */
 export const KM_PACK_SIZE = 200;
 /** Cantidad máxima de packs de KM por alquiler. */

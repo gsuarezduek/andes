@@ -3,6 +3,7 @@ import type { InspectionInput, SaveResult, DocumentKindInput } from "@/lib/inspe
 import type { CreateRemoteSignatureResult } from "@/app/(app)/rentals/[id]/remote-sign-actions";
 import type { SignatureSummary } from "@/lib/remote-signature";
 import type { ResolvedContract } from "@/lib/contract-text";
+import type { Currency } from "@/lib/currency";
 
 export type Lang = "es" | "en";
 export type Mode = "handover" | "return";
@@ -126,6 +127,13 @@ export type InspectionWizardProps = {
   contractBalance?: number | null;
   /** Valor de referencia del USD (Caja): precarga la cotización de un pago en dólares. */
   usdRate?: number | null;
+  /** Moneda del contrato (v278): en una reserva en dólares, todos los importes
+   *  del paso Condiciones y del acta son US$. Sin dar, pesos. */
+  currency?: Currency;
+  /** Reserva en dólares: dólar de precios de hoy, para saber cuánto salda en
+   *  dólares un pago en pesos cargado en la entrega (el servidor lo vuelve a
+   *  calcular al guardar). */
+  pricingFxRate?: number | null;
   /** custdata de VikRentCar: info de la reserva escrita por el staff (solo lectura). */
   bookingNote?: string;
   /** order_total de VikRentCar (Rental.bookingTotal), para avisar en el paso
