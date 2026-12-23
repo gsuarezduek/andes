@@ -237,3 +237,12 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - **Sigue igual:** un cambio de total de la orden de VikRentCar no se suma a un contrato en dólares (se corrige en «Precio y extras»), y el total no se le manda a la web.
 - **Verificado:** tsc, lint, build y 2098 tests (+3). Con Playwright a 375 px contra la base local (datos de prueba borrados al terminar): entrega en US$ 600 (60 por día, 100 km por día, km extra US$ 0,3); extensión de 5 días con US$ 300 sugeridos; devolución con 1.100 km, 1 día tarde y US$ 20 de nafta: liquidación US$ 90 + 60 + 20 = US$ 170; pago de $ 85.250 = US$ 50. Contrato US$ 1.070, pagado US$ 200, saldo US$ 870. Caja recibió los 3 ingresos en pesos y el acta PDF salió toda en US$. Descuento en efectivo: US$ 87,24 → 0 y deshacer. Condonar US$ 87,24 y deshacer. Sin errores. Sin migraciones.
 - **Desplegado en Railway el 23/12/2026** (deploy de `87a8553`, sin migraciones). Falta probarlo en producción con la reserva del dueño.
+
+## v280 — Los empleados pueden cancelar una reserva
+
+- **Pedido del dueño:** que «Cancelar reserva» (v188, hasta ahora solo admin/Finanzas/Socio) también lo puedan usar los empleados.
+- `cancelRental` (`rentals/actions/cancel.ts`) pasa de `requireAdmin` a `requireUser`, y la ficha muestra la sección a cualquier rol. Siguen las mismas reglas: solo una reserva `reserved` sin entrega, queda una nota resuelta con quién la canceló y el motivo, y la casilla «Cancelar también en la web» funciona igual para todos.
+- **Sigue solo admin:** «Eliminar reserva» y «¿Es un duplicado?».
+- `ROLE_ACCESS` actualizado (Empleado: «reservas (incluido cancelar una que no se entregó)»).
+- **Verificado:** tsc, lint y `cancel-rental.test.ts` (5 tests, ahora con un empleado). Sin migraciones.
+

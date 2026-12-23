@@ -2,13 +2,14 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/auth-helpers";
+import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { requestWebOrderCancel } from "@/lib/web-order-edit/server";
 
 /**
- * Cancela una reserva que nunca se entregó (solo admin, v188). Pensado para
+ * Cancela una reserva que nunca se entregó (v188; abierto a empleados en
+ * v280, antes solo admin). Pensado para
  * las reservas que quedaron "reservadas" con la fecha ya pasada (no-shows,
  * cargas que nunca se usaron), que hasta ahora solo se podían borrar. A
  * diferencia de eliminar, conserva la reserva, sus pagos y sus notas. Queda
@@ -22,7 +23,7 @@ import { requestWebOrderCancel } from "@/lib/web-order-edit/server";
  * web): cancela la orden de VikRentCar y libera el auto en la web.
  */
 export async function cancelRental(id: string, reason: string, alsoWeb = false): Promise<{ error?: string }> {
-  const admin = await requireAdmin();
+  const actor = await requireUser();
 
   const rental = await prisma.rental.findUnique({
     where: { id },
@@ -33,7 +34,7 @@ export async function cancelRental(id: string, reason: string, alsoWeb = false):
     return { error: "Solo se puede cancelar una reserva que todavía no se entregó." };
   }
 
-  const by = displayName(admin);
+  const by = displayName(actor);
   const motive = reason.trim();
   const now = new Date();
   await prisma.$transaction([
@@ -42,10 +43,10 @@ export async function cancelRental(id: string, reason: string, alsoWeb = false):
       data: {
         rentalId: id,
         text: motive ? `Reserva cancelada en Andes. Motivo: ${motive}` : "Reserva cancelada en Andes.",
-        createdById: admin.id,
+        createdById: actor.id,
         createdByName: by,
         // Es un registro, no un aviso pendiente: va directo al historial.
-        resolvedById: admin.id,
+        resolvedById: actor.id,
         resolvedByName: by,
         resolvedAt: now,
       },

@@ -728,11 +728,11 @@ export default async function RentalDetailPage({
           acciones admin poco frecuentes, lado a lado en desktop (50% cada
           una); apiladas en mobile porque su contenido expandido (buscador,
           confirmación) no entra cómodo en la mitad de una pantalla chica. */}
-      {(canMergeDuplicate || (isAdmin && rental.inspections.length === 0)) && (
+      {(canMergeDuplicate || (rental.inspections.length === 0 && (isAdmin || rental.status === "reserved"))) && (
         <div className="flex flex-col gap-3 sm:flex-row">
-          {/* Cancelar (admin): una reserva que no se va a entregar queda
-              "Cancelado" con sus pagos y notas, sin borrarla (v188). */}
-          {isAdmin && rental.status === "reserved" && rental.inspections.length === 0 && (
+          {/* Cancelar (todos los roles desde v280): una reserva que no se va
+              a entregar queda "Cancelado" con sus pagos y notas, sin borrarla (v188). */}
+          {rental.status === "reserved" && rental.inspections.length === 0 && (
             <div className="sm:flex-1">
               <CancelReservationSection
                 rentalId={rental.id}

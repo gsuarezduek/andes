@@ -6,7 +6,7 @@ import { TextField } from "@/components/ui/fields";
 import { cancelRental } from "@/app/(app)/rentals/actions/cancel";
 
 /**
- * Cancelar una reserva que no se entregó (admin, v188): la deja como
+ * Cancelar una reserva que no se entregó (v188; cualquier rol desde v280): la deja como
  * "Cancelado" conservando pagos y notas, a diferencia de "Eliminar reserva".
  * Para las reservas vencidas sin entregar que avisa el Home.
  */

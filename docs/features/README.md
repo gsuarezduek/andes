@@ -315,3 +315,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v277 — Reserva en dólares antes de la entrega (pagos con su valor en USD del día) y el ícono $ con pestañas Pagos / Precio y extras / Moneda | [reservas](reservas.md) |
 | v278 — Reserva en dólares: wizard de entrega, contrato y acta en US$ (la devolución sigue trabada) | [reservas](reservas.md) |
 | v279 — Reserva en dólares: devolución con liquidación y acta en US$, extensiones, condonar saldo y descuento en efectivo | [reservas](reservas.md) |
+| v280 — Los empleados pueden cancelar una reserva que no se entregó (antes solo admin) | [reservas](reservas.md) |

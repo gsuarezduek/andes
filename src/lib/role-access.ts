@@ -21,7 +21,7 @@ export const ROLE_ACCESS: RoleAccessInfo[] = [
     role: "empleado",
     label: "Empleado",
     access: [
-      "Todo el flujo operativo: entregas/devoluciones, reservas, Calendario, vehículos, multas (cargar, cambiar estado y marcar la revisión del mes), habitaciones, precios de la competencia (cargar, editar y sus alertas), precios en USD de la web (precios por modelo, temporadas, fines de semana largos, el dólar de precios y publicarlos en la web o restaurarla), WhatsApp, Tareas, Horarios.",
+      "Todo el flujo operativo: entregas/devoluciones, reservas (incluido cancelar una que no se entregó), Calendario, vehículos, multas (cargar, cambiar estado y marcar la revisión del mes), habitaciones, precios de la competencia (cargar, editar y sus alertas), precios en USD de la web (precios por modelo, temporadas, fines de semana largos, el dólar de precios y publicarlos en la web o restaurarla), WhatsApp, Tareas, Horarios.",
       'Caja: ve los Ingresos completos y solo sus propios Egresos ("Mis movimientos"); puede cargar/editar/eliminar movimientos, Garantías, Facturación y cuentas corrientes de Proveedores.',
       'No ve: Configuración, Usuarios, Reportes, Métricas de WhatsApp, Saldos/Caja fuerte, Cheques diferidos, Asociados, exportar CSV, ni credenciales marcadas "solo admin".',
     ],
