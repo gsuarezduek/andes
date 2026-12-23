@@ -9,7 +9,6 @@ import {
   extraHourAmount,
   kmPackAmount,
   formatMoney,
-  usdPaymentDetail,
   type ContractPricing,
   type RentalPayment,
 } from "@/lib/contract";
@@ -196,14 +195,8 @@ export function summaryConditions(
     if (settlement.depositReturn > 0) {
       balanceRows.push({ label: st.depositReturn, value: formatArs(settlement.depositReturn) });
     }
-    for (const pay of settlement.payments ?? []) {
-      const label =
-        (pay.adjustmentPercent
-          ? `${pay.methodName} (${pay.adjustmentPercent > 0 ? "+" : ""}${pay.adjustmentPercent}%)`
-          : pay.methodName) + (pay.note ? ` — ${pay.note}` : "") +
-          (usdPaymentDetail(pay) ? ` (${usdPaymentDetail(pay)})` : "");
-      balanceRows.push({ label, value: formatArs(pay.adjustedAmount) });
-    }
+    // v279: en un contrato en dólares, cada pago con lo que salda en US$.
+    for (const pay of settlement.payments ?? []) balanceRows.push(paymentLineRow(pay, currency, money.pricingFxRate));
     return { settlementRows: rows, balanceRows };
   }
   return {};

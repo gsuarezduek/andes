@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { TabBar } from "@/components/ui/tabs";
 import { ExtendIcon } from "@/components/ui/icons";
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { formatDateTimeInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { extensionExtraDays, suggestedExtensionAmount } from "@/lib/rental-extension";
 import { extendRental } from "@/app/(app)/rentals/[id]/extension-actions";
@@ -35,12 +36,15 @@ export function ExtendRentalButton({
   rentalId,
   currentEndAt,
   dailyRate,
+  currency = "ars",
   handoverInspectionId,
   scheduleForm,
 }: {
   rentalId: string;
   currentEndAt: Date;
   dailyRate: number | null;
+  /** Moneda del contrato (v279): en una reserva en dólares, el cargo y la tarifa son US$. */
+  currency?: Currency;
   handoverInspectionId?: string;
   /** Formulario de fechas sin cargo (pestaña 1). Sin él, el cuadro es solo «Extender». */
   scheduleForm?: ReactNode;
@@ -215,15 +219,15 @@ export function ExtendRentalButton({
             {extraDays > 0 && (
               <p className="text-xs text-foreground/60">
                 {extraDays} día{extraDays === 1 ? "" : "s"} extra
-                {suggested != null ? ` · sugerido ${formatArs(suggested)} (tarifa diaria × días)` : ""}
+                {suggested != null ? ` · sugerido ${formatMoney(suggested, currency)} (tarifa diaria × días)` : ""}
               </p>
             )}
             <TextField
               id="extend_amount"
-              label="Cargo por la extensión"
+              label={currency === "usd" ? "Cargo por la extensión (en dólares)" : "Cargo por la extensión"}
               type="text"
               inputMode="decimal"
-              prefix="$"
+              prefix={currency === "usd" ? "US$" : "$"}
               value={amountValue}
               onChange={(e) => {
                 setAmountTouched(true);

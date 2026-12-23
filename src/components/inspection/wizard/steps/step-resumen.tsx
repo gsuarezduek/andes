@@ -1,5 +1,5 @@
 import { languageLabels } from "@/lib/labels";
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
 import { Row } from "@/components/ui/row";
 import type { StepContext } from "../context";
 
@@ -14,10 +14,10 @@ export function StepResumen({ ctx }: { ctx: StepContext }) {
         <Row label="Nafta" value={`${draft.fuelLevel}/${maxFuel}`} />
         {props.returnContext && <Row label="Km recorridos" value={`${kmDriven.toLocaleString("es-AR")} km`} />}
         {settlement && settlement.balanceDue > 0 && (
-          <Row label="Saldo a cobrar" value={formatArs(settlement.balanceDue)} tone="warn" />
+          <Row label="Saldo a cobrar" value={formatMoney(settlement.balanceDue, ctx.props.currency ?? "ars")} tone="warn" />
         )}
         {settlement && settlement.depositReturn > 0 && (
-          <Row label="Depósito a devolver" value={formatArs(settlement.depositReturn)} />
+          <Row label="Depósito a devolver" value={formatMoney(settlement.depositReturn, ctx.props.currency ?? "ars")} />
         )}
         <Row label="Fallas checklist" value={String(Object.values(draft.checklist).filter((v) => v === "fail").length)} />
         <Row label="Daños nuevos" value={String(draft.damages.length)} />

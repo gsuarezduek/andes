@@ -1,6 +1,7 @@
 import { View, Text } from "@react-pdf/renderer";
 import { styles } from "../styles";
-import { formatArs, usdPaymentDetail } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import { paymentLineRow } from "@/lib/rental-currency";
 import { lateReturnDetail } from "@/lib/late-return";
 import { hasLateReturnLine, settlementLate } from "@/lib/settlement";
 import type { ActaData } from "../types";
@@ -9,6 +10,8 @@ export function SettlementSection({ data }: { data: ActaData }) {
   const t = data.dict.acta;
   if (!data.settlement) return null;
   const s = data.settlement;
+  const currency = data.settlementCurrency ?? "ars";
+  const formatArs = (n: number) => formatMoney(n, currency);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{t.settlement.title}</Text>
@@ -65,18 +68,16 @@ export function SettlementSection({ data }: { data: ActaData }) {
         </View>
       ) : null}
       {s.payments && s.payments.length > 0 ? (
-        s.payments.map((p, i) => (
-          <View style={styles.row} key={i}>
-            <Text style={styles.label}>
-              {p.adjustmentPercent
-                ? `${p.methodName} (${p.adjustmentPercent > 0 ? "+" : ""}${p.adjustmentPercent}%)`
-                : p.methodName}
-              {p.note ? ` — ${p.note}` : ""}
-              {usdPaymentDetail(p) ? ` (${usdPaymentDetail(p)})` : ""}
-            </Text>
-            <Text style={styles.value}>{formatArs(p.adjustedAmount)}</Text>
-          </View>
-        ))
+        s.payments.map((p, i) => {
+          // En dólares (v279): lo cobrado va en la etiqueta y el valor es lo que salda en US$.
+          const row = paymentLineRow(p, currency, data.settlementUsdRate);
+          return (
+            <View style={styles.row} key={i}>
+              <Text style={styles.label}>{row.label}</Text>
+              <Text style={styles.value}>{row.value}</Text>
+            </View>
+          );
+        })
       ) : (
         <>
           {s.method && s.method !== "none" ? (

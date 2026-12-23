@@ -54,6 +54,7 @@ export default async function MissedCashDiscountPage() {
             charged: r.plan.charged,
             nextAmount: r.plan.nextAmount,
             balance: r.plan.balanceBefore,
+            currency: r.currency,
           }))}
         />
       )}

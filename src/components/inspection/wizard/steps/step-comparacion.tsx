@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { formatArs, paidTotal, roundMoney, type RentalPayment } from "@/lib/contract";
+import { formatMoney, roundMoney, type RentalPayment } from "@/lib/contract";
 import { formatDateTime } from "@/lib/datetime";
 import { isLateReturn, lateReturnDetail } from "@/lib/late-return";
 import { settlementLate } from "@/lib/settlement";
 import { Row } from "@/components/ui/row";
 import { TextField } from "@/components/ui/fields";
 import { PaymentsEditor } from "../payments-editor";
+import { draftPaidTotal } from "../logic";
 import { TabBar, NextSectionLink } from "@/components/ui/tabs";
 import type { StepContext } from "../context";
 
@@ -16,6 +17,12 @@ export function StepComparacion({ ctx }: { ctx: StepContext }) {
   const { draft, patch, props, maxFuel, kmDriven, fuelDiff, settlement } = ctx;
   const returnContext = props.returnContext!;
   const [section, setSection] = useState(0);
+  // Reserva en dólares (v279): la liquidación sale del contrato, así que todo
+  // es US$; los pagos se cargan en pesos o en dólares y saldan su valor en US$.
+  const usd = props.currency === "usd";
+  const formatArs = (n: number) => formatMoney(n, usd ? "usd" : "ars");
+  const pendingInArs = (n: number): number | null =>
+    !usd ? n : props.pricingFxRate ? Math.round(n * props.pricingFxRate) : null;
   // El atraso sale de la hora real de devolución declarada, no de cuándo se
   // hace la recepción: el auto puede haber vuelto 2 horas tarde y recibirse 4
   // horas tarde (ver `Draft.returnedAt`).
@@ -114,6 +121,12 @@ export function StepComparacion({ ctx }: { ctx: StepContext }) {
           <p className="text-xs text-foreground/50">
             Se calcula desde las condiciones de la entrega. Ajustá los importes; Andes no procesa cobros.
           </p>
+          {usd && (
+            <p className="rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-300">
+              Contrato en dólares: los importes de la liquidación son en US$. Un pago en pesos salda lo que vale en dólares
+              al dólar de precios de hoy{props.pricingFxRate ? ` (${formatMoney(props.pricingFxRate, "ars")})` : ""}.
+            </p>
+          )}
 
           <div className="flex flex-col gap-2">
             <div
@@ -225,10 +238,15 @@ export function StepComparacion({ ctx }: { ctx: StepContext }) {
             onRemove={(index) => patch({ payments: draft.payments.filter((_, i) => i !== index) })}
             totalLabel="Cobrado"
             usdRate={props.usdRate}
+            currency={props.currency}
+            pricingFxRate={props.pricingFxRate}
             // Lo que falta cobrar: saldo del contrato de la entrega + cargos
-            // de esta devolución − lo ya cargado acá.
-            pendingBalance={roundMoney(
-              Math.max(0, props.contractBalance ?? 0) + settlement.balanceDue - paidTotal(draft.payments),
+            // de esta devolución − lo ya cargado acá. Se precarga en pesos: en
+            // dólares, al dólar de precios de hoy.
+            pendingBalance={pendingInArs(
+              roundMoney(
+                Math.max(0, props.contractBalance ?? 0) + settlement.balanceDue - draftPaidTotal(draft.payments, props),
+              ),
             )}
           />
         </div>

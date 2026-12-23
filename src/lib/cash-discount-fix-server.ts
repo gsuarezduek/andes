@@ -2,19 +2,21 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { ContractPricing } from "@/lib/contract";
-import { isUsdPricing, withPaymentLines } from "@/lib/rental-currency";
+import { pricingCurrency, withPaymentLines } from "@/lib/rental-currency";
 import { computeRentalPayments } from "@/lib/rental-payments";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { UNPAID_ALERT_SINCE } from "@/lib/cash";
 import { vehicleDisplayName } from "@/lib/vehicle-ui";
 import {
   applyCashDiscountPlan,
+  cashDiscountUsdOption,
   cashDiscountDescriptionSuffix,
   planCashDiscountFix,
   undoCashDiscountLine,
   type CashDiscountAccount,
   type CashDiscountPlan,
 } from "@/lib/cash-discount-fix";
+import type { Currency } from "@/lib/currency";
 
 type Tx = Prisma.TransactionClient;
 type Actor = { id: string; name: string };
@@ -64,10 +66,8 @@ export async function applyCashDiscountToRental(
   }
   const pricing = (rental.pricing ?? {}) as ContractPricing;
   if (pricing.writeOff) return { error: "La reserva tiene el saldo condonado: deshacé la condonación primero." };
-  // v277: en una reserva en dólares el descuento sobre el saldo todavía no está.
-  if (isUsdPricing(pricing)) return { error: "La reserva está en dólares: el descuento en efectivo se aplica al cargar el pago." };
-
-  const res = planCashDiscountFix(pricing.payments ?? [], computeRentalPayments(rental).balance, account);
+  // Reserva en dólares (v279): el saldo es en US$ y la línea vale al dólar de su día.
+  const res = planCashDiscountFix(pricing.payments ?? [], computeRentalPayments(rental).balance, account, cashDiscountUsdOption(pricing));
   if ("error" in res) return res;
   if (!res.plan.closesBalance) return { error: "El descuento no cierra el saldo de esta reserva." };
 
@@ -105,6 +105,8 @@ export type MissedCashDiscountRental = {
   startAt: Date;
   endAt: Date;
   total: number | null;
+  /** Moneda del total y del saldo (v279). */
+  currency: Currency;
   plan: CashDiscountPlan;
 };
 
@@ -134,9 +136,9 @@ export async function findMissedCashDiscountRentals(account: CashDiscountAccount
   const result: MissedCashDiscountRental[] = [];
   for (const r of rentals) {
     const pricing = (r.pricing ?? {}) as ContractPricing;
-    if (!pricing.payments?.length || pricing.writeOff || isUsdPricing(pricing)) continue;
+    if (!pricing.payments?.length || pricing.writeOff) continue;
     const payments = computeRentalPayments(r);
-    const res = planCashDiscountFix(pricing.payments, payments.balance, account);
+    const res = planCashDiscountFix(pricing.payments, payments.balance, account, cashDiscountUsdOption(pricing));
     if ("error" in res || !res.plan.closesBalance) continue;
     result.push({
       id: r.id,
@@ -147,6 +149,7 @@ export async function findMissedCashDiscountRentals(account: CashDiscountAccount
       startAt: r.startAt,
       endAt: r.endAt,
       total: payments.totalRef,
+      currency: pricingCurrency(pricing),
       plan: res.plan,
     });
   }

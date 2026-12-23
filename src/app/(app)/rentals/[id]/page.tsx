@@ -54,7 +54,7 @@ import { computeRentalFlags, isManualThirdPartyRental } from "@/lib/rental-flags
 import { getBookingPaymentMethodOptions, getBookingPlaceOptions } from "@/lib/booking-options";
 import { computeRentalPayments, paymentAccent } from "@/lib/rental-payments";
 import { getCashDiscountAccount } from "@/lib/payment-discounts-server";
-import { planCashDiscountFix } from "@/lib/cash-discount-fix";
+import { cashDiscountUsdOption, planCashDiscountFix } from "@/lib/cash-discount-fix";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
 import { getConversationForRental, isSessionWindowOpen } from "@/lib/whatsapp/conversations";
 import { getQuickReplySetup, NO_QUICK_REPLIES } from "@/lib/whatsapp/quick-replies";
@@ -67,7 +67,7 @@ import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
 import { getRentalPriceCatalog } from "@/lib/rental-price-catalog";
 import { estimateRent } from "@/lib/rental-price";
 import { canEditRentalPrice, priceEditFormData } from "@/lib/rental-price-edit-server";
-import { USD_RENTAL_BLOCKED, USD_RENTAL_NOTICE } from "@/lib/rental-currency";
+import { USD_RENTAL_ACTIVE_NOTICE, USD_RENTAL_NOTICE } from "@/lib/rental-currency";
 import { planRentalCurrencyChange, usdListRent } from "@/lib/rental-currency-server";
 import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 import { adjustmentsIn } from "@/lib/usd-pricing/quote";
@@ -210,6 +210,7 @@ export default async function RentalDetailPage({
             percent: p.discountPercent ?? 0,
             charged: p.adjustedAmount,
             amount: p.amount,
+            usdValue: isUsd ? p.usdValue : undefined,
             byName: p.discountAppliedLater.byName,
             at: p.discountAppliedLater.at,
           },
@@ -217,9 +218,11 @@ export default async function RentalDetailPage({
       : [],
   );
   let cashDiscountOffer: CashDiscountFixOffer | null = null;
-  if (isAdmin && !isUsd && canAddPaymentStatus(rental.status) && !writeOff && balance != null && balance > 0) {
+  if (isAdmin && canAddPaymentStatus(rental.status) && !writeOff && balance != null && balance > 0) {
     const account = await getCashDiscountAccount();
-    const res = account ? planCashDiscountFix(paymentLines, balance, account) : null;
+    // En dólares (v279), el saldo se compara en pesos al dólar del día de cada pago.
+    const usdOption = cashDiscountUsdOption((rental.pricing ?? {}) as ContractPricing);
+    const res = account ? planCashDiscountFix(paymentLines, balance, account, usdOption) : null;
     if (account && res && "plan" in res && res.plan.closesBalance) {
       cashDiscountOffer = {
         accountName: account.name,
@@ -228,6 +231,8 @@ export default async function RentalDetailPage({
         nextAmount: res.plan.nextAmount,
         balanceBefore: res.plan.balanceBefore,
         balanceAfter: res.plan.balanceAfter,
+        currency,
+        nextUsdValue: res.plan.nextUsdValue,
       };
     }
   }
@@ -410,10 +415,12 @@ export default async function RentalDetailPage({
             <ExtendRentalButton
               rentalId={rental.id}
               currentEndAt={rental.endAt}
+              // En dólares (v279) la tarifa es la del contrato (US$): la de la orden está en pesos.
               dailyRate={
                 (rental.pricing as ContractPricing | null)?.dailyRate ??
-                (rental.bookingPricePerDay != null ? Number(rental.bookingPricePerDay) : null)
+                (rental.bookingPricePerDay != null && !isUsd ? Number(rental.bookingPricePerDay) : null)
               }
+              currency={currency}
               handoverInspectionId={rental.inspections.find((i) => i.type === "handover")?.id}
               scheduleForm={
                 canEditReturn ? (
@@ -464,7 +471,7 @@ export default async function RentalDetailPage({
 
       {isUsd && (rental.status === "reserved" || rental.status === "active") && (
         <p className="rounded-lg bg-sky-500/10 px-4 py-2 text-xs font-medium text-sky-800 dark:text-sky-300">
-          {rental.status === "reserved" ? USD_RENTAL_NOTICE : USD_RENTAL_BLOCKED}
+          {rental.status === "reserved" ? USD_RENTAL_NOTICE : USD_RENTAL_ACTIVE_NOTICE}
         </p>
       )}
 
@@ -506,7 +513,7 @@ export default async function RentalDetailPage({
       {/* Extensión detectada por el sync (se cargó primero en VikRentCar):
           la fecha ya llegó sola, falta el cobro. */}
       {pendingExtensions.map((e) => (
-        <PendingExtensionBanner key={e.id} extension={e} />
+        <PendingExtensionBanner key={e.id} extension={e} currency={currency} />
       ))}
 
       {/* El total cambió en VikRentCar con el contrato ya cargado: falta decidir
@@ -528,6 +535,7 @@ export default async function RentalDetailPage({
         writeOff={writeOff}
         canWriteOff={rental.status === "finished"}
         isAdmin={isAdmin}
+        currency={currency}
       />
       <CashDiscountFix rentalId={rental.id} offer={cashDiscountOffer} applied={cashDiscountApplied} isAdmin={isAdmin} />
 
@@ -592,7 +600,7 @@ export default async function RentalDetailPage({
                   price={priceEdit ?? undefined}
                 />
               )}
-              <RentalExtensionsSection extensions={resolvedExtensions} />
+              <RentalExtensionsSection extensions={resolvedExtensions} currency={currency} />
               <RentalTotalChangesSection changes={totalChanges.filter((c) => c.status !== "pending")} />
               <RentalPriceEditsSection
                 edits={rental.priceEdits.map((e) => ({
@@ -702,7 +710,7 @@ export default async function RentalDetailPage({
           ("Guardar e iniciar entrega") para no perder ediciones sin guardar. */}
 
       <div className="flex gap-3">
-        {canStartReturn && !isUsd && (
+        {canStartReturn && (
           <ButtonLink href={`/rentals/${rental.id}/return`} className="flex-1">
             Iniciar devolución
           </ButtonLink>

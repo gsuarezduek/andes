@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { TextField, TextareaField } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/datetime";
+import type { Currency } from "@/lib/currency";
 import { completeExtensionCharge } from "@/app/(app)/rentals/[id]/extension-actions";
 
 export type PendingExtension = {
@@ -19,7 +20,14 @@ export type PendingExtension = {
  * lo completa acá — sin esto, el saldo/semáforo de pago queda mal hasta que
  * alguien se acuerde de cargarlo a mano.
  */
-export function PendingExtensionBanner({ extension }: { extension: PendingExtension }) {
+export function PendingExtensionBanner({
+  extension,
+  currency = "ars",
+}: {
+  extension: PendingExtension;
+  /** Moneda del contrato (v279): en una reserva en dólares, el cobro es en US$. */
+  currency?: Currency;
+}) {
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -57,10 +65,10 @@ export function PendingExtensionBanner({ extension }: { extension: PendingExtens
         <div className="mt-3 flex flex-col gap-2">
           <TextField
             id={`extension_charge_${extension.id}`}
-            label="Importe"
+            label={currency === "usd" ? "Importe (en dólares)" : "Importe"}
             type="text"
             inputMode="decimal"
-            prefix="$"
+            prefix={currency === "usd" ? "US$" : "$"}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />

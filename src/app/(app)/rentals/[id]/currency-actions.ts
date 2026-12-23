@@ -10,7 +10,7 @@ import type { Currency } from "@/lib/currency";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
-import { currencyChangeBlock, pricingCurrency } from "@/lib/rental-currency";
+import { currencyChangeBlock, pricingCurrency, toArs, toUsd } from "@/lib/rental-currency";
 import { planRentalCurrencyChange } from "@/lib/rental-currency-server";
 
 /**
@@ -68,6 +68,17 @@ export async function changeRentalCurrency(
         createdByName: name,
       },
     });
+    // El cargo de cada extensión es parte del contrato (v279): pasa de moneda
+    // al mismo dólar, para que el acta y el historial no muestren pesos como US$.
+    const extensions = await tx.rentalExtension.findMany({
+      where: { rentalId: rental.id, amount: { not: null } },
+      select: { id: true, amount: true },
+    });
+    for (const e of extensions) {
+      const amount = Number(e.amount);
+      const next = to === "usd" ? toUsd(amount, plan.rate!) : toArs(amount, plan.rate!);
+      await tx.rentalExtension.update({ where: { id: e.id }, data: { amount: next } });
+    }
     await autoUnverifyRental(tx, rental.id, to === "usd" ? "Se pasó la reserva a dólares." : "Se volvió la reserva a pesos.");
   });
   scheduleRentalWebHold(rental.id, name);

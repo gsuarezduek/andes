@@ -148,6 +148,8 @@ export type RentalPayment = {
     at: string; // ISO
     previousAmount: number;
     previousAdjustmentPercent: number | null;
+    /** Valor en dólares de antes, en una reserva en dólares (v279). */
+    previousUsdValue?: number | null;
   };
 };
 

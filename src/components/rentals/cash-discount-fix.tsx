@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { formatArs } from "@/lib/contract";
+import { formatArs, formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { formatDateTime } from "@/lib/datetime";
 import { applyCashDiscount, undoCashDiscount } from "@/app/(app)/rentals/[id]/cash-discount-actions";
 
@@ -14,6 +15,9 @@ export type CashDiscountFixOffer = {
   nextAmount: number;
   balanceBefore: number;
   balanceAfter: number;
+  /** Moneda del saldo (v279); en dólares, lo que pasa a saldar la línea en US$. */
+  currency?: Currency;
+  nextUsdValue?: number;
 };
 
 export type CashDiscountAppliedLine = {
@@ -22,6 +26,8 @@ export type CashDiscountAppliedLine = {
   percent: number;
   charged: number;
   amount: number;
+  /** Lo que salda en dólares, en una reserva en dólares (v279). */
+  usdValue?: number;
   byName: string;
   at: string;
 };
@@ -75,7 +81,8 @@ export function CashDiscountFix({
             Descuento en {l.methodName.toLowerCase()} aplicado ({l.percent}%)
           </p>
           <p className="text-xs text-foreground/70">
-            Se cobraron {formatArs(l.charged)} y cancelan {formatArs(l.amount)} del alquiler.
+            Se cobraron {formatArs(l.charged)} y cancelan {formatArs(l.amount)}
+            {l.usdValue != null ? ` (${formatMoney(l.usdValue, "usd")})` : ""} del alquiler.
           </p>
           <p className="text-xs text-foreground/60">
             Por {l.byName} · {formatDateTime(new Date(l.at))}
@@ -123,12 +130,16 @@ export function CashDiscountFix({
               </li>
               <li className="flex justify-between gap-3">
                 <span>Cancela del alquiler</span>
-                <strong>{formatArs(offer.nextAmount)}</strong>
+                <strong>
+                  {formatArs(offer.nextAmount)}
+                  {offer.nextUsdValue != null ? ` (${formatMoney(offer.nextUsdValue, "usd")})` : ""}
+                </strong>
               </li>
               <li className="flex justify-between gap-3">
                 <span>Saldo</span>
                 <strong>
-                  {formatArs(offer.balanceBefore)} → {formatArs(offer.balanceAfter)}
+                  {formatMoney(offer.balanceBefore, offer.currency ?? "ars")} →{" "}
+                  {formatMoney(offer.balanceAfter, offer.currency ?? "ars")}
                 </strong>
               </li>
             </ul>

@@ -13,7 +13,8 @@
  *
  * Pura y sin `server-only`: la usan las acciones, la lista de Caja y los tests.
  */
-import { roundMoney, type RentalPayment } from "@/lib/contract";
+import { roundMoney, type ContractPricing, type RentalPayment } from "@/lib/contract";
+import { isUsdPricing, lineUsdValue, toUsd } from "@/lib/rental-currency";
 
 /** La cuenta con descuento opcional (Configuración → Medios de pago). */
 export type CashDiscountAccount = { id: string; name: string; percent: number };
@@ -45,7 +46,23 @@ export type CashDiscountPlan = {
   balanceAfter: number;
   /** true si con el descuento la reserva queda sin saldo. */
   closesBalance: boolean;
+  /**
+   * Reserva en dólares (v279): saldos y `reduction` en US$ (las bases de la
+   * línea siguen en pesos) y lo que pasa a saldar la línea en dólares.
+   */
+  nextUsdValue?: number;
 };
+
+/**
+ * Reserva en dólares: el saldo es en US$ y cada línea en pesos vale al dólar
+ * del día en que se pagó (`usdValueRate`; sin él, el de la conversión).
+ */
+export type CashDiscountUsd = { fallbackRate: number | null | undefined };
+
+/** La opción en dólares de `planCashDiscountFix` para un contrato; nada en pesos. */
+export function cashDiscountUsdOption(pricing: ContractPricing): CashDiscountUsd | undefined {
+  return isUsdPricing(pricing) ? { fallbackRate: pricing.usdRate } : undefined;
+}
 
 export type CashDiscountPlanResult = { plan: CashDiscountPlan } | { error: string };
 
@@ -59,6 +76,7 @@ export function planCashDiscountFix(
   payments: RentalPayment[],
   balance: number | null,
   account: CashDiscountAccount,
+  usd?: CashDiscountUsd,
 ): CashDiscountPlanResult {
   if (balance == null || balance <= 0) return { error: "La reserva no tiene saldo pendiente." };
   if (!(account.percent > 0)) return { error: "La cuenta no tiene un % de descuento opcional." };
@@ -72,20 +90,28 @@ export function planCashDiscountFix(
     const discountedBase = roundMoney(p.adjustedAmount / factor);
     const increase = roundMoney(discountedBase - p.amount);
     if (increase <= 0) return;
+    // En dólares se compara en pesos, al dólar de la línea.
+    const rate = usd ? (p.usdValueRate ?? usd.fallbackRate) : null;
+    if (usd && !(rate && rate > 0)) return;
+    // Pesos enteros, como las líneas que se cargan en pesos.
+    const balanceArs = rate ? Math.round(balance * rate) : balance;
     const tolerance = cashDiscountTolerance(discountedBase);
-    if (increase > balance + tolerance) return;
-    const closes = Math.abs(increase - balance) <= tolerance;
-    const reduction = closes ? balance : increase;
+    if (increase > balanceArs + tolerance) return;
+    const closes = Math.abs(increase - balanceArs) <= tolerance;
+    const reductionArs = closes ? balanceArs : increase;
+    // Lo que baja el saldo en la moneda del contrato: si cierra, justo el saldo.
+    const reduction = !rate ? reductionArs : closes ? balance : toUsd(increase, rate);
     options.push({
       index,
       charged: p.adjustedAmount,
       previousAmount: p.amount,
-      nextAmount: roundMoney(p.amount + reduction),
+      nextAmount: roundMoney(p.amount + reductionArs),
       nextAdjustmentPercent,
       reduction,
       balanceBefore: balance,
       balanceAfter: roundMoney(balance - reduction),
       closesBalance: closes,
+      ...(rate ? { nextUsdValue: roundMoney(lineUsdValue(p, rate) + reduction) } : {}),
     });
   });
 
@@ -123,11 +149,13 @@ export function applyCashDiscountPlan(
           amount: plan.nextAmount,
           adjustmentPercent: plan.nextAdjustmentPercent,
           discountPercent: percent,
+          ...(plan.nextUsdValue != null ? { usdValue: plan.nextUsdValue } : {}),
           discountAppliedLater: {
             byName: by.name,
             at: by.at.toISOString(),
             previousAmount: p.amount,
             previousAdjustmentPercent: p.adjustmentPercent ?? null,
+            ...(plan.nextUsdValue != null ? { previousUsdValue: p.usdValue ?? null } : {}),
           },
         },
   );
@@ -142,6 +170,11 @@ export function undoCashDiscountLine(p: RentalPayment): RentalPayment {
   delete next.discountPercent;
   if (prev.previousAdjustmentPercent != null) next.adjustmentPercent = prev.previousAdjustmentPercent;
   else delete next.adjustmentPercent;
+  // Reserva en dólares (v279): vuelve el valor en dólares de antes.
+  if (prev.previousUsdValue !== undefined) {
+    if (prev.previousUsdValue != null) next.usdValue = prev.previousUsdValue;
+    else delete next.usdValue;
+  }
   return next;
 }
 

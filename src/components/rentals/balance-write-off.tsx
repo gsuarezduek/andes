@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { TextareaField } from "@/components/ui/fields";
-import { formatArs, type RentalWriteOff } from "@/lib/contract";
+import { formatMoney, type RentalWriteOff } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { formatDateTime } from "@/lib/datetime";
 import { writeOffRentalBalance, undoWriteOffRentalBalance } from "@/app/(app)/rentals/[id]/balance-actions";
 
@@ -19,6 +20,7 @@ export function BalanceWriteOff({
   writeOff,
   canWriteOff,
   isAdmin,
+  currency = "ars",
 }: {
   rentalId: string;
   /** Saldo pendiente actual (ya descontado lo condonado). */
@@ -27,6 +29,8 @@ export function BalanceWriteOff({
   /** La reserva está finalizada (única situación donde se puede condonar). */
   canWriteOff: boolean;
   isAdmin: boolean;
+  /** Moneda del contrato (v279): en dólares, el saldo y lo condonado son US$. */
+  currency?: Currency;
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -34,6 +38,7 @@ export function BalanceWriteOff({
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
 
+  const formatMoneyIn = (n: number | null) => formatMoney(n, currency);
   const showButton = isAdmin && canWriteOff && balance != null && balance > 0;
   if (!writeOff && !showButton) return null;
 
@@ -62,7 +67,7 @@ export function BalanceWriteOff({
     <>
       {writeOff && (
         <div className="flex flex-col gap-2 rounded-xl border border-foreground/15 bg-foreground/[0.04] p-4 text-sm">
-          <p className="font-semibold">Saldo condonado: {formatArs(writeOff.amount)}</p>
+          <p className="font-semibold">Saldo condonado: {formatMoneyIn(writeOff.amount)}</p>
           <p className="text-xs text-foreground/60">
             Por {writeOff.byName} · {formatDateTime(new Date(writeOff.at))}
           </p>
@@ -90,7 +95,7 @@ export function BalanceWriteOff({
 
       {showButton && (
         <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
-          Aceptar pérdida (condonar {formatArs(balance)})
+          Aceptar pérdida (condonar {formatMoneyIn(balance)})
         </Button>
       )}
 
@@ -98,7 +103,7 @@ export function BalanceWriteOff({
 
       <Modal open={open} onClose={() => setOpen(false)} title="Condonar saldo">
         <p className="text-sm text-foreground/70">
-          Se da por cerrado el saldo de <strong>{formatArs(balance)}</strong>: no se va a cobrar y la reserva deja de
+          Se da por cerrado el saldo de <strong>{formatMoneyIn(balance)}</strong>: no se va a cobrar y la reserva deja de
           aparecer como urgente. No mueve la Caja. Queda registrado con tu nombre y el motivo, y se puede deshacer.
         </p>
         <div className="mt-3">

@@ -1,7 +1,7 @@
 import { TextField } from "@/components/ui/fields";
 import { SignatureCanvas } from "@/components/inspection/signature-canvas";
 import { dropUpload } from "@/lib/client/upload-queue";
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
 import { Row } from "@/components/ui/row";
 import { RemoteSignaturePanel } from "../remote-signature-panel";
 import type { StepContext } from "../context";
@@ -33,10 +33,10 @@ export function StepFirma({ ctx }: { ctx: StepContext }) {
               <Row key={i} label={r.label} value={r.value} />
             ))}
             {!isHandover && settlement && settlement.balanceDue > 0 && (
-              <Row label={dict.acta.settlement.balanceDue} value={formatArs(settlement.balanceDue)} tone="warn" />
+              <Row label={dict.acta.settlement.balanceDue} value={formatMoney(settlement.balanceDue, ctx.props.currency ?? "ars")} tone="warn" />
             )}
             {!isHandover && settlement && settlement.depositReturn > 0 && (
-              <Row label={dict.acta.settlement.depositReturn} value={formatArs(settlement.depositReturn)} />
+              <Row label={dict.acta.settlement.depositReturn} value={formatMoney(settlement.depositReturn, ctx.props.currency ?? "ars")} />
             )}
           </div>
         </section>

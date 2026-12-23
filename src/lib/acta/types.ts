@@ -1,6 +1,7 @@
 import type { Dictionary } from "@/lib/i18n";
 import type { Settlement } from "@/lib/settlement";
 import type { ContractText } from "@/lib/contract-text";
+import type { Currency } from "@/lib/currency";
 
 export type ActaRow = { label: string; value: string };
 export type ActaChecklist = { label: string; status: "ok" | "fail" };
@@ -43,6 +44,10 @@ export type ActaData = {
     newDamages: number;
   };
   settlement?: Settlement;
+  /** Moneda de los importes de la liquidación: la del contrato (v279). */
+  settlementCurrency?: Currency;
+  /** Dólar de respaldo para un pago sin valor en dólares congelado (el de la conversión). */
+  settlementUsdRate?: number;
   checklist: ActaChecklist[];
   /** Daños detectados en ESTA inspección (se marcan en rojo en el croquis). */
   damages: ActaDamage[];

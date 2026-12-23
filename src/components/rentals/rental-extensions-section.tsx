@@ -1,4 +1,5 @@
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { formatDateTime } from "@/lib/datetime";
 
 export type RentalExtensionRow = {
@@ -17,7 +18,14 @@ export type RentalExtensionRow = {
  * con quién la autorizó, cuántos días y cuánto se sumó al contrato. No se
  * renderiza si nunca hubo ninguna.
  */
-export function RentalExtensionsSection({ extensions }: { extensions: RentalExtensionRow[] }) {
+export function RentalExtensionsSection({
+  extensions,
+  currency = "ars",
+}: {
+  extensions: RentalExtensionRow[];
+  /** Moneda del contrato (v279). */
+  currency?: Currency;
+}) {
   if (extensions.length === 0) return null;
 
   return (
@@ -29,7 +37,7 @@ export function RentalExtensionsSection({ extensions }: { extensions: RentalExte
             <p className="font-medium">
               +{e.extraDays} día{e.extraDays === 1 ? "" : "s"} → nueva devolución {formatDateTime(e.newEndAt)}
               {" · "}
-              {formatArs(e.amount)}
+              {formatMoney(e.amount, currency)}
             </p>
             <p className="text-xs text-foreground/50">
               {e.createdByName} · {formatDateTime(e.createdAt)}

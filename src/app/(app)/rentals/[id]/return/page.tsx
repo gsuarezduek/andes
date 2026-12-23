@@ -15,6 +15,7 @@ import { computeRentalPayments } from "@/lib/rental-payments";
 import { withExtensionDays } from "@/lib/settlement";
 import { KM_CORRECTION_SELECT, effectiveKm } from "@/lib/inspection-km";
 import { isUsdPricing } from "@/lib/rental-currency";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 
 export const metadata: Metadata = { title: "Devolución — Andes" };
 
@@ -44,8 +45,10 @@ export default async function ReturnPage({
   if (rental.status !== "active" || !handover || hasReturn || !rental.vehicle) {
     redirect(`/rentals/${rental.id}`);
   }
-  // v278: la devolución en dólares todavía no está (el aviso está en la reserva).
-  if (isUsdPricing(rental.pricing)) redirect(`/rentals/${rental.id}`);
+  // Reserva en dólares (v279): la liquidación sale en US$ y los pagos nuevos
+  // en pesos valen lo que valen al dólar de precios de hoy.
+  const isUsd = isUsdPricing(rental.pricing);
+  const pricingFxToday = isUsd ? (await getPricingFx()).rate : null;
 
   const [checklistItems, existingDamages, paymentMethods] = await Promise.all([
     prisma.checklistItem.findMany({
@@ -100,6 +103,8 @@ export default async function ReturnPage({
         language={rental.language}
         usdRate={(await getCurrentUsdRate())?.rate ?? null}
         contractBalance={computeRentalPayments(rental).balance}
+        currency={isUsd ? "usd" : "ars"}
+        pricingFxRate={pricingFxToday}
         paymentMethods={paymentMethods.map((m) => ({
           id: m.id,
           name: m.name,

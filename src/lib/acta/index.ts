@@ -262,6 +262,8 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
     company: COMPANY,
     comparison,
     settlement,
+    settlementCurrency: currency,
+    settlementUsdRate: pricing.usdRate,
     dateStr: formatDateTime(inspection.createdAt, locale),
     returnedAtStr: inspection.returnedAt ? formatDateTime(inspection.returnedAt, locale) : undefined,
     registeredBy: inspection.userName,

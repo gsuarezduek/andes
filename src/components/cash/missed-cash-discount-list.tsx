@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { formatArs } from "@/lib/contract";
+import { formatArs, formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { formatDateTime } from "@/lib/datetime";
 import { applyCashDiscountBulk } from "@/app/(app)/rentals/[id]/cash-discount-actions";
 
@@ -19,6 +20,8 @@ type Row = {
   charged: number;
   nextAmount: number;
   balance: number;
+  /** Moneda del total y del saldo (v279): pesos y dólares no se suman. */
+  currency: Currency;
 };
 
 const STATUS_LABEL: Record<Row["status"], string> = {
@@ -53,7 +56,12 @@ export function MissedCashDiscountList({
   const [pending, start] = useTransition();
 
   const chosen = rentals.filter((r) => selected.has(r.id));
-  const total = chosen.reduce((a, r) => a + r.balance, 0);
+  const totalIn = (currency: Currency) =>
+    chosen.filter((r) => r.currency === currency).reduce((a, r) => a + r.balance, 0);
+  const totalText = (["ars", "usd"] as const)
+    .filter((c) => chosen.some((r) => r.currency === c))
+    .map((c) => formatMoney(totalIn(c), c))
+    .join(" + ");
   const allSelected = chosen.length === rentals.length;
   const nameById = new Map(rentals.map((r) => [r.id, r.clientName]));
 
@@ -154,7 +162,7 @@ export function MissedCashDiscountList({
                 {formatDateTime(new Date(r.endAt))}
               </p>
               <p className="text-xs text-foreground/70">
-                {r.total != null ? `Total ${formatArs(r.total)} · ` : ""}Cobrado
+                {r.total != null ? `Total ${formatMoney(r.total, r.currency)} · ` : ""}Cobrado
                 en {accountName.toLowerCase()} {formatArs(r.charged)} → cancela{" "}
                 {formatArs(r.nextAmount)}
               </p>
@@ -162,7 +170,7 @@ export function MissedCashDiscountList({
             <p className="shrink-0 text-right text-xs">
               <span className="block text-foreground/50">Saldo</span>
               <span className="font-semibold">
-                {formatArs(r.balance)} → $ 0
+                {formatMoney(r.balance, r.currency)} → {r.currency === "usd" ? "US$ 0" : "$ 0"}
               </span>
             </p>
           </li>
@@ -191,7 +199,7 @@ export function MissedCashDiscountList({
         <p className="text-sm text-foreground/80">
           A {chosen.length === 1 ? "1 reserva" : `${chosen.length} reservas`} se
           les aplica el {percent}% de descuento en {accountName.toLowerCase()}{" "}
-          al pago ya cargado: {formatArs(total)} de saldo pasan a $ 0. Lo
+          al pago ya cargado: {totalText} de saldo pasan a 0. Lo
           cobrado en Caja no cambia; queda registrado con tu nombre y se puede
           deshacer desde cada reserva.
         </p>

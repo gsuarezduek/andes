@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getDictionary } from "@/lib/i18n";
 import type { RentalPayment } from "@/lib/contract";
 import { paymentLineRow } from "@/lib/rental-currency";
+import { computeSettlement, rollupSettlement } from "@/lib/settlement";
 import { draftPaidTotal, summaryConditions } from "../logic";
 import type { Draft } from "../types";
 
@@ -60,5 +61,32 @@ describe("entrega de una reserva en dólares (v278)", () => {
     // En pesos, la etiqueta de siempre.
     const ars = summaryConditions(draft, true, getDictionary("es"), null);
     expect(ars.conditions?.some((c) => c.label === "Km extra ($ c/u)" && nbsp(c.value) === "$ 0,35")).toBe(true);
+  });
+});
+
+describe("devolución de una reserva en dólares (v279)", () => {
+  const usd = { currency: "usd" as const, pricingFxRate: 1700 };
+
+  it("la liquidación que firma el cliente sale en dólares y cada pago con lo que salda", () => {
+    const settlement = rollupSettlement({
+      ...computeSettlement({
+        handoverKm: 1000,
+        returnKm: 1600,
+        handoverFuel: 8,
+        returnFuel: 8,
+        pricing: { kmPerDay: 100, days: 5, extraKmRate: 0.3, deposit: 300 },
+      }),
+      payments: [line(51_000, { usdValue: 30, usdValueRate: 1700 })],
+    });
+    expect(settlement.extraKmCharge).toBe(30);
+    const { settlementRows, balanceRows } = summaryConditions({} as Draft, false, getDictionary("es"), settlement, usd);
+    const rows = Object.fromEntries([...(settlementRows ?? []), ...(balanceRows ?? [])].map((c) => [nbsp(c.label), nbsp(c.value)]));
+    expect(rows["Km extra (100 km)"]).toBe("US$ 30");
+    expect(rows["Saldo a cobrar"]).toBe("US$ 30");
+    expect(rows["Depósito a devolver"]).toBe("US$ 300");
+    expect(rows["Transferencia ($ 51.000)"]).toBe("US$ 30");
+    // En pesos, igual que antes.
+    const ars = summaryConditions({} as Draft, false, getDictionary("es"), settlement);
+    expect(ars.balanceRows?.some((c) => c.label === "Transferencia" && nbsp(c.value) === "$ 51.000")).toBe(true);
   });
 });

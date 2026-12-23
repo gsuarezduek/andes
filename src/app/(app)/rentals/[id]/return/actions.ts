@@ -16,11 +16,12 @@ import { paymentSchema } from "@/lib/payment-schema";
 import { pendingEvidenceSchema } from "@/lib/pending-evidence-schema";
 import { computeSettlement, rollupSettlement, withExtensionDays } from "@/lib/settlement";
 import { mendozaWallTimeToUtc } from "@/lib/datetime";
-import { computeBalance, paidTotal, roundMoney, type ContractPricing } from "@/lib/contract";
+import { computeBalance, roundMoney, type ContractPricing } from "@/lib/contract";
 import type { InspectionInput, SaveResult } from "@/lib/inspection-input";
 import { resolveSignedContractVersionId } from "@/lib/contract-version";
 import { KM_CORRECTION_SELECT, effectiveKm } from "@/lib/inspection-km";
-import { USD_RENTAL_BLOCKED, isUsdPricing } from "@/lib/rental-currency";
+import { contractPaidTotal, isUsdPricing, stampUsdValue } from "@/lib/rental-currency";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 
 const damageSchema = z.object({
   id: z.string().optional(),
@@ -110,8 +111,13 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
   if (rental.status !== "active") {
     return { ok: false, error: "Solo se puede devolver un alquiler activo." };
   }
-  // v278: la devolución en dólares es la parte 3; hasta entonces no se mezclan pesos con un contrato en US$.
-  if (isUsdPricing(rental.pricing)) return { ok: false, error: USD_RENTAL_BLOCKED };
+  // Reserva en dólares (v279): la liquidación es en US$ (sale del contrato) y
+  // cada pago nuevo guarda lo que vale en dólares al dólar de precios de hoy.
+  const isUsd = isUsdPricing(rental.pricing);
+  const usdFxToday = isUsd ? (await getPricingFx()).rate : null;
+  if (isUsd && !(usdFxToday && usdFxToday > 0)) {
+    return { ok: false, error: "No hay dólar de precios cargado: cargalo en Vehículos → Tarifas → Precios en USD." };
+  }
   const handover = rental.inspections.find((i) => i.type === "handover");
   if (!handover) return { ok: false, error: "Este alquiler no tiene entrega registrada." };
   if (rental.inspections.some((i) => i.type === "return_")) {
@@ -154,6 +160,7 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
   // empleado sigue pudiendo editar los importes de km extra/nafta/daños/
   // depósito (son legítimamente ajustables), pero no puede hacer que el
   // saldo final quede desacoplado de esos importes.
+  const savedLines = ((rental.pricing ?? {}) as ContractPricing).payments ?? [];
   const settlementForPersist = data.settlement
     ? rollupSettlement({
         ...computeSettlement({
@@ -174,7 +181,15 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
         lateCharge: data.settlement.lateCharge ?? 0,
         deposit: data.settlement.deposit,
         damageCharges: data.settlement.damageCharges,
-        payments: data.settlement.payments,
+        // El schema no deja pasar `usdValue` del cliente: una línea ya
+        // vinculada a Caja toma el de la reserva; una nueva, el dólar de hoy.
+        payments: isUsd
+          ? data.settlement.payments?.map(
+              (p) =>
+                (p.cashMovementId && savedLines.find((l) => l.cashMovementId === p.cashMovementId)) ||
+                stampUsdValue(p, usdFxToday),
+            )
+          : data.settlement.payments,
         method: data.settlement.method,
         note: data.settlement.note,
       })
@@ -284,7 +299,8 @@ export async function saveReturn(input: InspectionInput): Promise<SaveResult> {
           p.cashMovementId ? p : { ...p, cashMovementId: incomeRows[rowIdx++]!.id },
         );
         const nextPayments = [...(pricing.payments ?? []), ...settlementPaymentsWithRef];
-        const nextPaid = paidTotal(nextPayments);
+        // En la moneda del contrato: en dólares, lo que salda cada línea en US$.
+        const nextPaid = contractPaidTotal(pricing, nextPayments);
         const nextTotal = roundMoney(pricing.total + settlementForPersist.balanceDue);
         await tx.rental.update({
           where: { id: rental.id },

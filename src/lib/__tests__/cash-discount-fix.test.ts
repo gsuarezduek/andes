@@ -117,3 +117,37 @@ describe("applyCashDiscountPlan / undoCashDiscountLine", () => {
     expect(undone).toEqual(payments[1]);
   });
 });
+
+describe("descuento en efectivo en una reserva en dólares (v279)", () => {
+  const usd = { fallbackRate: 1500 };
+
+  it("compara el saldo en US$ con los pesos de la línea al dólar de su día y deja la línea saldando justo el saldo", () => {
+    // Cobró $ 153.000 (10% de descuento sobre $ 170.000) a $ 1.700 → salda US$ 90; el saldo es US$ 10.
+    const line = cash(153_000, { usdValue: 90, usdValueRate: 1700 });
+    const res = planCashDiscountFix([line], 10, CASH, usd);
+    if (!("plan" in res)) throw new Error(res.error);
+    expect(res.plan).toMatchObject({
+      nextAmount: 170_000,
+      reduction: 10,
+      balanceBefore: 10,
+      balanceAfter: 0,
+      closesBalance: true,
+      nextUsdValue: 100,
+    });
+    const [applied] = applyCashDiscountPlan([line], res.plan, 10, { name: "Admin", at: new Date("2026-12-23T12:00:00Z") });
+    expect(applied.usdValue).toBe(100);
+    expect(applied.discountAppliedLater?.previousUsdValue).toBe(90);
+    const undone = undoCashDiscountLine(applied);
+    expect(undone.usdValue).toBe(90);
+    expect(undone.amount).toBe(153_000);
+  });
+
+  it("sin dólar de la línea usa el de la conversión; un saldo que no cuadra no se ofrece", () => {
+    const res = planCashDiscountFix([cash(135_000)], 10, CASH, usd);
+    if (!("plan" in res)) throw new Error(res.error);
+    expect(res.plan.closesBalance).toBe(true);
+    expect(res.plan.nextUsdValue).toBe(100);
+    const far = planCashDiscountFix([cash(135_000)], 50, CASH, usd);
+    expect("plan" in far && far.plan.closesBalance).toBe(false);
+  });
+});

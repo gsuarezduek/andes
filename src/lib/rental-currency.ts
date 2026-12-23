@@ -229,7 +229,7 @@ function finishConversion(before: ContractPricing, next: ContractPricing): Contr
 
 /**
  * Lo que falta para pasar a dólares o volver a pesos: solo una reserva que
- * todavía no se entregó (la entrega y la devolución en dólares llegan después).
+ * todavía no se entregó (después, el contrato y el acta firmados ya tienen su moneda).
  */
 export function currencyChangeBlock(status: string): string | null {
   return status === "reserved" ? null : "La moneda solo se cambia antes de la entrega.";
@@ -237,8 +237,8 @@ export function currencyChangeBlock(status: string): string | null {
 
 /** Aviso en una reserva en dólares antes de la entrega (v278). */
 export const USD_RENTAL_NOTICE =
-  "Reserva en dólares: el contrato y el acta de la entrega salen en US$. Para volver a pesos, ícono $ → Moneda.";
+  "Reserva en dólares: el contrato y las actas salen en US$. Para volver a pesos, ícono $ → Moneda.";
 
-/** Lo que todavía no funciona con una reserva en dólares (parte 3: devolución y extensiones). */
-export const USD_RENTAL_BLOCKED =
-  "Esta reserva está en dólares: la devolución y las extensiones en dólares todavía no están en Andes.";
+/** Aviso en una reserva en dólares ya entregada (v279). */
+export const USD_RENTAL_ACTIVE_NOTICE =
+  "Reserva en dólares: la devolución, las extensiones y el acta salen en US$. Un pago en pesos salda lo que vale al dólar de precios del día en que se paga.";
