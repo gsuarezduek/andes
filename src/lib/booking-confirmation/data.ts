@@ -19,7 +19,7 @@
 import type { Rental } from "@prisma/client";
 import { APP_TIME_ZONE, formatDate, formatTime } from "@/lib/datetime";
 import { computeRentalPayments } from "@/lib/rental-payments";
-import { KM_PACK_SIZE, formatArs, kmPackAmount, roundMoney, type ContractPricing } from "@/lib/contract";
+import { KM_PACK_SIZE, formatMoney, kmPackAmount, roundMoney, type ContractPricing } from "@/lib/contract";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
 import { readAgreedDiscount } from "@/lib/agreed-discount";
 import {
@@ -129,7 +129,9 @@ function formatWhen(date: Date, t: ConfirmationDictionary): string {
 export function buildConfirmationData(rental: ConfirmationRentalInput, locale: ConfirmationLocale): ConfirmationData {
   const t = getConfirmationDictionary(locale);
   const pricing = rental.pricing as ContractPricing | null;
-  const { hasContract, totalRef, paidSoFar, balance } = computeRentalPayments(rental);
+  const { hasContract, totalRef, paidSoFar, balance, currency } = computeRentalPayments(rental);
+  // Reserva en dólares (v277): todos los importes del contrato son US$.
+  const formatArs = (n: number) => formatMoney(n, currency);
 
   // Extensiones ya cobradas: sumaron su importe a `pricing.total` (ver
   // `addToContractTotal`) pero no tocan `pricing.days`.

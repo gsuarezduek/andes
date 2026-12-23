@@ -12,6 +12,7 @@ import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import { saveHandover } from "./actions";
 import { createRemoteSignature } from "../remote-sign-actions";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
+import { isUsdPricing } from "@/lib/rental-currency";
 
 export const metadata: Metadata = { title: "Entrega — Andes" };
 
@@ -36,6 +37,8 @@ export default async function HandoverPage({
     // Ya entregado, activo, finalizado o cancelado: no se puede iniciar entrega.
     redirect(`/rentals/${rental.id}`);
   }
+  // v277: la entrega en dólares todavía no está (el aviso está en la reserva).
+  if (isUsdPricing(rental.pricing)) redirect(`/rentals/${rental.id}`);
 
   const [checklistItems, vehicles, conditions, paymentMethods] = await Promise.all([
     prisma.checklistItem.findMany({

@@ -11,6 +11,7 @@ import { addToContractTotal, type ContractPricing } from "@/lib/contract";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { extendedContract, extensionExtraDays } from "@/lib/rental-extension";
 import { findOverlappingRental, overlapWarning } from "@/lib/rental-overlap";
+import { USD_RENTAL_BLOCKED, isUsdPricing } from "@/lib/rental-currency";
 
 const extendSchema = z.object({
   newEndAt: z.string().min(1, "La fecha de devolución es obligatoria"),
@@ -53,6 +54,7 @@ export async function extendRental(rentalId: string, input: unknown): Promise<Ex
   if (rental.status !== "active" && rental.status !== "reserved") {
     return { error: "Solo se puede extender una reserva confirmada o un alquiler en curso." };
   }
+  if (isUsdPricing(rental.pricing)) return { error: USD_RENTAL_BLOCKED };
 
   const newEndAt = mendozaWallTimeToUtc(parsed.data.newEndAt);
   if (newEndAt <= rental.endAt) {
@@ -146,6 +148,7 @@ export async function completeExtensionCharge(extensionId: string, input: unknow
   });
   if (!extension) return { error: "La extensión no existe." };
   if (extension.amount != null) return { error: "Esta extensión ya tiene un cobro cargado." };
+  if (isUsdPricing(extension.rental.pricing)) return { error: USD_RENTAL_BLOCKED };
 
   const nextPricing = addToContractTotal((extension.rental.pricing ?? {}) as ContractPricing, amount);
 

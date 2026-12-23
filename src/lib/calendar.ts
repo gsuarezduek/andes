@@ -94,6 +94,8 @@ export type CalendarBar = {
   paymentAccent: PaymentAccent;
   /** Saldo pendiente, solo cuando `paymentAccent === "pending"` (para el tooltip). */
   balance: number | null;
+  /** Moneda del saldo (v277: una reserva puede estar en dólares). */
+  balanceCurrency: Currency;
   /** Verificada por un admin (ver `isRentalVerified`) → tilde en la barra. */
   verified: boolean;
   verifiedAt: Date | null;
@@ -425,6 +427,7 @@ function toBar(
     lane: 0,
     paymentAccent: accent,
     balance: accent === "pending" ? payments.balance : null,
+    balanceCurrency: payments.currency,
     verified,
     verifiedAt: verified ? r.verifiedAt : null,
     verifiedByName: verified ? r.verifiedByName : null,

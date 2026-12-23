@@ -1,10 +1,13 @@
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { formatDateTime } from "@/lib/datetime";
 
 export type RentalPriceEditRow = {
   id: string;
   previousTotal: number | null;
   newTotal: number;
+  previousCurrency: Currency;
+  currency: Currency;
   summary: string;
   afterHandover: boolean;
   createdByName: string;
@@ -21,8 +24,8 @@ export function RentalPriceEditsSection({ edits }: { edits: RentalPriceEditRow[]
         {edits.map((e) => (
           <li key={e.id} className="rounded-lg bg-foreground/[0.04] px-3 py-2 text-sm">
             <p className="font-medium">
-              {e.previousTotal != null ? `${formatArs(e.previousTotal)} → ` : "Total "}
-              {formatArs(e.newTotal)}
+              {e.previousTotal != null ? `${formatMoney(e.previousTotal, e.previousCurrency)} → ` : "Total "}
+              {formatMoney(e.newTotal, e.currency)}
               {e.afterHandover ? " · con el auto entregado" : ""}
             </p>
             <p className="text-xs text-foreground/70">{e.summary}</p>

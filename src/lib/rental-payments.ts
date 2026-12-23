@@ -1,5 +1,7 @@
 import type { Rental, RentalStatus } from "@prisma/client";
 import { computeBalance, roundMoney, type ContractPricing, type RentalWriteOff } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
+import { pricingCurrency, toUsd } from "@/lib/rental-currency";
 
 type RentalPaymentsInput = Pick<Rental, "pricing" | "bookingTotal" | "bookingPaid">;
 
@@ -16,6 +18,10 @@ export type RentalPayments = {
   /** Saldo que un admin decidió no cobrar, si hay (ver `RentalWriteOff`). */
   writeOff: RentalWriteOff | null;
   showPayments: boolean;
+  /** Moneda de todos los importes de arriba (v277: una reserva puede estar en dólares). */
+  currency: Currency;
+  /** Dólar de precios con que se pasó a dólares (solo en dólares). */
+  usdRate: number | null;
 };
 
 /**
@@ -32,13 +38,19 @@ export type RentalPayments = {
 export function computeRentalPayments(rental: RentalPaymentsInput): RentalPayments {
   const pricing = rental.pricing as ContractPricing | null;
   const hasContract = pricing?.total != null;
-  const totalRef = pricing?.total ?? (rental.bookingTotal ? Number(rental.bookingTotal) : null);
+  const currency = pricingCurrency(pricing);
+  const usdRate = currency === "usd" && pricing?.usdRate ? pricing.usdRate : null;
+  // Los `booking_*` de la orden están en pesos: en una reserva en dólares se
+  // pasan al dólar de la conversión (el total ya lo tiene el contrato).
+  const fromBooking = (v: unknown): number | null => {
+    if (!v) return null;
+    const n = Number(v);
+    if (currency === "ars") return n;
+    return usdRate ? toUsd(n, usdRate) : null;
+  };
+  const totalRef = pricing?.total ?? fromBooking(rental.bookingTotal);
   const paidFromContract = pricing != null && (pricing.paid != null || pricing.sena != null);
-  const paidSoFar = paidFromContract
-    ? (pricing!.sena ?? 0) + (pricing!.paid ?? 0)
-    : rental.bookingPaid
-      ? Number(rental.bookingPaid)
-      : null;
+  const paidSoFar = paidFromContract ? (pricing!.sena ?? 0) + (pricing!.paid ?? 0) : fromBooking(rental.bookingPaid);
   const rawBalance = hasContract
     ? (pricing!.balance ?? computeBalance({ total: pricing!.total, sena: pricing!.sena, paid: pricing!.paid }))
     : totalRef != null && paidSoFar != null
@@ -50,7 +62,17 @@ export function computeRentalPayments(rental: RentalPaymentsInput): RentalPaymen
     rawBalance != null && writeOff && rawBalance > 0 ? Math.max(0, roundMoney(rawBalance - writeOff.amount)) : rawBalance;
   const showPayments = totalRef != null || paidSoFar != null;
 
-  return { hasContract, hasRealPaid: paidFromContract, totalRef, paidSoFar, balance, writeOff, showPayments };
+  return {
+    hasContract,
+    hasRealPaid: paidFromContract,
+    totalRef,
+    paidSoFar,
+    balance,
+    writeOff,
+    showPayments,
+    currency,
+    usdRate,
+  };
 }
 
 export type PaymentAccent = "complete" | "pending" | null;

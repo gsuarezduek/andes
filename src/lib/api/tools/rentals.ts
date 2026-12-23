@@ -35,8 +35,10 @@ function rentalView(r: RentalWithVehicle) {
     pickup: { at: when(r.startAt), place: r.bookingPickupPlace },
     return: { at: when(r.endAt), place: r.bookingReturnPlace },
     days: r.bookingDays,
-    // En pesos. `total`: el del contrato si ya hay entrega, si no el de la web.
+    // En `currency` (pesos, o dólares en una reserva pasada a dólares, v277).
+    // `total`: el del contrato si ya hay entrega, si no el de la web.
     payments: {
+      currency: payments.currency,
       total: payments.totalRef,
       paid: payments.paidSoFar,
       balance: payments.balance,

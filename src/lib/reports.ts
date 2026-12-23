@@ -29,6 +29,7 @@ import { getUsdRateHistory } from "@/lib/usd-rate-queries";
 import { ACTIVE_ADJUSTMENT } from "@/lib/cash-count-adjustments";
 import { adjustmentTotalsArs } from "@/lib/cash-count";
 import { KM_CORRECTION_SELECT, effectiveKm } from "@/lib/inspection-km";
+import { isUsdPricing } from "@/lib/rental-currency";
 import {
   computeOccupancy,
   leadTimeDays,
@@ -676,7 +677,11 @@ export const getReports = unstable_cache(
       const ret = r.inspections.find((i) => i.type === "return_");
       const kmDriven = handover && ret ? Math.max(0, effectiveKm(ret) - effectiveKm(handover)) : 0;
       const pricing = (r.pricing ?? {}) as ContractPricing;
-      const income = pricing.total ?? (r.bookingTotal ? Number(r.bookingTotal) : 0);
+      // Reserva en dólares (v277): el total va en pesos al dólar de precios con que se pasó.
+      const income =
+        pricing.total != null && isUsdPricing(pricing)
+          ? Math.round(pricing.total * (pricing.usdRate ?? 0))
+          : (pricing.total ?? (r.bookingTotal ? Number(r.bookingTotal) : 0));
       const extras = settlementExtras(ret?.settlement);
 
       // El gráfico "por mes" siempre suma esta fila si su mes está en el

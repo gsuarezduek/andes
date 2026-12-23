@@ -5,7 +5,7 @@ import { isRentalVerified } from "@/lib/rental-verification";
 import { rentalStatusDisplay, rentalRowBorderClass, isRentalOverdue } from "@/lib/rental-ui";
 import { computeRentalPayments, paymentAccent } from "@/lib/rental-payments";
 import { formatDateTime } from "@/lib/datetime";
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import type { RentalRow } from "@/lib/rental-list-queries";
 import { webOrderNumber } from "@/lib/vikrentcar";
@@ -93,7 +93,7 @@ export function RentalList({
                 )}
                 {accent === "pending" && (
                   <span className="text-[11px] font-medium text-red-600 dark:text-red-400">
-                    Falta {formatArs(payments.balance)}
+                    Falta {formatMoney(payments.balance, payments.currency)}
                   </span>
                 )}
               </div>

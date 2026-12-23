@@ -1,7 +1,10 @@
 import "server-only";
 import type { Prisma, Rental } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { deductibleConditions, deductiblesFor, formatArs, type ContractPricing } from "@/lib/contract";
+import { deductibleConditions, deductiblesFor, formatMoney, type ContractPricing } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
+import { pricingCurrency } from "@/lib/rental-currency";
+import { extrasIn } from "@/lib/usd-pricing/quote";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { quoteBillableDays } from "@/lib/quote-estimate";
 import { dayRentFor, extrasForVehicle, parseExtraChoices, resolveExtras, type WebExtra } from "@/lib/rental-price";
@@ -58,14 +61,25 @@ export function canEditRentalPrice(status: Rental["status"]): boolean {
   return status === "reserved" || status === "active";
 }
 
-/** Lo que necesita el formulario: extras del auto, días y valores iniciales. */
+/**
+ * Lo que necesita el formulario: extras del auto, días, valores iniciales y
+ * moneda. En una reserva en dólares (v277) los extras de la web (en pesos) se
+ * pasan al dólar con que se pasó la reserva: el mismo en la página y en la
+ * acción, así abrir y guardar sin tocar nada no cambia el total.
+ */
 export function priceEditFormData(
   rental: PriceEditSource,
   catalogExtras: WebExtra[],
-): { extras: WebExtra[]; days: number; initial: PriceEditInitial } {
-  const extras = extrasForVehicle(catalogExtras, rental.vehicle ? rental.vehicle.isTruck : null);
+): { extras: WebExtra[]; days: number; initial: PriceEditInitial; currency: Currency } {
+  const currency = pricingCurrency(rental.pricing);
+  const usdRate = (rental.pricing as ContractPricing | null)?.usdRate ?? null;
+  const extras = extrasIn(
+    extrasForVehicle(catalogExtras, rental.vehicle ? rental.vehicle.isTruck : null),
+    currency,
+    usdRate,
+  );
   const days = quoteBillableDays(rental.startAt, rental.endAt);
-  return { extras, days, initial: initialPriceEdit(storedRentalPrice(toPriceEditRental(rental)), extras, days) };
+  return { extras, days, currency, initial: initialPriceEdit(storedRentalPrice(toPriceEditRental(rental)), extras, days) };
 }
 
 export type PreparedPriceEdit =
@@ -73,7 +87,7 @@ export type PreparedPriceEdit =
   | { unchanged: true }
   | {
       data: { pricing: Prisma.InputJsonValue; priceEditedAt: Date };
-      log: { previousTotal: number | null; newTotal: number; summary: string };
+      log: { previousTotal: number | null; newTotal: number; summary: string; currency: Currency };
     };
 
 /**
@@ -100,7 +114,7 @@ export async function preparePriceEdit(
       select: { deductible: true, deductibleReduced: true, deductibleTruck: true, deductibleReducedTruck: true },
     }),
   ]);
-  const { extras, initial } = priceEditFormData(rental, catalog);
+  const { extras, initial, currency } = priceEditFormData(rental, catalog);
   const choices = parseExtraChoices(formData.get("extras"));
   const resolved = resolveExtras(choices, extras, days, dayRentFor(rent, days));
   // Descuento acordado (v248): sobre alquiler + traslado y otros + extras.
@@ -142,6 +156,7 @@ export async function preparePriceEdit(
     log: {
       previousTotal: initial.total,
       newTotal: pricing.total!,
+      currency,
       summary: priceEditSummary({
         rentBefore: initial.rent,
         rentAfter: rent,
@@ -151,7 +166,7 @@ export async function preparePriceEdit(
         otherAfter: other,
         discountBefore: initial.discount,
         discountAfter: discount,
-        format: formatArs,
+        format: (n) => formatMoney(n, currency),
       }),
     },
   };
@@ -170,6 +185,8 @@ export async function savePriceEdit(
       rentalId: rental.id,
       previousTotal: prepared.log.previousTotal,
       newTotal: prepared.log.newTotal,
+      previousCurrency: prepared.log.currency,
+      currency: prepared.log.currency,
       summary: prepared.log.summary,
       afterHandover: rental.status === "active",
       createdById: user.id,

@@ -79,6 +79,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Prisma: nunca `notIn` solo sobre un campo nullable** (descarta también las filas con null). Usar `OR: [{ campo: null }, { campo: { notIn } }]`.
 - **Un lugar nuevo que cree un ingreso de Caja** llama a `syncCommission` (`src/lib/commissions-sync.ts`) y a `syncAutoInvoice` (`src/lib/auto-invoice.ts`). Un lugar que **edite** un movimiento pasa `{ createIfMissing: false }`: recalcula o borra la comisión que ya tiene, nunca crea una (v190). Los rendimientos de fondos y de cuentas que rinden sobre el saldo (`yieldsOnBalance`, v191) son `FundMovement` (alta en `createFundYield`, `src/lib/fund-yield.ts`), nunca un ingreso.
 - **Un lugar nuevo que cambie la plata de una reserva** llama a `autoUnverifyRental` (`src/lib/rental-verification-server.ts`).
+- **Reserva en dólares** (v277, `pricing.currency = "usd"`): todos los importes del contrato son US$; las líneas de pago siguen en pesos y guardan su `usdValue`. Un lugar nuevo que agregue, saque o cambie una línea de pago recalcula con `withPaymentLines` (`src/lib/rental-currency.ts`), nunca con `paidTotal` a mano; uno que muestre un importe de la reserva usa la `currency` de `computeRentalPayments`; uno que sume pesos al contrato se traba con `isUsdPricing`.
 - **Pagos de una reserva:** "Paga"/saldo suman el importe base (`RentalPayment.amount`, sin recargo del medio y sin garantías: `paidTotal` en `src/lib/contract.ts`); Caja registra lo cobrado real (`adjustedAmount`). Las garantías (`isGuarantee`) quedan fuera de Movimientos y Reportes.
 - **Cargar un pago de una reserva de auto** fuera del wizard: `createRentalPayment` (`src/lib/rental-payment-create.ts`), que lo usan «Agregar pago» y Caja → +Ingreso con reserva (v212). Escribe la línea, el ingreso con su `cashMovementId`, la comisión, la factura automática y desverifica.
 - **Pre-reservas de links del bot** (v172): todo control nuevo de "auto ocupado" suma las pre-reservas vigentes con `activeHoldWhere` (`src/lib/booking-links/web.ts`), que ya excluye las de prueba.
@@ -152,7 +153,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v277.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v278.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

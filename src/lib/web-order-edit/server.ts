@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { cancelWebOrder, updateWebOrder } from "@/lib/vehicle-blocks/web-client";
 import type { ContractPricing } from "@/lib/contract";
 import { planWebOrderEdit, type WebEditRental } from "./core";
+import { isUsdPricing } from "@/lib/rental-currency";
 
 /**
  * Lleva a la orden de VikRentCar los cambios que se hicieron en Andes a una
@@ -49,7 +50,8 @@ function toPlanInput(r: LoadedRental): WebEditRental {
     bookingWpCarId: r.bookingWpCarId,
     bookingCarIndex: r.bookingCarIndex,
     bookingTotal: r.bookingTotal != null ? Number(r.bookingTotal) : null,
-    contractTotal: typeof contract?.total === "number" ? contract.total : null,
+    // Una reserva en dólares (v277) no le manda el total a la web (que está en pesos).
+    contractTotal: typeof contract?.total === "number" && !isUsdPricing(contract) ? contract.total : null,
     vehicle: r.vehicle,
   };
 }

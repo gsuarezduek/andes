@@ -34,6 +34,7 @@ import {
 import { compareReceipt, type OwnAccount, type ReceiptExpectation } from "@/lib/whatsapp/attachments/receipt";
 import { isInternalChat } from "@/lib/whatsapp/categories";
 import { applyAutoStatus, autoLinkRentalIfUnambiguous, labelRules, setFollowUp } from "@/lib/whatsapp/conversations";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 
 export const BOT_NOTE_AUTHOR = "Bot de IA";
 
@@ -200,6 +201,12 @@ export async function receiptExpectation(rentalId: string | null): Promise<Recei
   ]);
   if (!rental) return null;
   const payments = computeRentalPayments(rental);
+  // Un comprobante es en pesos: una reserva en dólares (v277) se compara al dólar de precios de hoy.
+  if (payments.currency === "usd") {
+    const rate = (await getPricingFx()).rate;
+    const toArs = (n: number | null) => (n != null && rate ? Math.round(n * rate) : null);
+    return { total: toArs(payments.totalRef), balance: toArs(payments.balance), depositPercent: rules.depositPercent };
+  }
   return { total: payments.totalRef, balance: payments.balance, depositPercent: rules.depositPercent };
 }
 

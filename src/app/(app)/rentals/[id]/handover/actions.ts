@@ -33,6 +33,7 @@ import { resolveSignedContractVersionId } from "@/lib/contract-version";
 import { logVehicleChange } from "@/lib/rental-vehicle-changes";
 import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { readAgreedDiscount } from "@/lib/agreed-discount";
+import { USD_RENTAL_BLOCKED, isUsdPricing } from "@/lib/rental-currency";
 
 const optNum = z.number().nonnegative().optional();
 const pricingSchema = z
@@ -141,6 +142,7 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
   if (rental.inspections.length > 0) {
     return { ok: false, error: "Ya existe un acta de entrega para este alquiler." };
   }
+  if (isUsdPricing(rental.pricing)) return { ok: false, error: USD_RENTAL_BLOCKED };
 
   const vehicle = await prisma.vehicle.findUnique({ where: { id: data.vehicleId } });
   if (!vehicle) return { ok: false, error: "El vehículo no existe." };

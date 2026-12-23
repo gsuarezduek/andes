@@ -826,6 +826,9 @@ model RentalPriceEdit {
 
   previousTotal Decimal? @map("previous_total") @db.Decimal(12, 2)
   newTotal      Decimal  @map("new_total") @db.Decimal(12, 2)
+  // Moneda de cada total (v277): un «Pasar a dólares» cambia de pesos a dólares.
+  previousCurrency Currency @default(ars) @map("previous_currency")
+  currency         Currency @default(ars)
   summary       String   @db.Text
   afterHandover Boolean  @default(false) @map("after_handover")
 

@@ -9,9 +9,12 @@ export function ClientInfoSection({
   rental,
   canStartHandover,
   editableVehicles,
+  handoverBlocked = false,
 }: {
   rental: RentalDetail;
   canStartHandover: boolean;
+  /** Ver `EditDetailsForm`. */
+  handoverBlocked?: boolean;
   editableVehicles: { id: string; plate: string; name: string | null; brand: string; model: string; ownership: VehicleOwnership }[];
 }) {
   if (canStartHandover) {
@@ -24,6 +27,7 @@ export function ClientInfoSection({
         clientDocNumber={rental.clientDocNumber ?? ""}
         clientAddress={rental.clientAddress ?? ""}
         vehicleId={rental.vehicleId ?? ""}
+        handoverBlocked={handoverBlocked}
         vehicles={editableVehicles.map((v) => ({
           id: v.id,
           label: vehicleLabelWithPlate(v) + (v.ownership === "third_party" ? " (Tercero)" : ""),

@@ -52,6 +52,14 @@ export type ContractPricing = {
   // Descuento acordado con el cliente (v248, `src/lib/agreed-discount.ts`):
   // `total` ya lo trae restado; esto es para mostrarlo y volver a editarlo.
   discount?: { amount: number; percent?: number; label?: string };
+  // Reserva en dólares (v277, `src/lib/rental-currency.ts`): con "usd", todos
+  // los importes de acá arriba (total, seña, paga, saldo, precio por día,
+  // extras, descuento…) son US$. Sin dar = pesos. `usdRate` = dólar de precios
+  // con el que se pasó a dólares (y el de respaldo para una línea sin valor
+  // en dólares congelado). Las líneas de pago siguen en pesos (`amount`, lo
+  // que va a Caja) y guardan aparte lo que valen en dólares (`usdValue`).
+  currency?: Currency;
+  usdRate?: number;
 };
 
 /**
@@ -112,6 +120,12 @@ export type RentalPayment = {
   // el ingreso se registra en dólares (ver `paymentsToCashMovements`).
   usdAmount?: number;
   exchangeRate?: number;
+  // Reserva en dólares (v277): lo que esta línea salda en US$, congelado al
+  // cargarla. Un pago en dólares vale su `usdAmount`; uno en pesos, `amount`
+  // ÷ el dólar de precios del día del pago (`usdValueRate`). Es lo que suma a
+  // "Paga" en una reserva en dólares; en una en pesos no se usa.
+  usdValue?: number;
+  usdValueRate?: number;
   // Hay que emitirle una factura a este pago — `invoicingName`/`invoicingCuit`
   // se tipean al momento de cargarlo (no un catálogo). Se propaga tal cual al
   // CashMovement que genera (ver `paymentsToCashMovements` en cash.ts); el

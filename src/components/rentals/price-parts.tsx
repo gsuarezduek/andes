@@ -1,6 +1,6 @@
 "use client";
 
-import { formatArs, formatMoney } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
 import type { Currency } from "@/lib/currency";
 import { joinMethods } from "@/lib/quote-price-options";
 import {
@@ -147,7 +147,10 @@ export function PriceTotalBox({
   discount = 0,
   catalog,
   footer,
+  currency = "ars",
 }: {
+  /** Moneda de los importes (v277: reserva en dólares). */
+  currency?: Currency;
   rent: number;
   other: number;
   otherLabel?: string;
@@ -157,6 +160,7 @@ export function PriceTotalBox({
   catalog: Pick<RentalPriceCatalog, "adjustments" | "cashDiscounts">;
   footer?: React.ReactNode;
 }) {
+  const fmt = (n: number) => formatMoney(n, currency);
   const total = Math.round(rent + other + extrasTotal - discount);
   // Con descuento acordado, el total ya es el precio cerrado con el cliente:
   // no se ofrecen los de cada medio de pago (se descontaría dos veces).
@@ -166,15 +170,15 @@ export function PriceTotalBox({
     <div className="rounded-lg bg-foreground/5 px-3 py-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-medium">Total</span>
-        <span className="text-lg font-semibold tabular-nums">{total > 0 ? formatArs(total) : "—"}</span>
+        <span className="text-lg font-semibold tabular-nums">{total > 0 ? fmt(total) : "—"}</span>
       </div>
       {total > 0 && (other !== 0 || extrasTotal > 0 || discount > 0) && (
         <p className="text-xs text-foreground/60">
-          Alquiler {formatArs(rent)}
-          {other > 0 ? ` + ${otherLabel} ${formatArs(other)}` : ""}
-          {other < 0 ? ` − ${otherLabel} ${formatArs(-other)}` : ""}
-          {extrasTotal > 0 ? ` + extras ${formatArs(extrasTotal)}` : ""}
-          {discount > 0 ? ` − descuento ${formatArs(discount)}` : ""}
+          Alquiler {fmt(rent)}
+          {other > 0 ? ` + ${otherLabel} ${fmt(other)}` : ""}
+          {other < 0 ? ` − ${otherLabel} ${fmt(-other)}` : ""}
+          {extrasTotal > 0 ? ` + extras ${fmt(extrasTotal)}` : ""}
+          {discount > 0 ? ` − descuento ${fmt(discount)}` : ""}
         </p>
       )}
       {total > 0 && discount > 0 && (
@@ -182,12 +186,12 @@ export function PriceTotalBox({
       )}
       {discounts.map((d) => (
         <p key={d.label} className="text-xs text-foreground/60">
-          {formatArs(d.total)} con {joinMethods(d.methods)} ({d.label})
+          {fmt(d.total)} con {joinMethods(d.methods)} ({d.label})
         </p>
       ))}
       {cashLines.map((d) => (
         <p key={`cash-${d.methods[0]}`} className="text-xs text-foreground/60">
-          {formatArs(d.total)} pagando todo con {d.methods[0]} ({d.label}, se aplica al cargar el pago)
+          {fmt(d.total)} pagando todo con {d.methods[0]} ({d.label}, se aplica al cargar el pago)
         </p>
       ))}
       {footer && <p className="mt-1 text-xs text-foreground/60">{footer}</p>}

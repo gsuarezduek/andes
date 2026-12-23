@@ -4,7 +4,7 @@ import { discountAmountFor, discountValueLabel } from "@/lib/agreed-discount";
 import type { CalendarBar, CalendarBlockBar, CalendarColumnSeason, CalendarNote, CalendarQuoteBar, RoomCalendarBar } from "@/lib/calendar";
 import { formatBlockRange, webBlockStatusLabel } from "@/lib/vehicle-blocks/core";
 import { formatDateTime } from "@/lib/datetime";
-import { formatArs, formatMoney } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
 import { roomSourceLabels } from "@/lib/rooms/feed-url";
 import { chipClasses, quoteChipClasses, quoteChipLabel, roomChipClasses, statusLabel } from "./bar-style";
 
@@ -196,7 +196,7 @@ function BarTooltipBody({ bar }: { bar: CalendarBar }) {
         <p className="mt-1 font-medium text-emerald-600 dark:text-emerald-400">Pagado completo</p>
       ) : bar.paymentAccent === "pending" ? (
         <p className="mt-1 font-medium text-red-600 dark:text-red-400">
-          Falta pagar {formatArs(bar.balance)}
+          Falta pagar {formatMoney(bar.balance, bar.balanceCurrency)}
         </p>
       ) : null}
       {bar.verified ? (

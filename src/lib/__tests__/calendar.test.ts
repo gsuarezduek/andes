@@ -95,6 +95,7 @@ function bar(rentalId: string, startIndex: number, span: number): CalendarBar {
     lane: 0,
     paymentAccent: null,
     balance: 0,
+    balanceCurrency: "ars",
     verified: false,
     verifiedAt: null,
     verifiedByName: null,

@@ -11,7 +11,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { SectionTitle } from "@/components/ui/section-title";
 import { rentalOriginLabels } from "@/lib/labels";
 import { rentalStatusDisplay } from "@/lib/rental-ui";
-import { KM_PACK_SIZE, formatArs, type ContractPricing } from "@/lib/contract";
+import { KM_PACK_SIZE, formatMoney, type ContractPricing } from "@/lib/contract";
 import { env } from "@/lib/env";
 import { vikrentcarOrderUrl } from "@/lib/vikrentcar";
 import { ExternalLinkIcon } from "@/components/ui/icons";
@@ -28,7 +28,7 @@ import { ClientInfoSection } from "@/components/rentals/client-info-section";
 import { DateInfoSection } from "@/components/rentals/date-info-section";
 import { PaymentsSection } from "@/components/rentals/payments-section";
 import { PaymentHistorySection } from "@/components/rentals/payment-history-section";
-import { AddPaymentButton } from "@/components/rentals/add-payment-button";
+import { RentalMoneyButton, type CurrencyChangePreview } from "@/components/rentals/rental-money-button";
 import { ExtendRentalButton } from "@/components/rentals/extend-rental-button";
 import { RentalExtensionsSection } from "@/components/rentals/rental-extensions-section";
 import { PendingExtensionBanner } from "@/components/rentals/pending-extension-banner";
@@ -67,7 +67,10 @@ import { getMaintenanceCostOptions } from "@/lib/maintenance-debt";
 import { getRentalPriceCatalog } from "@/lib/rental-price-catalog";
 import { estimateRent } from "@/lib/rental-price";
 import { canEditRentalPrice, priceEditFormData } from "@/lib/rental-price-edit-server";
-import { EditPriceForm } from "./edit-price-form";
+import { USD_RENTAL_BLOCKED } from "@/lib/rental-currency";
+import { planRentalCurrencyChange, usdListRent } from "@/lib/rental-currency-server";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
+import { adjustmentsIn } from "@/lib/usd-pricing/quote";
 import { RentalPriceEditsSection } from "@/components/rentals/rental-price-edits-section";
 
 export const metadata: Metadata = { title: "Alquiler — Andes" };
@@ -135,8 +138,18 @@ export default async function RentalDetailPage({
 
   // «Editar precio y extras» (v229): confirmada o entregada, de cualquier origen.
   const priceEdit = canEditRentalPrice(rental.status)
-    ? await getRentalPriceCatalog().then((catalog) => {
+    ? await getRentalPriceCatalog().then(async (catalog) => {
         const form = priceEditFormData(rental, catalog.extras);
+        // Reserva en dólares (v277): «Usar» propone el alquiler con los precios
+        // en USD de Tarifas, y un descuento fijo por medio de pago va en dólares.
+        if (form.currency === "usd") {
+          const rate = (rental.pricing as ContractPricing | null)?.usdRate ?? null;
+          return {
+            ...form,
+            catalog: { adjustments: adjustmentsIn(catalog.adjustments, "usd", rate), cashDiscounts: catalog.cashDiscounts },
+            webRent: await usdListRent(rental, catalog.extraHourPercent),
+          };
+        }
         const v = rental.vehicle;
         // Auto propio: la tarifa de la web; de tercero, la cargada en la ficha
         // (sin temporadas, v272). La cuenta es la misma.
@@ -176,7 +189,11 @@ export default async function RentalDetailPage({
   const webHoldView = webHoldVisibility(rental, rental.webHold != null);
 
   const payments = computeRentalPayments(rental);
-  const { hasContract, hasRealPaid, totalRef, paidSoFar, balance, writeOff, showPayments } = payments;
+  const { hasContract, hasRealPaid, totalRef, paidSoFar, balance, writeOff, showPayments, currency } = payments;
+  const isUsd = currency === "usd";
+  // Reserva en dólares (v277): el saldo en pesos al dólar de precios de hoy, de referencia.
+  const pricingFxToday = isUsd || rental.status === "reserved" ? (await getPricingFx()).rate : null;
+  const balanceArsToday = isUsd && balance != null && pricingFxToday ? Math.round(balance * pricingFxToday) : null;
   const accent = paymentAccent(rental.status, rental.bookingConfirmed, payments);
   const agreedDiscount = readAgreedDiscount(rental.pricing);
   const agreedDiscountText = agreedDiscount ? agreedDiscountLabel(agreedDiscount) : null;
@@ -200,7 +217,7 @@ export default async function RentalDetailPage({
       : [],
   );
   let cashDiscountOffer: CashDiscountFixOffer | null = null;
-  if (isAdmin && canAddPaymentStatus(rental.status) && !writeOff && balance != null && balance > 0) {
+  if (isAdmin && !isUsd && canAddPaymentStatus(rental.status) && !writeOff && balance != null && balance > 0) {
     const account = await getCashDiscountAccount();
     const res = account ? planCashDiscountFix(paymentLines, balance, account) : null;
     if (account && res && "plan" in res && res.plan.closesBalance) {
@@ -261,6 +278,28 @@ export default async function RentalDetailPage({
   // Pago suelto (botón del header): solo tiene sentido antes de cerrar la reserva.
   const canAddPayment = rental.status === "reserved" || rental.status === "active" || rental.status === "finished";
   const usdRate = canAddPayment ? ((await getCurrentUsdRate())?.rate ?? null) : null;
+
+  // «Moneda» (v277): pasar a dólares o volver a pesos, solo antes de la entrega.
+  let currencyChangePreview: CurrencyChangePreview | null = null;
+  if (rental.status === "reserved") {
+    const to = isUsd ? "ars" : "usd";
+    const plan = await planRentalCurrencyChange(rental, to);
+    currencyChangePreview =
+      "error" in plan
+        ? { error: plan.error }
+        : {
+            to,
+            rate: plan.rate!,
+            previousTotal: plan.previousTotal,
+            newTotal: plan.newTotal,
+            sena: plan.pricing.sena ?? 0,
+            paid: plan.pricing.paid ?? 0,
+            listRent:
+              to === "usd"
+                ? await usdListRent(rental, (await getRentalPriceCatalog()).extraHourPercent)
+                : null,
+          };
+  }
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
   const rawPaymentMethods = await prisma.paymentMethod.findMany({
     // Una cuenta Bitcoin no recibe ingresos ni egresos (solo traspasos en BTC).
@@ -338,7 +377,35 @@ export default async function RentalDetailPage({
               costOptions={serviceCostOptions ?? undefined}
             />
           )}
-          {canAddPayment && <AddPaymentButton rentalId={rental.id} paymentMethods={paymentMethods} usdRate={usdRate} pendingBalance={balance} agreedDiscount={agreedDiscountText} />}
+          <RentalMoneyButton
+            rentalId={rental.id}
+            summary={{ currency, balance, balanceArsToday, rateToday: pricingFxToday }}
+            payment={
+              canAddPayment
+                ? {
+                    paymentMethods,
+                    usdRate,
+                    // El descuento opcional se precarga en pesos.
+                    pendingBalance: isUsd ? balanceArsToday : balance,
+                    agreedDiscount: agreedDiscountText,
+                  }
+                : null
+            }
+            price={
+              !bookingInfoOptions && priceEdit
+                ? { ...priceEdit, isActive: rental.status === "active", fromWeb: rental.wpBookingId != null }
+                : null
+            }
+            currencyChange={
+              currencyChangePreview
+                ? {
+                    from: currency,
+                    usdRate: payments.usdRate,
+                    preview: currencyChangePreview,
+                  }
+                : null
+            }
+          />
           {canExtendRental && (
             <ExtendRentalButton
               rentalId={rental.id}
@@ -395,6 +462,12 @@ export default async function RentalDetailPage({
         </p>
       )}
 
+      {isUsd && rental.status === "reserved" && (
+        <p className="rounded-lg bg-sky-500/10 px-4 py-2 text-xs font-medium text-sky-800 dark:text-sky-300">
+          {USD_RENTAL_BLOCKED}
+        </p>
+      )}
+
       {!rental.bookingConfirmed && (
         <p className="rounded-lg bg-orange-500/10 px-4 py-2 text-xs font-medium text-orange-700 dark:text-orange-400">
           Reserva sin confirmar en VikRentCar. Verificá con el cliente antes de entregar.
@@ -419,7 +492,8 @@ export default async function RentalDetailPage({
 
       {accent === "pending" && (
         <p className="rounded-lg bg-red-500/10 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-400">
-          Falta pagar {formatArs(balance)}.
+          Falta pagar {formatMoney(balance, currency)}
+          {balanceArsToday != null ? ` (${formatMoney(balanceArsToday, "ars")} con el dólar de precios de hoy)` : ""}.
           {cashDiscountOffer ? (
             ` Si es el ${cashDiscountOffer.percent}% de descuento por pagar en ${cashDiscountOffer.accountName.toLowerCase()}, aplicalo más abajo.`
           ) : rental.status === "finished" &&
@@ -502,7 +576,12 @@ export default async function RentalDetailPage({
       <RentalDetailTabs
         datos={
           <>
-            <ClientInfoSection rental={rental} canStartHandover={canStartHandover} editableVehicles={editableVehicles} />
+            <ClientInfoSection
+              rental={rental}
+              canStartHandover={canStartHandover}
+              editableVehicles={editableVehicles}
+              handoverBlocked={isUsd}
+            />
             <RentalVehicleChangesSection changes={rental.vehicleChanges} autoAssigned={rental.vehicleAutoAssigned} />
             {webHoldView !== "hidden" && <RentalWebHoldSection rentalId={rental.id} hold={rental.webHold} />}
             {rental.webEdit && <RentalWebEditSection rentalId={rental.id} edit={rental.webEdit} />}
@@ -516,14 +595,6 @@ export default async function RentalDetailPage({
                   canEditReturn={canEditReturn}
                   bookingInfo={bookingInfoOptions}
                   price={priceEdit ?? undefined}
-                />
-              )}
-              {!bookingInfoOptions && priceEdit && (
-                <EditPriceForm
-                  rentalId={rental.id}
-                  isActive={rental.status === "active"}
-                  fromWeb={rental.wpBookingId != null}
-                  {...priceEdit}
                 />
               )}
               <RentalExtensionsSection extensions={resolvedExtensions} />
@@ -545,6 +616,7 @@ export default async function RentalDetailPage({
                   fromWeb={rental.origin === "vikrentcar"}
                   extras={extrasSummary}
                   discount={agreedDiscount}
+                  currency={currency}
                 />
               )}
             </div>
@@ -625,7 +697,7 @@ export default async function RentalDetailPage({
         }
       />
 
-      {canStartHandover && !canStartHandoverNow && (
+      {canStartHandover && !canStartHandoverNow && !isUsd && (
         <p className="rounded-lg bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-700 dark:text-amber-400">
           Asigná un vehículo arriba para poder iniciar la entrega.
         </p>

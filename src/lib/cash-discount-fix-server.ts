@@ -1,7 +1,8 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { computeBalance, paidTotal, type ContractPricing, type RentalPayment } from "@/lib/contract";
+import type { ContractPricing } from "@/lib/contract";
+import { isUsdPricing, withPaymentLines } from "@/lib/rental-currency";
 import { computeRentalPayments } from "@/lib/rental-payments";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { UNPAID_ALERT_SINCE } from "@/lib/cash";
@@ -20,13 +21,6 @@ type Actor = { id: string; name: string };
 
 /** Estados donde se cargan pagos (mismo criterio que "Agregar pago"). */
 const PAYABLE_STATUSES = ["reserved", "active", "finished"] as const;
-
-function withPayments(pricing: ContractPricing, payments: RentalPayment[]): ContractPricing {
-  const paid = paidTotal(payments);
-  const next: ContractPricing = { ...pricing, payments, paid };
-  if (pricing.total != null) next.balance = computeBalance({ total: pricing.total, sena: pricing.sena, paid }) ?? undefined;
-  return next;
-}
 
 /** Cambia el detalle del movimiento de Caja de la línea y lo deja en el historial de ediciones. */
 async function setMovementDescription(tx: Tx, movementId: string | undefined, next: (current: string) => string, actor: Actor) {
@@ -70,6 +64,8 @@ export async function applyCashDiscountToRental(
   }
   const pricing = (rental.pricing ?? {}) as ContractPricing;
   if (pricing.writeOff) return { error: "La reserva tiene el saldo condonado: deshacé la condonación primero." };
+  // v277: en una reserva en dólares el descuento sobre el saldo todavía no está.
+  if (isUsdPricing(pricing)) return { error: "La reserva está en dólares: el descuento en efectivo se aplica al cargar el pago." };
 
   const res = planCashDiscountFix(pricing.payments ?? [], computeRentalPayments(rental).balance, account);
   if ("error" in res) return res;
@@ -77,7 +73,7 @@ export async function applyCashDiscountToRental(
 
   const line = pricing.payments![res.plan.index];
   const payments = applyCashDiscountPlan(pricing.payments!, res.plan, account.percent, { name: actor.name, at: new Date() });
-  await tx.rental.update({ where: { id: rentalId }, data: { pricing: withPayments(pricing, payments) } });
+  await tx.rental.update({ where: { id: rentalId }, data: { pricing: withPaymentLines(pricing, payments) } });
   const suffix = cashDiscountDescriptionSuffix(account.percent);
   await setMovementDescription(tx, line.cashMovementId, (d) => (d.endsWith(suffix) ? d : d + suffix), actor);
   await autoUnverifyRental(tx, rentalId, `Se aplicó el ${account.percent}% de descuento en efectivo a un pago ya cargado.`);
@@ -93,7 +89,7 @@ export async function undoCashDiscountOnRental(tx: Tx, rentalId: string, index: 
   if (!line?.discountAppliedLater) return { error: "Ese pago no tiene un descuento aplicado después." };
 
   const payments = pricing.payments!.map((p, i) => (i === index ? undoCashDiscountLine(p) : p));
-  await tx.rental.update({ where: { id: rentalId }, data: { pricing: withPayments(pricing, payments) } });
+  await tx.rental.update({ where: { id: rentalId }, data: { pricing: withPaymentLines(pricing, payments) } });
   const suffix = cashDiscountDescriptionSuffix(line.discountPercent ?? 0);
   await setMovementDescription(tx, line.cashMovementId, (d) => (d.endsWith(suffix) ? d.slice(0, -suffix.length) : d), actor);
   await autoUnverifyRental(tx, rentalId, "Se deshizo el descuento en efectivo de un pago.");
@@ -138,7 +134,7 @@ export async function findMissedCashDiscountRentals(account: CashDiscountAccount
   const result: MissedCashDiscountRental[] = [];
   for (const r of rentals) {
     const pricing = (r.pricing ?? {}) as ContractPricing;
-    if (!pricing.payments?.length || pricing.writeOff) continue;
+    if (!pricing.payments?.length || pricing.writeOff || isUsdPricing(pricing)) continue;
     const payments = computeRentalPayments(r);
     const res = planCashDiscountFix(pricing.payments, payments.balance, account);
     if ("error" in res || !res.plan.closesBalance) continue;

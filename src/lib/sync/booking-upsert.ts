@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { vikRentCarUnixToUtc } from "@/lib/datetime";
 import { resolveLocale } from "@/lib/i18n/config";
-import { computeBalance, paidTotal, roundMoney, type ContractPricing, type RentalPayment } from "@/lib/contract";
+import { roundMoney, type ContractPricing, type RentalPayment } from "@/lib/contract";
 import type { RawBooking, RawOptional } from "./types";
 import { resolveOptionals } from "./optionals";
 import { toBookingReceipts } from "@/lib/booking-receipts";
@@ -17,6 +17,8 @@ import { AUTO_IMPORT_CREATOR_LABEL } from "@/lib/cash";
 import { planAutoAssignment, relocateClashingAutoAssignments, resolveWebUnit } from "./unit-assignment";
 import { syncChangeReason, type UnitTarget } from "./unit-assignment-plan";
 import { logSyncVehicleChange, vehicleLabels } from "@/lib/rental-vehicle-changes";
+import { isUsdPricing, stampUsdValue, withPaymentLines } from "@/lib/rental-currency";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 
 /** ¿Cambió un importe (Decimal de Prisma | null vs. número | null)? */
 function decimalChanged(prev: { toString(): string } | null, next: number | null): boolean {
@@ -416,12 +418,9 @@ export async function importBookingPayment(
       cashMovementId: movement.id,
       unconfirmed: needsConfirmation,
     };
-    const nextPayments = [...(pricing.payments ?? []), payment];
-    const nextPaid = paidTotal(nextPayments);
-    const nextPricing: ContractPricing = { ...pricing, payments: nextPayments, paid: nextPaid };
-    if (pricing.total != null) {
-      nextPricing.balance = computeBalance({ total: pricing.total, sena: pricing.sena, paid: nextPaid }) ?? undefined;
-    }
+    // Reserva en dólares (v277): la seña vale en dólares al dólar de precios de hoy.
+    const line = isUsdPricing(pricing) ? stampUsdValue(payment, (await getPricingFx()).rate) : payment;
+    const nextPricing = withPaymentLines(pricing, [...(pricing.payments ?? []), line]);
 
     await tx.rental.update({
       where: { id: rentalId },

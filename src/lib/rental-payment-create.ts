@@ -6,7 +6,9 @@ import { syncCommission } from "@/lib/commissions-sync";
 import { syncAutoInvoice } from "@/lib/auto-invoice";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { BITCOIN_ACCOUNT_ERROR } from "@/lib/account-transfers";
-import { computeBalance, paidTotal, type ContractPricing, type RentalPayment } from "@/lib/contract";
+import type { ContractPricing, RentalPayment } from "@/lib/contract";
+import { isUsdPricing, stampUsdValue, withPaymentLines } from "@/lib/rental-currency";
+import { pricingRateAt } from "@/lib/usd-pricing/fx-server";
 
 /**
  * Pago de una reserva de auto cargado fuera de la entrega/devolución: la
@@ -51,6 +53,12 @@ export async function createRentalPayment(
   }
 
   const pricing = (rental.pricing ?? {}) as ContractPricing;
+  // Reserva en dólares (v277): la línea guarda lo que salda en dólares, al
+  // dólar de precios del día del pago.
+  const usdRate = isUsdPricing(pricing) ? await pricingRateAt(opts.createdAt ?? new Date()) : null;
+  if (isUsdPricing(pricing) && payment.usdAmount == null && usdRate == null) {
+    throw new RentalPaymentError("La reserva está en dólares y no hay dólar de precios para pasar el pago.");
+  }
   const description = opts.description ?? `Pago — ${rental.clientName}`;
 
   const cashMovementId = await prisma.$transaction(async (tx) => {
@@ -72,13 +80,9 @@ export async function createRentalPayment(
     // Comisión automática del medio de pago, si la tiene (no aplica a garantías).
     await syncCommission(tx, movement.id, opts.actor);
     await syncAutoInvoice(tx, movement.id);
-    const paymentWithRef: RentalPayment = { ...payment, cashMovementId: movement.id };
-    const nextPayments = [...(pricing.payments ?? []), paymentWithRef];
-    const nextPaid = paidTotal(nextPayments);
-    const nextPricing: ContractPricing = { ...pricing, payments: nextPayments, paid: nextPaid };
-    if (pricing.total != null) {
-      nextPricing.balance = computeBalance({ total: pricing.total, sena: pricing.sena, paid: nextPaid }) ?? undefined;
-    }
+    let paymentWithRef: RentalPayment = { ...payment, cashMovementId: movement.id };
+    if (isUsdPricing(pricing)) paymentWithRef = stampUsdValue(paymentWithRef, usdRate);
+    const nextPricing = withPaymentLines(pricing, [...(pricing.payments ?? []), paymentWithRef]);
     await tx.rental.update({ where: { id: rentalId }, data: { pricing: nextPricing } });
     await autoUnverifyRental(tx, rentalId, "Se cargó un pago nuevo.");
     return movement.id;

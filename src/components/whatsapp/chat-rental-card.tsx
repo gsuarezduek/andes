@@ -47,7 +47,7 @@ export function ChatRentalCard({
   windowOpen: boolean;
 }) {
   const { label, tone } = rentalStatusDisplay(r.status, r.bookingConfirmed);
-  const { totalRef, paidSoFar, balance } = r.payments;
+  const { totalRef, paidSoFar, balance, currency } = r.payments;
   const incidents = [
     ...(r.overdue ? [r.status === "active" ? "Devolución vencida" : "Retiro vencido sin entregar"] : []),
     ...(r.newDamages.length > 0
@@ -84,16 +84,16 @@ export function ChatRentalCard({
         {totalRef != null ? (
           <>
             <dt className={DT}>Total</dt>
-            <dd className={DD}>{formatMoney(totalRef, "ars")}</dd>
+            <dd className={DD}>{formatMoney(totalRef, currency)}</dd>
           </>
         ) : null}
         <dt className={DT}>Pagado</dt>
-        <dd className={DD}>{paidSoFar != null ? formatMoney(paidSoFar, "ars") : "Sin datos"}</dd>
+        <dd className={DD}>{paidSoFar != null ? formatMoney(paidSoFar, currency) : "Sin datos"}</dd>
         {balance != null ? (
           <>
             <dt className={DT}>Saldo</dt>
             <dd className={`${DD} font-semibold ${balance > 0 ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
-              {balance > 0 ? formatMoney(balance, "ars") : "Pagado"}
+              {balance > 0 ? formatMoney(balance, currency) : "Pagado"}
             </dd>
           </>
         ) : null}

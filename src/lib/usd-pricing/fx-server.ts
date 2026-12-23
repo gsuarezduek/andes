@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { formatDateInput } from "@/lib/datetime";
 import {
   BLUELYTICS_URL,
   DOLARAPI_BLUE_URL,
@@ -60,6 +61,23 @@ export async function getPricingFx(): Promise<FxState> {
     lastCheckedAt: settings?.lastCheckedAt ?? null,
     lastError: settings?.lastError ?? null,
   });
+}
+
+/**
+ * Dólar de precios de un día (v277, el valor en dólares de un pago de una
+ * reserva en dólares): hoy, el vigente; otro día, el último del historial
+ * (`PricingFxRate`, empieza el 21/12/2026) hasta esa fecha y, si no hay, el
+ * vigente. Null sin ninguno.
+ */
+export async function pricingRateAt(date: Date, now = new Date()): Promise<number | null> {
+  const current = await getPricingFx();
+  if (formatDateInput(date) >= formatDateInput(now)) return current.rate;
+  const row = await prisma.pricingFxRate.findFirst({
+    where: { createdAt: { lte: date } },
+    orderBy: { createdAt: "desc" },
+    select: { rate: true },
+  });
+  return row ? Number(row.rate) : current.rate;
 }
 
 export type FxRefreshResult =

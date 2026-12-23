@@ -18,6 +18,8 @@ import { BALANCE_MOVEMENT_WHERE } from "@/lib/guarantee-balance";
 import { balanceDate, checkStatus, debitedWhere, isDebited, pendingDebitWhere, type CheckStatus } from "@/lib/deferred-check";
 import { bookingGuestLabel } from "@/lib/rooms/queries";
 import { WEB_ORDER_SELECT, webOrderNumber } from "@/lib/vikrentcar";
+import { isUsdPricing } from "@/lib/rental-currency";
+import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 import {
   buildBalanceHistory,
   balanceHistoryFrom,
@@ -672,17 +674,27 @@ export async function getRentalPickerOptions(): Promise<RentalPickerOption[]> {
     },
   });
 
+  // Reserva en dólares (v277): el pendiente se precarga en pesos, al dólar de precios de hoy.
+  const fxToday = rentals.some((r) => isUsdPricing(r.pricing)) ? (await getPricingFx()).rate : null;
+
   return rentals.map((r) => {
     // También la orden de una reserva manual publicada en la web (v246): así se encuentra por número.
     const order = webOrderNumber(r);
     const bookingId = order != null ? String(order) : null;
+    const payments = computeRentalPayments(r);
+    const balance =
+      payments.currency === "usd"
+        ? payments.balance != null && fxToday
+          ? Math.round(payments.balance * fxToday)
+          : null
+        : payments.balance;
     return {
       id: r.id,
       clientName: r.clientName,
       bookingId,
       plate: r.vehicle?.plate ?? null,
       vehicleName: r.vehicle?.name ?? null,
-      balance: computeRentalPayments(r).balance,
+      balance,
       label: `${r.clientName} — ${r.vehicle ? vehicleDisplayName(r.vehicle) : "sin unidad"} (${formatDateInput(r.startAt)})${
         bookingId ? ` · #${bookingId}` : ""
       }`,

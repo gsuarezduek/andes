@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { CashMovementFieldChange } from "@/lib/cash";
 import { diffDescriptionAndAmount } from "@/lib/movement-audit";
 import { currencyLabels } from "@/lib/currency";
-import { computeBalance, formatMoney, paidTotal, roundMoney, type ContractPricing } from "@/lib/contract";
+import { formatMoney, roundMoney, type ContractPricing } from "@/lib/contract";
 import { guaranteeSideOf, rebalanceGuarantee, type CounterpartAction } from "@/lib/guarantee-rebalance";
 import {
   syncCommission,
@@ -19,6 +19,7 @@ import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { autoUnverifyRoomBooking } from "@/lib/room-booking-verification-server";
 import type { MovementEditInput, MovementEditSnapshot } from "@/lib/cash-change-request";
 import { formatDateTime } from "@/lib/datetime";
+import { withPaymentLines } from "@/lib/rental-currency";
 
 /**
  * Edición y borrado de un ingreso/egreso de Caja, compartidos entre el camino
@@ -367,12 +368,10 @@ async function removeRentalPaymentLine(tx: Tx, rentalId: string, cashMovementId:
   const rental = await tx.rental.findUnique({ where: { id: rentalId }, select: { pricing: true } });
   const pricing = (rental?.pricing ?? {}) as ContractPricing;
   if (!pricing.payments?.some((p) => p.cashMovementId === cashMovementId)) return;
-  const nextPayments = pricing.payments.filter((p) => p.cashMovementId !== cashMovementId);
-  const nextPaid = paidTotal(nextPayments);
-  const nextPricing: ContractPricing = { ...pricing, payments: nextPayments, paid: nextPaid };
-  if (pricing.total != null) {
-    nextPricing.balance = computeBalance({ total: pricing.total, sena: pricing.sena, paid: nextPaid }) ?? undefined;
-  }
+  const nextPricing = withPaymentLines(
+    pricing,
+    pricing.payments.filter((p) => p.cashMovementId !== cashMovementId),
+  );
   await tx.rental.update({ where: { id: rentalId }, data: { pricing: nextPricing } });
 }
 

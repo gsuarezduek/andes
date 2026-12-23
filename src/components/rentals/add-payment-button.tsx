@@ -4,8 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { TextField } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
-import { PaymentIcon } from "@/components/ui/icons";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import {
   OptionalDiscountCheckbox,
@@ -30,30 +28,34 @@ type PaymentMethodOption = {
   parentId?: string | null;
 };
 
+export type AddPaymentFormProps = {
+  rentalId: string;
+  /** Descuento acordado de la reserva (v248), para avisar en la casilla del descuento opcional. */
+  agreedDiscount?: string | null;
+  paymentMethods: PaymentMethodOption[];
+  /** Saldo pendiente de la reserva, en pesos: se precarga al marcar el descuento opcional. */
+  pendingBalance?: number | null;
+  /** Valor de referencia del USD (Caja) — precarga la cotización de un pago en dólares. */
+  usdRate?: number | null;
+};
+
 /**
- * Botón-ícono en el header de la reserva para cargar un pago suelto (ej. la
- * seña, cuando el cliente pasa a dejarla antes de retirar el auto) sin tener
- * que iniciar la entrega. Mismo editor de medio de pago que la entrega;
- * guarda de una (no acumula una lista local) y queda tanto en el historial
- * de esta reserva como en Caja.
+ * «Agregar pago» (pestaña «Pagos» del ícono $ de la reserva, v277): un pago
+ * suelto (ej. la seña, cuando el cliente pasa a dejarla antes de retirar el
+ * auto) sin tener que iniciar la entrega. Mismo editor de medio de pago que
+ * la entrega; guarda de una (no acumula una lista local) y queda tanto en el
+ * historial de esta reserva como en Caja. Se monta de nuevo cada vez que se
+ * abre la ventana, así arranca vacío.
  */
-export function AddPaymentButton({
+export function AddPaymentForm({
   rentalId,
   paymentMethods,
   usdRate = null,
   pendingBalance = null,
   agreedDiscount = null,
-}: {
-  rentalId: string;
-  /** Descuento acordado de la reserva (v248), para avisar en la casilla del descuento opcional. */
-  agreedDiscount?: string | null;
-  paymentMethods: PaymentMethodOption[];
-  /** Saldo pendiente de la reserva: se precarga al marcar el descuento opcional. */
-  pendingBalance?: number | null;
-  /** Valor de referencia del USD (Caja) — precarga la cotización de un pago en dólares. */
-  usdRate?: number | null;
-}) {
-  const [open, setOpen] = useState(false);
+  onDone,
+  onCancel,
+}: AddPaymentFormProps & { onDone: () => void; onCancel: () => void }) {
   const [methodId, setMethodId] = useState("");
   const [amount, setAmount] = useState<PaymentAmountState>(emptyPaymentAmount(usdRate));
   const [note, setNote] = useState("");
@@ -67,19 +69,6 @@ export function AddPaymentButton({
   const router = useRouter();
 
   const selectedMethod = paymentMethods.find((m) => m.id === methodId);
-
-  function openModal() {
-    setMethodId("");
-    setAmount(emptyPaymentAmount(usdRate));
-    setNote("");
-    setIsGuarantee(false);
-    setApplyDiscount(false);
-    setNeedsInvoice(false);
-    setInvoicingName("");
-    setInvoicingCuit("");
-    setError(undefined);
-    setOpen(true);
-  }
 
   function selectMethod(id: string) {
     setMethodId(id);
@@ -107,7 +96,7 @@ export function AddPaymentButton({
     start(async () => {
       try {
         await addRentalPayment(rentalId, payment);
-        setOpen(false);
+        onDone();
         router.refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : "No se pudo guardar el pago.");
@@ -116,18 +105,7 @@ export function AddPaymentButton({
   }
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={openModal}
-        title="Agregar pago"
-        aria-label="Agregar pago"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-foreground/60 transition-colors hover:bg-foreground/5 hover:text-foreground"
-      >
-        <PaymentIcon />
-      </button>
-
-      <Modal open={open} onClose={() => setOpen(false)} title="Agregar pago">
+    <div>
         <PaymentMethodPicker
           id="add_payment_method"
           label="Medio de pago"
@@ -194,7 +172,7 @@ export function AddPaymentButton({
         </div>
         {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
         <div className="mt-5 flex gap-2">
-          <Button type="button" variant="secondary" className="flex-1" onClick={() => setOpen(false)}>
+          <Button type="button" variant="secondary" className="flex-1" onClick={onCancel}>
             Cancelar
           </Button>
           <Button
@@ -212,7 +190,6 @@ export function AddPaymentButton({
             {pending ? "Guardando…" : "Agregar"}
           </Button>
         </div>
-      </Modal>
-    </>
+    </div>
   );
 }

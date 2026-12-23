@@ -16,7 +16,7 @@ import {
   resolveMovementEdit,
 } from "@/lib/cash-movement-edit";
 import { isEmptyProposal, proposedMovementEdit, type ProposedMovementEdit } from "@/lib/cash-change-request";
-import { computeBalance, paidTotal, roundMoney, type ContractPricing } from "@/lib/contract";
+import { roundMoney, type ContractPricing } from "@/lib/contract";
 import { syncCommission } from "@/lib/commissions-sync";
 import { syncAutoInvoice } from "@/lib/auto-invoice";
 import { BITCOIN_ACCOUNT_ERROR } from "@/lib/account-transfers";
@@ -25,6 +25,7 @@ import { MovementCreateError, createMovement } from "@/lib/cash-movement-create"
 import { RentalPaymentError, createRentalPayment, resolveCajaRentalPayment } from "@/lib/rental-payment-create";
 import { paymentSchema } from "@/lib/payment-schema";
 import { resolveMovementDate } from "@/lib/cash-movement-date";
+import { restampUsdValue, withPaymentLines } from "@/lib/rental-currency";
 
 const createMovementSchema = z.object({
   description: z.string().trim().min(1).max(500),
@@ -430,21 +431,21 @@ export async function confirmCashMovementPaymentMethod(id: string, formData: For
           // recalcula hacia atrás con el % del medio recién confirmado (sin
           // %, base = lo cobrado, igual que antes de confirmar).
           const amount = pct ? roundMoney(p.adjustedAmount / (1 + pct / 100)) : p.adjustedAmount;
-          return {
-            ...p,
-            methodId: method.id,
-            methodName: method.name,
-            adjustmentPercent: pct ?? undefined,
-            amount,
-            note: nextNote ?? undefined,
-            unconfirmed: false,
-          };
+          // En una reserva en dólares (v277), su valor en dólares sigue a la base nueva.
+          return restampUsdValue(
+            {
+              ...p,
+              methodId: method.id,
+              methodName: method.name,
+              adjustmentPercent: pct ?? undefined,
+              amount,
+              note: nextNote ?? undefined,
+              unconfirmed: false,
+            },
+            pricing,
+          );
         });
-        const nextPaid = paidTotal(nextPayments);
-        const nextPricing: ContractPricing = { ...pricing, payments: nextPayments, paid: nextPaid };
-        if (pricing.total != null) {
-          nextPricing.balance = computeBalance({ total: pricing.total, sena: pricing.sena, paid: nextPaid }) ?? undefined;
-        }
+        const nextPricing = withPaymentLines(pricing, nextPayments);
         await tx.rental.update({
           where: { id: existing.rentalId! },
           data: { pricing: nextPricing },

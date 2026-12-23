@@ -27,6 +27,8 @@ export type ReservationSummary = {
   totalRef: number | null;
   paidSoFar: number | null;
   balance: number | null;
+  /** Moneda de total, pagado y saldo ("ars" pesos, "usd" dólares — v277). */
+  currency: "ars" | "usd";
   /** true = el total/saldo son de referencia (VikRentCar), no el contrato firmado en la entrega. */
   isEstimate: boolean;
 };
@@ -49,6 +51,7 @@ export function summarizeReservation(r: ReservationRow): ReservationSummary {
     totalRef: payments.totalRef,
     paidSoFar: payments.paidSoFar,
     balance: payments.balance,
+    currency: payments.currency,
     isEstimate: !payments.hasContract,
   };
 }

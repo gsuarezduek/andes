@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { TextField } from "@/components/ui/fields";
-import { formatArs } from "@/lib/contract";
+import { formatMoney } from "@/lib/contract";
+import type { Currency } from "@/lib/currency";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { parseSignedAmount, type PriceEditInitial } from "@/lib/rental-price-edit";
 import { dayRentFor, type RentalPriceCatalog, type WebExtra } from "@/lib/rental-price";
@@ -18,6 +19,8 @@ export type PriceEditProps = {
   /** Alquiler con la tarifa de hoy (la de la web en un auto propio, la de la
    *  ficha en uno de tercero), para «Usar». */
   webRent: number | null;
+  /** Moneda de la reserva (v277): en dólares, todos los importes son US$. */
+  currency?: Currency;
 };
 
 const money = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
@@ -29,7 +32,16 @@ const money = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
  * `days` = días con las fechas que quedan (en el formulario de autos de
  * terceros cambian en el mismo envío).
  */
-export function RentalPriceEditFields({ extras, initial, catalog, webRent, days }: PriceEditProps & { days: number }) {
+export function RentalPriceEditFields({
+  extras,
+  initial,
+  catalog,
+  webRent,
+  days,
+  currency = "ars",
+}: PriceEditProps & { days: number }) {
+  const fmt = (n: number | null) => formatMoney(n, currency);
+  const prefix = currency === "usd" ? "US$" : "$";
   const [rentInput, setRentInput] = useState(money(initial.rent));
   const [otherInput, setOtherInput] = useState(initial.other === 0 ? "" : money(initial.other));
   const [qty, setQty] = useState<ExtraQty>(() => qtyFromChoices(initial.choices));
@@ -58,7 +70,7 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
         label="Alquiler"
         type="text"
         inputMode="decimal"
-        prefix="$"
+        prefix={prefix}
         value={rentInput}
         onChange={(e) => setRentInput(e.target.value)}
         hint={
@@ -66,7 +78,7 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
             {days} {days === 1 ? "día" : "días"}
             {webRent != null && Math.abs(webRent - rent) >= 1 && (
               <>
-                {" · "}con la tarifa de hoy: {formatArs(webRent)}{" "}
+                {" · "}{currency === "usd" ? "con los precios en USD de Tarifas" : "con la tarifa de hoy"}: {fmt(webRent)}{" "}
                 <button type="button" className="font-medium underline" onClick={() => setRentInput(money(webRent))}>
                   Usar
                 </button>
@@ -76,14 +88,14 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
         }
       />
 
-      <ExtrasChecklist extras={extras} qty={qty} onChange={setQty} days={days} dayRent={dayRent} />
+      <ExtrasChecklist extras={extras} qty={qty} onChange={setQty} days={days} dayRent={dayRent} currency={currency} />
 
       <TextField
         id="otherAmount"
         label="Traslado y otros"
         type="text"
         inputMode="text"
-        prefix="$"
+        prefix={prefix}
         value={otherInput}
         onChange={(e) => setOtherInput(e.target.value)}
         hint="Traslado, cupón u otros ajustes. Con «-» adelante descuenta."
@@ -94,6 +106,7 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
         onChange={setDiscountState}
         amount={discountAmount}
         presets={discountPresets(catalog)}
+        currency={currency}
         error={parsedDiscount === "invalid" ? "Un número (el % entre 0 y 100)." : undefined}
         hint="El precio que cerraste con el cliente. Sale en el comprobante."
       />
@@ -105,9 +118,10 @@ export function RentalPriceEditFields({ extras, initial, catalog, webRent, days 
         extrasTotal={extrasTotal}
         discount={discountAmount}
         catalog={catalog}
+        currency={currency}
         footer={
           delta != null && Math.abs(delta) >= 1
-            ? `Antes: ${formatArs(initial.total)} (${delta > 0 ? "+" : "−"}${formatArs(Math.abs(delta))}).`
+            ? `Antes: ${fmt(initial.total)} (${delta > 0 ? "+" : "−"}${fmt(Math.abs(delta))}).`
             : undefined
         }
       />

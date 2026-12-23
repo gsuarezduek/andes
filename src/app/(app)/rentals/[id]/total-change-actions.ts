@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth-helpers";
 import { displayName } from "@/lib/user-display";
 import { addToContractTotal, type ContractPricing } from "@/lib/contract";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
+import { isUsdPricing } from "@/lib/rental-currency";
 
 const applySchema = z.object({
   amount: z
@@ -35,6 +36,11 @@ export async function applyRentalTotalChange(changeId: string, input: unknown): 
 
   const change = await prisma.rentalTotalChange.findUnique({ where: { id: changeId } });
   if (!change) return { error: "El aviso no existe." };
+  // v277: la diferencia viene en pesos de VikRentCar; no se suma a un total en dólares.
+  const target = await prisma.rental.findUnique({ where: { id: change.rentalId }, select: { pricing: true } });
+  if (isUsdPricing(target?.pricing)) {
+    return { error: "La reserva está en dólares: corregí el total en «Precio y extras» (ícono $) y descartá el aviso." };
+  }
 
   const error = await prisma.$transaction(async (tx) => {
     const { count } = await tx.rentalTotalChange.updateMany({
