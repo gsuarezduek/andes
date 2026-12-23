@@ -246,3 +246,4 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - `ROLE_ACCESS` actualizado (Empleado: «reservas (incluido cancelar una que no se entregó)»).
 - **Verificado:** tsc, lint y `cancel-rental.test.ts` (5 tests, ahora con un empleado). Sin migraciones.
 
+- **Desplegado en Railway el 23/12/2026** (deploy de `9336256`, sin migraciones).
