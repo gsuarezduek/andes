@@ -53,6 +53,7 @@ import { getRentalDetail, getEditableVehicles, getMergeCandidates } from "@/lib/
 import { computeRentalFlags, isManualThirdPartyRental } from "@/lib/rental-flags";
 import { getBookingPaymentMethodOptions, getBookingPlaceOptions } from "@/lib/booking-options";
 import { computeRentalPayments, paymentAccent } from "@/lib/rental-payments";
+import { agreedGuarantee, guaranteeStage, rentalGuaranteeViews } from "@/lib/rental-payment-groups";
 import { getCashDiscountAccount } from "@/lib/payment-discounts-server";
 import { cashDiscountUsdOption, planCashDiscountFix } from "@/lib/cash-discount-fix";
 import { getCurrentUsdRate } from "@/lib/usd-rate-queries";
@@ -201,6 +202,38 @@ export default async function RentalDetailPage({
   // Descuento en efectivo que no se marcó al cargar el pago (v200): el admin
   // lo aplica después. Lo ya aplicado lo ven todos.
   const paymentLines = (rental.pricing as ContractPricing | null)?.payments ?? [];
+
+  // Pagos del alquiler y garantía por separado (v281): cada movimiento de Caja
+  // con lo que hace falta para saber dónde entró la garantía y si se devolvió.
+  const movementRows = rental.cashMovements.map((m) => ({
+    id: m.id,
+    type: m.type,
+    isGuarantee: m.isGuarantee,
+    guaranteeSourceId: m.guaranteeSourceId,
+    guaranteeResolvedAt: m.guaranteeResolvedAt,
+    guaranteeReturnedAmount: m.guaranteeReturnedAmount != null ? Number(m.guaranteeReturnedAmount) : null,
+    guaranteeChargedAmount: m.guaranteeChargedAmount != null ? Number(m.guaranteeChargedAmount) : null,
+    description: m.description,
+    amount: Number(m.amount),
+    currency: m.currency,
+    paymentMethodName: m.paymentMethodName,
+    paymentMethodNote: m.paymentMethodNote,
+    needsConfirmation: m.needsConfirmation,
+    createdByName: m.createdByName ?? null,
+    createdAt: m.createdAt,
+    invoiceEligible: m.type === "income" && !m.isGuarantee && m.guaranteeSourceId == null,
+    needsInvoice: m.needsInvoice,
+    invoicedAt: m.invoicedAt,
+    invoicingName: m.invoicingName,
+    invoicingCuit: m.invoicingCuit,
+    accountAutoInvoice: m.paymentMethod?.ownership === "own" && !!m.paymentMethod.autoInvoice,
+  }));
+  const guaranteeViews = rentalGuaranteeViews(movementRows);
+  const agreed = agreedGuarantee(
+    rental.pricing as ContractPricing | null,
+    rental.status === "active" || rental.status === "finished",
+    movementRows.some((m) => guaranteeStage(m) != null),
+  );
   const cashDiscountApplied: CashDiscountAppliedLine[] = paymentLines.flatMap((p, index) =>
     p.discountAppliedLater
       ? [
@@ -620,38 +653,22 @@ export default async function RentalDetailPage({
                   extras={extrasSummary}
                   discount={agreedDiscount}
                   currency={currency}
+                  guarantees={guaranteeViews}
+                  agreedGuarantee={agreed}
                 />
               )}
             </div>
           </>
         }
         pagos={
-          rental.cashMovements.length === 0 ? (
+          rental.cashMovements.length === 0 && !agreed ? (
             <TabEmpty>Sin pagos registrados.</TabEmpty>
           ) : (
             <PaymentHistorySection
-              movements={rental.cashMovements.map((m) => ({
-                id: m.id,
-                type: m.type,
-                isGuarantee: m.isGuarantee,
-                guaranteeSourceId: m.guaranteeSourceId,
-                guaranteeResolvedAt: m.guaranteeResolvedAt,
-                description: m.description,
-                amount: Number(m.amount),
-                currency: m.currency,
-                paymentMethodName: m.paymentMethodName,
-                paymentMethodNote: m.paymentMethodNote,
-                needsConfirmation: m.needsConfirmation,
-                createdByName: m.createdByName ?? null,
-                createdAt: m.createdAt,
-                invoiceEligible: m.type === "income" && !m.isGuarantee && m.guaranteeSourceId == null,
-                needsInvoice: m.needsInvoice,
-                invoicedAt: m.invoicedAt,
-                invoicingName: m.invoicingName,
-                invoicingCuit: m.invoicingCuit,
-                accountAutoInvoice: m.paymentMethod?.ownership === "own" && !!m.paymentMethod.autoInvoice,
-              }))}
+              movements={movementRows}
               paymentMethods={paymentMethods}
+              agreed={agreed}
+              currency={currency}
             />
           )
         }

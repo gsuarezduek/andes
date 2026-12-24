@@ -2,6 +2,8 @@ import { Row } from "@/components/ui/row";
 import { formatMoney } from "@/lib/contract";
 import type { Currency } from "@/lib/currency";
 import { agreedDiscountLabel, type AgreedDiscount } from "@/lib/agreed-discount";
+import type { AgreedGuarantee, RentalGuaranteeView } from "@/lib/rental-payment-groups";
+import { GuaranteeStatusBadge } from "@/components/rentals/guarantee-status-badge";
 
 export function PaymentsSection({
   hasContract,
@@ -13,7 +15,13 @@ export function PaymentsSection({
   extras = null,
   discount = null,
   currency = "ars",
+  guarantees = [],
+  agreedGuarantee = null,
 }: {
+  /** Garantías cargadas en Caja para esta reserva (`rentalGuaranteeViews`). */
+  guarantees?: RentalGuaranteeView[];
+  /** Garantía anotada en la entrega sin movimiento en Caja. */
+  agreedGuarantee?: AgreedGuarantee | null;
   /** Moneda de los importes (v277: reserva en dólares). */
   currency?: Currency;
   hasContract: boolean;
@@ -38,6 +46,37 @@ export function PaymentsSection({
       <Row label={hasRealPaid || !fromWeb ? "Pagado" : "Pagado (VikRentCar)"} value={paidSoFar != null ? fmt(paidSoFar) : null} />
       <Row label="Saldo" value={balance != null ? fmt(balance) : null} />
       {currency === "usd" ? <Row label="Moneda" value="Dólares" /> : null}
+      {guarantees.map((g) => (
+        <Row
+          key={g.id}
+          label="Garantía"
+          value={
+            <span className="flex flex-col items-end gap-1">
+              <span>
+                {formatMoney(g.amount, g.currency)} · {g.accountName}
+              </span>
+              <GuaranteeStatusBadge status={g.status} />
+              {g.status === "partial" && (
+                <span className="text-xs font-normal text-foreground/60">
+                  Devuelto {formatMoney(g.returnedAmount, g.currency)} · cobrado {formatMoney(g.chargedAmount, g.currency)}
+                </span>
+              )}
+            </span>
+          }
+        />
+      ))}
+      {guarantees.length === 0 && agreedGuarantee ? (
+        <Row
+          label="Garantía"
+          value={[
+            agreedGuarantee.amount != null ? fmt(agreedGuarantee.amount) : null,
+            agreedGuarantee.form,
+            "sin cargar en Caja",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        />
+      ) : null}
     </div>
   );
 }

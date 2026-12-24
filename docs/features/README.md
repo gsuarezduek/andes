@@ -316,3 +316,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v278 — Reserva en dólares: wizard de entrega, contrato y acta en US$ (la devolución sigue trabada) | [reservas](reservas.md) |
 | v279 — Reserva en dólares: devolución con liquidación y acta en US$, extensiones, condonar saldo y descuento en efectivo | [reservas](reservas.md) |
 | v280 — Los empleados pueden cancelar una reserva que no se entregó (antes solo admin) | [reservas](reservas.md) |
+| v281 — La garantía en el resumen de pagos de la reserva: dónde entró y si se devolvió; la anotada en la entrega sin cargar en Caja | [reservas](reservas.md) |

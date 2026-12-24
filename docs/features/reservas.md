@@ -247,3 +247,12 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - **Verificado:** tsc, lint y `cancel-rental.test.ts` (5 tests, ahora con un empleado). Sin migraciones.
 
 - **Desplegado en Railway el 23/12/2026** (deploy de `9336256`, sin migraciones).
+
+## v281 — La garantía en el resumen de pagos de la reserva, con su estado
+
+- **Pedido del dueño:** «en una reserva no veo nada de los pagos de la garantía»; quiere ver separados los pagos del alquiler y la garantía, dónde se pagó y si ya se devolvió.
+- **Por qué no aparecía:** la separación existía desde v146, pero solo en la pestaña Pagos y solo si la garantía estaba cargada en Caja (línea de pago con «Es una garantía»). La sección «Garantía» de la entrega guarda el importe (`deductible`) y la forma (texto libre), y eso no crea ningún movimiento.
+- **Datos → Datos de pago y retiro:** debajo de Total/Pagado/Saldo, una fila «Garantía» por cada garantía de Caja: importe, cuenta donde entró y un estado (`Sin devolver` / `Devuelta` / `Devuelta en parte`, con lo devuelto y lo cobrado / `Cobrada, no se devolvió`).
+- **Pagos:** la toma lleva el mismo estado. El bloque va en orden (recibida → devuelta / cobrada) y el encabezado dice «Sin devolver: $X» o el estado. Si la reserva ya se entregó y no hay garantía en Caja pero la entrega anotó una, muestran «Anotada en la entrega» (importe y forma) con «sin cargar en Caja» y cómo cargarla. Sin color de alerta, porque un voucher de tarjeta no se carga.
+- Lógica pura `rentalGuaranteeViews` / `agreedGuarantee` (`src/lib/rental-payment-groups.ts`, testeada). Lo devuelto y lo cobrado salen del resumen de la toma (`guaranteeReturnedAmount`/`guaranteeChargedAmount`) y, si falta, de los movimientos que generó.
+- **Verificado:** tsc, lint y 2101 tests. Con Playwright a 375 px contra la base local: una garantía de $ 300.000 devuelta en parte ($ 250.000 + $ 50.000 cobrados) y otra anotada en la entrega ($ 500.000, voucher Visa) sin movimiento. Datos de prueba borrados al terminar. Sin migraciones.

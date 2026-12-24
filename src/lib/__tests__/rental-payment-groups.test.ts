@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupRentalMovements, guaranteeStage } from "../rental-payment-groups";
+import { agreedGuarantee, groupRentalMovements, guaranteeStage, rentalGuaranteeViews } from "../rental-payment-groups";
 
 const base = {
   id: "pago",
@@ -44,5 +44,45 @@ describe("groupRentalMovements", () => {
     const g = groupRentalMovements([{ ...base, id: "egreso", type: "expense" }, base]);
     expect(ids(g.rental)).toEqual(["pago"]);
     expect(ids(g.other)).toEqual(["egreso"]);
+  });
+});
+
+describe("rentalGuaranteeViews", () => {
+  const take = { ...taken, paymentMethodName: "Efectivo", createdAt: new Date("2026-12-20T15:00:00Z") };
+  const row = (o: Partial<typeof take>) => ({ ...take, isGuarantee: false, id: "x", ...o });
+
+  it("una garantía sin resolver queda sin devolver, con la cuenta donde entró", () => {
+    const [v] = rentalGuaranteeViews([row({ id: "pago" }), take]);
+    expect(v).toMatchObject({ id: "garantia", amount: 300_000, accountName: "Efectivo", status: "held", returnedFrom: null });
+  });
+
+  it("devuelta entera, en parte o cobrada", () => {
+    const resolved = { ...take, guaranteeResolvedAt: new Date("2026-12-23T12:00:00Z") };
+    const back = row({ id: "dev", type: "expense", isGuarantee: true, guaranteeSourceId: "garantia", paymentMethodName: "Galicia" });
+    expect(rentalGuaranteeViews([resolved, back])[0]).toMatchObject({
+      status: "returned",
+      returnedAmount: 300_000,
+      chargedAmount: 0,
+      returnedFrom: "Galicia",
+    });
+    const partial = rentalGuaranteeViews([
+      { ...resolved, guaranteeReturnedAmount: 250_000, guaranteeChargedAmount: 50_000 },
+      { ...back, amount: 250_000 },
+      row({ id: "cob", amount: 50_000, guaranteeSourceId: "garantia" }),
+    ])[0];
+    expect(partial).toMatchObject({ status: "partial", returnedAmount: 250_000, chargedAmount: 50_000 });
+    const charged = rentalGuaranteeViews([{ ...resolved, guaranteeReturnedAmount: 0, guaranteeChargedAmount: 300_000 }])[0];
+    expect(charged.status).toBe("charged");
+  });
+});
+
+describe("agreedGuarantee", () => {
+  it("solo después de la entrega y sin garantía en Caja", () => {
+    const p = { deductible: 500_000, guaranteeForm: " Tarjeta Visa " };
+    expect(agreedGuarantee(p, true, false)).toEqual({ amount: 500_000, form: "Tarjeta Visa" });
+    expect(agreedGuarantee(p, false, false)).toBeNull();
+    expect(agreedGuarantee(p, true, true)).toBeNull();
+    expect(agreedGuarantee({ deductible: 0, guaranteeForm: "" }, true, false)).toBeNull();
+    expect(agreedGuarantee(null, true, false)).toBeNull();
   });
 });
