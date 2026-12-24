@@ -97,7 +97,8 @@ const CHECK_AVAILABILITY_TOOL = {
       endDate: { type: "string", description: "Fecha de devolución, formato YYYY-MM-DD." },
       pickupTime: {
         type: "string",
-        description: "Opcional: hora de retiro que ya dijo el cliente, HH:MM (24 h). Mandala junto con returnTime: el precio ya sale con las horas extra.",
+        description:
+          'Opcional: hora de retiro que ya dijo el cliente, HH:MM (24 h). Mandala junto con returnTime: el precio ya sale con las horas extra, y la respuesta trae "pickup_slot" (si el turno de entrega de esa hora ya está lleno y el próximo libre).',
       },
       returnTime: { type: "string", description: "Opcional: hora de devolución que ya dijo el cliente, HH:MM (24 h). Va junto con pickupTime." },
       vehicleQuery: {
@@ -125,7 +126,7 @@ const GET_MY_RESERVATIONS_TOOL = {
 const CREATE_BOOKING_LINK_TOOL = {
   name: "create_booking_link",
   description:
-    "Genera el link de reserva para que el cliente complete sus datos y pague en la web, con el auto, las fechas, los horarios y los lugares ya cargados, y bloquea el auto mientras el link está vigente. Usala solo cuando el cliente aceptó un auto y fechas concretas y quiere reservar.",
+    "Genera el link de reserva para que el cliente complete sus datos y pague en la web, con el auto, las fechas, los horarios y los lugares ya cargados, y bloquea el auto mientras el link está vigente. Usala solo cuando el cliente aceptó un auto y fechas concretas y quiere reservar. Un turno de entrega lleno nunca la frena: si el cliente insiste en esa hora, generala igual.",
   input_schema: {
     type: "object" as const,
     properties: {

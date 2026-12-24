@@ -16,6 +16,8 @@ import {
   parseAvailabilityRange,
 } from "@/lib/whatsapp/bot/availability";
 import { appUrl, dayKey, defineTool, ToolInputError, when } from "@/lib/api/tool-kit";
+import { MAX_DELIVERIES_PER_SLOT, PICKUP_SLOT_MINUTES } from "@/lib/pickup-slots";
+import { getPickupSlotStatus } from "@/lib/pickup-slots-server";
 
 /**
  * Flota para agentes (v166): autos con su estado, disponibilidad por fechas
@@ -118,7 +120,7 @@ const listVehicles = defineTool({
 const checkAvailability = defineTool({
   name: "check_availability",
   title: "Autos libres para unas fechas",
-  description: `Qué autos están libres entre dos fechas, con la cotización de la web (la misma que usa el bot de WhatsApp y el presupuestador del Calendario). Sin horarios, el auto tiene que estar libre los días completos; con pickup_time y return_time se respeta el horario y la cotización suma las horas extra al % de Configuración → Condiciones (extra_hours, extra_hours_cost); desde el tope (5 h con el 20 %) cobra un día completo más (billable_days). included_km = billable_days × km por día. El retiro no puede ser en el pasado ni más de ${MAX_AVAILABILITY_HORIZON_DAYS} días adelante, y el rango no puede superar ${MAX_AVAILABILITY_RANGE_DAYS} días. Del más barato al más caro.`,
+  description: `Qué autos están libres entre dos fechas, con la cotización de la web (la misma que usa el bot de WhatsApp y el presupuestador del Calendario). Sin horarios, el auto tiene que estar libre los días completos; con pickup_time y return_time se respeta el horario y la cotización suma las horas extra al % de Configuración → Condiciones (extra_hours, extra_hours_cost); desde el tope (5 h con el 20 %) cobra un día completo más (billable_days). included_km = billable_days × km por día. Con pickup_time trae pickup_slot: el turno fijo de ${PICKUP_SLOT_MINUTES} minutos de esa hora (HH:00 o HH:30), cuántas entregas ya tiene (reservas vigentes y links de reserva activos; las devoluciones no cuentan), si llegó al tope de ${MAX_DELIVERIES_PER_SLOT} (is_full) y el próximo turno libre de ese día (next_available_slot); es un aviso, no cambia la disponibilidad. El retiro no puede ser en el pasado ni más de ${MAX_AVAILABILITY_HORIZON_DAYS} días adelante, y el rango no puede superar ${MAX_AVAILABILITY_RANGE_DAYS} días. Del más barato al más caro.`,
   input: z.object({
     from: dayKey("Fecha de retiro"),
     to: dayKey("Fecha de devolución"),
@@ -135,27 +137,31 @@ const checkAvailability = defineTool({
     if (!ranged.ok) throw new ToolInputError(ranged.error);
     const priceConfirmed = isPriceConfirmedForDate(parsed.range.startUtc, now);
     const query = args.vehicle_query;
-    // Con horarios, la cotización suma las horas extra (o el día extra desde el tope), v264.
-    const available = await findAvailableVehicles(
-      {
-        startDate: args.from,
-        endDate: args.to,
-        pickupTime: args.pickup_time,
-        returnTime: args.return_time,
-        range: ranged.range,
-        priceConfirmed,
-        now,
-      },
-      query
-        ? {
-            OR: [
-              { brand: { contains: query, mode: "insensitive" } },
-              { model: { contains: query, mode: "insensitive" } },
-              { name: { contains: query, mode: "insensitive" } },
-            ],
-          }
-        : {},
-    );
+    const [available, pickupSlot] = await Promise.all([
+      // Con horarios, la cotización suma las horas extra (o el día extra desde el tope), v264.
+      findAvailableVehicles(
+        {
+          startDate: args.from,
+          endDate: args.to,
+          pickupTime: args.pickup_time,
+          returnTime: args.return_time,
+          range: ranged.range,
+          priceConfirmed,
+          now,
+        },
+        query
+          ? {
+              OR: [
+                { brand: { contains: query, mode: "insensitive" } },
+                { model: { contains: query, mode: "insensitive" } },
+                { name: { contains: query, mode: "insensitive" } },
+              ],
+            }
+          : {},
+      ),
+      // Turno de entrega de la hora de retiro (v282): `ranged.range.startUtc` es el retiro a esa hora.
+      args.pickup_time ? getPickupSlotStatus(ranged.range.startUtc, { now }) : null,
+    ]);
     const plates = new Map(
       (
         await prisma.vehicle.findMany({
@@ -173,6 +179,7 @@ const checkAvailability = defineTool({
         args.pickup_time && args.return_time
           ? botQuoteAssumptionsWithTimes(args.pickup_time, args.return_time)
           : BOT_QUOTE_ASSUMPTIONS,
+      pickup_slot: pickupSlot,
       count: available.length,
       available: available.map(({ vehicle, quote }) => ({
         id: vehicle.id,

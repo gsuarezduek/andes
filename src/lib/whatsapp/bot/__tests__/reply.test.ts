@@ -83,6 +83,7 @@ describe("generateBotReply", () => {
       paymentDiscounts: [],
       longRentalDiscounts: null,
       priceConfirmed: true,
+      pickup_slot: null,
     });
 
     createMock

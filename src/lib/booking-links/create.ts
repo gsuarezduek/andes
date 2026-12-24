@@ -30,6 +30,8 @@ import {
 } from "@/lib/whatsapp/bot/availability";
 import { activeHoldWhere, webBookingDays, webBookingUrl } from "@/lib/booking-links/web";
 import { overlappingBlockWhere } from "@/lib/vehicle-blocks/core";
+import type { PickupSlotStatus } from "@/lib/pickup-slots";
+import { getPickupSlotStatus } from "@/lib/pickup-slots-server";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Candado de la base para que dos links simultáneos no tomen la misma unidad. */
@@ -78,6 +80,11 @@ export type BookingLinkResult =
        * check_availability. null si no hay diferencia.
        */
       extraHoursNote: string | null;
+      /**
+       * Turno de entrega del retiro (v282), solo informativo: un turno lleno
+       * nunca frena el link (el cliente que insiste reserva igual).
+       */
+      pickup_slot: PickupSlotStatus;
     }
   | { ok: false; error: string };
 
@@ -138,7 +145,7 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
   const query = normalize(req.vehicle);
   if (query.length < 2) return { ok: false, error: "Decime qué auto quiere el cliente." };
 
-  const [available, catalog, config, seasonRates, priceAdjustments, longRentalTiers, conditions] = await Promise.all([
+  const [available, catalog, config, seasonRates, priceAdjustments, longRentalTiers, conditions, pickupSlot] = await Promise.all([
     findAvailableVehicles({
       startDate: req.pickupDate,
       endDate: req.returnDate,
@@ -153,6 +160,8 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
     getPaymentPriceAdjustments(),
     getLongRentalTiers(),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true } }),
+    // Sin contar el link anterior de este chat: el nuevo lo reemplaza.
+    getPickupSlotStatus(startAt, { now, ignoreHoldsOfConversationId: ctx.conversationId }),
   ]);
 
   // Mismo nombre que devuelve check_availability, o una parte del modelo.
@@ -300,5 +309,6 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
     prices: quote?.prices ?? null,
     deliveryFee,
     extraHoursNote,
+    pickup_slot: pickupSlot,
   };
 }

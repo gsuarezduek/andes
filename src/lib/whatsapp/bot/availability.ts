@@ -20,6 +20,8 @@ import { botPaymentDiscounts, webPaymentDiscounts, type BotPaymentDiscount } fro
 import { getCashDiscount } from "@/lib/payment-discounts-server";
 import { activeHoldWhere } from "@/lib/booking-links/web";
 import { activeBlockWhere } from "@/lib/vehicle-blocks/core";
+import type { PickupSlotStatus } from "@/lib/pickup-slots";
+import { getPickupSlotStatus } from "@/lib/pickup-slots-server";
 
 /** Como máximo, cuántos días de rango puede pedir una consulta. */
 export const MAX_AVAILABILITY_RANGE_DAYS = 60;
@@ -294,6 +296,12 @@ export type AvailabilityToolResult =
        * fechas). El prompt le indica al bot qué decir en ese caso.
        */
       priceConfirmed: boolean;
+      /**
+       * Turno de entrega de la hora de retiro pedida (v282), solo si vino
+       * `pickupTime`; null sin horarios. Es un aviso: la disponibilidad y el
+       * precio no cambian aunque el turno esté lleno.
+       */
+      pickup_slot: PickupSlotStatus | null;
     }
   | { ok: false; error: string };
 
@@ -313,7 +321,11 @@ export type AvailabilityToolInput = {
   vehicleQuery?: string;
 };
 
-export async function checkAvailability(input: AvailabilityToolInput): Promise<AvailabilityToolResult> {
+export async function checkAvailability(
+  input: AvailabilityToolInput,
+  /** Chat que consulta: su propio link de reserva no le ocupa el turno de entrega (v282). */
+  ctx: { conversationId?: string | null } = {},
+): Promise<AvailabilityToolResult> {
   const now = new Date();
   const parsed = parseAvailabilityRange(input.startDate, input.endDate, now);
   if (!parsed.ok) return parsed;
@@ -324,7 +336,13 @@ export async function checkAvailability(input: AvailabilityToolInput): Promise<A
   const priceConfirmed = isPriceConfirmedForDate(parsed.range.startUtc, now);
 
   const query = input.vehicleQuery?.trim();
-  const [adjustments, cash, tiers] = await Promise.all([getPaymentPriceAdjustments(), getCashDiscount(), getLongRentalTiers()]);
+  const [adjustments, cash, tiers, pickupSlot] = await Promise.all([
+    getPaymentPriceAdjustments(),
+    getCashDiscount(),
+    getLongRentalTiers(),
+    // Con horarios, `ranged.range.startUtc` es el retiro a esa hora.
+    pickupTime ? getPickupSlotStatus(ranged.range.startUtc, { now, ignoreHoldsOfConversationId: ctx.conversationId }) : null,
+  ]);
   const available = await findAvailableVehicles(
     { ...input, pickupTime, returnTime, range: ranged.range, priceConfirmed, now },
     query
@@ -351,6 +369,7 @@ export async function checkAvailability(input: AvailabilityToolInput): Promise<A
     paymentDiscounts: botPaymentDiscounts(webPaymentDiscounts(adjustments), cash),
     longRentalDiscounts: formatLongRentalTiers(tiers),
     priceConfirmed,
+    pickup_slot: pickupSlot,
   };
 }
 

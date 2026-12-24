@@ -104,7 +104,7 @@ export async function buildReplyInput(
     // El teléfono de la reserva SIEMPRE es el de esta conversación — nunca un
     // parámetro que el modelo pueda controlar (ver my-reservations.ts).
     tools: {
-      checkAvailability: (i) => checkAvailability(i),
+      checkAvailability: (i) => checkAvailability(i, { conversationId: conversation.id }),
       getMyReservations: (i) => findMyReservations({ phoneE164: conversation.phoneE164, ...i }),
       // El chat del link es SIEMPRE esta conversación, nunca un dato del modelo.
       ...(options.bookingLinks

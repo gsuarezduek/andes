@@ -5,6 +5,7 @@ import {
   buildStaticSystemText,
   buildConditionsBlock,
   buildPoliciesBlock,
+  bookingLinkInstructions,
 } from "@/lib/whatsapp/bot/prompt";
 
 describe("buildSecurityBlock", () => {
@@ -114,5 +115,18 @@ describe("buildStaticSystemText", () => {
     expect(json).not.toContain('"respond"');
     expect(json).toContain('"reply"');
     expect(json).toContain("check_availability");
+  });
+
+  it("explica el turno de entrega lleno: avisar, ofrecer el próximo y dejar avanzar si insiste (v282)", () => {
+    const base = { prompt: "", blockedWords: [], escalationWords: [], examples: [], knowledgeBlock: null };
+    for (const text of [buildStaticSystemText(base), buildStaticSystemText({ ...base, finalMode: "json" })]) {
+      expect(text).toContain('"pickup_slot"');
+      expect(text).toContain('"is_full" es true');
+      expect(text).toContain('"next_available_slot"');
+      expect(text).toContain("nunca frena la reserva");
+    }
+    const link = bookingLinkInstructions(30);
+    expect(link).toContain('"pickup_slot"');
+    expect(link).toContain("la herramienta nunca lo frena");
   });
 });
