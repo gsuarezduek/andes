@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatArs } from "@/lib/contract";
@@ -57,8 +58,13 @@ export function FxPanel(props: FxPanelProps) {
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-foreground/10 bg-foreground/[0.02] p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="font-semibold">Dólar de precios</h2>
-        <span className="text-xs text-foreground/50">Solo para los precios de la web: el de Caja es otro.</span>
+        <div className="flex items-center gap-2">
+          <h2 className="font-semibold">Dólar de precios</h2>
+          <HelpTip>
+            <span>Solo pasa a pesos los precios en USD de la web: el dólar de Caja es otro.</span>
+            <span>En automático es el blue de venta y se consulta cada hora. Si la consulta falla, se sigue usando el último valor.</span>
+          </HelpTip>
+        </div>
       </div>
 
       <p className="flex flex-wrap items-baseline gap-x-2">
@@ -79,11 +85,11 @@ export function FxPanel(props: FxPanelProps) {
         </p>
       )}
       {!manual && props.lastCheckedAt && (
-        <p className="text-xs text-foreground/50">Se consulta cada hora. Última consulta: {fmt(props.lastCheckedAt)}.</p>
+        <p className="text-xs text-foreground/50">Última consulta: {fmt(props.lastCheckedAt)}.</p>
       )}
       {props.lastError && (
         <p className="text-xs text-red-700 dark:text-red-400">
-          La última consulta falló ({props.lastError}). Se sigue usando el último valor.
+          La última consulta falló ({props.lastError}).
         </p>
       )}
 

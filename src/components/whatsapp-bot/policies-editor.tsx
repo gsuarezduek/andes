@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState, type ReactNode } from "react";
 import { TextField } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
@@ -65,17 +66,22 @@ export function PoliciesEditor({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-foreground/60">
-          Datos fijos del negocio, un tema por entrada (horarios, cruce a Chile, cancelación, conductores adicionales,
-          etc.) — separado del prompt de personalidad para que puedas ir directo a actualizar uno sin releer todo. El
-          bot los toma como la verdad, por encima de cualquier documento que los contradiga. Se guardan solos.
+        <p className="flex items-center gap-1.5 text-sm text-foreground/60">
+          <span>Datos fijos del negocio, un tema por entrada. Se guardan solos.</span>
+          <HelpTip>
+            <span>
+              Horarios, cruce a Chile, cancelación, conductores adicionales, etc.: separado del prompt de personalidad
+              para ir directo a actualizar uno sin releer todo. El bot los toma como la verdad, por encima de cualquier
+              documento que los contradiga.
+            </span>
+            <span>
+              Los precios y condiciones van con «Insertar dato» (por ejemplo {"{{pack_km:auto}}"}): el bot recibe siempre
+              el valor vigente de Configuración. En la lista se ven con el valor de hoy resaltado.
+            </span>
+          </HelpTip>
         </p>
         <AutosaveStatus pending={pending} saved={saved} />
       </div>
-      <p className="-mt-2 text-xs text-foreground/50">
-        Los precios y condiciones van con «Insertar dato» (por ejemplo {"{{pack_km:auto}}"}): el bot recibe siempre el
-        valor vigente de Configuración. En la lista se ven con el valor de hoy resaltado.
-      </p>
       {notice}
 
       <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 p-3">

@@ -128,7 +128,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             Hola, {user.name?.split(" ")[0] ?? "equipo"}
             {streak && <StreakBadge streak={streak} />}
           </h1>
-          <p className="text-sm text-foreground/60">Agenda del día y estado de la flota.</p>
         </div>
         {cashAccountHref && (
           <div className="md:col-start-2 md:row-span-2 md:row-start-1">

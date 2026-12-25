@@ -203,3 +203,13 @@ Pedido del dueño: al pegar un teléfono, además de los chats (v265), que apare
 - `/api/palette-search` suma `phoneRentals` a la respuesta (aditivo: una pestaña con el JS de v265 lo ignora).
 - Verificado: tsc, lint, tests, Playwright a 375px contra la base local con un chat y 4 reservas de prueba (tres formatos de teléfono guardado, otro cliente excluido, N° que es también teléfono sin repetir, número inexistente, click a la reserva). Datos de prueba borrados.
 - **Desplegado** en Railway el 21/12/2026 (sin migraciones). Falta probarlo en producción pegando un número real.
+
+## v284 — Ayuda con `?` en vez de texto fijo
+
+Pedido del dueño: menos ruido visual; las explicaciones van en un `?` y no en párrafos fijos.
+- Componente nuevo `HelpTip` (`src/components/ui/help-tip.tsx`): popover nativo (`popover="auto"`), se cierra al tocar afuera, con Escape o al hacer scroll, y se acomoda dentro de la pantalla a 375px. `SectionHeading` y `SubsectionTitle` aceptan `help`. Con `trigger` sirve de botón con popover (la «Leyenda» del Calendario).
+- Reportes: los párrafos de cada sección (Caja, Ocupación, Extras, Reservas, Por vehículo, definiciones de WhatsApp) van al `?`; sin subtítulos obvios; Rendimientos/Pérdidas/Sobrantes con el borde neutro de las KPI (solo el número con color). El aviso de USD sin convertir sigue visible.
+- Tarifas y Precios en USD (intro, regla de alquiler largo, dólar de precios, dólar de la web y su aviso, publicar), Home sin subtítulo, Calendario con la leyenda en un botón en la fila de navegación, modal «Pagos y precio» con ayudas de una frase.
+- Cuentas corrientes: `?` con qué es «Le debemos/A favor», + Deuda, + Pago y Compensar (variante de asociados) arriba de la lista y en el título de cada cuenta (`third-party-help.tsx`).
+- Intros pasadas a `?`: Cheques, Descuento en efectivo, Pedidos de cambio, Competencia (cómo leer la tabla) y Competidores, Accesos, Terceros, Contrato, Medios de pago, Acceso para agentes, Sync, Fondos, Bot (estados y políticas). Avisos, estados vacíos y zonas de borrado quedan visibles.
+- Verificado: tsc, lint, tests, Playwright a 375px y desktop contra la base local (Reportes, Calendario, Tarifas, ficha de un proveedor de prueba, ya borrado).

@@ -1,35 +1,30 @@
-"use client";
-
-import { useState } from "react";
+import { HelpTip } from "@/components/ui/help-tip";
 import { VerifiedIcon } from "@/components/ui/icons";
 
 /**
- * Guía de colores de las barras del Calendario. En desktop queda siempre
- * visible; en mobile ocupaba varias líneas, así que se colapsa detrás de un
- * solo botón "Colores".
+ * Guía de colores de las barras del Calendario, detrás de un botón
+ * «Leyenda» con popover (v284): en desktop ocupaba una fila entera de 14
+ * ítems arriba de la grilla, y en mobile varias.
  */
 export function CalendarLegend({ showRooms }: { showRooms: boolean }) {
-  const [open, setOpen] = useState(false);
-
   return (
-    <div className="text-xs text-foreground/60">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex h-8 items-center gap-1.5 rounded-lg border border-foreground/15 px-2.5 font-medium sm:hidden"
-      >
-        <span className="flex -space-x-1" aria-hidden>
-          <span className="size-2.5 rounded-full bg-emerald-600 ring-1 ring-background" />
-          <span className="size-2.5 rounded-full bg-amber-400 ring-1 ring-background" />
-          <span className="size-2.5 rounded-full bg-orange-500 ring-1 ring-background" />
-        </span>
-        Colores
-        <span aria-hidden className={`transition-transform ${open ? "rotate-180" : ""}`}>
-          ▾
-        </span>
-      </button>
-      <div className={`${open ? "flex" : "hidden"} mt-2 flex-wrap items-center gap-x-4 gap-y-1.5 sm:mt-0 sm:flex`}>
+    <HelpTip
+      label="Leyenda del calendario"
+      className="shrink-0"
+      panelClassName="w-72"
+      triggerClassName="flex h-9 items-center gap-1.5 rounded-lg border border-foreground/15 px-2.5 text-sm font-medium hover:bg-foreground/5"
+      trigger={
+        <>
+          <span className="flex -space-x-1" aria-hidden>
+            <span className="size-2.5 rounded-full bg-emerald-600 ring-1 ring-background" />
+            <span className="size-2.5 rounded-full bg-amber-400 ring-1 ring-background" />
+            <span className="size-2.5 rounded-full bg-orange-500 ring-1 ring-background" />
+          </span>
+          Leyenda
+        </>
+      }
+    >
+      <span className="flex flex-col gap-1.5">
         <Item swatch={<span className="inline-block h-3 w-3 rounded bg-emerald-600/90" />} label="Activo" />
         <Item swatch={<span className="inline-block h-3 w-3 rounded bg-amber-400" />} label="Confirmado (pagado)" />
         <Item swatch={<span className="inline-block h-3 w-3 rounded bg-orange-500" />} label="Pendiente" />
@@ -66,11 +61,11 @@ export function CalendarLegend({ showRooms }: { showRooms: boolean }) {
             <Item swatch={<span className="inline-block h-3 w-3 rounded bg-slate-500/70" />} label="Habitación bloqueada" />
           </>
         ) : null}
-        <span className="text-foreground/50">
+        <span className="mt-1 block border-t border-foreground/10 pt-2 text-foreground/60">
           Lugar: OFI oficina · AER aeropuerto · HOT hotel · OTR otros
         </span>
-      </div>
-    </div>
+      </span>
+    </HelpTip>
   );
 }
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
@@ -40,15 +41,17 @@ export default async function ChangeRequestHistoryPage({
     <div className="flex flex-col gap-5">
       <CajaSectionNav active="pendientes" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Historial de pedidos de cambio</h1>
-        <p className="text-sm text-foreground/60">
-          Los cambios y eliminaciones que pidieron los empleados y ya se resolvieron: qué pidieron, quién lo aprobó o
-          rechazó y cuándo. Los pendientes están en{" "}
-          <Link href="/caja?tab=pendientes" className="text-indigo-600 hover:underline dark:text-indigo-400">
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Historial de pedidos de cambio</h1>
+          <HelpTip>
+            Los cambios y eliminaciones que pidieron los empleados y ya se resolvieron: qué pidieron, quién lo aprobó o
+            rechazó y cuándo. Los pendientes están en{" "}
+            <Link href="/caja?tab=pendientes" className="text-indigo-600 hover:underline dark:text-indigo-400">
             Pendientes
-          </Link>
-          .
-        </p>
+            </Link>
+            .
+          </HelpTip>
+        </div>
       </div>
 
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">

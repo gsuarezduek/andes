@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HelpTip } from "@/components/ui/help-tip";
 import type { Metadata } from "next";
 import type { Prisma, VehicleStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -73,9 +74,13 @@ export default async function ThirdPartyVehiclesPage({
       <FleetTabs active="thirdParty" />
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Vehículos de terceros</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Vehículos de terceros</h1>
+            <HelpTip>
+              Autos que no son de la flota propia: se entregan y devuelven con el mismo flujo de Alquileres.
+            </HelpTip>
+          </div>
           <p className="text-sm text-foreground/60">
-            Autos que no son de la flota propia — se entregan/devuelven con el mismo flujo de Alquileres.{" "}
             {showArchived
               ? `${vehicles.length} archivado${vehicles.length === 1 ? "" : "s"}`
               : statusFilter

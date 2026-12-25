@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/modal";
@@ -62,20 +63,26 @@ export function WebRulePanel(props: Props) {
     <section
       className={`${box} ${props.enabled ? "border-emerald-500/30 bg-emerald-500/5" : "border-foreground/10 bg-foreground/[0.02]"}`}
     >
-      <h2 className="font-semibold">Regla de alquiler largo en la web</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="font-semibold">Regla de alquiler largo en la web</h2>
+        <HelpTip>
+          <span>La regla se cambia en Configuración → General.</span>
+          <span>En VikRentCar se carga solo el precio de 1 día; los de 2 días o más salen de la regla.</span>
+          <span>
+            Prendida, cada sincronización (cada 15 min) ajusta la tabla de la web a la regla: si alguien cambia en
+            VikRentCar el precio de 2 días o más, se vuelve a la regla en el próximo sync.
+          </span>
+        </HelpTip>
+      </div>
       <p className="text-foreground/70">
-        {props.ruleText ? `Regla: ${props.ruleText}.` : "No hay regla de alquiler largo cargada."}{" "}
-        Se cambia en Configuración → General. En VikRentCar se carga solo el precio de 1 día; los demás salen de la regla.
+        {props.ruleText ? `Regla: ${props.ruleText}.` : "No hay regla de alquiler largo cargada."}
       </p>
 
       {props.enabled ? (
         <>
           <p className="font-medium text-emerald-800 dark:text-emerald-300">
-            Prendida: cada sincronización (cada 15 min) ajusta la tabla de la web a la regla.
+            Prendida: se aplica en cada sync.
             {appliedAt ? ` Último control: ${appliedAt}.` : ""}
-          </p>
-          <p className="text-xs text-foreground/60">
-            Si alguien cambia en VikRentCar el precio de 2 días o más, se vuelve a la regla en el próximo sync.
           </p>
         </>
       ) : !props.hasWebTable ? (

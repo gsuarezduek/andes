@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { requireUser } from "@/lib/auth-helpers";
 import { getComparisonData } from "@/lib/competitor-prices/comparison";
 import { ButtonLink } from "@/components/ui/button";
@@ -76,9 +77,25 @@ export default async function CompetitorPricesPage({
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-foreground/50">
-          Debajo de cada precio, la fecha en que se cotizó; ⏱ = cotizado hace más de {data.staleDays} días. &quot;Sin
-          disp.&quot; = no tenían autos; &quot;—&quot; = no se cotizó; * = se cotizó otro modelo.
+        <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+          Cómo leer la tabla
+          <HelpTip>
+            <span>
+              Precio por día (total ÷ días). Por cada competidor, su auto más barato de la categoría, con la cotización
+              cuyo retiro cae más cerca de la fecha de la vista. Las cotizaciones viejas cargadas sin fechas cuentan solo
+              en Hoy.
+            </span>
+            <span>
+              Debajo de cada precio, la fecha en que se cotizó; ⏱ = cotizado hace más de {data.staleDays} días. «Sin
+              disp.» = no tenían autos (reemplaza al precio si se cargó después y no entra en el %; «Disp. limitada» sí
+              entra); «—» = no se cotizó; * = se cotizó otro modelo.
+            </span>
+            <span>
+              «Nosotros» es la tarifa de VikRentCar (con temporadas) para los días de la vista, de nuestros autos con esa
+              categoría en su ficha; debajo, cuántos están libres esos días.
+            </span>
+            <span>Tocá un precio para ver el detalle y el link.</span>
+          </HelpTip>
         </p>
         <ButtonLink href="/competitor-prices/load" variant="secondary">
           Cargar precios
@@ -87,14 +104,6 @@ export default async function CompetitorPricesPage({
 
       <ComparisonTable data={data} alertMarks={alertMarks} focusCategoryId={focus ?? null} />
 
-      <p className="text-xs text-foreground/40">
-        Precio por día (total ÷ días). Por cada competidor se muestra su auto más barato de la categoría, con la
-        cotización cuyo retiro cae más cerca de la fecha de la vista; si no hay ninguna, &quot;—&quot;. Las cotizaciones
-        viejas cargadas sin fechas cuentan solo en Hoy. &quot;Sin disp.&quot; reemplaza al precio si se cargó después y no
-        entra en el %; &quot;Disp. limitada&quot; sí entra. &quot;Nosotros&quot; es la tarifa de VikRentCar (con
-        temporadas) para los días de la vista, de nuestros autos con esa categoría en su ficha; debajo, cuántos están
-        libres esos días. Click en un precio para ver el detalle y el link.
-      </p>
     </div>
   );
 }

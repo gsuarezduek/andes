@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ThirdPartyActionsHelp } from "./third-party-help";
 import { ButtonLink } from "@/components/ui/button";
 import { WhatsappAccountLink } from "./whatsapp-link";
 import { BalanceLine } from "./balance-line";
@@ -43,7 +44,10 @@ export function ThirdPartyAccountDetail({
 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">{account.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {account.name}{" "}
+            <ThirdPartyActionsHelp ownership={activeSection === "asociados" ? "associate" : "provider"} />
+          </h1>
           {account.subaccounts.length > 0 && (
             <p className="text-sm text-foreground/60">Incluye {account.subaccounts.map((s) => s.name).join(", ")}</p>
           )}

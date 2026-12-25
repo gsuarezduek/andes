@@ -151,8 +151,7 @@ export function PaymentHistorySection({
             {agreed.amount != null && <p>Importe: {formatMoney(agreed.amount, currency)}</p>}
             {agreed.form && <p>Forma: {agreed.form}</p>}
             <p className="text-xs text-foreground/50">
-              Si se recibió plata, cargala con «Agregar pago» (ícono $ de arriba) marcando «Es una garantía»: así
-              queda dónde entró y si se devolvió.
+              Si se recibió, cargala con «Agregar pago» → «Es una garantía».
             </p>
           </div>
         </section>

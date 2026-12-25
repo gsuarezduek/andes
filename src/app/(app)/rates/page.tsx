@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess } from "@/lib/user-permissions";
@@ -84,11 +85,14 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
       <FleetTabs active="rates" />
       <RatesTabs active="web" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Tarifas de la web</h1>
-        <p className="text-sm text-foreground/60">
-          Lo que cobra la web por 1 día de cada modelo, con las temporadas. Tocá un precio para ver cuánto sale por más
-          días desde esa fecha. El precio de 1 día y las temporadas se cambian en VikRentCar.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Tarifas de la web</h1>
+          <HelpTip>
+            <span>Lo que cobra la web por 1 día de cada modelo, con las temporadas.</span>
+            <span>Tocá un precio para ver cuánto sale por más días desde esa fecha.</span>
+            <span>El precio de 1 día y las temporadas se cambian en VikRentCar.</span>
+          </HelpTip>
+        </div>
         {data.syncedAt && (
           <p className="mt-1 text-xs text-foreground/50">Actualizado con la web: {formatDateTime(data.syncedAt)}</p>
         )}

@@ -123,6 +123,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 
 **UI**
 - Una pantalla nueva se suma a `COMMANDS` (`src/lib/command-palette.ts`) y, si vive dentro de un área, a `isActive` (`src/components/app-nav.tsx`). Una de Configuración va en `SETTINGS_SECTIONS` (`src/lib/settings-catalog.ts`, de ahí salen la página y la paleta) y arriba del título lleva `SettingsBackLink` (v234); su estado y sus avisos de «falta configurar» van en `buildSettingsOverview` (`src/lib/settings-overview.ts`, v235).
+- **Explicar con `?`, no con texto fijo** (v284, pedido del dueño): un párrafo que explica qué es algo va en `HelpTip` (`src/components/ui/help-tip.tsx`) o en el `help` de `SectionHeading`/`SubsectionTitle`; debajo de un título o campo, como mucho una frase. Avisos y alertas siguen visibles.
 - Reusar `src/components/ui` (`fields.tsx`, `Modal`, `TabBar`, `Badge`…). Modales siempre con `<Modal>`. Fechas tipeables en el celular con `DateField`, no `<input type="date">`.
 - **Pantallas con `AutoRefresh`:** después de un deploy, el refresco recarga la página entera y borra lo que no esté guardado. Un cuadro donde se escribe algo largo marca `data-hold-refresh` (`HOLD_REFRESH_ATTR`) mientras tiene texto y guarda el borrador con `src/lib/client/local-draft.ts`; la página le pasa `buildId={getBuildId()}` al `AutoRefresh` (v218, v219).
 
@@ -153,7 +154,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v284.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v285.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

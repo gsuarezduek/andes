@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useActionState } from "react";
 import { FormError } from "@/components/ui/fields";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -22,20 +23,23 @@ export function EditPriceForm({ rentalId, days, isActive, fromWeb, ...price }: E
       <input type="hidden" name="rentalId" value={rentalId} />
       <RentalPriceEditFields key={String(price.initial.total)} {...price} days={days} />
       {isActive && (
-        <p className="text-xs text-foreground/50">
-          El auto ya está entregado: el cambio va al contrato y queda en el historial y en el acta. Si el cliente
-          extiende el alquiler, usá el ícono de fechas de arriba → «Extender».
+        <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+          Ya entregado: el cambio queda en el historial y en el acta.
+          <HelpTip>
+            El cambio va al contrato. Si el cliente extiende el alquiler, usá el ícono de fechas de arriba → «Extender».
+          </HelpTip>
         </p>
       )}
       {fromWeb && price.currency !== "usd" && (
-        <p className="text-xs text-foreground/50">
-          Viene de la web: desde acá manda el precio de Andes, y el total nuevo se le pasa a la orden de VikRentCar.
-        </p>
+        <p className="text-xs text-foreground/50">Viene de la web: el total nuevo se le pasa a la orden de VikRentCar.</p>
       )}
       {price.currency === "usd" && (
-        <p className="text-xs text-foreground/50">
-          Reserva en dólares: los extras de la web se pasan al dólar con que se pasó la reserva
-          {fromWeb ? ", y el total no se le manda a la orden de VikRentCar (que sigue en pesos)" : ""}.
+        <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+          Reserva en dólares.
+          <HelpTip>
+            Los extras de la web se pasan al dólar con que se pasó la reserva
+            {fromWeb ? ", y el total no se le manda a la orden de VikRentCar (que sigue en pesos)" : ""}.
+          </HelpTip>
         </p>
       )}
       <FormError>{state.error}</FormError>

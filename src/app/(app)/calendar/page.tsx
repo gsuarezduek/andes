@@ -98,10 +98,9 @@ export default async function CalendarPage({
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto">
           <MonthPicker value={data.month} />
+          <CalendarLegend showRooms={data.roomRows.length > 0} />
         </div>
       </div>
-
-      <CalendarLegend showRooms={data.roomRows.length > 0} />
 
       <CalendarGrid
         columns={data.columns}

@@ -319,3 +319,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v281 — La garantía en el resumen de pagos de la reserva: dónde entró y si se devolvió; la anotada en la entrega sin cargar en Caja | [reservas](reservas.md) |
 | v282 — Turnos de entrega en el bot: tope de 2 entregas por turno de 30 min, aviso de horario lleno y próximo turno libre (sin bloquear el link) | [whatsapp](whatsapp.md) |
 | v283 — Reportes: detalle de las pérdidas y sobrantes por arqueo, por cuenta y uno por uno | [caja-cuentas](caja-cuentas.md) |
+| v284 — Ayuda con `?` (`HelpTip`) en vez de párrafos fijos: Reportes, Tarifas, Calendario (Leyenda), Pagos y precio, cuentas corrientes y otras intros | [plataforma](plataforma.md) |

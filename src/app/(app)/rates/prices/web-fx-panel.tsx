@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatArs } from "@/lib/contract";
@@ -53,13 +54,15 @@ export function WebFxPanel(props: WebFxPanelProps) {
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-foreground/10 bg-foreground/[0.02] p-4 text-sm">
       <div className="flex flex-col gap-1">
-        <h2 className="font-semibold">Dólar de la web</h2>
-        <p className="text-foreground/70">
-          El conversor de moneda, el PayPal en dólares y el paso de pago de la web usan este dólar.
-          {props.published
-            ? " Es el de la última publicación, así los precios en dólares se ven exactos."
-            : " Hasta publicar los precios, es el dólar de precios de hoy."}
-        </p>
+        <div className="flex items-center gap-2">
+          <h2 className="font-semibold">Dólar de la web</h2>
+          <HelpTip>
+            El conversor de moneda, el PayPal en dólares y el paso de pago de la web usan este dólar.
+            {props.published
+              ? " Es el de la última publicación, así los precios en dólares se ven exactos."
+              : " Hasta publicar los precios, es el dólar de precios de hoy."}
+          </HelpTip>
+        </div>
         {props.sentRate != null ? (
           <p>
             La web usa <strong>{formatArs(props.sentRate)}</strong>
@@ -103,16 +106,18 @@ export function WebFxPanel(props: WebFxPanelProps) {
               aria-label="Días"
               className="w-14 rounded-md border border-foreground/15 bg-background px-2 py-0.5 text-center"
             />{" "}
-            días
+            días{" "}
+            <HelpTip label="Qué dice el aviso">
+              <span>
+                «Reservás con más de {props.noticeDays} días de anticipación: el precio de este alquiler está fijado en dólares.
+          Los pesos que ves usan el dólar de hoy{props.sentRate != null ? ` (${formatArs(props.sentRate)})` : ""} y el monto
+          final en pesos depende de la cotización del día en que pagues el total.»
+              </span>
+              <span>Sale en la búsqueda, en la elección de extras y en el paso de pago, en español, inglés o portugués.</span>
+              {!props.published && <span>Solo aparece con los precios en USD publicados.</span>}
+            </HelpTip>
           </span>
         </label>
-        <p className="text-xs text-foreground/60">
-          «Reservás con más de {props.noticeDays} días de anticipación: el precio de este alquiler está fijado en dólares.
-          Los pesos que ves usan el dólar de hoy{props.sentRate != null ? ` (${formatArs(props.sentRate)})` : ""} y el monto
-          final en pesos depende de la cotización del día en que pagues el total.» Sale en la búsqueda, en la elección de
-          extras y en el paso de pago, en español, inglés o portugués.
-          {!props.published && " Solo aparece con los precios en USD publicados."}
-        </p>
         {error && <p className="text-red-700 dark:text-red-400">{error}</p>}
         <div className="flex items-center gap-3">
           <button

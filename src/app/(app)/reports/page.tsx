@@ -18,14 +18,14 @@ import {
 } from "@/lib/reports";
 import { formatArs } from "@/lib/contract";
 import { getWhatsAppMetrics } from "@/lib/whatsapp/metrics-queries";
-import type { WhatsAppMonthMetrics } from "@/lib/whatsapp/metrics";
+import { METRIC_DEFINITIONS, type WhatsAppMonthMetrics } from "@/lib/whatsapp/metrics";
 import {
   TrackedSinceNote,
-  WhatsAppMetricDefinitions,
   WhatsAppMetricsTiles,
 } from "@/components/whatsapp/metrics-summary";
 import { monthLabel } from "@/components/whatsapp/metrics-month-table";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { HelpTip } from "@/components/ui/help-tip";
 import { MonthlyReportButton } from "@/components/reports/monthly-report-button";
 import { ReportAdjustmentsDetail } from "@/components/reports/adjustments-detail";
 import { getReportAdjustments } from "@/lib/cash-count-queries";
@@ -120,7 +120,29 @@ export default async function ReportsPage({
 
       {/* Resumen del período: todo de Caja (dinero real), coherente entre sí */}
       <section className="flex flex-col gap-3">
-        <SectionHeading>Caja del período</SectionHeading>
+        <SectionHeading
+          help={
+            <>
+              <span>
+                Ingresos, Egresos y Neto son los movimientos reales de Caja del período, no el contrato de cada
+                reserva: por eso no coinciden con la tabla «Por vehículo».
+              </span>
+              <span>
+                Lo que un cliente le paga directo a un proveedor o asociado («cuenta ajena») cuenta como ingreso y
+                también como egreso («Egresos vía cuentas corrientes», ya incluido en Egresos): salda lo que le debemos.
+                {cashByOwnership.incomeUnclassified > 0 && " «Sin clasificar» son ingresos cuyo medio de pago ya se borró."}
+              </span>
+              <span>
+                Las garantías no se cuentan (lo cobrado de una garantía, sí). Los rendimientos de fondos y cuentas y las
+                diferencias de arqueo (plata que faltó o sobró al controlar el saldo de una cuenta) no son ingresos ni
+                egresos, pero suman y restan en el Neto.
+              </span>
+              <span>Todo va en pesos: los movimientos en USD se convierten con el valor de referencia vigente cuando se cargaron.</span>
+            </>
+          }
+        >
+          Caja del período
+        </SectionHeading>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Kpi label="Finalizados" value={String(kpis.finished)} />
           <Kpi label="Ingresos" value={formatArs(kpis.incomeTotal)} />
@@ -138,55 +160,45 @@ export default async function ReportsPage({
         {(reconciliation.losses > 0 || reconciliation.gains > 0 || fundYields.gains > 0 || fundYields.losses > 0) && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {fundYields.gains > 0 && (
-              <div className="rounded-xl border-2 border-violet-500/50 bg-violet-500/5 p-3">
-                <p className="text-xs font-medium text-violet-700 dark:text-violet-400">Rendimientos</p>
-                <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600">+{formatArs(fundYields.gains)}</p>
-                <p className="mt-0.5 text-xs text-foreground/50">lo que rindieron fondos y cuentas</p>
-              </div>
+              <Kpi label="Rendimientos" value={`+${formatArs(fundYields.gains)}`} tone="good" />
             )}
             {fundYields.losses > 0 && (
-              <div className="rounded-xl border-2 border-red-500/50 bg-red-500/5 p-3">
-                <p className="text-xs font-medium text-red-700 dark:text-red-400">⚠ Pérdidas de rendimientos</p>
-                <p className="mt-1 text-lg font-bold tabular-nums text-red-600">−{formatArs(fundYields.losses)}</p>
-                <p className="mt-0.5 text-xs text-foreground/50">lo que perdieron fondos y cuentas</p>
-              </div>
+              <Kpi label="Pérdidas de rendimientos" value={`−${formatArs(fundYields.losses)}`} tone="bad" />
             )}
             {reconciliation.losses > 0 && (
-              <div className="rounded-xl border-2 border-red-500/50 bg-red-500/5 p-3">
-                <p className="text-xs font-medium text-red-700 dark:text-red-400">⚠ Pérdidas por arqueo</p>
-                <p className="mt-1 text-lg font-bold tabular-nums text-red-600">−{formatArs(reconciliation.losses)}</p>
-                <p className="mt-0.5 text-xs text-foreground/50">plata que faltó al controlar las cuentas</p>
-              </div>
+              <Kpi label="Pérdidas por arqueo" value={`−${formatArs(reconciliation.losses)}`} tone="bad" />
             )}
             {reconciliation.gains > 0 && (
-              <div className="rounded-xl border-2 border-emerald-500/50 bg-emerald-500/5 p-3">
-                <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Sobrantes por arqueo</p>
-                <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600">+{formatArs(reconciliation.gains)}</p>
-                <p className="mt-0.5 text-xs text-foreground/50">plata de más al controlar las cuentas</p>
-              </div>
+              <Kpi label="Sobrantes por arqueo" value={`+${formatArs(reconciliation.gains)}`} tone="good" />
             )}
           </div>
         )}
         <ReportAdjustmentsDetail items={adjustments} />
-        <p className="text-xs text-foreground/40">
-          Ingresos/Egresos/Neto son los movimientos reales de Caja del período — no el contrato de cada reserva
-          (por eso no van a coincidir con la tabla &quot;Por vehículo&quot; de abajo). Lo que un cliente le paga directo a
-          un proveedor o asociado (&quot;cuenta ajena&quot;) cuenta como ingreso y también como egreso (&quot;Egresos vía
-          cuentas corrientes&quot;, ya incluido en Egresos): salda lo que le debemos. Las garantías no se cuentan (lo
-          cobrado de una garantía, sí). Las pérdidas y sobrantes por arqueo (diferencias al controlar el saldo de
-          una cuenta) y los rendimientos de fondos de inversión no son ingresos ni egresos, pero restan y suman en
-          el Neto.
-          {cashByOwnership.incomeUnclassified > 0 &&
-            " \"Sin clasificar\" son ingresos cuyo medio de pago ya se borró."}{" "}
-          Todo va en pesos: los movimientos en USD se convierten con el valor de referencia vigente cuando se cargaron.
-          {usdUnconverted > 0 &&
-            ` ⚠ ${usdUnconverted} movimiento(s) en USD quedaron afuera porque todavía no hay un valor de referencia cargado (se carga arriba a la derecha en Caja).`}
-        </p>
+        {usdUnconverted > 0 && (
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            ⚠ {usdUnconverted} movimiento(s) en USD quedaron afuera porque todavía no hay un valor de referencia cargado
+            (se carga arriba a la derecha en Caja).
+          </p>
+        )}
       </section>
 
       {/* Ocupación y rentabilidad */}
       <section className="flex flex-col gap-3">
-        <SectionHeading description="Qué tan usada está la flota y cuánto rinde cada día alquilado.">
+        <SectionHeading
+          help={
+            <>
+              <span>
+                Ocupación = días alquilados (de la entrega a la devolución, incluidos los alquileres en curso) sobre los
+                días disponibles de la flota actual sin archivados.
+              </span>
+              <span>Flota activa = autos distintos que tuvieron algún alquiler en el período (no cuántos días).</span>
+              <span>
+                Ingreso por día, ticket y duración son de los alquileres finalizados del período (incluidos los de
+                autos de terceros) y usan el ingreso del contrato, no Caja.
+              </span>
+            </>
+          }
+        >
           Ocupación y rentabilidad
         </SectionHeading>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -203,17 +215,17 @@ export default async function ReportsPage({
             value={revenue.averageDays == null ? "—" : `${revenue.averageDays.toFixed(1).replace(".", ",")} días`}
           />
         </div>
-        <p className="text-xs text-foreground/40">
-          Ocupación = días alquilados (de la entrega a la devolución, incluidos los alquileres en curso) sobre los días
-          disponibles de la flota actual sin archivados. Flota activa = autos distintos que tuvieron algún alquiler en
-          el período (no cuántos días). Ingreso por día, ticket y duración son de los alquileres finalizados del
-          período (incluidos los de autos de terceros) y usan el ingreso del contrato, no Caja.
-        </p>
         <p className="text-xs font-medium text-foreground/60">Ocupación de la flota por mes</p>
         <OccupancyTrendChart data={occupancy.byMonth} />
         {(thirdParty.units > 0 || thirdParty.rentedDays > 0) && (
           <>
-            <p className="mt-2 text-xs font-medium text-foreground/60">Autos de terceros</p>
+            <p className="mt-2 flex items-center gap-2 text-xs font-medium text-foreground/60">
+              Autos de terceros
+              <HelpTip>
+                No entran en la ocupación de la flota de arriba. Los días se cuentan igual que en la ocupación (de la
+                entrega a la devolución, incluidos los alquileres en curso).
+              </HelpTip>
+            </p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Kpi
                 label="Días alquilados"
@@ -223,17 +235,13 @@ export default async function ReportsPage({
               <Kpi label="Alquileres finalizados" value={String(thirdParty.finished)} />
               <Kpi label="Ingreso" value={formatArs(thirdParty.income)} hint="de los finalizados, según contrato" />
             </div>
-            <p className="text-xs text-foreground/40">
-              No entran en la ocupación de la flota de arriba. Los días se cuentan igual que en la ocupación (de la
-              entrega a la devolución, incluidos los alquileres en curso).
-            </p>
           </>
         )}
       </section>
 
       {/* Extras de la devolución */}
       <section className="flex flex-col gap-3">
-        <SectionHeading description="Lo liquidado en las devoluciones del período aparte de la tarifa.">
+        <SectionHeading help="Lo liquidado en las devoluciones del período aparte de la tarifa: los importes que firma el cliente (km extra, nafta y daños), no necesariamente ya cobrados.">
           Extras de la devolución
         </SectionHeading>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -244,14 +252,21 @@ export default async function ReportsPage({
           <Kpi label="Nafta" value={formatArs(extras.fuel)} />
           <Kpi label="Daños" value={formatArs(extras.damages)} />
         </div>
-        <p className="text-xs text-foreground/40">
-          Son los importes de la liquidación que firma el cliente (km extra, nafta y daños); no necesariamente ya cobrados.
-        </p>
       </section>
 
       {/* Reservas */}
       <section className="flex flex-col gap-3">
-        <SectionHeading description="Reservas cuyo retiro cae en el período (sin los bloqueos por service/arreglo).">
+        <SectionHeading
+          help={
+            <>
+              <span>Reservas cuyo retiro cae en el período, sin los bloqueos por service o arreglo.</span>
+              <span>
+                Cancelación = canceladas sobre todas las del período. La anticipación (retiro menos fecha de carga) solo
+                se conoce en las reservas importadas de VikRentCar; las cargadas a mano no cuentan.
+              </span>
+            </>
+          }
+        >
           Reservas
         </SectionHeading>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -295,16 +310,12 @@ export default async function ReportsPage({
             </ul>
           </div>
         )}
-        <p className="text-xs text-foreground/40">
-          Cancelación = reservas canceladas sobre todas las del período. La anticipación (retiro menos fecha de carga) solo
-          se conoce en las reservas importadas de VikRentCar; las cargadas a mano no cuentan.
-        </p>
       </section>
 
       {/* Egresos por categoría */}
       {expensesByCategory.length > 0 && (
         <section className="flex flex-col gap-3">
-          <SectionHeading description="Egresos del período (Caja), agrupados por categoría.">
+          <SectionHeading>
             Egresos por categoría
           </SectionHeading>
           <div className="rounded-xl border border-foreground/10 p-4">
@@ -349,7 +360,18 @@ export default async function ReportsPage({
       {/* WhatsApp */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <SectionHeading description="Resumen del período elegido arriba. Mismos números que Métricas de WhatsApp.">
+          <SectionHeading
+            help={
+              <>
+                <span>Resumen del período elegido arriba: los mismos números que Métricas de WhatsApp.</span>
+                {METRIC_DEFINITIONS.map((d) => (
+                  <span key={d.term}>
+                    <span className="font-medium text-foreground">{d.term}:</span> {d.text}
+                  </span>
+                ))}
+              </>
+            }
+          >
             WhatsApp
           </SectionHeading>
           <Link className="text-xs font-medium underline" href={`/whatsapp/metricas?period=${periodParam}`}>
@@ -360,13 +382,26 @@ export default async function ReportsPage({
         <TrackedSinceNote metrics={whatsapp} />
         <p className="text-xs font-medium text-foreground/60">Chats y conversión por mes</p>
         <WhatsAppTrendChart data={whatsapp.byMonth} />
-        <WhatsAppMetricDefinitions />
       </section>
 
       {/* Por vehículo */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <SectionHeading>Por vehículo</SectionHeading>
+          <SectionHeading
+            help={
+              <>
+                <span>
+                  Ingresos del contrato del empleado (o el total de la reserva si no hay), no de Caja, atribuidos a cada
+                  auto: por eso no coinciden con «Ingresos» de arriba. Solo alquileres finalizados.
+                </span>
+                <span>
+                  El costo de mantenimiento es un registro aparte: no siempre se carga también como egreso en Caja.
+                </span>
+              </>
+            }
+          >
+            Por vehículo
+          </SectionHeading>
           <a
             className="text-xs font-medium underline"
             href={`/api/reports/export?type=vehicles&period=${periodParam}&sort=${sort}&dir=${dir}`}
@@ -417,11 +452,9 @@ export default async function ReportsPage({
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-foreground/40">
-          Ingresos del contrato del empleado (o total de la reserva si no hay), no de Caja — atribuido a cada auto,
-          por eso no coincide con &quot;Ingresos&quot; de arriba. Costo total de mantenimiento del período:{" "}
-          <span className="font-medium text-foreground/60">{formatArs(kpis.costTotal)}</span> (registro aparte, no
-          siempre se carga también como egreso en Caja). Sólo alquileres finalizados.
+        <p className="text-xs text-foreground/50">
+          Costo de mantenimiento del período:{" "}
+          <span className="font-medium text-foreground/70">{formatArs(kpis.costTotal)}</span>
         </p>
       </section>
     </div>

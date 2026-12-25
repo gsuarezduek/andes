@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { requireUser } from "@/lib/auth-helpers";
 import { listAccessCredentials, canRevealAccessCredential } from "@/lib/access-credentials";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -16,12 +17,14 @@ export default async function AccessPage() {
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <TeamTabs active="access" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Accesos</h1>
-        <p className="text-sm text-foreground/60">
-          Usuario y contraseña de los sitios y servicios que usa el equipo. Cualquiera puede cargar,
-          editar o borrar un acceso; &quot;Solo admin&quot; restringe quién puede ver la contraseña o el
-          extra de ese acceso puntual.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Accesos</h1>
+          <HelpTip>
+            Usuario y contraseña de los sitios y servicios que usa el equipo. Cualquiera puede cargar,
+            editar o borrar un acceso; &quot;Solo admin&quot; restringe quién puede ver la contraseña o el
+            extra de ese acceso puntual.
+          </HelpTip>
+        </div>
       </div>
 
       <section className="flex flex-col gap-3">

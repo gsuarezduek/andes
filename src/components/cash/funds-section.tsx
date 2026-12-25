@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SectionTitle } from "@/components/ui/section-title";
@@ -36,14 +37,16 @@ export function FundsSection({
     <div className="flex flex-col gap-3 rounded-xl border border-violet-500/25 bg-violet-500/[0.04] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <SectionTitle>Fondos de inversión</SectionTitle>
+          <div className="flex items-center gap-2">
+            <SectionTitle>Fondos de inversión</SectionTitle>
+            <HelpTip>
+              Depositar o retirar solo anota cuánto está invertido: no cambia el saldo de la cuenta. Para anotar lo que
+              ganó el fondo, «Cargar saldo real»: el rendimiento sí suma al saldo.
+            </HelpTip>
+          </div>
           <div className="mt-1">
             <CurrencyTotalsDisplay totals={balance} size="text-xl" />
           </div>
-          <p className="mt-1 text-xs text-foreground/50">
-            Depositar o retirar solo anota cuánto está invertido: no cambia el saldo de la cuenta. Para anotar lo que
-            ganó el fondo, «Cargar saldo real»: el rendimiento sí suma al saldo.
-          </p>
         </div>
         <FundMovementLauncher paymentMethodId={paymentMethodId}>
           <FundYieldLauncher paymentMethodId={paymentMethodId} balance={balance} onDone={setDone} />

@@ -1,4 +1,5 @@
 import { ProviderCard } from "./provider-card";
+import { ThirdPartyListHelp } from "./third-party-help";
 import type { ProviderBalance } from "@/lib/providers";
 
 type PaymentMethodOption = { id: string; name: string; requiresNote?: boolean };
@@ -28,6 +29,7 @@ export function ProvidersSection({
 
   return (
     <div className="flex flex-col gap-3">
+      <ThirdPartyListHelp ownership="provider" />
       {providers.map((p) => (
         <ProviderCard key={p.id} provider={p} paymentMethods={paymentMethods} />
       ))}

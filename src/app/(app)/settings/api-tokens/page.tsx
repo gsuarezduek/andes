@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
@@ -40,12 +41,14 @@ export default async function ApiTokensSettingsPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <SettingsBackLink />
-          <h1 className="text-2xl font-bold tracking-tight">Acceso para agentes</h1>
-          <p className="text-sm text-foreground/60">
-            Tokens para que una rutina o un agente (Claude, Grok, scripts) consulte reservas, Caja, flota, Habitaciones,
-            tareas y Reportes sin iniciar sesión, y si lo permitís, cargue ingresos y egresos. Cada token actúa con los
-            permisos de quien lo creó y deja de andar si lo revocás o si ese usuario pierde el acceso de administrador.
-          </p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Acceso para agentes</h1>
+            <HelpTip>
+              Tokens para que una rutina o un agente (Claude, Grok, scripts) consulte reservas, Caja, flota, Habitaciones,
+              tareas y Reportes sin iniciar sesión, y si lo permitís, cargue ingresos y egresos. Cada token actúa con los
+              permisos de quien lo creó y deja de andar si lo revocás o si ese usuario pierde el acceso de administrador.
+            </HelpTip>
+          </div>
         </div>
       </div>
 

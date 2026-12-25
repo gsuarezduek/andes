@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
@@ -60,12 +61,14 @@ export default async function PaymentMethodsSettingsPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <SettingsBackLink />
-          <h1 className="text-2xl font-bold tracking-tight">Medios de pago</h1>
-          <p className="text-sm text-foreground/60">
-            Se ofrecen al agregar un pago en la entrega. El % es un recargo (+) o descuento (−)
-            sobre el importe de esa línea. La referencia (alias/CVU) es solo interna: se le
-            muestra al empleado al elegir el medio, nunca sale en el acta.
-          </p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Medios de pago</h1>
+            <HelpTip>
+              Se ofrecen al agregar un pago en la entrega. El % es un recargo (+) o descuento (−)
+              sobre el importe de esa línea. La referencia (alias/CVU) es solo interna: se le
+              muestra al empleado al elegir el medio, nunca sale en el acta.
+            </HelpTip>
+          </div>
         </div>
       </div>
 

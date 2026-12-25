@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { formatDateTime } from "@/lib/datetime";
@@ -48,11 +49,13 @@ export default async function ContractSettingsPage({
     <div className="mx-auto flex max-w-2xl flex-col gap-8">
       <div className="flex flex-col gap-2">
         <SettingsBackLink />
-        <h1 className="text-2xl font-bold tracking-tight">Contrato de alquiler</h1>
-        <p className="text-sm text-foreground/60">
-          Condiciones generales que el cliente lee y acepta al firmar la entrega y la devolución: aparecen en la
-          pantalla de firma (en el dispositivo y por QR) y en el acta PDF.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Contrato de alquiler</h1>
+          <HelpTip>
+            Condiciones generales que el cliente lee y acepta al firmar la entrega y la devolución: aparecen en la
+            pantalla de firma (en el dispositivo y por QR) y en el acta PDF.
+          </HelpTip>
+        </div>
         <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
           Cada cambio se guarda como una versión nueva y rige para lo que se firme desde ese momento. Las entregas y
           devoluciones ya firmadas conservan el texto que firmó el cliente, también al reenviar el acta.

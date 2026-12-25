@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { ButtonLink } from "@/components/ui/button";
@@ -21,11 +22,13 @@ export default async function MissedCashDiscountPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Descuento en efectivo sin marcar</h1>
-        <p className="text-sm text-foreground/60">
-          Reservas con saldo pendiente que se cierra justo con el descuento por pagar en efectivo: el pago se cargó sin la
-          casilla «Aplicar descuento». Al corregirlas, el pago pasa a cancelar el saldo y lo cobrado en Caja no cambia.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Descuento en efectivo sin marcar</h1>
+          <HelpTip>
+            Reservas con saldo pendiente que se cierra justo con el descuento por pagar en efectivo: el pago se cargó sin la
+            casilla «Aplicar descuento». Al corregirlas, el pago pasa a cancelar el saldo y lo cobrado en Caja no cambia.
+          </HelpTip>
+        </div>
       </div>
 
       {!account ? (

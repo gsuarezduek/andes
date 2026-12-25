@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
@@ -103,12 +104,14 @@ export default async function ChecksPage({
     <div className="flex flex-col gap-5">
       <CajaSectionNav active="cheques" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Cheques diferidos</h1>
-        <p className="text-sm text-foreground/60">
-          Un cheque resta del saldo de su cuenta en la fecha de cobro, no en la de emisión. Hasta entonces queda pendiente
-          de débito y no entra en el saldo real ni en los arqueos. Al llegar el día pasa solo a debitado; si el banco lo
-          debitó otro día, corregí la fecha.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Cheques diferidos</h1>
+          <HelpTip>
+            Un cheque resta del saldo de su cuenta en la fecha de cobro, no en la de emisión. Hasta entonces queda pendiente
+            de débito y no entra en el saldo real ni en los arqueos. Al llegar el día pasa solo a debitado; si el banco lo
+            debitó otro día, corregí la fecha.
+          </HelpTip>
+        </div>
       </div>
 
       <CheckLauncher

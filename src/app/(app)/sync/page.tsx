@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import type { SyncResult } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
@@ -137,15 +138,17 @@ export default async function SyncPage({
 
       {hasAdminAccess(user.role) && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">
-            Señas de VikRentCar pendientes de importar
-          </h2>
-          <p className="text-xs text-foreground/50">
-            Crea en Caja el ingreso de las reservas ya sincronizadas con algo pagado (
-            <code>totpaid</code>) que todavía no tienen su movimiento — pensado para correrlo una vez
-            al activar esto. Idempotente: se puede repetir sin duplicar nada, el sync normal ya lo
-            hace solo de acá en adelante.
-          </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">
+              Señas de VikRentCar pendientes de importar
+            </h2>
+            <HelpTip>
+              Crea en Caja el ingreso de las reservas ya sincronizadas con algo pagado (
+              <code>totpaid</code>) que todavía no tienen su movimiento — pensado para correrlo una vez
+              al activar esto. Idempotente: se puede repetir sin duplicar nada, el sync normal ya lo
+              hace solo de acá en adelante.
+            </HelpTip>
+          </div>
           <form action={triggerBookingPaymentBackfill}>
             <SubmitButton pendingLabel="Importando…" variant="secondary">
               Importar señas pendientes
@@ -163,14 +166,14 @@ export default async function SyncPage({
 
       {hasAdminAccess(user.role) && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">
-            Resumen diario de alertas
-          </h2>
-          <p className="text-xs text-foreground/50">
-            Email al admin con las devoluciones y service vencidos (mismas alertas del Home). Pensado
-            para un cron diario de Railway: <code>POST /api/daily-summary</code> con{" "}
-            <code>CRON_SECRET</code>. Si no hay nada vencido, no manda nada.
-          </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">Resumen diario de alertas</h2>
+            <HelpTip>
+              Email al admin con las devoluciones y service vencidos (mismas alertas del Home). Pensado para un cron
+              diario de Railway: <code>POST /api/daily-summary</code> con <code>CRON_SECRET</code>. Si no hay nada
+              vencido, no manda nada.
+            </HelpTip>
+          </div>
           <form action={triggerDailySummaryForm}>
             <SubmitButton pendingLabel="Enviando…" variant="secondary">
               Enviar resumen ahora

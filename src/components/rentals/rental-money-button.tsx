@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/modal";
@@ -140,8 +141,11 @@ function UsdBalanceNote({ summary }: { summary: RentalMoneySummary }) {
             : ""}
         </>
       ) : null}
-      . Un pago en pesos salda lo que vale en dólares al dólar de precios del día; uno en dólares, lo que se pagó en
-      dólares.
+      .{" "}
+      <HelpTip>
+        Un pago en pesos salda lo que vale en dólares al dólar de precios del día; uno en dólares, lo que se pagó en
+        dólares.
+      </HelpTip>
     </p>
   );
 }
@@ -228,17 +232,24 @@ function CurrencyPanel({
         error={invalid ? "Un número mayor a cero." : undefined}
         hint={
           <>
-            Vacío = el convertido. Escribí otro si cerraste un precio redondo con el cliente.
-            {to === "usd" && preview.listRent != null && (
-              <> Con los precios en USD de Tarifas, el alquiler solo (sin extras ni traslado) es {formatMoney(preview.listRent, "usd")}.</>
-            )}
+            Vacío = el convertido.{" "}
+            <HelpTip>
+              <span>Escribí otro total si cerraste un precio redondo con el cliente.</span>
+              {to === "usd" && preview.listRent != null && (
+                <span>
+                  Con los precios en USD de Tarifas, el alquiler solo (sin extras ni traslado) es{" "}
+                  {formatMoney(preview.listRent, "usd")}.
+                </span>
+              )}
+            </HelpTip>
           </>
         }
       />
-      <p className="text-xs text-foreground/60">
+      <p className="flex items-center gap-1.5 text-xs text-foreground/60">
         {to === "usd"
-          ? "Cada pago ya cargado queda con lo que vale en dólares al dólar de precios del día en que se pagó. Caja sigue registrando cada pago en su moneda."
+          ? "Los pagos cargados pasan a dólares al dólar del día en que se pagaron."
           : "Los pagos vuelven a contar por los pesos que entraron a Caja."}
+        {to === "usd" && <HelpTip>Caja sigue registrando cada pago en su moneda.</HelpTip>}
       </p>
       {to === "usd" && (
         <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">

@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/modal";
@@ -77,7 +78,14 @@ export function PublishPanel(props: PublishPanelProps) {
 
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-foreground/10 bg-foreground/[0.02] p-4 text-sm">
-      <h2 className="font-semibold">Publicar en la web</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="font-semibold">Publicar en la web</h2>
+        <HelpTip>
+          Publicar manda a la web los precios y las temporadas de esta pantalla. Una vez publicado, si el dólar de precios se
+          mueve más de 2 % contra el publicado
+          {props.publishedRate != null ? ` (${formatArs(props.publishedRate)})` : ""}, Andes republica solo.
+        </HelpTip>
+      </div>
 
       {props.status === "pending" && <p className="font-medium">Publicando en la web…</p>}
       {props.status === "restoring" && <p className="font-medium">Restaurando la web de antes…</p>}
@@ -110,11 +118,10 @@ export function PublishPanel(props: PublishPanelProps) {
         </p>
       )}
 
-      {props.enabled && (
+      {rateMoved && props.currentRate != null && (
         <p className="text-xs text-foreground/60">
-          Si el dólar de precios se mueve más de 2 % contra el publicado
-          {props.publishedRate != null ? ` (${formatArs(props.publishedRate)})` : ""}, Andes republica solo.
-          {rateMoved && props.currentRate != null ? ` Hoy está en ${formatArs(props.currentRate)}.` : ""}
+          El dólar de precios está en {formatArs(props.currentRate)}; se publicó con{" "}
+          {props.publishedRate != null ? formatArs(props.publishedRate) : "otro"}.
         </p>
       )}
 

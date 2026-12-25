@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
@@ -99,12 +100,19 @@ export default async function UsdPricesPage({ searchParams }: { searchParams: Pr
       <FleetTabs active="rates" />
       <RatesTabs active="prices" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Precios en USD</h1>
-        <p className="text-sm text-foreground/60">
-          El precio de 1 día de cada modelo en dólares, en temporada alta y baja, y los fines de semana largos. En pesos
-          se pasa con el dólar de precios y se redondea a $1.000. Los cambios llegan a la web recién al tocar{" "}
-          <strong>Publicar en la web</strong>: abajo se ve cómo quedaría comparado con lo que cobra hoy.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Precios en USD</h1>
+          <HelpTip>
+            <span>
+              El precio de 1 día de cada modelo en dólares, en temporada alta y baja, y los fines de semana largos.
+            </span>
+            <span>En pesos se pasa con el dólar de precios y se redondea a $1.000.</span>
+            <span>
+              Los cambios llegan a la web recién al tocar <strong>Publicar en la web</strong>: abajo se ve cómo quedaría
+              comparado con lo que cobra hoy.
+            </span>
+          </HelpTip>
+        </div>
       </div>
 
       {warnings.length > 0 && (
@@ -187,11 +195,13 @@ export default async function UsdPricesPage({ searchParams }: { searchParams: Pr
       />
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">Cómo quedaría la web</h2>
-        <p className="text-sm text-foreground/60">
-          Precio de 1 día en pesos con los precios en USD. Debajo, en gris, lo que cobra hoy la web ese día (según las
-          temporadas que trae el sync).
-        </p>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">Cómo quedaría la web</h2>
+          <HelpTip>
+            Precio de 1 día en pesos con los precios en USD. Debajo, en gris, lo que cobra hoy la web ese día (según las
+            temporadas que trae el sync).
+          </HelpTip>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {nav(addDaysKey(startKey, -DAYS), "‹ Anteriores")}
           {startKey !== todayKey && nav(todayKey, "Hoy")}

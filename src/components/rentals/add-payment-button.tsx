@@ -154,9 +154,7 @@ export function AddPaymentForm({
           />
           <span>
             Es una garantía
-            <span className="block text-xs text-foreground/50">
-              Se devuelve, no cuenta como cobro del alquiler — se registra aparte en Caja → Garantías.
-            </span>
+            <span className="block text-xs text-foreground/50">Se devuelve: no cuenta como cobro.</span>
           </span>
         </label>
         <div className="mt-4">

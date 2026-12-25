@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { dateToKey } from "@/lib/rooms/dates";
@@ -48,11 +49,13 @@ export default async function CompetitorsPage() {
       <FleetTabs active="competitors" />
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Competidores</h1>
-          <p className="text-sm text-foreground/60">
-            Cada rentadora con sus autos y su última cotización. Tocá un auto para cargar otra, ver el historial o corregirlo.
-            Con ↑ ↓ elegís el orden de las columnas de la comparación y de las listas.
-          </p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Competidores</h1>
+            <HelpTip>
+              Cada rentadora con sus autos y su última cotización. Tocá un auto para cargar otra, ver el historial o corregirlo.
+              Con ↑ ↓ elegís el orden de las columnas de la comparación y de las listas.
+            </HelpTip>
+          </div>
         </div>
         <ButtonLink href="/competitor-prices" variant="secondary" className="shrink-0">
           ← Comparación

@@ -1,5 +1,6 @@
 "use client";
 
+import { ThirdPartyListHelp } from "./third-party-help";
 import { useState } from "react";
 import { AssociateCard } from "./associate-card";
 import type { AssociateBalance } from "@/lib/associates";
@@ -35,6 +36,7 @@ export function AssociatesSection({
 
   return (
     <div className="flex flex-col gap-3">
+      <ThirdPartyListHelp ownership="associate" />
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-foreground/80">Asociado</span>
         <select
