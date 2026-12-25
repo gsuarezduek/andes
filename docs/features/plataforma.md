@@ -213,3 +213,4 @@ Pedido del dueño: menos ruido visual; las explicaciones van en un `?` y no en p
 - Cuentas corrientes: `?` con qué es «Le debemos/A favor», + Deuda, + Pago y Compensar (variante de asociados) arriba de la lista y en el título de cada cuenta (`third-party-help.tsx`).
 - Intros pasadas a `?`: Cheques, Descuento en efectivo, Pedidos de cambio, Competencia (cómo leer la tabla) y Competidores, Accesos, Terceros, Contrato, Medios de pago, Acceso para agentes, Sync, Fondos, Bot (estados y políticas). Avisos, estados vacíos y zonas de borrado quedan visibles.
 - Verificado: tsc, lint, tests, Playwright a 375px y desktop contra la base local (Reportes, Calendario, Tarifas, ficha de un proveedor de prueba, ya borrado).
+- **Desplegado** en Railway el 25/12/2026 (sin migraciones). Falta mirarlo en un celular real.
