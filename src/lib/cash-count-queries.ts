@@ -5,6 +5,7 @@ import { financeOnlyAccountIds } from "@/lib/finance-only";
 import { getOwnAccountBalances } from "@/lib/cash";
 import type { CurrencyTotals } from "@/lib/currency";
 import { cashCountStatus, type CashCountStatus } from "@/lib/cash-count";
+import { ACTIVE_ADJUSTMENT } from "@/lib/cash-count-adjustments";
 
 /** Un arqueo/conciliación ya guardado (ver `CashCount`), con los montos como number. */
 export type CashCountItem = {
@@ -173,4 +174,61 @@ export async function getCashCountBalanceArs(canSeeFinanceOnly: boolean): Promis
 export async function getCashAccountHref(canSeeFinanceOnly: boolean): Promise<string | null> {
   const principal = await getCashPrincipal(canSeeFinanceOnly);
   return principal ? `/caja/saldos/${principal.id}#arqueos` : null;
+}
+
+/** Un arqueo/conciliación con ajuste vigente, para el detalle de Reportes. */
+export type ReportAdjustmentItem = {
+  id: string;
+  createdAt: Date;
+  /** Cuenta principal; los del Home anteriores a v157 (sin cuenta) van a la de efectivo. */
+  accountId: string | null;
+  accountName: string;
+  countedByName: string;
+  adjustedByName: string | null;
+  adjustment: CurrencyTotals;
+  note: string | null;
+  reviewNote: string | null;
+};
+
+/**
+ * Los arqueos/conciliaciones con ajuste vigente de un período: el detalle de
+ * las tarjetas «Pérdidas/Sobrantes por arqueo» de Reportes. Mismo filtro que
+ * `getReports` (`ACTIVE_ADJUSTMENT`, `createdAt` en el período y sin las
+ * cuentas "Solo Finanzas" que quien mira no ve), así la suma coincide.
+ * Del más nuevo al más viejo.
+ */
+export async function getReportAdjustments(
+  range: { start: Date; end: Date },
+  canSeeFinanceOnly: boolean,
+): Promise<ReportAdjustmentItem[]> {
+  const hidden = await financeOnlyAccountIds(canSeeFinanceOnly);
+  const [rows, cashPrincipal] = await Promise.all([
+    prisma.cashCount.findMany({
+      where: {
+        ...ACTIVE_ADJUSTMENT,
+        createdAt: { gte: range.start, lt: range.end },
+        // `OR null`: un `notIn` solo descartaría también los de una cuenta ya borrada.
+        ...(hidden.length ? { OR: [{ paymentMethodId: null }, { paymentMethodId: { notIn: hidden } }] } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    getCashPrincipal(canSeeFinanceOnly),
+  ]);
+  return rows
+    .map((r) => {
+      const item = toItem(r);
+      const legacyHome = r.paymentMethodId == null && r.source === "home";
+      return {
+        id: item.id,
+        createdAt: item.createdAt,
+        accountId: item.accountId ?? (legacyHome ? (cashPrincipal?.id ?? null) : null),
+        accountName: item.accountName ?? (legacyHome ? cashPrincipal?.name : null) ?? "Cuenta borrada",
+        countedByName: item.countedByName,
+        adjustedByName: item.adjustedByName,
+        adjustment: item.adjustment,
+        note: item.note,
+        reviewNote: item.reviewNote,
+      };
+    })
+    .filter((r) => r.adjustment.ars !== 0 || r.adjustment.usd !== 0);
 }

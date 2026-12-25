@@ -27,6 +27,8 @@ import {
 import { monthLabel } from "@/components/whatsapp/metrics-month-table";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { MonthlyReportButton } from "@/components/reports/monthly-report-button";
+import { ReportAdjustmentsDetail } from "@/components/reports/adjustments-detail";
+import { getReportAdjustments } from "@/lib/cash-count-queries";
 import { sendMonthlyReport } from "./actions";
 
 export const metadata: Metadata = { title: "Reportes — Andes" };
@@ -64,11 +66,17 @@ export default async function ReportsPage({
   const vehicles = sortVehicleReports(unsortedVehicles, sort, dir);
   // Mismo servicio que /whatsapp/metricas (sin caché: tiene que dar lo mismo que esa pantalla).
   const whatsappRange = resolveReportPeriod(period);
-  const whatsapp = await getWhatsAppMetrics({
-    start: whatsappRange.start,
-    end: whatsappRange.end,
-    months: byMonth.map((m) => m.month),
-  });
+  const [whatsapp, adjustments] = await Promise.all([
+    getWhatsAppMetrics({
+      start: whatsappRange.start,
+      end: whatsappRange.end,
+      months: byMonth.map((m) => m.month),
+    }),
+    // Detalle de «Pérdidas/Sobrantes por arqueo» (v283): sin caché, mismo filtro que `getReports`.
+    reconciliation.losses > 0 || reconciliation.gains > 0
+      ? getReportAdjustments(whatsappRange, hasFinanceAccess(user.role, user.owner))
+      : Promise.resolve([]),
+  ]);
 
   // "Mes ya cerrado": el único caso de ReportPeriod que es un mes puntual que
   // ya terminó — el mes actual sigue en curso y un rango de N meses no es
@@ -159,6 +167,7 @@ export default async function ReportsPage({
             )}
           </div>
         )}
+        <ReportAdjustmentsDetail items={adjustments} />
         <p className="text-xs text-foreground/40">
           Ingresos/Egresos/Neto son los movimientos reales de Caja del período — no el contrato de cada reserva
           (por eso no van a coincidir con la tabla &quot;Por vehículo&quot; de abajo). Lo que un cliente le paga directo a

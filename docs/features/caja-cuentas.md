@@ -342,3 +342,12 @@ Pedido del dueño: el día en que se debitan cheques, una tarea urgente para los
 - Idempotencia: `TaskAlert` (clave `checks:<tipo>:<fecha>`) queda aunque se borren las tareas; advisory lock contra dos crons a la vez. Una fecha sin cheques no guarda la clave: si se carga uno más tarde ese día, sale en el próximo cron.
 - Simulación: `POST /api/check-alerts?date=YYYY-MM-DD` (CRON_SECRET, fuera del proxy de auth) devuelve las tareas que se crearían ese día sin crearlas.
 - Migración `20261213160000_check_debit_alerts`. Verificado contra la base local (cheques y usuarios de prueba, borrados después): simulación sin escritura, nada antes de las 07:00, copias por admin con la versión de Finanzas, segunda corrida sin duplicar, cambio de fecha, cierre en grupo con «Deshacer», cierre solo al confirmar; ventana de la tarea a 375 px. tsc, lint, build y 1762 tests en verde. **Desplegado en Railway el 13/12/2026** (commit `d9e97d3`, migración aplicada en el Pre-Deploy). Simulado en producción con los cheques reales del 08/01 y el 11/01/2027, sin crear tareas: salen el preventivo y el aviso del día de cada fecha, a todos los usuarios con acceso de admin.
+
+## v283 — Reportes: de qué cuenta es cada pérdida/sobrante por arqueo
+
+Pedido del dueño: Reportes mostraba «Pérdidas por arqueo» y «Sobrantes por arqueo» del mes (−$ 775.492,56 / +$ 858.908,71) sin forma de ver de qué cuentas venían; el detalle solo existía cuenta por cuenta en Saldos.
+
+- Debajo de las tarjetas, un desplegable «Ver de qué cuenta es cada arqueo (N con ajuste)» (`ReportAdjustmentsDetail`): resumen **por cuenta** (pérdidas y sobrantes, pesos y dólares separados) y la lista **uno por uno** (cuenta, fecha, quién contó/ajustó, diferencia con signo, nota y nota de revisión). Cada cuenta lleva a `/caja/saldos/<id>#arqueos`, donde se anula un ajuste.
+- `getReportAdjustments` (`cash-count-queries.ts`): mismo filtro que `getReports` (`ACTIVE_ADJUSTMENT`, `createdAt` en el período, sin las cuentas "Solo Finanzas" ocultas), sin caché. Los arqueos del Home sin cuenta (anteriores a v157) van a la cuenta de efectivo.
+- Aclaración al dueño: pérdidas y sobrantes se suman por separado (un sobrante no tapa una pérdida) y recién se netean en el Neto. Si un arqueo mal cargado se corrigió con otro, hay que «Anular ajuste» en los dos.
+- tsc, lint, 2117 tests en verde; **verificado con Playwright a 375px contra la base local** (4 arqueos de prueba en «Otro», uno anulado que no aparece; borrados después). Sin migración. No agregado a la API para agentes.
