@@ -35,10 +35,24 @@ export const BLOCKING_RENTAL_STATUSES = ["reserved", "active", "out_of_service"]
  */
 export const OVERDUE_HOLD_MS = 24 * 60 * 60 * 1000;
 
+/** Un alquiler en curso con la devolución ya vencida: el auto no volvió. */
+export function isOverdueSlot(slot: BusySlot, now: Date): boolean {
+  return slot.status === "active" && slot.endAt < now;
+}
+
+/**
+ * `ignoreOverdue` (v288): no cuenta los alquileres con la devolución vencida.
+ * Se usa solo cuando no queda ninguna unidad libre de verdad: antes que dejar
+ * la reserva sin auto, se le deja (o se le da) la unidad que espera ese auto,
+ * y el Home avisa el conflicto («El auto todavía no volvió»).
+ */
+type OverlapOptions = { ignoreOverdue?: boolean };
+
 /** ¿Ocupa la unidad en el rango? */
-function overlaps(slot: BusySlot, range: DateRange, now: Date): boolean {
+function overlaps(slot: BusySlot, range: DateRange, now: Date, opts: OverlapOptions = {}): boolean {
   if (slot.startAt >= range.endAt) return false;
-  const overdue = slot.status === "active" && slot.endAt < now;
+  const overdue = isOverdueSlot(slot, now);
+  if (overdue && opts.ignoreOverdue) return false;
   const endAt = overdue ? new Date(now.getTime() + OVERDUE_HOLD_MS) : slot.endAt;
   return endAt > range.startAt;
 }
@@ -49,9 +63,10 @@ export function isUnitFree(
   range: DateRange,
   now: Date,
   excludeRentalId?: string,
+  opts: OverlapOptions = {},
 ): boolean {
   return !busy.some(
-    (s) => s.vehicleId === vehicleId && s.rentalId !== excludeRentalId && overlaps(s, range, now),
+    (s) => s.vehicleId === vehicleId && s.rentalId !== excludeRentalId && overlaps(s, range, now, opts),
   );
 }
 
@@ -62,9 +77,10 @@ export function pickFreeUnit(
   range: DateRange,
   now: Date,
   excludeRentalId?: string,
+  opts: OverlapOptions = {},
 ): string | null {
   const ordered = [...units].sort((a, b) => (a.wpCarIndex ?? Infinity) - (b.wpCarIndex ?? Infinity));
-  return ordered.find((u) => isUnitFree(u.id, busy, range, now, excludeRentalId))?.id ?? null;
+  return ordered.find((u) => isUnitFree(u.id, busy, range, now, excludeRentalId, opts))?.id ?? null;
 }
 
 export type AssignmentState = {
@@ -74,8 +90,15 @@ export type AssignmentState = {
   autoAssigned: boolean;
 };
 
+/**
+ * `pendingReturn` (v288): la unidad solo está ocupada por un alquiler con la
+ * devolución vencida (no quedaba otra libre). Solo sirve para el motivo del
+ * historial; el aviso del Home se calcula aparte (`rental-return-conflicts.ts`).
+ */
+export type UnitTarget = { vehicleId: string | null; autoAssigned: boolean; pendingReturn?: boolean };
+
 /** `null` = no tocar el vehículo de la reserva. */
-export type AssignmentChange = { vehicleId: string | null; autoAssigned: boolean } | null;
+export type AssignmentChange = UnitTarget | null;
 
 /**
  * Qué hacer con el vehículo de una reserva que la web manda sin unidad:
@@ -84,6 +107,9 @@ export type AssignmentChange = { vehicleId: string | null; autoAssigned: boolean
  *   del modelo; si no (la web ocupó esa unidad, cambiaron las fechas o el
  *   modelo), se busca otra, y si no hay se saca (alerta en el Home);
  * - con una unidad que vino de la web o de un empleado → no se toca.
+ * Si no queda ninguna libre solo porque un auto no volvió (devolución
+ * vencida), la reserva se queda con su unidad, o recibe esa, en vez de quedar
+ * sin auto (v288; el Home avisa el conflicto).
  */
 export function planUnitAssignment(
   state: AssignmentState,
@@ -102,9 +128,21 @@ export function planUnitAssignment(
   }
 
   const picked = pickFreeUnit(units, busy, range, now, state.rentalId);
-  if (picked === state.vehicleId) return null;
-  if (picked == null && state.vehicleId == null) return null;
-  return { vehicleId: picked, autoAssigned: picked != null };
+  if (picked != null) return picked === state.vehicleId ? null : { vehicleId: picked, autoAssigned: true };
+
+  // Ninguna libre de verdad: ¿lo único que molesta es un auto que no volvió?
+  const lenient = { ignoreOverdue: true };
+  if (
+    state.vehicleId != null &&
+    units.some((u) => u.id === state.vehicleId) &&
+    isUnitFree(state.vehicleId, busy, range, now, state.rentalId, lenient)
+  ) {
+    return null;
+  }
+  const waiting = pickFreeUnit(units, busy, range, now, state.rentalId, lenient);
+  if (waiting != null) return { vehicleId: waiting, autoAssigned: true, pendingReturn: true };
+  if (state.vehicleId == null) return null;
+  return { vehicleId: null, autoAssigned: false };
 }
 
 /**
@@ -118,13 +156,13 @@ export function isUnitHeldByOthers(
   range: DateRange,
   now: Date,
   excludeRentalId?: string,
+  opts: OverlapOptions = {},
 ): boolean {
   return busy.some(
-    (s) => s.vehicleId === vehicleId && s.rentalId !== excludeRentalId && !s.movable && overlaps(s, range, now),
+    (s) =>
+      s.vehicleId === vehicleId && s.rentalId !== excludeRentalId && !s.movable && overlaps(s, range, now, opts),
   );
 }
-
-export type UnitTarget = { vehicleId: string | null; autoAssigned: boolean };
 
 /**
  * La web mandó una unidad concreta (`carindex`). VikRentCar no ve las unidades
@@ -134,7 +172,9 @@ export type UnitTarget = { vehicleId: string | null; autoAssigned: boolean };
  *   automáticas se reubican aparte);
  * - ocupada por algo que no se puede mover → no se toma: se elige otra libre
  *   del modelo como si la web no hubiera mandado unidad, o queda sin vehículo
- *   (alerta "Reserva sin disponibilidad" del Home).
+ *   (alerta "Reserva sin disponibilidad" del Home);
+ * - ocupada solo por un auto que no volvió y sin otra libre → se queda con la
+ *   de la web (v288, aviso de conflicto en el Home; antes quedaba sin auto).
  * `state` es lo que la reserva tiene hoy: si ya tenía una unidad automática
  * libre, se la deja.
  */
@@ -154,7 +194,17 @@ export function planWebUnit(
     ? state
     : { rentalId: state.rentalId, vehicleId: null, autoAssigned: false };
   const change = planUnitAssignment(current, units, busy, range, now);
-  return change ?? { vehicleId: current.vehicleId, autoAssigned: current.vehicleId != null };
+  const target = change ?? { vehicleId: current.vehicleId, autoAssigned: current.vehicleId != null };
+  // Otra unidad libre de verdad: esa.
+  if (target.vehicleId != null && !target.pendingReturn && isUnitFree(target.vehicleId, busy, range, now, state.rentalId)) {
+    return target;
+  }
+  // No queda ninguna libre: si a la de la web solo la frena un auto que no
+  // volvió, se queda con esa (v288).
+  if (!isUnitHeldByOthers(webUnitId, busy, range, now, state.rentalId, { ignoreOverdue: true })) {
+    return { vehicleId: webUnitId, autoAssigned: false, pendingReturn: true };
+  }
+  return target;
 }
 
 /** Lo que el sync sabe al cambiar la unidad de una reserva, para el historial. */
@@ -172,6 +222,12 @@ export type SyncReasonContext = {
 /** Motivo legible de un cambio de unidad del sync (`RentalVehicleChange.reason`, v187). */
 export function syncChangeReason(ctx: SyncReasonContext): string {
   const { webUnitId, target } = ctx;
+  if (target.pendingReturn && target.vehicleId != null) {
+    return (
+      (webUnitId != null && target.vehicleId === webUnitId ? "Unidad elegida en la web" : "Asignada automáticamente") +
+      ": no queda otra libre del modelo y esta espera un auto con la devolución vencida (aviso en el Home)."
+    );
+  }
   if (webUnitId != null && target.vehicleId === webUnitId) {
     if (ctx.previousVehicleId == null) return "Unidad elegida en la web.";
     // Venía de una unidad del sync: o la de la web quedó libre (v158) o la

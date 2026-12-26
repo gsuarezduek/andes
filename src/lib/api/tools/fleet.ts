@@ -216,7 +216,7 @@ const getAlerts = defineTool({
   name: "get_alerts",
   title: "Alertas del día",
   description:
-    "Las alertas del Home: devoluciones vencidas sin registrar, services próximos o vencidos (flota propia), reservas confirmadas sin auto asignado (y si es porque no queda ninguna unidad libre de ese modelo) y alquileres terminados con saldo pendiente. Más el conteo de la flota propia (alquilados, libres, fuera de servicio).",
+    "Las alertas del Home: devoluciones vencidas sin registrar, services próximos o vencidos (flota propia), reservas confirmadas sin auto asignado (y si es porque no queda ninguna unidad libre de ese modelo), reservas que retiran en las próximas 24 h un auto que todavía no volvió de un alquiler vencido y alquileres terminados con saldo pendiente. Más el conteo de la flota propia (alquilados, libres, fuera de servicio).",
   input: z.object({}),
   async run() {
     const { fleet, alerts } = await getDashboardData();
@@ -230,6 +230,15 @@ const getAlerts = defineTool({
         phone: r.clientPhone,
         vehicle: r.vehicle ? { brand_model: vehicleBrandModel(r.vehicle), plate: r.vehicle.plate } : null,
         return_at: when(r.endAt),
+      })),
+      return_conflicts: alerts.returnConflicts.map((c) => ({
+        rental_id: c.id,
+        client: c.clientName,
+        pickup_at: when(c.startAt),
+        vehicle: { brand_model: vehicleBrandModel(c.vehicle), plate: c.vehicle.plate },
+        late_rental_id: c.late.id,
+        late_client: c.late.clientName,
+        late_return_due_at: when(c.late.endAt),
       })),
       services: alerts.upcomingServices.map((v) => ({
         vehicle_id: v.id,

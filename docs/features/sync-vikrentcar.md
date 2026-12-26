@@ -283,3 +283,11 @@ Caso real (12/12): la devolución de la orden 3417 venció a las 10:15 y el sync
     - el panel a 375px cambia los días y llega a la web con el token de escritura.
 - **Desplegado** en Railway el 22/12/2026 (migración `usd_pricing_web_fx` aplicada). Hasta instalar 1.19.0, el panel muestra «plugin viejo» y cada sync lo reintenta sin afectar lo demás.
 - **Falta:** instalar andes-sync 1.19.0 y mdz-fx 1.1.0, pegar el snippet 90 nuevo, prender el aviso y verificarlo en la web real. Después, paso 4 (cobrar el saldo en USD).
+
+## v288 — Un auto que no volvió ya no deja sin auto a la reserva siguiente
+
+Caso real (25/12): el único Jeep Renegade seguía con un alquiler manual con la devolución vencida a las 13:15. La corrida de las 13:15 le sacó el auto a la orden 3542, que retiraba el 26 a las 11:00 (por la regla de 24 h de v192), sin avisar a nadie. Antonella se lo volvió a poner a mano a las 00:55.
+
+- **Decisión del dueño:** si lo único que ocupa la unidad es un alquiler vencido y no queda otra libre del modelo, el sync **no saca el auto**: la reserva se queda con su unidad (la de la web o la automática), o la recibe si no tenía. Si hay otra libre de verdad, la pasa a esa como antes (v192). Un service, un bloqueo o otra reserva siguen sacándola igual (`ignoreOverdue` en `unit-assignment-plan.ts`; `pendingReturn` en el motivo del historial).
+- **Aviso de conflicto** «El auto todavía no volvió» en el Home y en el detalle de la reserva: una reserva que retira en las próximas 24 h (o ya debería haber retirado) un auto que sigue en un alquiler vencido, con el link al alquiler atrasado (`getReturnConflicts`, `src/lib/rental-return-conflicts.ts`). También en `get_alerts` de la API (`return_conflicts`).
+- Sin migración. Verificado: tsc, lint y 2131 tests (el caso del Jeep es un test). Historial del caso leído en producción con consultas de solo lectura.

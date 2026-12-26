@@ -233,3 +233,57 @@ describe("syncChangeReason / relocationReason (v187)", () => {
     );
   });
 });
+
+describe("auto que no volvió: el sync no deja la reserva sin auto (v288)", () => {
+  // Caso real (25/12, orden 3542): el único Jeep Renegade seguía con un
+  // alquiler manual vencido a las 13:15, y la corrida de las 13:15 le sacó el
+  // auto a la reserva que retiraba al día siguiente a las 11:00.
+  const jeep = [{ id: "jeep", wpCarIndex: 1 }];
+  const now = d("2026-12-25T16:15:26Z");
+  const shely = [slot("jeep", "2026-12-24T16:15:00Z", "2026-12-25T16:15:00Z", { status: "active", rentalId: "shely" })];
+  const giacoboni = { startAt: d("2026-12-26T14:00:00Z"), endAt: d("2026-12-28T10:00:00Z") };
+
+  it("caso Jeep: la unidad de la web queda en la reserva", () => {
+    expect(planWebUnit("jeep", { rentalId: "self", vehicleId: "jeep", autoAssigned: true }, jeep, shely, giacoboni, now)).toEqual({
+      vehicleId: "jeep",
+      autoAssigned: false,
+      pendingReturn: true,
+    });
+    expect(planWebUnit("jeep", { rentalId: "self", vehicleId: null, autoAssigned: false }, jeep, shely, giacoboni, now)).toEqual({
+      vehicleId: "jeep",
+      autoAssigned: false,
+      pendingReturn: true,
+    });
+  });
+
+  it("con otra unidad libre de verdad, sigue pasándola a esa (v192)", () => {
+    const two = [...jeep, { id: "jeep2", wpCarIndex: 2 }];
+    expect(planWebUnit("jeep", { rentalId: "self", vehicleId: null, autoAssigned: false }, two, shely, giacoboni, now)).toEqual({
+      vehicleId: "jeep2",
+      autoAssigned: true,
+    });
+  });
+
+  it("si además la ocupa algo que no es un atraso, queda sin auto como antes", () => {
+    const busy = [...shely, slot("jeep", "2026-12-27T00:00:00Z", "2026-12-27T20:00:00Z")];
+    expect(planWebUnit("jeep", { rentalId: "self", vehicleId: null, autoAssigned: false }, jeep, busy, giacoboni, now)).toEqual({
+      vehicleId: null,
+      autoAssigned: false,
+    });
+  });
+
+  it("sin unidad de la web: mantiene la automática y asigna la que espera el auto", () => {
+    expect(planUnitAssignment({ rentalId: "self", vehicleId: "jeep", autoAssigned: true }, jeep, shely, giacoboni, now)).toBeNull();
+    expect(planUnitAssignment({ rentalId: "self", vehicleId: null, autoAssigned: false }, jeep, shely, giacoboni, now)).toEqual({
+      vehicleId: "jeep",
+      autoAssigned: true,
+      pendingReturn: true,
+    });
+  });
+
+  it("el historial explica por qué tiene un auto ocupado", () => {
+    expect(
+      syncChangeReason({ webUnitId: null, previousVehicleId: null, target: { vehicleId: "jeep", autoAssigned: true, pendingReturn: true } }),
+    ).toBe("Asignada automáticamente: no queda otra libre del modelo y esta espera un auto con la devolución vencida (aviso en el Home).");
+  });
+});

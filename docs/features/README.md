@@ -323,3 +323,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v285 — Menos texto en la entrega/devolución (documentos, conductores, liquidación) y en Configuración, Caja, Bot y otras pantallas | [plataforma](plataforma.md) |
 | v286 — Reportes: una sola tarjeta para lo cobrado por cuentas ajenas (sacada «Egresos vía cuentas corrientes», que repetía el número) | [reportes](reportes.md) |
 | v287 — Micro-interacciones: cifras tabulares, «Siguiente» señala el campo que falta, tilde animado al confirmar, pestañas deslizantes, sin `window.confirm` | [plataforma](plataforma.md) |
+| v288 — Sync: un auto con la devolución vencida ya no deja sin auto a la reserva siguiente (si no hay otra unidad libre) + aviso «El auto todavía no volvió» en el Home y la reserva | [sync-vikrentcar](sync-vikrentcar.md) |

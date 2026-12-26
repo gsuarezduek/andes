@@ -73,6 +73,7 @@ import { planRentalCurrencyChange, usdListRent } from "@/lib/rental-currency-ser
 import { getPricingFx } from "@/lib/usd-pricing/fx-server";
 import { adjustmentsIn } from "@/lib/usd-pricing/quote";
 import { RentalPriceEditsSection } from "@/components/rentals/rental-price-edits-section";
+import { getReturnConflicts } from "@/lib/rental-return-conflicts";
 
 export const metadata: Metadata = { title: "Alquiler — Andes" };
 
@@ -104,6 +105,7 @@ export default async function RentalDetailPage({
 
   const rental = await getRentalDetail(id);
   if (!rental) notFound();
+  const [returnConflict] = await getReturnConflicts({ rentalId: rental.id });
 
   const activeNotes = rental.teamNotes.filter((n) => !n.resolvedAt);
   const resolvedNotes = rental.teamNotes.filter((n) => n.resolvedAt);
@@ -505,6 +507,17 @@ export default async function RentalDetailPage({
       {isUsd && (rental.status === "reserved" || rental.status === "active") && (
         <p className="rounded-lg bg-sky-500/10 px-4 py-2 text-xs font-medium text-sky-800 dark:text-sky-300">
           {rental.status === "reserved" ? USD_RENTAL_NOTICE : USD_RENTAL_ACTIVE_NOTICE}
+        </p>
+      )}
+
+      {returnConflict && (
+        <p className="rounded-lg bg-red-500/10 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-400">
+          El auto todavía no volvió: sigue con{" "}
+          <Link href={`/rentals/${returnConflict.late.id}`} className="underline underline-offset-2">
+            {returnConflict.late.clientName}
+          </Link>
+          , que tenía que devolverlo el {formatDateTime(returnConflict.late.endAt)}. Registrá esa devolución, cargá la
+          extensión o cambiá el auto de esta reserva.
         </p>
       )}
 

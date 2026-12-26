@@ -197,6 +197,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </span>
               </Link>
             ))}
+            {/* v288: una reserva retira un auto que sigue en un alquiler vencido. */}
+            {alerts.returnConflicts.map((c) => (
+              <Link key={c.id} href={`/rentals/${c.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm">
+                <span className="font-medium text-red-700 dark:text-red-400">El auto todavía no volvió</span>
+                <span className="text-right text-foreground/70">
+                  {c.clientName} retira {formatDateTime(c.startAt)} · {vehicleDisplayName(c.vehicle)} sigue con {c.late.clientName}
+                </span>
+              </Link>
+            ))}
             {whatsapp.today.map((c) => (
               <Link key={c.id} href={`/whatsapp/${c.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
                 <span className="font-medium text-amber-700 dark:text-amber-400">
