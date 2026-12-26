@@ -322,3 +322,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v284 — Ayuda con `?` (`HelpTip`) en vez de párrafos fijos: Reportes, Tarifas, Calendario (Leyenda), Pagos y precio, cuentas corrientes y otras intros | [plataforma](plataforma.md) |
 | v285 — Menos texto en la entrega/devolución (documentos, conductores, liquidación) y en Configuración, Caja, Bot y otras pantallas | [plataforma](plataforma.md) |
 | v286 — Reportes: una sola tarjeta para lo cobrado por cuentas ajenas (sacada «Egresos vía cuentas corrientes», que repetía el número) | [reportes](reportes.md) |
+| v287 — Micro-interacciones: cifras tabulares, «Siguiente» señala el campo que falta, tilde animado al confirmar, pestañas deslizantes, sin `window.confirm` | [plataforma](plataforma.md) |

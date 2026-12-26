@@ -2,10 +2,12 @@
 
 import { HelpTip } from "@/components/ui/help-tip";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { shake } from "@/lib/client/attention";
 import Link from "next/link";
 import type { PaymentMethodOwnership } from "@prisma/client";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
+import { CheckIcon } from "@/components/ui/icons";
 import { DateField, TextField, TextareaField, SelectField } from "@/components/ui/fields";
 import { RentalPicker, type RentalPickerSelection } from "@/components/cash/rental-picker";
 import { FixedAccountField } from "@/components/cash/fixed-account-field";
@@ -48,6 +50,7 @@ type PaymentMethodOption = {
 /** `isCommission` (v184): categoría de comisiones, prende «Sin comisión» al elegirla. */
 type ExpenseCategoryOption = { id: string; name: string; isCommission?: boolean };
 type Mode = "income" | "expense";
+const DISCARD_BAR_ID = "cash-movement-discard";
 
 /**
  * Alta de un ingreso o un egreso, en una ventana (v213). El botón que la abre
@@ -146,6 +149,9 @@ export function CashMovementForm({
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState<{ row: CashMovementRow | null; checks: number | null } | null>(null);
+  // Cerrar con algo cargado pide confirmar en una franja arriba del form
+  // (antes `window.confirm`, que en el celular se acepta sin querer, v287).
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
 
   const income = mode === "income";
@@ -250,7 +256,13 @@ export function CashMovementForm({
   }
 
   function close() {
-    if (dirty && !saved && !window.confirm("¿Descartar este movimiento? Lo cargado se pierde.")) return;
+    if (dirty && !saved) {
+      if (confirmDiscard) {
+        const bar = document.getElementById(DISCARD_BAR_ID);
+        if (bar) shake(bar);
+      }
+      return setConfirmDiscard(true);
+    }
     onCancel();
   }
 
@@ -368,8 +380,9 @@ export function CashMovementForm({
           <div className="flex flex-col gap-3">
             <p
               role="status"
-              className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400"
+              className="flex items-start gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400"
             >
+              <CheckIcon className="mt-0.5 size-4 shrink-0" draw />
               {saved.checks != null
                 ? `${saved.checks} cheques agregados. Cada uno resta del saldo en su fecha de cobro.`
                 : `${noun} agregado correctamente.`}
@@ -413,6 +426,24 @@ export function CashMovementForm({
   return (
     <Modal open onClose={close} title={title} className="max-w-lg">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {confirmDiscard && (
+          <div
+            id={DISCARD_BAR_ID}
+            role="alertdialog"
+            aria-label="Descartar el movimiento"
+            className="sticky top-0 z-10 flex flex-col gap-2 rounded-lg border border-red-500/30 bg-background p-3 shadow-md"
+          >
+            <p className="text-sm font-medium">¿Descartar este movimiento? Lo cargado se pierde.</p>
+            <div className="flex gap-2">
+              <Button type="button" variant="secondary" className="flex-1" autoFocus onClick={() => setConfirmDiscard(false)}>
+                Seguir
+              </Button>
+              <Button type="button" variant="danger" className="flex-1" onClick={onCancel}>
+                Descartar
+              </Button>
+            </div>
+          </div>
+        )}
         {!checkOnly && (
           <div role="group" aria-label="Tipo de movimiento" className="grid grid-cols-2 rounded-xl bg-foreground/5 p-1">
             {(["income", "expense"] as const).map((m) => (

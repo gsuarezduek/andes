@@ -224,3 +224,13 @@ Pedido del dueño: seguir la v284 en la entrega/devolución y en otras pantallas
 - Frase corta + `?` en Caja fuerte, dólar de referencia, rendimientos, garantías, comisión del medio de pago, contrato con el dueño, informe mensual, «Esperando cliente» de WhatsApp y el bot (horario, bloqueo del link, probar, ejemplos, documentos).
 - Verificado: tsc, lint, tests, build, Playwright a 375px de la entrega contra la base local.
 - **Desplegado** en Railway el 26/12/2026 (sin migraciones). Falta probar la entrega en un celular real.
+
+## v287 — Micro-interacciones: feedback al tocar, errores que se señalan
+
+Pedido del dueño, a partir de una lista de 25 micro-interacciones: primer paquete de bajo riesgo, en componentes compartidos (descartados los efectos decorativos).
+- Cifras de ancho fijo en toda la app (`font-variant-numeric: tabular-nums` en `body`).
+- «Siguiente» del wizard con algo sin completar: `stepIssue` (`wizard/logic.ts`) dice además qué campo falla (`data-wizard-field` o `id`); el wizard lleva la pantalla hasta ahí, lo sacude, lo marca con un anillo y vibra en Android (`flagAttention`, `src/lib/client/attention.ts`). `validateStep` sigue igual. `FormError` se sacude al aparecer, en toda la app.
+- Confirmación visible: tilde que se dibuja (`CheckIcon draw`) en «Guardado», «Entrega/Devolución registrada», «Ingreso agregado», checklist completo y tarea recién hecha (con pulso `andes-pop`); los botones se achican un poco al tocarlos.
+- `TabBar` con pastilla deslizante. Sin `window.confirm`: descartar un movimiento de Caja pide confirmar en una franja dentro del modal y revocar un token, en la misma fila.
+- De paso: el botón OK/Falla del checklist ya no se corta a 375px en ítems largos.
+- Todo se apaga con «reducir movimiento». Verificado: tsc, lint, tests (test nuevo de `stepIssue`), build, Playwright a 375px de la entrega y de Caja contra la base local.
