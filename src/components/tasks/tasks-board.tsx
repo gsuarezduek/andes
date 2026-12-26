@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { markRowRemoval } from "@/lib/client/row-removal";
 import { completeTaskWithUndo, markTaskRead, reopenTask, type TaskUndoToken } from "@/app/(app)/tasks/actions";
 import { CheckIcon } from "@/components/ui/icons";
 import { normalizeSearch } from "@/lib/command-palette";
@@ -142,7 +143,12 @@ export function TasksBoard({
       setTimeout(() => {
         // `timers` sin el id = el usuario tocó "Deshacer" mientras tanto.
         promise.then(() => {
-          if (timers.current.has(id)) forget(id);
+          if (!timers.current.has(id)) return;
+          // Sale de la lista con un fundido y las de abajo suben (v289).
+          startTransition(() => {
+            markRowRemoval();
+            forget(id);
+          });
         });
       }, UNDO_MS),
     );

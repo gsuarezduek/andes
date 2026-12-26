@@ -15,6 +15,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { updateAccountMovement, deleteAccountMovement } from "@/app/(app)/caja/debt-actions";
 import type { ThirdPartyLedgerRow } from "@/lib/third-party-accounts";
 import type { Currency } from "@/lib/currency";
+import { RowTransition } from "@/components/ui/row-transition";
 
 type PaymentMethodOption = { id: string; name: string; requiresNote?: boolean };
 type Kind = "payment" | "debt";
@@ -133,191 +134,193 @@ export function AccountMovementRow({
   }
 
   return (
-    <li
-      className={`rounded-lg border text-sm ${
-        isDebt ? "border-amber-500/20 bg-amber-500/5" : "border-foreground/10"
-      }`}
-    >
-      <button type="button" onClick={openModal} className="flex w-full items-center gap-3 px-3 py-2 text-left">
-        <div className="min-w-0 flex-1">
-          <p className="truncate">{movement.description}</p>
-          <p className="mt-0.5 truncate text-xs text-foreground/50">
-            {offset
-              ? movement.kind === "offset"
-                ? `Compensado con deuda a ${offset.accountName}`
-                : `Compensa un pago a ${offset.accountName}`
-              : movement.accountName || principalName}{" "}
-            · {formatDateTime(movement.createdAt)}
-          </p>
-        </div>
-        <span className={`shrink-0 font-semibold ${amountToneClass}`}>{amountText}</span>
-        <ChevronRightIcon className="size-4 shrink-0 text-foreground/30" />
-      </button>
-
-      <Modal open={open} onClose={() => setOpen(false)} title={MODAL_TITLES[mode]}>
-        {mode === "view" && (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-start justify-between gap-3">
-              <p className="min-w-0 whitespace-pre-wrap text-sm">{movement.description}</p>
-              <span className={`shrink-0 text-base font-semibold ${amountToneClass}`}>{amountText}</span>
-            </div>
-            <dl className="flex flex-col gap-1.5 border-t border-foreground/10 pt-3 text-sm">
-              <DetailRow label="Tipo" value={KIND_LABELS[movement.kind]} />
-              <DetailRow label={movement.kind === "company_payment" ? "Destino" : "Cuenta"} value={accountText} />
-              {movement.kind === "company_payment" && movement.originName && (
-                <DetailRow
-                  label="Origen"
-                  value={movement.originName + (movement.originNote ? ` (${movement.originNote})` : "")}
-                />
-              )}
-              {offset && (
-                <DetailRow
-                  label={movement.kind === "offset" ? "Deuda cargada a" : "Pago a"}
-                  value={
-                    <Link href={offsetAccountHref(offset)} className="underline hover:text-foreground/70">
-                      {offset.accountName}
-                    </Link>
-                  }
-                />
-              )}
-              {movement.rentalId && (
-                <DetailRow
-                  label="Reserva"
-                  value={
-                    <Link href={`/rentals/${movement.rentalId}`} className="underline hover:text-foreground/70">
-                      {movement.rentalClientName ?? "Ver reserva"}
-                    </Link>
-                  }
-                />
-              )}
-              <DetailRow label="Cargado por" value={`${movement.createdByName} · ${formatDateTime(movement.createdAt)}`} />
-              {movement.lastEditedAt && (
-                <DetailRow
-                  label="Editado por"
-                  value={`${movement.lastEditedByName ?? "—"} · ${formatDateTime(movement.lastEditedAt)}`}
-                />
-              )}
-            </dl>
-            {offset && (
-              <p className="rounded-lg bg-foreground/5 p-2.5 text-xs text-foreground/60">
-                Compensación entre cuentas corrientes: no es un movimiento de caja.{" "}
-                {movement.kind === "offset"
-                  ? `Este pago se saldó con la deuda que se le cargó a ${offset.accountName}.`
-                  : `Esta deuda se contrajo para pagarle a ${offset.accountName}.`}{" "}
-                No se edita: si está mal, eliminala (se borran las dos partes) y cargala de nuevo.
-              </p>
-            )}
-            {canDelete && (
-              <div className="mt-1 flex gap-2">
-                {canEdit && (
-                  <Button type="button" variant="secondary" className="flex-1" onClick={() => setMode("edit")}>
-                    Editar
-                  </Button>
-                )}
-                <Button type="button" variant="danger" className="flex-1" onClick={() => setMode("confirmDelete")}>
-                  Eliminar
-                </Button>
-              </div>
-            )}
+    <RowTransition>
+      <li
+        className={`rounded-lg border text-sm ${
+          isDebt ? "border-amber-500/20 bg-amber-500/5" : "border-foreground/10"
+        }`}
+      >
+        <button type="button" onClick={openModal} className="flex w-full items-center gap-3 px-3 py-2 text-left">
+          <div className="min-w-0 flex-1">
+            <p className="truncate">{movement.description}</p>
+            <p className="mt-0.5 truncate text-xs text-foreground/50">
+              {offset
+                ? movement.kind === "offset"
+                  ? `Compensado con deuda a ${offset.accountName}`
+                  : `Compensa un pago a ${offset.accountName}`
+                : movement.accountName || principalName}{" "}
+              · {formatDateTime(movement.createdAt)}
+            </p>
           </div>
-        )}
+          <span className={`shrink-0 font-semibold ${amountToneClass}`}>{amountText}</span>
+          <ChevronRightIcon className="size-4 shrink-0 text-foreground/30" />
+        </button>
 
-        {mode === "edit" && (
-          <form action={save} className="flex flex-col gap-2">
-            <input type="hidden" name="kind" value={kind} />
-            <TextareaField id="description" label="Detalle" defaultValue={movement.description} required rows={2} />
-            <div className="grid grid-cols-[7fr_3fr] gap-2">
-              <TextField
-                id="amount"
-                label="Monto"
-                type="number"
-                step="0.01"
-                min="0"
-                prefix="$"
-                defaultValue={movement.amount}
-                required
-              />
-              <CurrencyToggle value={currency} onChange={setCurrency} />
-            </div>
-            {kind === "payment" && (
-              <>
-                <PaymentMethodPicker
-                  id="paymentMethodId"
-                  label="Origen"
-                  options={paymentMethods}
-                  value={paymentMethodId}
-                  onChange={setPaymentMethodId}
-                  placeholder="Elegí de dónde sale la plata"
-                  hint="Obligatorio para poder guardar."
-                />
-                {selectedOrigin?.requiresNote && (
-                  <TextField
-                    id="paymentMethodNote"
-                    label="¿A dónde fue? (origen)"
-                    hint="Obligatorio para este medio de pago"
-                    defaultValue={movement.originNote ?? ""}
-                    required
+        <Modal open={open} onClose={() => setOpen(false)} title={MODAL_TITLES[mode]}>
+          {mode === "view" && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 whitespace-pre-wrap text-sm">{movement.description}</p>
+                <span className={`shrink-0 text-base font-semibold ${amountToneClass}`}>{amountText}</span>
+              </div>
+              <dl className="flex flex-col gap-1.5 border-t border-foreground/10 pt-3 text-sm">
+                <DetailRow label="Tipo" value={KIND_LABELS[movement.kind]} />
+                <DetailRow label={movement.kind === "company_payment" ? "Destino" : "Cuenta"} value={accountText} />
+                {movement.kind === "company_payment" && movement.originName && (
+                  <DetailRow
+                    label="Origen"
+                    value={movement.originName + (movement.originNote ? ` (${movement.originNote})` : "")}
                   />
                 )}
-              </>
-            )}
-            {accountOptions.length > 1 && (
-              <PaymentMethodPicker
-                id="recipientPaymentMethodId"
-                label={kind === "debt" ? "Cuenta" : "Destino"}
-                hint={
-                  kind === "debt"
-                    ? `A cuál cuenta de ${principalName} corresponde esta deuda.`
-                    : `A cuál cuenta de ${principalName} le pagamos.`
-                }
-                options={accountOptions}
-                value={accountId}
-                onChange={setAccountId}
-              />
-            )}
-            {selectedAccount?.requiresNote && (
-              <TextField
-                id="recipientPaymentMethodNote"
-                label={kind === "debt" ? "¿A dónde fue?" : "¿A dónde fue? (destino)"}
-                hint="Obligatorio para esta cuenta"
-                defaultValue={accountId === movement.accountId ? (movement.accountNote ?? "") : ""}
-                required
-              />
-            )}
-            <div className="mt-1 flex items-center gap-3">
-              <button type="button" onClick={() => setMode("view")} className="text-xs text-foreground/50">
-                Cancelar
-              </button>
-              <div className="ml-auto flex items-center gap-2">
-                <TypeToggle value={kind} onChange={setKind} />
-                <SubmitButton pendingLabel="Guardando…" disabled={kind === "payment" && !paymentMethodId}>
-                  Guardar
-                </SubmitButton>
-              </div>
+                {offset && (
+                  <DetailRow
+                    label={movement.kind === "offset" ? "Deuda cargada a" : "Pago a"}
+                    value={
+                      <Link href={offsetAccountHref(offset)} className="underline hover:text-foreground/70">
+                        {offset.accountName}
+                      </Link>
+                    }
+                  />
+                )}
+                {movement.rentalId && (
+                  <DetailRow
+                    label="Reserva"
+                    value={
+                      <Link href={`/rentals/${movement.rentalId}`} className="underline hover:text-foreground/70">
+                        {movement.rentalClientName ?? "Ver reserva"}
+                      </Link>
+                    }
+                  />
+                )}
+                <DetailRow label="Cargado por" value={`${movement.createdByName} · ${formatDateTime(movement.createdAt)}`} />
+                {movement.lastEditedAt && (
+                  <DetailRow
+                    label="Editado por"
+                    value={`${movement.lastEditedByName ?? "—"} · ${formatDateTime(movement.lastEditedAt)}`}
+                  />
+                )}
+              </dl>
+              {offset && (
+                <p className="rounded-lg bg-foreground/5 p-2.5 text-xs text-foreground/60">
+                  Compensación entre cuentas corrientes: no es un movimiento de caja.{" "}
+                  {movement.kind === "offset"
+                    ? `Este pago se saldó con la deuda que se le cargó a ${offset.accountName}.`
+                    : `Esta deuda se contrajo para pagarle a ${offset.accountName}.`}{" "}
+                  No se edita: si está mal, eliminala (se borran las dos partes) y cargala de nuevo.
+                </p>
+              )}
+              {canDelete && (
+                <div className="mt-1 flex gap-2">
+                  {canEdit && (
+                    <Button type="button" variant="secondary" className="flex-1" onClick={() => setMode("edit")}>
+                      Editar
+                    </Button>
+                  )}
+                  <Button type="button" variant="danger" className="flex-1" onClick={() => setMode("confirmDelete")}>
+                    Eliminar
+                  </Button>
+                </div>
+              )}
             </div>
-          </form>
-        )}
+          )}
 
-        {mode === "confirmDelete" && (
-          <ConfirmDeleteCard
-            as="div"
-            message={
-              <>
-                ¿Eliminar &quot;{movement.description}&quot; ({formatMoney(movement.amount, movement.currency)})?{" "}
-                {isDebt ? "Deja de sumar a la deuda con esta cuenta." : "Deja de contar como pago a esta cuenta."}
-                {offset &&
-                  (movement.kind === "offset"
-                    ? ` También se elimina la deuda que se le cargó a ${offset.accountName}.`
-                    : ` También se elimina el pago por compensación a ${offset.accountName}.`)}
-              </>
-            }
-            action={deleteAccountMovement.bind(null, movement.id)}
-            onCancel={() => setMode("view")}
-            requireNote
-          />
-        )}
-      </Modal>
-    </li>
+          {mode === "edit" && (
+            <form action={save} className="flex flex-col gap-2">
+              <input type="hidden" name="kind" value={kind} />
+              <TextareaField id="description" label="Detalle" defaultValue={movement.description} required rows={2} />
+              <div className="grid grid-cols-[7fr_3fr] gap-2">
+                <TextField
+                  id="amount"
+                  label="Monto"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  prefix="$"
+                  defaultValue={movement.amount}
+                  required
+                />
+                <CurrencyToggle value={currency} onChange={setCurrency} />
+              </div>
+              {kind === "payment" && (
+                <>
+                  <PaymentMethodPicker
+                    id="paymentMethodId"
+                    label="Origen"
+                    options={paymentMethods}
+                    value={paymentMethodId}
+                    onChange={setPaymentMethodId}
+                    placeholder="Elegí de dónde sale la plata"
+                    hint="Obligatorio para poder guardar."
+                  />
+                  {selectedOrigin?.requiresNote && (
+                    <TextField
+                      id="paymentMethodNote"
+                      label="¿A dónde fue? (origen)"
+                      hint="Obligatorio para este medio de pago"
+                      defaultValue={movement.originNote ?? ""}
+                      required
+                    />
+                  )}
+                </>
+              )}
+              {accountOptions.length > 1 && (
+                <PaymentMethodPicker
+                  id="recipientPaymentMethodId"
+                  label={kind === "debt" ? "Cuenta" : "Destino"}
+                  hint={
+                    kind === "debt"
+                      ? `A cuál cuenta de ${principalName} corresponde esta deuda.`
+                      : `A cuál cuenta de ${principalName} le pagamos.`
+                  }
+                  options={accountOptions}
+                  value={accountId}
+                  onChange={setAccountId}
+                />
+              )}
+              {selectedAccount?.requiresNote && (
+                <TextField
+                  id="recipientPaymentMethodNote"
+                  label={kind === "debt" ? "¿A dónde fue?" : "¿A dónde fue? (destino)"}
+                  hint="Obligatorio para esta cuenta"
+                  defaultValue={accountId === movement.accountId ? (movement.accountNote ?? "") : ""}
+                  required
+                />
+              )}
+              <div className="mt-1 flex items-center gap-3">
+                <button type="button" onClick={() => setMode("view")} className="text-xs text-foreground/50">
+                  Cancelar
+                </button>
+                <div className="ml-auto flex items-center gap-2">
+                  <TypeToggle value={kind} onChange={setKind} />
+                  <SubmitButton pendingLabel="Guardando…" disabled={kind === "payment" && !paymentMethodId}>
+                    Guardar
+                  </SubmitButton>
+                </div>
+              </div>
+            </form>
+          )}
+
+          {mode === "confirmDelete" && (
+            <ConfirmDeleteCard
+              as="div"
+              message={
+                <>
+                  ¿Eliminar &quot;{movement.description}&quot; ({formatMoney(movement.amount, movement.currency)})?{" "}
+                  {isDebt ? "Deja de sumar a la deuda con esta cuenta." : "Deja de contar como pago a esta cuenta."}
+                  {offset &&
+                    (movement.kind === "offset"
+                      ? ` También se elimina la deuda que se le cargó a ${offset.accountName}.`
+                      : ` También se elimina el pago por compensación a ${offset.accountName}.`)}
+                </>
+              }
+              action={deleteAccountMovement.bind(null, movement.id)}
+              onCancel={() => setMode("view")}
+              requireNote
+            />
+          )}
+        </Modal>
+      </li>
+    </RowTransition>
   );
 }
 

@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/contract";
 import { formatDateTime } from "@/lib/datetime";
 import { deleteFundMovement } from "@/app/(app)/caja/fund-actions";
 import type { FundMovementRow } from "@/lib/investment-funds-queries";
+import { RowTransition } from "@/components/ui/row-transition";
 
 /**
  * Historial de depósitos/retiros/rendimientos de fondos de una cuenta (ver
@@ -70,33 +71,35 @@ function FundMovementItem({ movement: m, onBalance }: { movement: FundMovementRo
   }
 
   return (
-    <li
-      className={`flex items-start gap-3 rounded-lg border px-3 py-2 text-sm ${
-        isYield ? (adds ? "border-emerald-500/40" : "border-red-500/40") : "border-foreground/10"
-      }`}
-    >
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">
-          {label}
-          {m.note ? ` — ${m.note}` : ""}
-        </p>
-        {isYield && m.reportedBalance != null && (
-          <p className="mt-0.5 text-xs text-foreground/60">Saldo real: {formatMoney(m.reportedBalance, m.currency)}</p>
-        )}
-        <p className="mt-0.5 text-xs text-foreground/50">
-          {formatDateTime(m.createdAt)} · {m.createdByName}
-          {m.apiTokenName ? ` · vía agente «${m.apiTokenName}»` : ""}
-        </p>
-      </div>
-      <div className="shrink-0 text-right">
-        <p className={`font-semibold ${adds ? "text-emerald-600" : "text-red-600"}`}>
-          {adds ? "+" : "−"}
-          {amountText}
-        </p>
-        <button type="button" onClick={() => setConfirming(true)} className="text-xs text-foreground/40 hover:text-red-600">
-          Eliminar
-        </button>
-      </div>
-    </li>
+    <RowTransition>
+      <li
+        className={`flex items-start gap-3 rounded-lg border px-3 py-2 text-sm ${
+          isYield ? (adds ? "border-emerald-500/40" : "border-red-500/40") : "border-foreground/10"
+        }`}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">
+            {label}
+            {m.note ? ` — ${m.note}` : ""}
+          </p>
+          {isYield && m.reportedBalance != null && (
+            <p className="mt-0.5 text-xs text-foreground/60">Saldo real: {formatMoney(m.reportedBalance, m.currency)}</p>
+          )}
+          <p className="mt-0.5 text-xs text-foreground/50">
+            {formatDateTime(m.createdAt)} · {m.createdByName}
+            {m.apiTokenName ? ` · vía agente «${m.apiTokenName}»` : ""}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className={`font-semibold ${adds ? "text-emerald-600" : "text-red-600"}`}>
+            {adds ? "+" : "−"}
+            {amountText}
+          </p>
+          <button type="button" onClick={() => setConfirming(true)} className="text-xs text-foreground/40 hover:text-red-600">
+            Eliminar
+          </button>
+        </div>
+      </li>
+    </RowTransition>
   );
 }

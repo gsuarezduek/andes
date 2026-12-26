@@ -6,6 +6,7 @@ import { formatTransferAmount } from "@/lib/contract";
 import { formatDateTime } from "@/lib/datetime";
 import { deleteAccountTransfer } from "@/app/(app)/caja/transfer-actions";
 import type { AccountTransferRow } from "@/lib/account-transfers-queries";
+import { RowTransition } from "@/components/ui/row-transition";
 
 /**
  * Lista de traspasos entre cuentas (solo admin). Con perspectiva (página de
@@ -89,22 +90,24 @@ export function TransferItem({
   }
 
   return (
-    <li className="flex items-start gap-3 rounded-lg border border-foreground/10 px-3 py-2 text-sm">
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{title}</p>
-        <p className="mt-0.5 text-xs text-foreground/50">
-          {formatDateTime(t.createdAt)} · {t.createdByName}
-          {t.description ? ` · ${t.description}` : ""}
-        </p>
-      </div>
-      <div className="shrink-0 text-right">
-        <p className="font-semibold">{amountText}</p>
-        {!t.masked && (
-          <button type="button" onClick={() => setConfirming(true)} className="text-xs text-foreground/40 hover:text-red-600">
-            Eliminar
-          </button>
-        )}
-      </div>
-    </li>
+    <RowTransition>
+      <li className="flex items-start gap-3 rounded-lg border border-foreground/10 px-3 py-2 text-sm">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">{title}</p>
+          <p className="mt-0.5 text-xs text-foreground/50">
+            {formatDateTime(t.createdAt)} · {t.createdByName}
+            {t.description ? ` · ${t.description}` : ""}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="font-semibold">{amountText}</p>
+          {!t.masked && (
+            <button type="button" onClick={() => setConfirming(true)} className="text-xs text-foreground/40 hover:text-red-600">
+              Eliminar
+            </button>
+          )}
+        </div>
+      </li>
+    </RowTransition>
   );
 }

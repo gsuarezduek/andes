@@ -18,6 +18,7 @@ import { BASE_QUICK_REPLIES } from "@/lib/whatsapp/quick-reply-base";
 import { fillTemplate, type TemplateContext } from "@/lib/whatsapp/template-vars";
 import { MarkedText, PriceDateNote, TemplateTextarea } from "@/components/whatsapp/template-text";
 import { FixedAmountReview } from "@/components/whatsapp/quick-reply-review";
+import { RowTransition } from "@/components/ui/row-transition";
 
 /** Atajo + texto con "Insertar dato" en el cursor y la vista previa con los valores de hoy. */
 function TemplateFields({
@@ -145,53 +146,57 @@ function QuickReplyRow({
 
   if (mode === "edit") {
     return (
-      <li className="rounded-lg border border-foreground/15 p-3">
-        <form onSubmit={submit} className="flex flex-col gap-2">
-          <FormError>{error}</FormError>
-          <TemplateFields shortcut={shortcut} onShortcut={setShortcut} text={text} onText={setText} context={context} />
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setShortcut(reply.shortcut);
-                setText(reply.text);
-                setError(undefined);
-                setMode("view");
-              }}
-              className="text-xs text-foreground/50"
-            >
-              Cancelar
-            </button>
-            <Button type="submit" disabled={pending} className="ml-auto h-auto px-2.5 py-1 text-xs">
-              {pending ? "Guardando…" : "Guardar"}
-            </Button>
-          </div>
-        </form>
-      </li>
+      <RowTransition>
+        <li className="rounded-lg border border-foreground/15 p-3">
+          <form onSubmit={submit} className="flex flex-col gap-2">
+            <FormError>{error}</FormError>
+            <TemplateFields shortcut={shortcut} onShortcut={setShortcut} text={text} onText={setText} context={context} />
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShortcut(reply.shortcut);
+                  setText(reply.text);
+                  setError(undefined);
+                  setMode("view");
+                }}
+                className="text-xs text-foreground/50"
+              >
+                Cancelar
+              </button>
+              <Button type="submit" disabled={pending} className="ml-auto h-auto px-2.5 py-1 text-xs">
+                {pending ? "Guardando…" : "Guardar"}
+              </Button>
+            </div>
+          </form>
+        </li>
+      </RowTransition>
     );
   }
 
   const filled = fillTemplate(reply.text, context);
   return (
-    <li className="flex flex-col gap-1 px-1 py-2.5 text-sm">
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 font-medium">/{reply.shortcut}</p>
-        <div className="flex shrink-0 items-center gap-2 text-xs">
-          {onUse && (
-            <button type="button" onClick={() => onUse(filled)} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-              Usar
+    <RowTransition>
+      <li className="flex flex-col gap-1 px-1 py-2.5 text-sm">
+        <div className="flex items-start justify-between gap-2">
+          <p className="min-w-0 font-medium">/{reply.shortcut}</p>
+          <div className="flex shrink-0 items-center gap-2 text-xs">
+            {onUse && (
+              <button type="button" onClick={() => onUse(filled)} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                Usar
+              </button>
+            )}
+            <button type="button" onClick={() => setMode("edit")} className="text-foreground/50 hover:text-foreground">
+              Editar
             </button>
-          )}
-          <button type="button" onClick={() => setMode("edit")} className="text-foreground/50 hover:text-foreground">
-            Editar
-          </button>
-          <button type="button" onClick={() => setMode("confirmDelete")} className="text-foreground/40 hover:text-red-600">
-            Eliminar
-          </button>
+            <button type="button" onClick={() => setMode("confirmDelete")} className="text-foreground/40 hover:text-red-600">
+              Eliminar
+            </button>
+          </div>
         </div>
-      </div>
-      <MarkedText text={filled} className="text-foreground/60" />
-    </li>
+        <MarkedText text={filled} className="text-foreground/60" />
+      </li>
+    </RowTransition>
   );
 }
 

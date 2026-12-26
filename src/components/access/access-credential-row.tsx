@@ -13,6 +13,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { updateAccessCredential, deleteAccessCredential, revealAccessCredentialField } from "@/app/(app)/access/actions";
 import type { AccessCredentialRow as AccessCredentialRowData } from "@/lib/access-credentials";
 import type { AccessCredentialField } from "@prisma/client";
+import { RowTransition } from "@/components/ui/row-transition";
 
 const MODAL_TITLES = { view: "Acceso", edit: "Editar acceso", confirmDelete: "Eliminar acceso" } as const;
 
@@ -66,161 +67,163 @@ export function AccessCredentialRow({
   }
 
   return (
-    <li className="rounded-lg border border-foreground/10 text-sm">
-      <button type="button" onClick={openModal} className="flex w-full items-center gap-3 px-3 py-2 text-left">
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{credential.service}</p>
-          <p className="mt-0.5 truncate text-xs text-foreground/50">
-            {credential.username ?? "Sin usuario"}
-            {credential.adminOnly ? " · Solo admin" : ""}
-          </p>
-        </div>
-        <ChevronRightIcon className="size-4 shrink-0 text-foreground/30" />
-      </button>
+    <RowTransition>
+      <li className="rounded-lg border border-foreground/10 text-sm">
+        <button type="button" onClick={openModal} className="flex w-full items-center gap-3 px-3 py-2 text-left">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium">{credential.service}</p>
+            <p className="mt-0.5 truncate text-xs text-foreground/50">
+              {credential.username ?? "Sin usuario"}
+              {credential.adminOnly ? " · Solo admin" : ""}
+            </p>
+          </div>
+          <ChevronRightIcon className="size-4 shrink-0 text-foreground/30" />
+        </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={MODAL_TITLES[mode]}>
-        {mode === "view" && (
-          <div className="flex flex-col gap-3">
-            <div>
-              <p className="text-base font-semibold">{credential.service}</p>
-              {credential.username && <p className="text-sm text-foreground/70">{credential.username}</p>}
-            </div>
-
-            <div className="flex flex-col gap-2 border-t border-foreground/10 pt-3">
-              {credential.hasPassword && (
-                <RevealableField
-                  label="Contraseña"
-                  value={revealed.password}
-                  canReveal={canReveal}
-                  revealing={revealing === "password"}
-                  onReveal={() => handleReveal("password")}
-                  onHide={() => setRevealed((r) => ({ ...r, password: undefined }))}
-                />
-              )}
-              {credential.hasExtra && (
-                <RevealableField
-                  label="Extra"
-                  value={revealed.extra}
-                  canReveal={canReveal}
-                  revealing={revealing === "extra"}
-                  onReveal={() => handleReveal("extra")}
-                  onHide={() => setRevealed((r) => ({ ...r, extra: undefined }))}
-                />
-              )}
-              {!credential.hasPassword && !credential.hasExtra && (
-                <p className="text-xs text-foreground/50">Sin contraseña ni extra cargados.</p>
-              )}
-              {revealError && <p className="text-xs text-red-600">{revealError}</p>}
-            </div>
-
-            <dl className="flex flex-col gap-1.5 border-t border-foreground/10 pt-3 text-xs text-foreground/50">
-              <div className="flex items-center justify-between gap-3">
-                <dt>Cargado por</dt>
-                <dd>
-                  {credential.createdByName} · {formatDateTime(credential.createdAt)}
-                </dd>
+        <Modal open={open} onClose={() => setOpen(false)} title={MODAL_TITLES[mode]}>
+          {mode === "view" && (
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="text-base font-semibold">{credential.service}</p>
+                {credential.username && <p className="text-sm text-foreground/70">{credential.username}</p>}
               </div>
-              {credential.updatedByName && (
+
+              <div className="flex flex-col gap-2 border-t border-foreground/10 pt-3">
+                {credential.hasPassword && (
+                  <RevealableField
+                    label="Contraseña"
+                    value={revealed.password}
+                    canReveal={canReveal}
+                    revealing={revealing === "password"}
+                    onReveal={() => handleReveal("password")}
+                    onHide={() => setRevealed((r) => ({ ...r, password: undefined }))}
+                  />
+                )}
+                {credential.hasExtra && (
+                  <RevealableField
+                    label="Extra"
+                    value={revealed.extra}
+                    canReveal={canReveal}
+                    revealing={revealing === "extra"}
+                    onReveal={() => handleReveal("extra")}
+                    onHide={() => setRevealed((r) => ({ ...r, extra: undefined }))}
+                  />
+                )}
+                {!credential.hasPassword && !credential.hasExtra && (
+                  <p className="text-xs text-foreground/50">Sin contraseña ni extra cargados.</p>
+                )}
+                {revealError && <p className="text-xs text-red-600">{revealError}</p>}
+              </div>
+
+              <dl className="flex flex-col gap-1.5 border-t border-foreground/10 pt-3 text-xs text-foreground/50">
                 <div className="flex items-center justify-between gap-3">
-                  <dt>Editado por</dt>
+                  <dt>Cargado por</dt>
                   <dd>
-                    {credential.updatedByName} · {formatDateTime(credential.updatedAt)}
+                    {credential.createdByName} · {formatDateTime(credential.createdAt)}
                   </dd>
                 </div>
-              )}
-              {credential.recentReveals.length > 0 && (
-                <div className="flex flex-col gap-1 pt-1">
-                  <dt>Visto recientemente</dt>
-                  {credential.recentReveals.map((r, i) => (
-                    <dd key={i}>
-                      {r.userName} vio {FIELD_LABELS[r.field]} · {formatDateTime(r.createdAt)}
+                {credential.updatedByName && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt>Editado por</dt>
+                    <dd>
+                      {credential.updatedByName} · {formatDateTime(credential.updatedAt)}
                     </dd>
-                  ))}
-                </div>
-              )}
-            </dl>
+                  </div>
+                )}
+                {credential.recentReveals.length > 0 && (
+                  <div className="flex flex-col gap-1 pt-1">
+                    <dt>Visto recientemente</dt>
+                    {credential.recentReveals.map((r, i) => (
+                      <dd key={i}>
+                        {r.userName} vio {FIELD_LABELS[r.field]} · {formatDateTime(r.createdAt)}
+                      </dd>
+                    ))}
+                  </div>
+                )}
+              </dl>
 
-            <div className="mt-1 flex gap-2">
-              <Button type="button" variant="secondary" className="flex-1" onClick={() => setMode("edit")}>
-                Editar
-              </Button>
-              <Button type="button" variant="danger" className="flex-1" onClick={() => setMode("confirmDelete")}>
-                Eliminar
-              </Button>
+              <div className="mt-1 flex gap-2">
+                <Button type="button" variant="secondary" className="flex-1" onClick={() => setMode("edit")}>
+                  Editar
+                </Button>
+                <Button type="button" variant="danger" className="flex-1" onClick={() => setMode("confirmDelete")}>
+                  Eliminar
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {mode === "edit" && (
-          <form
-            action={async (formData: FormData) => {
-              await updateAccessCredential(credential.id, formData);
-            }}
-            className="flex flex-col gap-3"
-          >
-            <TextField id="service" label="Sitio web o servicio" defaultValue={credential.service} required />
-            <TextField id="username" label="Usuario" defaultValue={credential.username ?? ""} />
+          {mode === "edit" && (
+            <form
+              action={async (formData: FormData) => {
+                await updateAccessCredential(credential.id, formData);
+              }}
+              className="flex flex-col gap-3"
+            >
+              <TextField id="service" label="Sitio web o servicio" defaultValue={credential.service} required />
+              <TextField id="username" label="Usuario" defaultValue={credential.username ?? ""} />
 
-            <PasswordField
-              id="password"
-              label="Contraseña"
-              hint={credential.hasPassword ? "Dejalo en blanco para conservar la actual." : undefined}
-            />
-            {credential.hasPassword && (
-              <label className="flex items-center gap-2 text-xs text-foreground/60">
-                <input type="checkbox" name="removePassword" className="size-4 rounded border-foreground/30" />
-                Quitar la contraseña cargada
-              </label>
-            )}
-
-            <TextareaField
-              id="extra"
-              label="Extra"
-              hint={
-                credential.hasExtra
-                  ? "Dejalo en blanco para conservar el actual."
-                  : "Segundo factor, códigos de recuperación, u otro dato"
-              }
-              rows={2}
-            />
-            {credential.hasExtra && (
-              <label className="flex items-center gap-2 text-xs text-foreground/60">
-                <input type="checkbox" name="removeExtra" className="size-4 rounded border-foreground/30" />
-                Quitar el extra cargado
-              </label>
-            )}
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                name="adminOnly"
-                defaultChecked={credential.adminOnly}
-                className="size-4 rounded border-foreground/30"
+              <PasswordField
+                id="password"
+                label="Contraseña"
+                hint={credential.hasPassword ? "Dejalo en blanco para conservar la actual." : undefined}
               />
-              Solo un admin puede ver la contraseña y el extra
-            </label>
+              {credential.hasPassword && (
+                <label className="flex items-center gap-2 text-xs text-foreground/60">
+                  <input type="checkbox" name="removePassword" className="size-4 rounded border-foreground/30" />
+                  Quitar la contraseña cargada
+                </label>
+              )}
 
-            <div className="mt-1 flex items-center gap-3">
-              <button type="button" onClick={() => setMode("view")} className="text-xs text-foreground/50">
-                Cancelar
-              </button>
-              <SubmitButton pendingLabel="Guardando…" className="ml-auto">
-                Guardar
-              </SubmitButton>
-            </div>
-          </form>
-        )}
+              <TextareaField
+                id="extra"
+                label="Extra"
+                hint={
+                  credential.hasExtra
+                    ? "Dejalo en blanco para conservar el actual."
+                    : "Segundo factor, códigos de recuperación, u otro dato"
+                }
+                rows={2}
+              />
+              {credential.hasExtra && (
+                <label className="flex items-center gap-2 text-xs text-foreground/60">
+                  <input type="checkbox" name="removeExtra" className="size-4 rounded border-foreground/30" />
+                  Quitar el extra cargado
+                </label>
+              )}
 
-        {mode === "confirmDelete" && (
-          <ConfirmDeleteCard
-            as="div"
-            message={<>¿Eliminar el acceso de &quot;{credential.service}&quot;? No se puede deshacer.</>}
-            action={deleteAccessCredential.bind(null, credential.id)}
-            onCancel={() => setMode("view")}
-          />
-        )}
-      </Modal>
-    </li>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="adminOnly"
+                  defaultChecked={credential.adminOnly}
+                  className="size-4 rounded border-foreground/30"
+                />
+                Solo un admin puede ver la contraseña y el extra
+              </label>
+
+              <div className="mt-1 flex items-center gap-3">
+                <button type="button" onClick={() => setMode("view")} className="text-xs text-foreground/50">
+                  Cancelar
+                </button>
+                <SubmitButton pendingLabel="Guardando…" className="ml-auto">
+                  Guardar
+                </SubmitButton>
+              </div>
+            </form>
+          )}
+
+          {mode === "confirmDelete" && (
+            <ConfirmDeleteCard
+              as="div"
+              message={<>¿Eliminar el acceso de &quot;{credential.service}&quot;? No se puede deshacer.</>}
+              action={deleteAccessCredential.bind(null, credential.id)}
+              onCancel={() => setMode("view")}
+            />
+          )}
+        </Modal>
+      </li>
+    </RowTransition>
   );
 }
 

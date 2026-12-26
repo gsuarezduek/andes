@@ -157,3 +157,30 @@ body {
     break-inside: avoid;
   }
 }
+
+/* Filas que se borran (v289, `RowTransition`): la borrada se desvanece y las
+   de abajo suben. Los clics pasan a la página durante la animación. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.row-exit) {
+  animation: andes-row-exit 0.2s ease-in both;
+}
+@keyframes andes-row-exit {
+  to {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+::view-transition-group(.row-move) {
+  animation-duration: 0.25s;
+  animation-timing-function: ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

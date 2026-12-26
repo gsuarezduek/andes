@@ -20,6 +20,7 @@ import { InvoiceRequestControl } from "@/components/cash/invoice-request-control
 import type { CashMovementRow as CashMovementRowData } from "@/lib/cash";
 import type { Currency } from "@/lib/currency";
 import { CHECK_STATUS_LABELS } from "@/lib/deferred-check";
+import { RowTransition } from "@/components/ui/row-transition";
 
 type PaymentMethodOption = { id: string; name: string; requiresNote?: boolean; ownership: PaymentMethodOwnership };
 type ExpenseCategoryOption = { id: string; name: string };
@@ -61,35 +62,37 @@ export function MovementRow({
   const amountToneClass = tone === "emerald" ? "text-emerald-600" : "text-red-600";
 
   return (
-    <li className="rounded-lg border border-foreground/10 text-sm">
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 px-3 py-2 text-left">
-        <div className="min-w-0 flex-1">
-          <p className="truncate">{movement.description}</p>
-          {movement.changeRequest?.status === "pending" && (
-            <span className="mt-0.5 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-              {movement.changeRequest.kind === "delete" ? "Eliminación pendiente" : "Cambio pendiente"}
-            </span>
-          )}
-          <p className="mt-0.5 truncate text-xs text-foreground/50">
-            {movement.paymentMethodName} · {timeOnly ? formatTime(movement.createdAt) : formatDateTime(movement.createdAt)}
-          </p>
-          {movement.debitDate && <DebitBadge movement={movement} />}
-        </div>
-        <span className={`shrink-0 font-semibold ${amountToneClass}`}>
-          {formatMoney(movement.amount, movement.currency)}
-        </span>
-        <ChevronRightIcon className="size-4 shrink-0 text-foreground/30" />
-      </button>
+    <RowTransition>
+      <li className="rounded-lg border border-foreground/10 text-sm">
+        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 px-3 py-2 text-left">
+          <div className="min-w-0 flex-1">
+            <p className="truncate">{movement.description}</p>
+            {movement.changeRequest?.status === "pending" && (
+              <span className="mt-0.5 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                {movement.changeRequest.kind === "delete" ? "Eliminación pendiente" : "Cambio pendiente"}
+              </span>
+            )}
+            <p className="mt-0.5 truncate text-xs text-foreground/50">
+              {movement.paymentMethodName} · {timeOnly ? formatTime(movement.createdAt) : formatDateTime(movement.createdAt)}
+            </p>
+            {movement.debitDate && <DebitBadge movement={movement} />}
+          </div>
+          <span className={`shrink-0 font-semibold ${amountToneClass}`}>
+            {formatMoney(movement.amount, movement.currency)}
+          </span>
+          <ChevronRightIcon className="size-4 shrink-0 text-foreground/30" />
+        </button>
 
-      <MovementDetailModal
-        movement={movement}
-        tone={tone}
-        paymentMethods={paymentMethods}
-        expenseCategories={expenseCategories}
-        open={open}
-        onClose={() => setOpen(false)}
-      />
-    </li>
+        <MovementDetailModal
+          movement={movement}
+          tone={tone}
+          paymentMethods={paymentMethods}
+          expenseCategories={expenseCategories}
+          open={open}
+          onClose={() => setOpen(false)}
+        />
+      </li>
+    </RowTransition>
   );
 }
 

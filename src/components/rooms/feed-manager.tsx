@@ -8,6 +8,7 @@ import { ConfirmDeleteCard } from "@/components/ui/confirm-delete-card";
 import { formatDateTime } from "@/lib/datetime";
 import { roomSourceLabels } from "@/lib/rooms/feed-url";
 import { addFeed, removeFeed, type FormState } from "@/app/(app)/rooms/actions";
+import { RowTransition } from "@/components/ui/row-transition";
 
 export type FeedView = {
   id: string;
@@ -46,27 +47,29 @@ export function FeedManager({ roomId, feeds, isAdmin }: { roomId: string; feeds:
                 onCancel={() => setConfirming(null)}
               />
             ) : (
-              <li key={f.id} className="flex items-start gap-3 rounded-lg border border-foreground/10 px-3 py-2 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">
-                    {roomSourceLabels[f.source]}
-                    {f.lastSyncOk === true ? <Badge tone="emerald">OK</Badge> : null}
-                    {f.lastSyncOk === false ? <Badge tone="red">Error</Badge> : null}
-                    {f.lastSyncOk == null ? <Badge tone="neutral">Sin leer</Badge> : null}
-                  </p>
-                  <p className="truncate text-xs text-foreground/50">{maskUrl(f.url)}</p>
-                  {f.lastSyncAt ? (
-                    <p className="text-xs text-foreground/50">
-                      {formatDateTime(f.lastSyncAt)} · {f.lastSyncMessage}
+              <RowTransition key={f.id}>
+                <li className="flex items-start gap-3 rounded-lg border border-foreground/10 px-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 font-medium">
+                      {roomSourceLabels[f.source]}
+                      {f.lastSyncOk === true ? <Badge tone="emerald">OK</Badge> : null}
+                      {f.lastSyncOk === false ? <Badge tone="red">Error</Badge> : null}
+                      {f.lastSyncOk == null ? <Badge tone="neutral">Sin leer</Badge> : null}
                     </p>
+                    <p className="truncate text-xs text-foreground/50">{maskUrl(f.url)}</p>
+                    {f.lastSyncAt ? (
+                      <p className="text-xs text-foreground/50">
+                        {formatDateTime(f.lastSyncAt)} · {f.lastSyncMessage}
+                      </p>
+                    ) : null}
+                  </div>
+                  {isAdmin ? (
+                    <button type="button" onClick={() => setConfirming(f.id)} className="text-xs text-foreground/50 hover:text-red-600">
+                      Quitar
+                    </button>
                   ) : null}
-                </div>
-                {isAdmin ? (
-                  <button type="button" onClick={() => setConfirming(f.id)} className="text-xs text-foreground/50 hover:text-red-600">
-                    Quitar
-                  </button>
-                ) : null}
-              </li>
+                </li>
+              </RowTransition>
             ),
           )}
         </ul>

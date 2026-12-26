@@ -12,6 +12,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { compressImage, uploadMedia, mediaUrl } from "@/lib/client/media";
 import { updatePermit, deletePermit } from "@/app/(app)/permits/actions";
 import type { PermitRow as PermitRowData } from "@/lib/permits";
+import { RowTransition } from "@/components/ui/row-transition";
 
 /** "YYYY-MM-DD" → "DD/MM/YYYY" (fecha pura, sin zona horaria — mismo criterio que Habitaciones). */
 function fmt(key: string): string {
@@ -29,20 +30,22 @@ const MODAL_TITLES = { view: "Permiso", edit: "Editar permiso", confirmDelete: "
 export function PermitRow({ permit, isAdmin }: { permit: PermitRowData; isAdmin: boolean }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="rounded-lg border border-foreground/10 text-sm">
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 px-3 py-2 text-left">
-        <span className="shrink-0 font-mono text-xs text-foreground/50">#{permit.number}</span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{permit.clientName}</p>
-          <p className="mt-0.5 truncate text-xs text-foreground/50">
-            {permit.vehicleLabel ?? "Sin vehículo"} · {formatDateTime(permit.createdAt)}
-          </p>
-        </div>
-        <ChevronRightIcon className="size-4 shrink-0 text-foreground/30" />
-      </button>
+    <RowTransition>
+      <li className="rounded-lg border border-foreground/10 text-sm">
+        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 px-3 py-2 text-left">
+          <span className="shrink-0 font-mono text-xs text-foreground/50">#{permit.number}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium">{permit.clientName}</p>
+            <p className="mt-0.5 truncate text-xs text-foreground/50">
+              {permit.vehicleLabel ?? "Sin vehículo"} · {formatDateTime(permit.createdAt)}
+            </p>
+          </div>
+          <ChevronRightIcon className="size-4 shrink-0 text-foreground/30" />
+        </button>
 
-      <PermitDetailModal permit={permit} isAdmin={isAdmin} open={open} onClose={() => setOpen(false)} />
-    </li>
+        <PermitDetailModal permit={permit} isAdmin={isAdmin} open={open} onClose={() => setOpen(false)} />
+      </li>
+    </RowTransition>
   );
 }
 

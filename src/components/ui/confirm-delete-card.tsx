@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextareaField } from "@/components/ui/fields";
+import { RowTransition } from "@/components/ui/row-transition";
+import { markRowRemoval } from "@/lib/client/row-removal";
 
 /**
  * Tarjeta de confirmación de borrado in-place. Por defecto un <li>, para usar
@@ -14,6 +16,10 @@ import { TextareaField } from "@/components/ui/fields";
  * eliminó (ver MovementRow, que lo guarda en el historial de ediciones).
  * `children` agrega campos extra al form (ej. un checkbox), antes de los
  * botones — ver el checkbox "Detener la repetición" de TaskRow.
+ *
+ * El borrado va marcado como «se borró una fila» (v289): la fila se va con un
+ * fundido y las de abajo suben, si la lista envuelve sus filas en
+ * `RowTransition` (esta tarjeta ya lo hace).
  */
 export function ConfirmDeleteCard({
   message,
@@ -41,9 +47,16 @@ export function ConfirmDeleteCard({
   error?: string | null;
 }) {
   return (
+    <RowTransition>
     <Tag className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-3 text-sm">
       <p className="text-red-600">{message}</p>
-      <form action={action} className="mt-2 flex flex-col gap-2">
+      <form
+        action={async (formData) => {
+          markRowRemoval();
+          await action(formData);
+        }}
+        className="mt-2 flex flex-col gap-2"
+      >
         {requireNote && (
           <TextareaField id="note" label="Motivo" hint={noteHint} required rows={2} />
         )}
@@ -59,5 +72,6 @@ export function ConfirmDeleteCard({
         </div>
       </form>
     </Tag>
+    </RowTransition>
   );
 }
