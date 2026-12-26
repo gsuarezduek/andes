@@ -223,3 +223,4 @@ Pedido del dueño: seguir la v284 en la entrega/devolución y en otras pantallas
 - Sin subtítulos obvios en Configuración, Calendario (config.), Tareas, Caja, Perfil, Competencia y Categorías. Intros a `?` en Correos, Nube, Consumo de IA, Cuenta de WhatsApp, Categorías de gasto, Condiciones y checklist, contratos de cesión y de habitaciones, Sync, Multas, GPS, Alertas, Panorama y Cargar precios.
 - Frase corta + `?` en Caja fuerte, dólar de referencia, rendimientos, garantías, comisión del medio de pago, contrato con el dueño, informe mensual, «Esperando cliente» de WhatsApp y el bot (horario, bloqueo del link, probar, ejemplos, documentos).
 - Verificado: tsc, lint, tests, build, Playwright a 375px de la entrega contra la base local.
+- **Desplegado** en Railway el 26/12/2026 (sin migraciones). Falta probar la entrega en un celular real.
