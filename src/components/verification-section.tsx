@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { VerifiedIcon } from "@/components/ui/icons";
 import { formatDateTime } from "@/lib/datetime";
@@ -29,6 +29,10 @@ const eventLabel: Record<VerificationEvent["action"], string> = {
  *
  * `variant="inline"`: una línea, sin tarjeta propia, para ir dentro de otra
  * (el alquiler la pone al pie de las notas del equipo). Default `card`.
+ *
+ * Verificar y quitar cambian en pantalla al instante (`useOptimistic`, v289):
+ * mientras responde el servidor se ve «Verificada · ahora»; si falla, vuelve
+ * y muestra el error.
  */
 export function VerificationSection({
   verified,
@@ -48,10 +52,12 @@ export function VerificationSection({
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
+  const [shown, setShown] = useOptimistic(verified);
 
-  function run(action: () => Promise<{ error?: string }>) {
+  function run(action: () => Promise<{ error?: string }>, next: typeof verified) {
     setError(undefined);
     start(async () => {
+      setShown(next);
       const res = await action();
       if (res.error) setError(res.error);
       setConfirmingRemove(false);
@@ -62,30 +68,30 @@ export function VerificationSection({
     return (
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          {verified ? (
+          {shown ? (
             <div className="min-w-0 text-xs">
               <p className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
                 <VerifiedIcon className="size-3.5 shrink-0" /> Verificada
               </p>
               <p className="text-foreground/50">
-                {verified.byName ? `${verified.byName} · ` : ""}
-                {formatDateTime(verified.at)}
+                {shown.byName ? `${shown.byName} · ` : ""}
+                {formatDateTime(shown.at)}
               </p>
             </div>
           ) : (
             <p className="text-xs text-foreground/50">Sin verificar por un admin</p>
           )}
-          {isAdmin && !verified && (
+          {isAdmin && !shown && (
             <button
               type="button"
               disabled={pending}
-              onClick={() => run(onVerify)}
+              onClick={() => run(onVerify, { byName: null, at: new Date() })}
               className="h-8 shrink-0 rounded-lg border border-foreground/15 px-3 text-xs font-semibold hover:bg-foreground/5 disabled:opacity-50"
             >
-              {pending ? "Verificando…" : "Verificar reserva"}
+              Verificar reserva
             </button>
           )}
-          {isAdmin && verified && !confirmingRemove && (
+          {isAdmin && shown && !confirmingRemove && (
             <button
               type="button"
               onClick={() => setConfirmingRemove(true)}
@@ -95,11 +101,11 @@ export function VerificationSection({
             </button>
           )}
         </div>
-        {isAdmin && verified && confirmingRemove && (
+        {isAdmin && shown && confirmingRemove && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
             <p className="text-xs">¿Quitar la verificación? Queda en el historial.</p>
             <div className="flex shrink-0 gap-3">
-              <button type="button" disabled={pending} onClick={() => run(onUnverify)} className="text-xs font-semibold text-red-600">
+              <button type="button" disabled={pending} onClick={() => run(onUnverify, null)} className="text-xs font-semibold text-red-600">
                 Sí, quitar
               </button>
               <button type="button" disabled={pending} onClick={() => setConfirmingRemove(false)} className="text-xs font-medium text-foreground/60">
@@ -122,19 +128,19 @@ export function VerificationSection({
   return (
     <section
       className={`flex flex-col gap-3 rounded-xl border p-4 ${
-        verified ? "border-emerald-500/40 bg-emerald-500/5" : "border-foreground/10 bg-foreground/[0.03]"
+        shown ? "border-emerald-500/40 bg-emerald-500/5" : "border-foreground/10 bg-foreground/[0.03]"
       }`}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          {verified ? (
+          {shown ? (
             <>
               <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                 <VerifiedIcon className="size-4" /> Verificada
               </p>
               <p className="text-xs text-foreground/60">
-                {verified.byName ? `por ${verified.byName} · ` : ""}
-                {formatDateTime(verified.at)}
+                {shown.byName ? `por ${shown.byName} · ` : ""}
+                {formatDateTime(shown.at)}
               </p>
             </>
           ) : (
@@ -145,23 +151,23 @@ export function VerificationSection({
           )}
         </div>
 
-        {isAdmin && !verified && (
-          <Button type="button" disabled={pending} onClick={() => run(onVerify)} className="shrink-0">
-            {pending ? "Verificando…" : "Verificar reserva"}
+        {isAdmin && !shown && (
+          <Button type="button" disabled={pending} onClick={() => run(onVerify, { byName: null, at: new Date() })} className="shrink-0">
+            Verificar reserva
           </Button>
         )}
-        {isAdmin && verified && !confirmingRemove && (
+        {isAdmin && shown && !confirmingRemove && (
           <Button type="button" variant="secondary" onClick={() => setConfirmingRemove(true)} className="shrink-0">
             Quitar
           </Button>
         )}
       </div>
 
-      {isAdmin && verified && confirmingRemove && (
+      {isAdmin && shown && confirmingRemove && (
         <div className="flex flex-col gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3">
           <p className="text-sm">¿Quitar la verificación de esta reserva? Queda registrado en el historial.</p>
           <div className="flex gap-2">
-            <Button type="button" variant="danger" disabled={pending} onClick={() => run(onUnverify)} className="flex-1">
+            <Button type="button" variant="danger" disabled={pending} onClick={() => run(onUnverify, null)} className="flex-1">
               Sí, quitar
             </Button>
             <Button type="button" variant="secondary" disabled={pending} onClick={() => setConfirmingRemove(false)} className="flex-1">

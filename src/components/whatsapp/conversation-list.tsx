@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { formatDateInput, formatDateTime, formatTime } from "@/lib/datetime";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +63,9 @@ function rowBackground(c: Conversation): string {
 
 const isUnread = (c: Conversation) => c.unread;
 
+/** Sin cambios de leído pendientes (constante: `useOptimistic` la devuelve tal cual). */
+const NO_READ_OVERRIDES: Record<string, boolean> = {};
+
 /** Una fila: el chat y, si vino del buscador por un mensaje, cuál y el pedazo que coincide. */
 type Item = { c: Conversation; messageId?: string | null; snippet?: HighlightPart[] | null };
 
@@ -114,6 +117,14 @@ export function ConversationList({
   const [losing, setLosing] = useState(false);
   const [bulkError, setBulkError] = useState<string>();
   const [pending, startBulk] = useTransition();
+  // Leído / no leído cambia en pantalla al instante (v289): el punto, el fondo
+  // y el contador no esperan al servidor; si falla, vuelve solo. El atajo de
+  // cada fila va en su propia transición, así no traba el resto de la lista.
+  const [, startRead] = useTransition();
+  const [readOverrides, overrideRead] = useOptimistic(
+    NO_READ_OVERRIDES,
+    (current: Record<string, boolean>, patch: Record<string, boolean>) => ({ ...current, ...patch }),
+  );
 
   // Ojo: NO envolver esto en `useTransition`/`startTransition` — Next.js ya
   // envuelve la navegación de un <Link> en su propia transición, y React
@@ -169,17 +180,23 @@ export function ConversationList({
   // Los chats de la pestaña llegan frescos con cada auto-refresco: si un
   // resultado está en la pestaña, manda esa versión.
   const items = useMemo((): Item[] => {
+    const withRead = (c: Conversation): Conversation => {
+      const unread = readOverrides[c.id];
+      return unread === undefined ? c : { ...c, unread, unreadCount: unread ? c.unreadCount : 0 };
+    };
     if (remoteActive) {
       const fresh = new Map(conversations.map((c) => [c.id, c]));
       return remote.results.map((r) => ({
-        c: fresh.get(r.conversation.id) ?? r.conversation,
+        c: withRead(fresh.get(r.conversation.id) ?? r.conversation),
         messageId: r.messageId,
         snippet: r.snippet,
       }));
     }
-    if (!q) return conversations.map((c) => ({ c }));
-    return conversations.filter((c) => matchesNameOrPhone(c.customer?.name, c.phoneE164, q)).map((c) => ({ c }));
-  }, [remoteActive, remote, conversations, q]);
+    if (!q) return conversations.map((c) => ({ c: withRead(c) }));
+    return conversations
+      .filter((c) => matchesNameOrPhone(c.customer?.name, c.phoneE164, q))
+      .map((c) => ({ c: withRead(c) }));
+  }, [remoteActive, remote, conversations, q, readOverrides]);
   const filtered = useMemo(() => items.map((i) => i.c), [items]);
   // Buscando todavía en todos los chats (lo que se ve es solo la pestaña).
   const waitingRemote = q.length >= INBOX_SEARCH_MIN && !remoteActive;
@@ -197,9 +214,29 @@ export function ConversationList({
     return new Date(latest).toISOString();
   }
 
+  /** El patch optimista de leído para una operación (`null` si no es de leído). */
+  function readPatch(list: Conversation[], op: BulkOp): Record<string, boolean> | null {
+    if (op !== "read" && op !== "unread") return null;
+    return Object.fromEntries(list.map((c) => [c.id, op === "unread"]));
+  }
+
+  /** Atajo de una fila: optimista y sin trabar las demás. */
+  function toggleRead(c: Conversation) {
+    const op: BulkOp = isUnread(c) ? "read" : "unread";
+    setBulkError(undefined);
+    startRead(async () => {
+      overrideRead(readPatch([c], op) ?? {});
+      const result = await bulkConversations([c.id], op, seenUntil([c]));
+      if (result.error) setBulkError(result.error);
+      else refreshRemote();
+    });
+  }
+
   function runBulk(list: Conversation[], op: BulkOp) {
     setBulkError(undefined);
     startBulk(async () => {
+      const patch = readPatch(list, op);
+      if (patch) overrideRead(patch);
       const result = await bulkConversations(list.map((c) => c.id), op, seenUntil(list));
       if (result.error) {
         setBulkError(result.error);
@@ -528,7 +565,7 @@ export function ConversationList({
                     ) : null}
                     {!selecting ? (
                       <>
-                        <ReadToggle unread={isUnread(c)} disabled={pending} onToggle={() => runBulk([c], isUnread(c) ? "read" : "unread")} />
+                        <ReadToggle unread={isUnread(c)} onToggle={() => toggleRead(c)} />
                         <PinToggle conversationId={c.id} pinned={c.pinnedAt != null} />
                       </>
                     ) : null}
@@ -580,12 +617,11 @@ export function ConversationList({
 }
 
 /** Atajo del listado: marcar leído / no leído sin abrir el chat. */
-function ReadToggle({ unread, disabled, onToggle }: { unread: boolean; disabled: boolean; onToggle: () => void }) {
+function ReadToggle({ unread, onToggle }: { unread: boolean; onToggle: () => void }) {
   const label = unread ? "Marcar como leído" : "Marcar como no leído";
   return (
     <button
       type="button"
-      disabled={disabled}
       title={label}
       aria-label={label}
       onClick={(e) => {
