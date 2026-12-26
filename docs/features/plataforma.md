@@ -243,3 +243,12 @@ Segunda tanda de la lista de 25 (ver v287), elegida por el dueño.
 - **Filas que se cierran suave (`RowTransition` + `markRowRemoval`, con `ViewTransition` de React):** la fila borrada se desvanece y las de abajo suben. Lo marca `ConfirmDeleteCard` (Caja, traspasos, fondos, caja fuerte, garantías, permisos, accesos, calendarios de habitaciones, plantillas) y la tarea completada al salir de la lista. Solo anima en transiciones con ese tipo: navegar o refrescar no mueven nada. Sin soporte del navegador, borra igual sin animar.
 - **Chip de subida en el wizard (`UploadChip`, `evidenceProgress`):** al lado de «Paso N de M»: «Subiendo 2 de 5», «3 esperando señal», «1 foto no subió» o «✓ 5 subidas».
 - Verificado: tsc, lint, tests (nuevo: `evidenceProgress`), build, Playwright a 375px contra la base local (mantener apretado en foto y croquis, chip, verificación optimista, borrado en Caja con la transición `row-removal`). WhatsApp sin chats en la base local: verificado por tipos y lectura del código.
+
+## v290 — Pantallas a 375 px tras la prueba de la v287 en producción
+
+Un agente probó la v287 en producción a 375 px. Varias fallas de la entrega (sin sacudida, «Completo ✓» en texto plano, pestañas sin pastilla) eran de una pantalla abierta antes del deploy: el CSS de producción sí tiene los `@keyframes` y la entrega no se recarga sola con el deploy (Caja sí, por `AutoRefresh`). Lo que era real:
+- Caja, totales «Ingresos / Egresos / Neto»: en el celular, una fila por total (antes 3 columnas cortaban «$ 2.227.28…»).
+- Caja, pestañas: con «Pendientes 99+» no entraban y cortaban «Saldos»; bajo 400 px, letra y espacios un poco más chicos.
+- Entrega, nivel de nafta: 9 botones de 44 px fijos daban 428 px y siempre scrolleaba; ahora se reparten el ancho (mínimo 32 px, 44 px de alto).
+- Reportes «Por vehículo»: la columna Vehículo queda fija al scrollear de costado.
+- Verificado: tsc, lint, tests y Playwright a 375 px contra la base local (pestañas con «99+» inyectado, totales de $ 2.227.280,50, nafta sin scroll, columna fija).

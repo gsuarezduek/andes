@@ -16,11 +16,10 @@ export function FuelSelector({
   const step = 24 / max; // altura de las barras, para que el rango llene el alto
   return (
     <div className="flex flex-col gap-2">
-      {/* Autos con muchas líneas (hasta 16) no entran en 44px de ancho cada
-          una en una pantalla de celular — en vez de achicarlas por debajo del
-          target táctil mínimo, la fila scrollea horizontalmente y cada botón
-          nunca baja de 44px (shrink-0), aunque la barra visual adentro sea
-          más angosta. Con pocas líneas (el caso común) no hace falta scroll. */}
+      {/* Cada botón mide 44px de alto y se reparte el ancho, sin bajar de
+          32px: con 8 líneas (el caso común) entran a 375px sin scroll (antes,
+          44px fijos de ancho daban 428px y siempre scrolleaba, v290). Autos con
+          muchas líneas (hasta 16) no entran: la fila scrollea. */}
       <div className="flex items-end gap-1 overflow-x-auto pb-1">
         {Array.from({ length: max + 1 }, (_, i) => {
           const active = i <= value;
@@ -31,7 +30,7 @@ export function FuelSelector({
               onClick={() => onChange(i)}
               aria-label={`${i}/${max}`}
               aria-pressed={i === value}
-              className="flex h-11 shrink-0 grow basis-11 items-end justify-center"
+              className="flex h-11 min-w-8 flex-1 shrink-0 items-end justify-center"
             >
               <span
                 className={`w-full rounded-md border transition-colors ${

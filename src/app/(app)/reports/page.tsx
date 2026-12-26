@@ -417,7 +417,8 @@ export default async function ReportsPage({
           <table className="w-full min-w-[960px] text-sm">
             <thead>
               <tr className="border-b border-foreground/10 text-left text-xs uppercase tracking-wide text-foreground/50">
-                <th className="px-3 py-2 font-medium">Vehículo</th>
+                {/* Fija al scrollear de costado (11 columnas no entran a 375 px, v290). */}
+                <th className="sticky left-0 z-10 bg-background px-3 py-2 font-medium">Vehículo</th>
                 {VEHICLE_SORT_KEYS.map((key) => (
                   <th key={key} className="px-3 py-2 text-right font-medium">
                     <Link href={sortHref(key)} scroll={false} className="inline-flex items-center gap-1 hover:text-foreground/80">
@@ -431,7 +432,7 @@ export default async function ReportsPage({
             <tbody>
               {vehicles.map((v) => (
                 <tr key={v.id} className="border-b border-foreground/5 last:border-0">
-                  <td className="px-3 py-2">
+                  <td className="sticky left-0 z-10 max-w-40 bg-background px-3 py-2 sm:max-w-none">
                     <span className="font-medium">{v.label}</span>
                     <span className="text-foreground/50"> · {v.plate}</span>
                     {v.archived && <span className="ml-1 text-xs text-foreground/40">(archivado)</span>}

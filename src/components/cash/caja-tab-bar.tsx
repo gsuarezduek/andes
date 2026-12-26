@@ -14,7 +14,8 @@ export type CajaTabBarItem = {
 /**
  * Pestañas de Caja (v214): todas a lo ancho, cada una tan ancha como su
  * nombre, con la activa subrayada; entran a 375px sin scroll horizontal (en
- * una pantalla más angosta, scrollean en vez de cortar el nombre). La usan `CajaTabs`
+ * una pantalla más angosta, scrollean en vez de cortar el nombre). Bajo 400 px,
+ * letra y espacios un poco más chicos: con «Pendientes 99+» no entraban (v290). La usan `CajaTabs`
  * (botones, en `/caja`) y `CajaSectionNav` (links, en las páginas de detalle).
  */
 export function CajaTabBar({
@@ -30,7 +31,7 @@ export function CajaTabBar({
     <nav aria-label="Secciones de Caja" className="-mx-1 flex overflow-x-auto border-b border-foreground/10 px-1">
       {items.map((item) => {
         const isActive = item.key === active;
-        const className = `relative flex h-11 flex-auto shrink-0 items-center justify-center gap-1 whitespace-nowrap px-1.5 text-[13px] font-medium transition-colors ${
+        const className = `relative flex h-11 flex-auto shrink-0 items-center justify-center gap-0.5 whitespace-nowrap px-1 text-[12.5px] font-medium transition-colors min-[400px]:gap-1 min-[400px]:px-1.5 min-[400px]:text-[13px] ${
           isActive ? "text-foreground" : "text-foreground/55 hover:text-foreground/80"
         }`;
         const content = (

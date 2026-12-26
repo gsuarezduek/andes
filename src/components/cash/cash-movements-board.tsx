@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { PaymentMethodOwnership } from "@prisma/client";
 import { MovementDayList } from "./movement-day-list";
 import { CashPeriodPicker } from "./cash-period-picker";
@@ -240,14 +240,21 @@ function TotalsStrip({
   return (
     <div className="rounded-xl border border-foreground/10 px-3 py-2.5">
       <p className="mb-1.5 truncate text-xs text-foreground/50">{caption}</p>
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
+      {/* En el celular, una fila por total (etiqueta | monto): en 3 columnas de
+          ~100 px un «$ 2.227.280,50» se cortaba (v290). Desde `sm`, columnas. */}
+      <div
+        className="flex flex-col gap-1 sm:grid sm:gap-2 sm:[grid-template-columns:var(--cols)]"
+        style={{ "--cols": `repeat(${cells.length}, minmax(0, 1fr))` } as CSSProperties}
+      >
         {cells.map((c) => (
-          <div key={c.label} className="min-w-0">
+          <div key={c.label} className="flex min-w-0 items-baseline justify-between gap-3 sm:block">
             <p className="text-xs text-foreground/50">{c.label}</p>
-            <p className={`truncate text-base font-semibold tabular-nums ${c.tone}`}>{formatMoney(c.totals.ars, "ars")}</p>
-            {c.totals.usd !== 0 && (
-              <p className={`truncate text-xs font-medium tabular-nums ${c.tone}`}>{formatMoney(c.totals.usd, "usd")}</p>
-            )}
+            <div className="text-right sm:text-left">
+              <p className={`text-base font-semibold tabular-nums sm:truncate ${c.tone}`}>{formatMoney(c.totals.ars, "ars")}</p>
+              {c.totals.usd !== 0 && (
+                <p className={`text-xs font-medium tabular-nums sm:truncate ${c.tone}`}>{formatMoney(c.totals.usd, "usd")}</p>
+              )}
+            </div>
           </div>
         ))}
       </div>
