@@ -1,4 +1,5 @@
 import { TextareaField } from "@/components/ui/fields";
+import { HoldToDelete } from "@/components/ui/hold-to-delete";
 import { CameraIcon, GalleryIcon, CloseIcon } from "@/components/ui/icons";
 import { dropUpload } from "@/lib/client/upload-queue";
 import type { StepContext } from "../context";
@@ -31,9 +32,9 @@ export function StepFotos({ ctx }: { ctx: StepContext }) {
                   {p.status === "uploading" ? "Subiendo…" : p.status === "error" ? "No se pudo subir" : "Pendiente de señal"}
                 </span>
               )}
-              <button type="button" onClick={() => { dropUpload(p.id); patch({ photos: draft.photos.filter((x) => x.id !== p.id) }); }} aria-label="Quitar foto" className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white">
+              <HoldToDelete onConfirm={() => { dropUpload(p.id); patch({ photos: draft.photos.filter((x) => x.id !== p.id) }); }} label="Quitar foto (mantener apretado)" hint="Mantené apretado" className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white">
                 <CloseIcon />
-              </button>
+              </HoldToDelete>
             </div>
           ))}
         </div>

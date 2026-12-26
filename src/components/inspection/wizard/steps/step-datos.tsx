@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HoldToDelete } from "@/components/ui/hold-to-delete";
 import { HelpTip } from "@/components/ui/help-tip";
 import { SelectField, DateField } from "@/components/ui/fields";
 import { CameraIcon, GalleryIcon, CloseIcon } from "@/components/ui/icons";
@@ -110,9 +111,9 @@ export function StepDatos({ ctx }: { ctx: StepContext }) {
                           {doc.status === "uploading" ? "Subiendo…" : doc.status === "error" ? "No subió" : "Pendiente"}
                         </span>
                       )}
-                      <button type="button" onClick={() => { dropUpload(doc.id); patch({ documents: draft.documents.filter((x) => x.id !== doc.id) }); }} aria-label="Quitar documento" className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white">
+                      <HoldToDelete onConfirm={() => { dropUpload(doc.id); patch({ documents: draft.documents.filter((x) => x.id !== doc.id) }); }} label="Quitar documento (mantener apretado)" hint="Mantené apretado" className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white">
                         <CloseIcon />
-                      </button>
+                      </HoldToDelete>
                     </div>
                   ))}
                 </div>
@@ -149,9 +150,9 @@ export function StepDatos({ ctx }: { ctx: StepContext }) {
                     value={dr.name}
                     onChange={(e) => patch({ additionalDrivers: draft.additionalDrivers.map((x) => (x.id === dr.id ? { ...x, name: e.target.value } : x)) })}
                   />
-                  <button type="button" className="px-2 py-2 text-xs text-red-600" onClick={() => patch({ additionalDrivers: draft.additionalDrivers.filter((x) => x.id !== dr.id) })}>
+                  <HoldToDelete className="rounded-md px-2 py-2 text-xs text-red-600" fillClassName="bg-red-500/20" label="Quitar conductor (mantener apretado)" onConfirm={() => patch({ additionalDrivers: draft.additionalDrivers.filter((x) => x.id !== dr.id) })}>
                     Quitar
-                  </button>
+                  </HoldToDelete>
                 </div>
                 <div className="flex items-center gap-2">
                   <label className="flex h-11 items-center gap-1.5 rounded-lg border border-dashed border-foreground/30 px-3 text-xs font-medium" title="Sacar foto">
@@ -172,9 +173,9 @@ export function StepDatos({ ctx }: { ctx: StepContext }) {
                             {doc.status === "error" ? "✕" : "…"}
                           </span>
                         )}
-                        <button type="button" onClick={() => { dropUpload(doc.id); patch({ documents: draft.documents.filter((x) => x.id !== doc.id) }); }} aria-label="Quitar foto de licencia" className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white">
+                        <HoldToDelete onConfirm={() => { dropUpload(doc.id); patch({ documents: draft.documents.filter((x) => x.id !== doc.id) }); }} label="Quitar foto de licencia (mantener apretado)" hint="Mantené apretado" className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white">
                           <CloseIcon className="size-3" />
-                        </button>
+                        </HoldToDelete>
                       </div>
                     ))}
                   </div>

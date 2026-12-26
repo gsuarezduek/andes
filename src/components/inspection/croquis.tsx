@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { HoldToDelete } from "@/components/ui/hold-to-delete";
 import {
   CROQUIS_VIEWBOX,
   CROQUIS_BODY,
@@ -79,23 +80,31 @@ export function Croquis({
         // el punto visual chico (igual que antes) — el marcador rojo real es
         // el <span> interno; el botón es una zona de toque invisible más
         // grande centrada en el mismo punto, para no tapar el croquis.
-        <button
+        // Mantener apretado para quitar (v289): un toque cerca de una marca
+        // para sumar otra ya no la borra junto con su descripción.
+        <span
           key={m.id}
-          type="button"
           data-marker="1"
-          onClick={() => onRemove?.(m.id)}
-          className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+          className="absolute h-11 w-11 -translate-x-1/2 -translate-y-1/2"
           style={{ left: `${m.posX * 100}%`, top: `${m.posY * 100}%` }}
-          title="Tocar para quitar"
-          aria-label="Quitar marca de daño"
         >
-          <span
-            data-marker="1"
-            className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-red-600 text-[10px] font-bold text-white shadow"
+          <HoldToDelete
+            dataMarker
+            onConfirm={() => onRemove?.(m.id)}
+            label="Quitar marca de daño (mantener apretado)"
+            hint="Mantené apretado para quitar"
+            hintAlign="center"
+            fillClassName="bg-red-500/40"
+            className="flex h-11 w-11 items-center justify-center rounded-full"
           >
-            ✕
-          </span>
-        </button>
+            <span
+              data-marker="1"
+              className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-red-600 text-[10px] font-bold text-white shadow"
+            >
+              ✕
+            </span>
+          </HoldToDelete>
+        </span>
       ))}
     </div>
   );

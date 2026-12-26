@@ -1,4 +1,5 @@
 import { Croquis, type Marker } from "@/components/inspection/croquis";
+import { HoldToDelete } from "@/components/ui/hold-to-delete";
 import { CloseIcon } from "@/components/ui/icons";
 import { dropUpload } from "@/lib/client/upload-queue";
 import { newId } from "../new-id";
@@ -32,7 +33,7 @@ export function StepDanos({ ctx }: { ctx: StepContext }) {
         <div key={dm.id} data-wizard-field={`damage:${dm.id}`} className={`flex flex-col gap-2 rounded-lg border p-3 ${missingDescription ? "border-amber-500/40 bg-amber-500/5" : "border-foreground/10"}`}>
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Daño nuevo #{i + 1}</span>
-            <button type="button" className="text-xs text-red-600" onClick={() => setDraft((d) => ({ ...d, damages: d.damages.filter((x) => x.id !== dm.id) }))}>Quitar</button>
+            <HoldToDelete className="rounded-md px-2 py-1 text-xs text-red-600" fillClassName="bg-red-500/20" label="Quitar daño (mantener apretado)" onConfirm={() => setDraft((d) => ({ ...d, damages: d.damages.filter((x) => x.id !== dm.id) }))}>Quitar</HoldToDelete>
           </div>
           <input className="h-10 w-full rounded-lg border border-foreground/15 bg-transparent px-3 text-sm outline-none focus:border-foreground/40" placeholder="Descripción obligatoria — ej. rayón puerta delantera" value={dm.description} onChange={(e) => setDraft((d) => ({ ...d, damages: d.damages.map((x) => (x.id === dm.id ? { ...x, description: e.target.value } : x)) }))} />
           {missingDescription && (
