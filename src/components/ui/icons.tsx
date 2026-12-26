@@ -170,11 +170,12 @@ export function LockIcon({ className = "size-3" }: { className?: string }) {
   );
 }
 
-/** Tilde — tarea hecha (círculo de /tasks). */
-export function CheckIcon({ className = "size-4" }: { className?: string }) {
+/** Tilde — tarea hecha (círculo de /tasks). `draw`: se dibuja al aparecer
+ *  (o al pasar a true), para confirmar una acción recién hecha (v287). */
+export function CheckIcon({ className = "size-4", draw = false }: { className?: string; draw?: boolean }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m5 12.5 4.5 4.5L19 7.5" />
+      <path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} className={draw ? "andes-check-draw" : undefined} />
     </svg>
   );
 }

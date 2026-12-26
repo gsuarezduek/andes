@@ -247,10 +247,16 @@ export function SelectField({
 }
 
 /** Bloque de error de formulario, rojo, para mensajes de server actions. */
+/** Aviso de error de un formulario. Se sacude al aparecer y cada vez que
+ *  cambia el texto (la `key` lo vuelve a montar), para que se note (v287). */
 export function FormError({ children }: { children?: ReactNode }) {
   if (!children) return null;
   return (
-    <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+    <p
+      key={typeof children === "string" ? children : undefined}
+      role="alert"
+      className="andes-shake rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400"
+    >
       {children}
     </p>
   );

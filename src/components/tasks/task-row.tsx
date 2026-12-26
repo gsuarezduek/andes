@@ -64,6 +64,8 @@ export function TaskRow({
 }) {
   const closed = !isOpenTaskStatus(task.status);
   const done = state === "done" || closed;
+  // Recién tocada (no una que ya venía cerrada): se anima la confirmación (v287).
+  const justDone = state === "done" && !closed;
   const commentCount = task.comments.filter((c) => c.text).length;
   const dateTone = overdue ? "font-medium text-red-600 dark:text-red-400" : dueToday ? "font-medium text-amber-600 dark:text-amber-400" : "text-foreground/60";
 
@@ -83,11 +85,11 @@ export function TaskRow({
         <span
           className={`flex size-6 items-center justify-center rounded-full border-2 transition-colors ${
             done
-              ? "border-emerald-500 bg-emerald-500 text-white"
+              ? `${justDone ? "andes-pop " : ""}border-emerald-500 bg-emerald-500 text-white`
               : "border-foreground/25 text-transparent group-hover:border-emerald-500 group-hover:text-emerald-500/60 group-active:bg-emerald-500/15"
           }`}
         >
-          <CheckIcon className="size-3.5" />
+          <CheckIcon className="size-3.5" draw={justDone} />
         </span>
       </button>
 
