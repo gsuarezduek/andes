@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import type { ReactNode } from "react";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
@@ -74,10 +75,12 @@ export default async function EmailSettingsPage({
     <div className="mx-auto flex max-w-2xl flex-col gap-10">
       <div>
         <SettingsBackLink />
-        <h1 className="text-2xl font-bold tracking-tight">Correos electrónicos</h1>
-        <p className="text-sm text-foreground/60">
-          Quién recibe cada correo que manda Andes, desde qué casilla sale y qué dice el correo de las actas.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Correos electrónicos</h1>
+          <HelpTip>
+            Quién recibe cada correo que manda Andes, desde qué casilla sale y qué dice el correo de las actas.
+          </HelpTip>
+        </div>
       </div>
 
       <SavedBanner show={saved === "1"} label="Correos guardados." />
@@ -129,9 +132,9 @@ export default async function EmailSettingsPage({
                 Sin configurar: las copias para administración no se están enviando.
               </p>
             )}
-            <p className="text-xs text-foreground/50">
-              Recibe siempre una copia de cada acta, el resumen diario de alertas y los contratos de cesión. No se cambia
-              desde acá: es la variable <code>ADMIN_EMAIL</code> del servidor (Railway).
+            <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+              Recibe copia de actas, alertas y contratos de cesión.
+              <HelpTip>Recibe siempre una copia de cada acta, el resumen diario de alertas y los contratos de cesión. No se cambia desde acá: es la variable <code>ADMIN_EMAIL</code> del servidor (Railway).</HelpTip>
             </p>
           </div>
 

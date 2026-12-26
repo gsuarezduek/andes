@@ -74,7 +74,6 @@ export default async function TasksPage({
       <TeamTabs active="tasks" />
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Tareas</h1>
-        <p className="text-sm text-foreground/60">Coordinación del equipo: lavados, trámites, compras y demás.</p>
       </div>
 
       <StreakCard streaks={streaks} currentUserId={user.id} />

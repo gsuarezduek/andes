@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HelpTip } from "@/components/ui/help-tip";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
@@ -41,10 +42,12 @@ export default async function GeneralSettingsPage({
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
         <SettingsBackLink />
-        <h1 className="text-2xl font-bold tracking-tight">Condiciones y checklist</h1>
-        <p className="text-sm text-foreground/60">
-          Condiciones económicas precargadas y checklist de entrega/devolución.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Condiciones y checklist</h1>
+          <HelpTip>
+            Condiciones económicas precargadas y checklist de entrega/devolución.
+          </HelpTip>
+        </div>
       </div>
 
       <SavedBanner show={saved === "1"} label="Condiciones guardadas." />
@@ -153,10 +156,9 @@ export default async function GeneralSettingsPage({
               />
             </div>
             <KmPackWebAlert />
-            <p className="text-xs text-foreground/50">
-              El bot de WhatsApp y las plantillas rápidas toman estos valores (km por día, km extra y pack de km) de acá:
-              en sus textos van como {"{{pack_km:auto}}"}, {"{{pack_km:camioneta}}"}, {"{{km_incluidos}}"} y{" "}
-              {"{{km_extra}}"}.
+            <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+              Los usan el bot y las plantillas rápidas.
+              <HelpTip>En sus textos van como {"{{pack_km:auto}}"}, {"{{pack_km:camioneta}}"}, {"{{km_incluidos}}"} y {"{{km_extra}}"}.</HelpTip>
             </p>
           </div>
 

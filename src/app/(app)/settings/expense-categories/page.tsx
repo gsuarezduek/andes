@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -19,10 +20,12 @@ export default async function ExpenseCategoriesSettingsPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <SettingsBackLink />
-          <h1 className="text-2xl font-bold tracking-tight">Categorías de gasto</h1>
-          <p className="text-sm text-foreground/60">
-            Se ofrecen, de forma opcional, al cargar o editar un Egreso en Caja. Un Ingreso no se categoriza.
-          </p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Categorías de gasto</h1>
+            <HelpTip>
+              Se ofrecen, de forma opcional, al cargar o editar un Egreso en Caja. Un Ingreso no se categoriza.
+            </HelpTip>
+          </div>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HelpTip } from "@/components/ui/help-tip";
 import { TextField, TextareaField } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -146,9 +147,6 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
           >
             {draft.insuranceUpgrade ? "✓ Con mejora de seguro (franquicia reducida)" : "Mejora de seguro"}
           </ToggleButton>
-          {draft.insuranceUpgrade && (
-            <p className="text-xs text-foreground/50">Franquicia reducida por la mejora de seguro contratada.</p>
-          )}
           <TextareaField id="guaranteeForm" label="Forma de la garantía" hint="Ej. tarjeta de crédito, efectivo, cheque" value={draft.guaranteeForm} onChange={(e) => patch({ guaranteeForm: e.target.value })} rows={2} />
           <NextSectionLink onClick={() => setSection(2)} />
         </div>
@@ -171,7 +169,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
             </ToggleButton>
           </div>
           {draft.unlimitedKm ? (
-            <p className="text-xs text-foreground/50">Sin límite de kilómetros: no se cobra excedente en la devolución.</p>
+            <p className="text-xs text-foreground/50">No se cobra excedente en la devolución.</p>
           ) : (
             packs > 0 && (
               <p className="text-xs text-foreground/60">
@@ -212,10 +210,13 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
           )}
 
           {usd && (
-            <p className="rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-300">
-              Contrato en dólares. Un pago en pesos salda lo que vale en dólares al dólar de precios de hoy
-              {props.pricingFxRate ? ` (${formatMoney(props.pricingFxRate, "ars")})` : ""}; uno en dólares, lo que se
-              pagó en dólares. En Caja cada pago queda en su moneda.
+            <p className="flex items-center gap-2 rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-300">
+              Contrato en dólares.
+              <HelpTip>
+                Un pago en pesos salda lo que vale en dólares al dólar de precios de hoy
+                {props.pricingFxRate ? ` (${formatMoney(props.pricingFxRate, "ars")})` : ""}; uno en dólares, lo que se
+                pagó en dólares. En Caja cada pago queda en su moneda.
+              </HelpTip>
             </p>
           )}
           <PaymentsEditor
@@ -265,7 +266,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
         <TextField
           id="pack_price"
           label="Precio por pack"
-          hint="Autos y camionetas tienen precios distintos — ajustá si no coincide."
+          hint="Auto y camioneta tienen precios distintos."
           type="text"
           inputMode="decimal"
           prefix={prefix}

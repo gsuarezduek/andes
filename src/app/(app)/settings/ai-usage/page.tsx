@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -75,10 +76,12 @@ export default async function AiUsagePage({ searchParams }: { searchParams: Prom
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
         <SettingsBackLink />
-        <h1 className="text-2xl font-bold tracking-tight">Consumo de IA</h1>
-        <p className="text-sm text-foreground/60">
-          Tokens que usó Claude en Andes y su costo estimado, por mes y por herramienta.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Consumo de IA</h1>
+          <HelpTip>
+            Tokens que usó Claude en Andes y su costo estimado, por mes y por herramienta.
+          </HelpTip>
+        </div>
       </div>
 
       {keyCard && <LlmKeyCard status={keyCard} />}

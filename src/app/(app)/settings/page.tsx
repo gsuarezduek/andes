@@ -24,7 +24,6 @@ export default async function SettingsPage() {
     <div className="mx-auto flex max-w-lg flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Configuración</h1>
-        <p className="text-sm text-foreground/60">Ajustes generales de la aplicación.</p>
       </div>
 
       {pendings.length > 0 && (

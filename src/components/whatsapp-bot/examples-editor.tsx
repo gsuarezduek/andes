@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState } from "react";
 import { TextField } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
@@ -76,10 +77,12 @@ export function ExamplesEditor({ examples: initial, context }: { examples: Examp
         </p>
         <AutosaveStatus pending={pending} saved={saved} />
       </div>
-      <p className="-mt-2 text-xs text-foreground/50">
-        {examples.length} de {MAX_BOT_EXAMPLES}. En cada respuesta el bot usa los {RELEVANT_EXAMPLES} más parecidos al
-        mensaje del cliente; si ninguno se parece, los primeros de la lista. Los montos van con «Insertar dato» para que
-        el bot use siempre el valor vigente.
+      <p className="-mt-2 flex items-center gap-1.5 text-xs text-foreground/50">
+        {examples.length} de {MAX_BOT_EXAMPLES}.
+        <HelpTip>
+          En cada respuesta el bot usa los {RELEVANT_EXAMPLES} más parecidos al mensaje del cliente; si ninguno se parece,
+          los primeros de la lista. Los montos van con «Insertar dato» para que el bot use siempre el valor vigente.
+        </HelpTip>
       </p>
 
       <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 p-3">

@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -304,7 +305,10 @@ export function CheckInWizard(props: CheckInWizardProps) {
           />
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium text-foreground/80">Fotos del documento</p>
-            <p className="text-xs text-foreground/50">Frente y dorso. Quedan como respaldo interno: no van en la ficha ni en el mail.</p>
+            <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+              Frente y dorso.
+              <HelpTip>Quedan como respaldo interno: no van en la ficha ni en el mail.</HelpTip>
+            </p>
             <div className="flex gap-2">
               <label className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-foreground/30 text-sm font-medium">
                 <CameraIcon /> Sacar foto
@@ -396,8 +400,9 @@ export function CheckInWizard(props: CheckInWizardProps) {
               <Row label="Total" value="Sin cargar" />
             )}
           </section>
-          <p className="text-xs text-foreground/50">
-            El total y los cobros salen de la estadía. Si cobrás algo ahora, registralo en &quot;Cobros&quot; de la estadía antes de hacer el ingreso.
+          <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+            El total y los cobros salen de la estadía.
+            <HelpTip>Si cobrás algo ahora, registralo en «Cobros» de la estadía antes de hacer el ingreso.</HelpTip>
           </p>
 
           <section className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-4">

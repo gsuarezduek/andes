@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { useAutosave } from "@/components/whatsapp-bot/use-autosave";
@@ -254,9 +255,9 @@ export function Playground() {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-foreground/60">
-        Probá cómo respondería el bot ahora mismo, sin mandar nada real. Marcá cada respuesta como buena o corregila —
-        queda guardada como Ejemplo para la próxima.
+      <p className="flex items-center gap-1.5 text-sm text-foreground/60">
+        Probá cómo respondería el bot, sin mandar nada real.
+        <HelpTip>Marcá cada respuesta como buena o corregila: queda guardada como Ejemplo para la próxima.</HelpTip>
       </p>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Probar con</span>

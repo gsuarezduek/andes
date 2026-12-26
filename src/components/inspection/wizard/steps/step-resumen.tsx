@@ -1,4 +1,5 @@
 import { languageLabels } from "@/lib/labels";
+import { HelpTip } from "@/components/ui/help-tip";
 import { formatMoney } from "@/lib/contract";
 import { Row } from "@/components/ui/row";
 import type { StepContext } from "../context";
@@ -33,19 +34,22 @@ export function StepResumen({ ctx }: { ctx: StepContext }) {
       )}
       {photosFailed && (
         <p className="text-xs text-amber-600">
-          Alguna foto tuvo un error al subir. Se puede confirmar igual: reintentá más tarde desde este mismo dispositivo (recargando la app) o volvé a sacarla.
+          Alguna foto no subió. Se puede confirmar igual: después recargá la app en este teléfono o volvé a sacarla.
         </p>
       )}
       {queuedSubmit && (
         <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-          Sin señal. La confirmación se va a mandar sola apenas vuelva — no hace falta dejar esta pantalla abierta, pero si cerrás la app antes de que se confirme vas a tener que volver a entrar acá y tocar el botón de nuevo.
+          Sin señal: se confirma sola cuando vuelva. Si cerrás la app antes, vas a tener que entrar acá y tocar el botón de nuevo.
         </p>
       )}
-      <p className="text-xs text-foreground/50">
+      <p className="flex items-center gap-1.5 text-xs text-foreground/50">
         {isHandover
           ? "Al guardar, el alquiler pasa a activo y el auto a alquilado."
-          : "Al guardar, el alquiler se finaliza y el auto vuelve a disponible."}{" "}
-        No hace falta esperar a que termine de subir toda la evidencia: las fotos, la firma (si quedó pendiente), el acta y los emails se terminan en segundo plano.
+          : "Al guardar, el alquiler se finaliza y el auto vuelve a disponible."}
+        <HelpTip>
+          No hace falta esperar a que suba toda la evidencia: las fotos, la firma (si quedó pendiente), el acta y los
+          emails se terminan en segundo plano.
+        </HelpTip>
       </p>
     </div>
   );

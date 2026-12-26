@@ -137,8 +137,7 @@ export function PaymentsEditor({
       )}
       {guaranteeAmount > 0 && (
         <p className="text-xs text-foreground/50">
-          Garantías registradas: {formatArs(guaranteeAmount)} — se devuelven, no cuentan como cobro. Se registran
-          aparte en Caja → Garantías.
+          Garantías: {formatArs(guaranteeAmount)} (se devuelven, no cuentan como cobro).
         </p>
       )}
       {payments.length > 0 && (
@@ -198,8 +197,7 @@ export function PaymentsEditor({
               )}
               {p.unconfirmed && (
                 <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                  Importado de VikRentCar — todavía no se confirmó el medio real (se puede confirmar
-                  desde Caja).
+                  De VikRentCar: falta confirmar el medio en Caja.
                 </span>
               )}
             </li>
@@ -270,9 +268,7 @@ export function PaymentsEditor({
           />
           <span>
             Es una garantía
-            <span className="block text-xs text-foreground/50">
-              Se devuelve, no cuenta como cobro del alquiler — se registra aparte en Caja → Garantías.
-            </span>
+            <span className="block text-xs text-foreground/50">Se devuelve: no cuenta como cobro.</span>
           </span>
         </label>
         <div className="mt-4">

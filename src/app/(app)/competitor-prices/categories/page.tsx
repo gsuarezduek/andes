@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -33,9 +34,6 @@ export default async function CompetitorCategoriesPage() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Categorías</h1>
-          <p className="text-sm text-foreground/60">
-            Categorías para comparar nuestra flota contra la competencia.
-          </p>
         </div>
         <ButtonLink href="/competitor-prices" variant="secondary">
           ← Comparación
@@ -46,13 +44,15 @@ export default async function CompetitorCategoriesPage() {
 
       {AUTOMATIC_PRICES_ENABLED ? (
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">
-          Rótulos sin confirmar ({pendingMappings.length})
-        </h2>
-        <p className="text-xs text-foreground/50">
-          No cuentan para la tabla comparativa hasta confirmarse. La sugerencia (si hay) la propuso el LLM — nunca se
-          usa sola.
-        </p>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground/60">
+            Rótulos sin confirmar ({pendingMappings.length})
+          </h2>
+          <HelpTip>
+            No cuentan para la tabla comparativa hasta confirmarse. La sugerencia (si hay) la propuso el LLM — nunca se
+            usa sola.
+          </HelpTip>
+        </div>
         {pendingMappings.length === 0 ? (
           <p className="rounded-lg border border-foreground/10 px-4 py-3 text-sm text-foreground/50">
             No hay rótulos pendientes de revisión.

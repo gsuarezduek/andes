@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState } from "react";
 import type { PaymentMethodOwnership } from "@prisma/client";
 import { SectionTitle } from "@/components/ui/section-title";
@@ -67,9 +68,9 @@ export function GuaranteesSection({
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-xs text-foreground/50">
-        Se cargan desde &quot;Agregar pago&quot; (entrega, devolución o el detalle de una reserva) marcando &quot;Es
-        una garantía&quot;, o desde Movimientos → +Ingreso con la misma casilla.
+      <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+        Cómo se cargan
+        <HelpTip>Desde «Agregar pago» (entrega, devolución o el detalle de una reserva) marcando «Es una garantía», o desde Movimientos → +Ingreso con la misma casilla.</HelpTip>
       </p>
 
       <div className="rounded-lg border border-foreground/10 p-3 text-center">

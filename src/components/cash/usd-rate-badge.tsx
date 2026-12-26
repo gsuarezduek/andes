@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { TextField } from "@/components/ui/fields";
@@ -54,9 +55,9 @@ export function UsdRateBadge({
           }}
           className="flex flex-col gap-3"
         >
-          <p className="text-sm text-foreground/60">
-            Pesos por 1 USD. Los movimientos en dólares se pasan a pesos en Reportes con el valor que regía cuando se
-            cargaron; cambiarlo no modifica los anteriores.
+          <p className="flex items-center gap-1.5 text-sm text-foreground/60">
+            Pesos por 1 USD.
+            <HelpTip>Los movimientos en dólares se pasan a pesos en Reportes con el valor que regía cuando se cargaron; cambiarlo no modifica los anteriores.</HelpTip>
           </p>
           <TextField
             id="rate"

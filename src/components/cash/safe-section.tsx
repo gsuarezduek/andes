@@ -1,4 +1,5 @@
 import { formatMoney } from "@/lib/contract";
+import { HelpTip } from "@/components/ui/help-tip";
 import { formatDateTime } from "@/lib/datetime";
 import { SafeMovementRow } from "./safe-movement-row";
 import { TransferList } from "./transfer-list";
@@ -27,9 +28,11 @@ export function SafeSection({
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <p className="text-xs text-foreground/50">
-        Efectivo físico guardado — no se relaciona con los ingresos/egresos de reservas. Para meter o sacar efectivo
-        usá &quot;Mover entre cuentas&quot;.
+      <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+        Efectivo físico guardado.
+        <HelpTip>
+          No se relaciona con los ingresos y egresos de reservas. Para meter o sacar efectivo, usá «Mover entre cuentas».
+        </HelpTip>
       </p>
       <div className="flex flex-col gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground/50">Traspasos</h3>

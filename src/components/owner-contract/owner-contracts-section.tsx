@@ -1,4 +1,5 @@
 import type { OwnerContract } from "@prisma/client";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { SectionTitle } from "@/components/ui/section-title";
@@ -28,9 +29,11 @@ export function OwnerContractsSection({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
         <SectionTitle>Contrato con el titular</SectionTitle>
-        <p className="text-sm text-foreground/60">
-          Contrato entre MDZ Rent a Car y el dueño del auto. Es aparte del contrato que firma cada cliente cuando alquila, que
-          sigue igual que en cualquier otro auto.
+        <p className="flex items-center gap-1.5 text-sm text-foreground/60">
+          Contrato con el dueño del auto.
+          <HelpTip>
+            Es aparte del contrato que firma cada cliente cuando alquila, que sigue igual que en cualquier otro auto.
+          </HelpTip>
         </p>
         <ButtonLink href={`/vehicles/${vehicleId}/owner-contract/new`} className="self-start">
           {contracts.length > 0 ? "Nuevo contrato o renovación" : "Crear contrato"}

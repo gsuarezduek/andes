@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HelpTip } from "@/components/ui/help-tip";
 import { SelectField, DateField } from "@/components/ui/fields";
 import { CameraIcon, GalleryIcon, CloseIcon } from "@/components/ui/icons";
 import { dropUpload } from "@/lib/client/upload-queue";
@@ -35,7 +36,7 @@ function VehicleField({ ctx }: { ctx: StepContext }) {
     <SelectField
       id="vehicleSwap"
       label="Cambiar a otra unidad"
-      hint={vehicleSwapBusy ? "Verificando disponibilidad…" : "Revalida que esté libre en estas fechas y trae su km/nafta"}
+      hint={vehicleSwapBusy ? "Verificando disponibilidad…" : "Revisa que esté libre y trae su km y nafta"}
       defaultValue={vehicle.id}
       disabled={vehicleSwapBusy}
       onChange={async (e) => {
@@ -65,9 +66,7 @@ export function StepDatos({ ctx }: { ctx: StepContext }) {
         {draft.clientAddress ? <p className="text-foreground/60">Domicilio: {draft.clientAddress}</p> : null}
         <p className="mt-2 text-foreground/60">{props.datesLabel}</p>
         {isHandover && (
-          <p className="mt-2 text-xs text-foreground/50">
-            ¿Datos incorrectos? Editalos en el detalle del alquiler antes de iniciar la entrega.
-          </p>
+          <p className="mt-2 text-xs text-foreground/50">¿Algo mal? Se corrige en el detalle del alquiler.</p>
         )}
       </div>
       <RemoteSignaturePanel ctx={ctx} variant="early" />
@@ -79,8 +78,13 @@ export function StepDatos({ ctx }: { ctx: StepContext }) {
       ) : null}
       {isHandover && (
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium text-foreground/80">Documentos del cliente (opcional)</p>
-          <p className="text-xs text-foreground/50">Licencia y DNI/Pasaporte: sacá una foto o elegí una de la galería. Quedan como respaldo interno; no se envían al cliente ni figuran en el acta.</p>
+          <p className="flex items-center gap-2 text-sm font-medium text-foreground/80">
+            Documentos del cliente (opcional)
+            <HelpTip>
+              Licencia y DNI/Pasaporte: sacá una foto o elegí una de la galería. Quedan como respaldo interno: no se le
+              mandan al cliente ni figuran en el acta.
+            </HelpTip>
+          </p>
           <div className="grid grid-cols-2 gap-2">
             {DOC_KINDS.map((kind) => {
               const docs = draft.documents.filter((doc) => doc.kind === kind && !doc.holderName);
@@ -123,14 +127,17 @@ export function StepDatos({ ctx }: { ctx: StepContext }) {
       {isHandover && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-foreground/80">Conductores adicionales</p>
+            <p className="flex items-center gap-2 text-sm font-medium text-foreground/80">
+              Conductores adicionales
+              <HelpTip>
+                Otros conductores autorizados. Sus nombres figuran en el acta; la foto de la licencia queda como respaldo
+                interno.
+              </HelpTip>
+            </p>
             <button type="button" className="text-xs font-medium text-foreground/70 underline" onClick={() => patch({ additionalDrivers: [...draft.additionalDrivers, { id: newId(), name: "" }] })}>
               + Agregar conductor
             </button>
           </div>
-          {draft.additionalDrivers.length === 0 ? (
-            <p className="text-xs text-foreground/50">Otros conductores autorizados. Sus nombres figuran en el acta; la foto de la licencia queda como respaldo interno.</p>
-          ) : null}
           {draft.additionalDrivers.map((dr, i) => {
             const drDocs = draft.documents.filter((doc) => doc.kind === "license" && doc.holderName === dr.id);
             return (

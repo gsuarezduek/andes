@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useActionState, useRef, useEffect } from "react";
 import { FormError } from "@/components/ui/fields";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -26,9 +27,9 @@ export function DocumentsPanel({ documents, maxDocuments }: { documents: Doc[]; 
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-foreground/60">
-        PDF, DOCX o TXT — brochure de servicios, FAQ, condiciones. El texto se extrae una sola vez al subir (máximo{" "}
-        {maxDocuments} documentos).
+      <p className="flex items-center gap-1.5 text-sm text-foreground/60">
+        PDF, DOCX o TXT (máximo {maxDocuments}).
+        <HelpTip>Brochure de servicios, FAQ, condiciones. El texto se extrae una sola vez al subir.</HelpTip>
       </p>
       <form ref={formRef} action={formAction} className="flex items-end gap-2">
         <FormError>{state.error}</FormError>

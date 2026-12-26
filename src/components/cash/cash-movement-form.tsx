@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { PaymentMethodOwnership } from "@prisma/client";
@@ -677,9 +678,9 @@ export function CashMovementForm({
           )}
           {!income && skipCommission && (
             <OptionPanel>
-              <p className="text-xs text-foreground/60">
-                No se le suma la comisión del medio de pago (comisiones que ya cobró la cuenta u otros débitos que no
-                la llevan).
+              <p className="flex items-center gap-1.5 text-xs text-foreground/60">
+                Sin comisión del medio de pago.
+                <HelpTip>Para comisiones que ya cobró la cuenta u otros débitos que no la llevan.</HelpTip>
               </p>
             </OptionPanel>
           )}

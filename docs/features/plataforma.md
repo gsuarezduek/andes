@@ -214,3 +214,12 @@ Pedido del dueño: menos ruido visual; las explicaciones van en un `?` y no en p
 - Intros pasadas a `?`: Cheques, Descuento en efectivo, Pedidos de cambio, Competencia (cómo leer la tabla) y Competidores, Accesos, Terceros, Contrato, Medios de pago, Acceso para agentes, Sync, Fondos, Bot (estados y políticas). Avisos, estados vacíos y zonas de borrado quedan visibles.
 - Verificado: tsc, lint, tests, Playwright a 375px y desktop contra la base local (Reportes, Calendario, Tarifas, ficha de un proveedor de prueba, ya borrado).
 - **Desplegado** en Railway el 25/12/2026 (sin migraciones). Falta mirarlo en un celular real.
+
+## v285 — Menos texto en la entrega y en el resto de la app
+
+Pedido del dueño: seguir la v284 en la entrega/devolución y en otras pantallas.
+- Wizard: «Documentos del cliente» y «Conductores adicionales» con `?` (el aviso de respaldo interno sale de la pantalla); sin la línea de franquicia reducida (ya la dice el botón); «Contrato en dólares», «Volvió el auto», «Liquidación» y el cierre del resumen con `?`; avisos de garantías, VikRentCar, fotos que no subieron y sin señal recortados a una frase. Los avisos que piden revisar montos siguen visibles.
+- Check-in de Habitaciones: fotos del documento y cobros con `?`.
+- Sin subtítulos obvios en Configuración, Calendario (config.), Tareas, Caja, Perfil, Competencia y Categorías. Intros a `?` en Correos, Nube, Consumo de IA, Cuenta de WhatsApp, Categorías de gasto, Condiciones y checklist, contratos de cesión y de habitaciones, Sync, Multas, GPS, Alertas, Panorama y Cargar precios.
+- Frase corta + `?` en Caja fuerte, dólar de referencia, rendimientos, garantías, comisión del medio de pago, contrato con el dueño, informe mensual, «Esperando cliente» de WhatsApp y el bot (horario, bloqueo del link, probar, ejemplos, documentos).
+- Verificado: tsc, lint, tests, build, Playwright a 375px de la entrega contra la base local.

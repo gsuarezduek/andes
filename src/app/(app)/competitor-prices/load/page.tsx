@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { FleetTabs } from "@/components/rooms/fleet-tabs";
@@ -34,11 +35,13 @@ export default async function LoadCompetitorPricesPage() {
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <FleetTabs active="competitors" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Cargar precios</h1>
-        <p className="text-sm text-foreground/60">
-          Varias cotizaciones de una vez. Con las fechas y el total se calcula el precio por día; si el auto no existe
-          todavía para ese competidor, se crea.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Cargar precios</h1>
+          <HelpTip>
+            Varias cotizaciones de una vez. Con las fechas y el total se calcula el precio por día; si el auto no existe
+            todavía para ese competidor, se crea.
+          </HelpTip>
+        </div>
       </div>
 
       <CompetitorPricesNav active="/competitor-prices/load" />

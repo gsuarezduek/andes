@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { ButtonLink } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -41,10 +42,12 @@ export default async function CloudSettingsPage() {
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
         <SettingsBackLink />
-        <h1 className="text-2xl font-bold tracking-tight">Nube</h1>
-        <p className="text-sm text-foreground/60">
-          Cuánto espacio usa la base de datos y el almacenamiento de archivos.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Nube</h1>
+          <HelpTip>
+            Cuánto espacio usa la base de datos y el almacenamiento de archivos.
+          </HelpTip>
+        </div>
       </div>
 
       <ButtonLink href="/settings/cloud/cleanup">Limpiar archivos (descargar, comprimir, eliminar)</ButtonLink>

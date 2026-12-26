@@ -186,8 +186,7 @@ export function InvoicingSection({ invoicing, invoices }: { invoicing: Invoicing
           </ul>
         )}
         <p className="text-xs text-foreground/50">
-          Para mandar un ingreso a facturación a mano (ej. una reserva ya entregada), abrilo desde Movimientos o
-          desde la pestaña Pagos de la reserva.
+          Para facturar un ingreso a mano, abrilo desde Movimientos o desde Pagos de la reserva.
         </p>
       </section>
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess } from "@/lib/user-permissions";
@@ -61,10 +62,12 @@ export default async function FinesPage({ searchParams }: { searchParams: Promis
       <FleetTabs active="fines" />
 
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Multas</h1>
-        <p className="text-sm text-foreground/60">
-          Multas de tránsito de la flota en Mendoza. Cada una se asigna sola a la reserva que tenía el auto en ese momento.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Multas</h1>
+          <HelpTip>
+            Multas de tránsito de la flota en Mendoza. Cada una se asigna sola a la reserva que tenía el auto en ese momento.
+          </HelpTip>
+        </div>
       </div>
 
       <MonthlyReview monthLabel={monthLabel(monthKey)} rows={rows} plates={plates} isAdmin={isAdmin} />

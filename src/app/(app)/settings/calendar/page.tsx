@@ -32,7 +32,6 @@ export default async function CalendarSettingsPage() {
         <div>
           <SettingsBackLink />
           <h1 className="text-2xl font-bold tracking-tight">Calendario</h1>
-          <p className="text-sm text-foreground/60">Ajustes de la vista de calendario.</p>
         </div>
       </div>
 

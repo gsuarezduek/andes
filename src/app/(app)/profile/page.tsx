@@ -25,7 +25,6 @@ export default async function ProfilePage() {
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Perfil</h1>
-        <p className="text-sm text-foreground/60">Tu cuenta, apariencia y contraseña.</p>
       </div>
 
       <section className="flex flex-col gap-3">

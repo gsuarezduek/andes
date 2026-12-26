@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HelpTip } from "@/components/ui/help-tip";
 import { formatMoney, roundMoney, type RentalPayment } from "@/lib/contract";
 import { formatDateTime } from "@/lib/datetime";
 import { isLateReturn, lateReturnDetail } from "@/lib/late-return";
@@ -50,7 +51,12 @@ export function StepComparacion({ ctx }: { ctx: StepContext }) {
             id="returnedAt"
             label="Volvió el auto"
             type="datetime-local"
-            hint="Cuándo llegó el auto, no cuándo se hace esta recepción. De acá sale el cargo por devolución tardía."
+            hint={
+              <>
+                Cuándo llegó, no cuándo se carga.{" "}
+                <HelpTip>Es la hora real en que volvió el auto: de acá sale el cargo por devolución tardía.</HelpTip>
+              </>
+            }
             value={draft.returnedAt}
             onChange={(e) => patch({ returnedAt: e.target.value })}
           />
@@ -117,14 +123,19 @@ export function StepComparacion({ ctx }: { ctx: StepContext }) {
 
       {section === 1 && settlement && (
         <div className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-3">
-          <p className="text-sm font-semibold">Liquidación</p>
-          <p className="text-xs text-foreground/50">
-            Se calcula desde las condiciones de la entrega. Ajustá los importes; Andes no procesa cobros.
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            Liquidación
+            <HelpTip>
+              Se calcula desde las condiciones de la entrega. Los importes se pueden ajustar; Andes no procesa cobros.
+            </HelpTip>
           </p>
           {usd && (
-            <p className="rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-300">
-              Contrato en dólares: los importes de la liquidación son en US$. Un pago en pesos salda lo que vale en dólares
-              al dólar de precios de hoy{props.pricingFxRate ? ` (${formatMoney(props.pricingFxRate, "ars")})` : ""}.
+            <p className="flex items-center gap-2 rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-300">
+              Importes en US$.
+              <HelpTip>
+                Contrato en dólares: un pago en pesos salda lo que vale en dólares al dólar de precios de hoy
+                {props.pricingFxRate ? ` (${formatMoney(props.pricingFxRate, "ars")})` : ""}.
+              </HelpTip>
             </p>
           )}
 

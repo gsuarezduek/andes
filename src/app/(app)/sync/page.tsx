@@ -55,10 +55,12 @@ export default async function SyncPage({
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Sincronización con VikRentCar</h1>
-        <p className="text-sm text-foreground/60">
-          Importa las reservas confirmadas del WordPress. La app funciona aunque el sitio esté caído.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Sincronización con VikRentCar</h1>
+          <HelpTip>
+            Importa las reservas confirmadas del WordPress. La app funciona aunque el sitio esté caído.
+          </HelpTip>
+        </div>
       </div>
 
       <div className="divide-y divide-foreground/10 rounded-xl border border-foreground/10 px-4">

@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState, useTransition } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
@@ -149,9 +150,9 @@ export function BalanceYieldLauncher({
               El saldo de la cuenta {amount > 0 ? "sube" : "baja"} {formatMoney(Math.abs(amount), currency)}
             </p>
           )}
-          <p className="text-xs text-foreground/60">
-            No es un ingreso: no aparece en Movimientos ni genera comisión ni factura. {kind === "loss" ? "Resta" : "Suma"}{" "}
-            en el Neto de Reportes como rendimiento. Se puede eliminar después.
+          <p className="flex items-center gap-1.5 text-xs text-foreground/60">
+            No es un ingreso.
+            <HelpTip>No aparece en Movimientos ni genera comisión ni factura. {kind === "loss" ? "Resta" : "Suma"} en el Neto de Reportes como rendimiento. Se puede eliminar después.</HelpTip>
           </p>
           <FormError>{error}</FormError>
           <div className="flex gap-2">

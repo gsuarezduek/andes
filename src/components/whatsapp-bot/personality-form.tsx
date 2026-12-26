@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState } from "react";
 import { SelectField, TextareaField } from "@/components/ui/fields";
 import { WordChipsInput } from "@/components/whatsapp-bot/word-chips-input";
@@ -122,10 +123,16 @@ export function PersonalityForm({
               ))}
             </SelectField>
           </div>
-          <p className="text-xs text-foreground/50">
+          <p className="flex items-center gap-1.5 text-xs text-foreground/50">
             {schedule
-              ? `Responde ${schedule} (hora de Mendoza), todos los días. Fuera de ese horario no contesta: los mensajes quedan para el equipo y el bot no los responde después. Los teléfonos de entrenamiento lo ignoran.`
+              ? `Responde ${schedule} (hora de Mendoza), todos los días.`
               : "Con «Desde» igual a «Hasta» responde las 24 horas."}
+            {schedule && (
+              <HelpTip>
+                Fuera de ese horario no contesta: los mensajes quedan para el equipo y el bot no los responde después.
+                Los teléfonos de entrenamiento lo ignoran.
+              </HelpTip>
+            )}
           </p>
         </div>
       ) : null}
@@ -147,9 +154,9 @@ export function PersonalityForm({
             </option>
           ))}
         </SelectField>
-        <p className="text-xs text-foreground/50">
-          Cuando el bot manda un link para reservar en la web, el auto queda bloqueado este tiempo en el calendario
-          («Pendiente de pago»). Pasado ese plazo se libera solo.
+        <p className="flex items-center gap-1.5 text-xs text-foreground/50">
+          Tiempo que el auto queda bloqueado.
+          <HelpTip>Cuando el bot manda un link para reservar en la web, el auto queda bloqueado este tiempo en el calendario («Pendiente de pago»). Pasado ese plazo se libera solo.</HelpTip>
         </p>
       </div>
 

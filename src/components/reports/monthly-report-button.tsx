@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useState, useTransition } from "react";
 import type { MonthlyReportResult } from "@/lib/monthly-report-email";
 import type { ReportPeriod } from "@/lib/reports";
@@ -36,10 +37,12 @@ export function MonthlyReportButton({
     <div className="flex flex-col gap-2 rounded-xl border border-foreground/10 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-medium">Informe mensual con IA</p>
-          <p className="text-xs text-foreground/50">
-            Genera una narrativa con Claude sobre los números de este mes y la manda por email a los
-            destinatarios elegidos en Configuración → Correos electrónicos.
+          <p className="flex items-center gap-2 text-sm font-medium">
+            Informe mensual con IA
+            <HelpTip>
+              Genera una narrativa con Claude sobre los números de este mes y la manda por email a los destinatarios
+              elegidos en Configuración → Correos electrónicos.
+            </HelpTip>
           </p>
         </div>
         <button

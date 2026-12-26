@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess } from "@/lib/user-permissions";
@@ -29,11 +30,13 @@ export default async function GpsPage() {
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <FleetTabs active="gps" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">GPS</h1>
-        <p className="text-sm text-foreground/60">
-          Qué auto tiene instalado cada dispositivo de rastreo. Solo asignación actual — sin mapa
-          ni ubicación en vivo.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">GPS</h1>
+          <HelpTip>
+            Qué auto tiene instalado cada dispositivo de rastreo. Solo asignación actual — sin mapa
+            ni ubicación en vivo.
+          </HelpTip>
+        </div>
       </div>
 
       <section className="flex flex-col gap-3">

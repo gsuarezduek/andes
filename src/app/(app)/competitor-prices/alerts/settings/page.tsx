@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { getAlertSettings } from "@/lib/competitor-prices/alerts";
@@ -24,10 +25,12 @@ export default async function CompetitorAlertSettingsPage() {
       <FleetTabs active="competitors" />
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Configurar alertas</h1>
-          <p className="text-sm text-foreground/60">
-            Cuándo avisar. Al guardar se revisan todas las alertas con los valores nuevos.
-          </p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Configurar alertas</h1>
+            <HelpTip>
+              Cuándo avisar. Al guardar se revisan todas las alertas con los valores nuevos.
+            </HelpTip>
+          </div>
         </div>
         <ButtonLink href="/competitor-prices/alerts" variant="secondary" className="shrink-0">
           ← Alertas

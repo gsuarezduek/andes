@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
@@ -35,10 +36,12 @@ export default async function WhatsAppSettingsPage({
     <div className="mx-auto flex max-w-lg flex-col gap-8">
       <div>
         <SettingsBackLink />
-        <h1 className="text-2xl font-bold tracking-tight">Cuenta de WhatsApp</h1>
-        <p className="text-sm text-foreground/60">
-          Conexión con Chakra (BSP hacia la WhatsApp Cloud API de Meta) para el inbox de conversaciones.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Cuenta de WhatsApp</h1>
+          <HelpTip>
+            Conexión con Chakra (BSP hacia la WhatsApp Cloud API de Meta) para el inbox de conversaciones.
+          </HelpTip>
+        </div>
       </div>
 
       <SavedBanner show={saved === "1"} label="Cuenta guardada." />

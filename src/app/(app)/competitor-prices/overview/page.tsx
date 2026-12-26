@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
 import { getCompetitorOverview } from "@/lib/competitor-prices/alerts";
@@ -35,10 +36,12 @@ export default async function CompetitorOverviewPage() {
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <FleetTabs active="competitors" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Panorama</h1>
-        <p className="text-sm text-foreground/60">
-          Dónde estamos caros o baratos, cómo viene la competencia y qué fechas son de temporada alta.
-        </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Panorama</h1>
+          <HelpTip>
+            Dónde estamos caros o baratos, cómo viene la competencia y qué fechas son de temporada alta.
+          </HelpTip>
+        </div>
       </div>
 
       <CompetitorPricesNav active="/competitor-prices/overview" />

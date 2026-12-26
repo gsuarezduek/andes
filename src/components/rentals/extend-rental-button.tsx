@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/ui/help-tip";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { TextField, TextareaField } from "@/components/ui/fields";
@@ -159,9 +160,9 @@ export function ExtendRentalButton({
         )}
         {scheduleForm && tab === 0 && !done ? (
           <div className="flex flex-col gap-3">
-            <p className="text-xs text-foreground/60">
-              Corrige el retiro o la devolución sin cobrar nada. Si el cliente se queda más días y hay que cobrarle,
-              usá «Extender».
+            <p className="flex items-center gap-1.5 text-xs text-foreground/60">
+              Corrige las fechas sin cobrar nada.
+              <HelpTip>Si el cliente se queda más días y hay que cobrarle, usá «Extender».</HelpTip>
             </p>
             {scheduleForm}
           </div>

@@ -295,7 +295,6 @@ export default async function CajaPage({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Caja</h1>
-          <p className="text-sm text-foreground/60">Ingresos, egresos, pendientes y saldos de la empresa.</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <UsdRateBadge current={usdRate} canEdit={isAdmin} />

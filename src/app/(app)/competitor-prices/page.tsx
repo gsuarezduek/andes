@@ -45,9 +45,6 @@ export default async function CompetitorPricesPage({
       <FleetTabs active="competitors" />
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Precios de la competencia</h1>
-        <p className="text-sm text-foreground/60">
-          Comparación rápida contra otras rentadoras de Mendoza, por categoría de vehículo.
-        </p>
       </div>
 
       <CompetitorPricesNav active="/competitor-prices" />

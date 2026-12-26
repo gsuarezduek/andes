@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpTip } from "@/components/ui/help-tip";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth-helpers";
@@ -338,9 +339,9 @@ export default async function WhatsAppPage({
           {OWES_REPLY_HELP} Contestá, usá «Marcar como respondido» en el chat si no hace falta responder, o cerrala.
         </p>
       ) : active === "waiting" ? (
-        <p className="text-sm text-foreground/60">
-          El último mensaje es nuestro (del equipo o del bot). No suman en el Inicio: si el cliente contesta, pasan a Por
-          responder.
+        <p className="flex items-center gap-1.5 text-sm text-foreground/60">
+          El último mensaje es nuestro.
+          <HelpTip>Del equipo o del bot. No suman en el Inicio: si el cliente contesta, pasan a Por responder.</HelpTip>
         </p>
       ) : null}
       {conversations.length === 0 ? (
