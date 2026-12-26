@@ -27,7 +27,8 @@ import { cancelRemoteSignature, updateRemoteSignatureProgress } from "@/app/(app
 import { fetchHandoverVehicle } from "@/app/(app)/rentals/[id]/handover/actions";
 import { newId } from "./wizard/new-id";
 import { reconcileSavedVehicle, vehicleBoundReset } from "./wizard/draft-vehicle";
-import { buildSettlement, draftPaidTotal, summaryConditions, stepIssue, validateStep, buildInspectionPayload } from "./wizard/logic";
+import { buildSettlement, draftPaidTotal, evidenceProgress, summaryConditions, stepIssue, validateStep, buildInspectionPayload } from "./wizard/logic";
+import { UploadChip } from "./wizard/upload-chip";
 import { flagAttention, shake, vibrate } from "@/lib/client/attention";
 import type { StepContext } from "./wizard/context";
 import type { Draft, PhotoItem, DocItem, InspectionWizardProps } from "./wizard/types";
@@ -872,9 +873,12 @@ export function InspectionWizard(props: InspectionWizardProps) {
           );
         })}
       </div>
-      <p className="text-sm text-foreground/60">
-        Paso {step + 1} de {STEPS.length} · <span className="font-medium text-foreground">{current}</span>
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-foreground/60">
+          Paso {step + 1} de {STEPS.length} · <span className="font-medium text-foreground">{current}</span>
+        </p>
+        <UploadChip progress={evidenceProgress(draft)} online={online} />
+      </div>
 
       {current === "Datos" && <StepDatos ctx={ctx} />}
       {current === "Condiciones" && <StepCondiciones ctx={ctx} />}

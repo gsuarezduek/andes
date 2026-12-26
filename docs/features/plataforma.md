@@ -234,3 +234,12 @@ Pedido del dueño, a partir de una lista de 25 micro-interacciones: primer paque
 - `TabBar` con pastilla deslizante. Sin `window.confirm`: descartar un movimiento de Caja pide confirmar en una franja dentro del modal y revocar un token, en la misma fila.
 - De paso: el botón OK/Falla del checklist ya no se corta a 375px en ítems largos.
 - Todo se apaga con «reducir movimiento». Verificado: tsc, lint, tests (test nuevo de `stepIssue`), build, Playwright a 375px de la entrega y de Caja contra la base local.
+
+## v289 — Micro-interacciones, segunda tanda: optimista, mantener apretado, filas que se cierran, subida a la vista
+
+Segunda tanda de la lista de 25 (ver v287), elegida por el dueño.
+- **Al instante (`useOptimistic`):** en WhatsApp, leído/no leído (el atajo de cada fila va en su propia transición y ya no traba las demás), fijar, «Bot a cargo» y «Marcar respondido» (pasa a «✓ Respondido»); verificar/quitar la verificación de una reserva. Si el servidor falla, vuelve solo y muestra el error. Nunca en plata ni evidencia. El panel de etiquetas ya lo era.
+- **Mantener apretado para quitar (`HoldToDelete`):** fotos, documentos, foto de licencia, daños, conductores adicionales y las marcas del croquis (antes un toque cerca de una marca la borraba con su descripción). Un toque corto muestra «Mantené apretado»; con teclado borra directo.
+- **Filas que se cierran suave (`RowTransition` + `markRowRemoval`, con `ViewTransition` de React):** la fila borrada se desvanece y las de abajo suben. Lo marca `ConfirmDeleteCard` (Caja, traspasos, fondos, caja fuerte, garantías, permisos, accesos, calendarios de habitaciones, plantillas) y la tarea completada al salir de la lista. Solo anima en transiciones con ese tipo: navegar o refrescar no mueven nada. Sin soporte del navegador, borra igual sin animar.
+- **Chip de subida en el wizard (`UploadChip`, `evidenceProgress`):** al lado de «Paso N de M»: «Subiendo 2 de 5», «3 esperando señal», «1 foto no subió» o «✓ 5 subidas».
+- Verificado: tsc, lint, tests (nuevo: `evidenceProgress`), build, Playwright a 375px contra la base local (mantener apretado en foto y croquis, chip, verificación optimista, borrado en Caja con la transición `row-removal`). WhatsApp sin chats en la base local: verificado por tipos y lectura del código.

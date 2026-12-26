@@ -410,3 +410,24 @@ export function buildInspectionPayload(
     longitude: geo.lng,
   };
 }
+
+/**
+ * Cuánta evidencia del borrador ya subió (v289): fotos del auto, fotos de
+ * daños y documentos/licencias. `pending` = subiendo o en cola esperando
+ * señal; `failed` = agotó los reintentos (hay que volver a sacarla).
+ */
+export type EvidenceProgress = { total: number; done: number; pending: number; failed: number };
+
+export function evidenceProgress(draft: Pick<Draft, "photos" | "damages" | "documents">): EvidenceProgress {
+  const statuses = [
+    ...draft.photos.map((p) => p.status),
+    ...draft.damages.flatMap((d) => (d.photo ? [d.photo.status] : [])),
+    ...draft.documents.map((d) => d.status),
+  ];
+  return {
+    total: statuses.length,
+    done: statuses.filter((s) => s === "done").length,
+    pending: statuses.filter((s) => s === "uploading" || s === "queued").length,
+    failed: statuses.filter((s) => s === "error").length,
+  };
+}
