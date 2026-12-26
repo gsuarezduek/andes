@@ -7,7 +7,7 @@ export function StepFotos({ ctx }: { ctx: StepContext }) {
   const { draft, patch, addPhotos } = ctx;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex gap-2">
+      <div className="flex gap-2" data-wizard-field="photos">
         <label className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-foreground/30 text-sm font-medium" title="Sacar foto">
           <CameraIcon /> Cámara
           <input type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={(e) => addPhotos(e.target.files, "main")} />

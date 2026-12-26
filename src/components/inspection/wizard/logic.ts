@@ -219,55 +219,73 @@ export function kmWarning(
   return returnContext ? checkReturnKm(value, returnContext.handoverKm, returnContext.pricing?.days) : null;
 }
 
-export function validateStep(
+/** Qué falta en un paso y, si se puede señalar, en qué campo (`data-wizard-field`
+ *  o `id` del elemento en pantalla): el wizard lleva la pantalla hasta ahí (v287). */
+export type StepIssue = { message: string; field?: string };
+
+export function stepIssue(
   current: string,
   draft: Draft,
   isHandover: boolean,
   checklistItems: { id: string; label: string }[],
   returnContext?: { handoverKm: number; handoverFuel: number; pricing?: { days?: number } },
   vehicleCurrentKm?: number | null,
-): string | undefined {
+): StepIssue | undefined {
   if (current === "Datos") {
-    if (!draft.vehicleId) return "Asigná un vehículo para continuar.";
-    if (isHandover && !draft.clientName.trim()) return "Ingresá el nombre del cliente.";
+    if (!draft.vehicleId) return { message: "Asigná un vehículo para continuar.", field: "vehicleId" };
+    if (isHandover && !draft.clientName.trim()) return { message: "Ingresá el nombre del cliente." };
   }
   if (current === "Estado") {
-    if (draft.km === "" || Number(draft.km) < 0) return "Ingresá el kilometraje.";
+    if (draft.km === "" || Number(draft.km) < 0) return { message: "Ingresá el kilometraje.", field: "km" };
     if (returnContext && Number(draft.km) < returnContext.handoverKm) {
-      return `El kilometraje no puede ser menor al de entrega (${returnContext.handoverKm.toLocaleString("es-AR")} km).`;
+      return {
+        message: `El kilometraje no puede ser menor al de entrega (${returnContext.handoverKm.toLocaleString("es-AR")} km).`,
+        field: "km",
+      };
     }
     if (kmWarning(draft.km, isHandover, vehicleCurrentKm, returnContext) && !draft.kmConfirmed) {
-      return "El kilometraje parece incorrecto: corregilo o marcá que lo confirmás.";
+      return { message: "El kilometraje parece incorrecto: corregilo o marcá que lo confirmás.", field: "kmConfirmed" };
     }
     const pending = checklistItems.filter((it) => draft.checklist[it.id] == null);
     if (pending.length > 0) {
-      return `Decidí funcional o falla en todos los ítems del checklist (faltan ${pending.length}).`;
+      return {
+        message: `Decidí funcional o falla en todos los ítems del checklist (faltan ${pending.length}).`,
+        field: `checklist:${pending[0].id}`,
+      };
     }
   }
   // La hora en que volvió el auto no puede quedar vacía: sin ella no se calcula
   // el atraso, y una devolución tardía pasaría sin cargo en silencio.
   if (current === "Comparación") {
-    if (!draft.returnedAt.trim()) return "Indicá a qué hora volvió el auto.";
+    if (!draft.returnedAt.trim()) return { message: "Indicá a qué hora volvió el auto.", field: "returnedAt" };
     const returned = draftReturnedAt(draft);
-    if (!returned) return "La hora en que volvió el auto no es válida.";
+    if (!returned) return { message: "La hora en que volvió el auto no es válida.", field: "returnedAt" };
     if (returned.getTime() > Date.now() + 10 * 60_000) {
-      return "La hora en que volvió el auto no puede ser futura.";
+      return { message: "La hora en que volvió el auto no puede ser futura.", field: "returnedAt" };
     }
   }
   // Evidencia mínima: sin esto, un acta puede terminar siendo puramente
   // declarativa justo en el escenario donde más se necesita (una disputa).
   if (current === "Fotos") {
-    if (draft.photos.length === 0) return "Agregá al menos una foto del vehículo para continuar.";
+    if (draft.photos.length === 0) return { message: "Agregá al menos una foto del vehículo para continuar.", field: "photos" };
   }
   if (current === "Daños") {
     const missingDescription = draft.damages.filter((d) => !d.description.trim());
     if (missingDescription.length > 0) {
-      return draft.damages.length === 1
-        ? "Describí el daño marcado en el croquis para continuar."
-        : `Describí cada daño marcado en el croquis para continuar (faltan ${missingDescription.length}).`;
+      return {
+        message:
+          draft.damages.length === 1
+            ? "Describí el daño marcado en el croquis para continuar."
+            : `Describí cada daño marcado en el croquis para continuar (faltan ${missingDescription.length}).`,
+        field: `damage:${missingDescription[0].id}`,
+      };
     }
   }
   return undefined;
+}
+
+export function validateStep(...args: Parameters<typeof stepIssue>): string | undefined {
+  return stepIssue(...args)?.message;
 }
 
 /**

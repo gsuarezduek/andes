@@ -29,7 +29,7 @@ export function StepDanos({ ctx }: { ctx: StepContext }) {
       {draft.damages.map((dm, i) => {
         const missingDescription = !dm.description.trim();
         return (
-        <div key={dm.id} className={`flex flex-col gap-2 rounded-lg border p-3 ${missingDescription ? "border-amber-500/40 bg-amber-500/5" : "border-foreground/10"}`}>
+        <div key={dm.id} data-wizard-field={`damage:${dm.id}`} className={`flex flex-col gap-2 rounded-lg border p-3 ${missingDescription ? "border-amber-500/40 bg-amber-500/5" : "border-foreground/10"}`}>
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Daño nuevo #{i + 1}</span>
             <button type="button" className="text-xs text-red-600" onClick={() => setDraft((d) => ({ ...d, damages: d.damages.filter((x) => x.id !== dm.id) }))}>Quitar</button>

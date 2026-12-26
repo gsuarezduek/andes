@@ -27,7 +27,8 @@ import { cancelRemoteSignature, updateRemoteSignatureProgress } from "@/app/(app
 import { fetchHandoverVehicle } from "@/app/(app)/rentals/[id]/handover/actions";
 import { newId } from "./wizard/new-id";
 import { reconcileSavedVehicle, vehicleBoundReset } from "./wizard/draft-vehicle";
-import { buildSettlement, draftPaidTotal, summaryConditions, validateStep, buildInspectionPayload } from "./wizard/logic";
+import { buildSettlement, draftPaidTotal, summaryConditions, stepIssue, validateStep, buildInspectionPayload } from "./wizard/logic";
+import { flagAttention, shake, vibrate } from "@/lib/client/attention";
 import type { StepContext } from "./wizard/context";
 import type { Draft, PhotoItem, DocItem, InspectionWizardProps } from "./wizard/types";
 import { StepDatos } from "./wizard/steps/step-datos";
@@ -56,6 +57,8 @@ export function InspectionWizard(props: InspectionWizardProps) {
   // (común en conexión inestable) podía disparar submit() dos veces antes de
   // que el botón se deshabilitara.
   const submittingRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const [step, setStep] = useState(0);
   // Paso más lejano ya visitado: habilita saltar a un paso anterior ya
@@ -409,8 +412,30 @@ export function InspectionWizard(props: InspectionWizardProps) {
   // en wizard/logic.ts sobre por qué `submit` la recalcula en vez de reusar esto.
   const settlement = buildSettlement(draft, props.returnContext);
 
+  /**
+   * Muestra un error de «Siguiente» y lleva la pantalla al campo que falta
+   * (v287): lo sacude, lo marca y vibra. Sin campo señalable (o si quedó en
+   * otra sección del paso), sacude el aviso de error. Después del render, para
+   * que el aviso ya esté en pantalla.
+   */
+  function blockNext(message: string, field?: string) {
+    setError(message);
+    requestAnimationFrame(() => {
+      const root = rootRef.current;
+      const target = field
+        ? (root?.querySelector(`[data-wizard-field="${CSS.escape(field)}"]`) ?? document.getElementById(field))
+        : null;
+      if (target) return flagAttention(target);
+      const box = errorRef.current?.firstElementChild;
+      if (!box) return;
+      box.scrollIntoView({ block: "nearest" });
+      shake(box);
+      vibrate();
+    });
+  }
+
   async function next() {
-    const v = validateStep(
+    const issue = stepIssue(
       current,
       draft,
       isHandover,
@@ -418,14 +443,14 @@ export function InspectionWizard(props: InspectionWizardProps) {
       props.returnContext,
       effectiveVehicle?.currentKm,
     );
-    if (v) return setError(v);
+    if (issue) return blockNext(issue.message, issue.field);
     if (current === "Firma") {
       const localDrawn = Boolean(sigRef.current && !sigRef.current.isEmpty());
       if (localDrawn && !clientAccepted) {
-        return setError("El cliente debe aceptar las condiciones antes de firmar.");
+        return blockNext("El cliente debe aceptar las condiciones antes de firmar.");
       }
-      if (!draft.signerName.trim()) return setError("Ingresá la aclaración de la firma.");
-      if (!(await captureSignature())) return setError("Falta la firma del cliente.");
+      if (!draft.signerName.trim()) return blockNext("Ingresá la aclaración de la firma.", "signerName");
+      if (!(await captureSignature())) return blockNext("Falta la firma del cliente.");
     }
     setError(undefined);
     const newStep = Math.min(STEPS.length - 1, step + 1);
@@ -823,7 +848,7 @@ export function InspectionWizard(props: InspectionWizardProps) {
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div ref={rootRef} className="flex flex-col gap-5">
       {!online && (
         <p className="rounded-lg bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-700 dark:text-amber-400">
           Sin conexión. El borrador y las fotos se guardan en el teléfono y se suben solos al volver la señal.
@@ -860,7 +885,9 @@ export function InspectionWizard(props: InspectionWizardProps) {
       {current === "Firma" && <StepFirma ctx={ctx} />}
       {current === "Resumen" && <StepResumen ctx={ctx} />}
 
-      <FormError>{error}</FormError>
+      <div ref={errorRef} className="empty:hidden">
+        <FormError>{error}</FormError>
+      </div>
 
       <div className="flex gap-3 pt-2">
         {step > 0 && (
