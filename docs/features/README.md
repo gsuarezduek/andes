@@ -321,3 +321,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v283 — Reportes: detalle de las pérdidas y sobrantes por arqueo, por cuenta y uno por uno | [caja-cuentas](caja-cuentas.md) |
 | v284 — Ayuda con `?` (`HelpTip`) en vez de párrafos fijos: Reportes, Tarifas, Calendario (Leyenda), Pagos y precio, cuentas corrientes y otras intros | [plataforma](plataforma.md) |
 | v285 — Menos texto en la entrega/devolución (documentos, conductores, liquidación) y en Configuración, Caja, Bot y otras pantallas | [plataforma](plataforma.md) |
+| v286 — Reportes: una sola tarjeta para lo cobrado por cuentas ajenas (sacada «Egresos vía cuentas corrientes», que repetía el número) | [reportes](reportes.md) |

@@ -57,3 +57,11 @@ Pedido del dueño: los autos de terceros (v77) no entran en la ocupación de la 
 ## v153 — La sección WhatsApp sale del servicio de Métricas
 
 La sección WhatsApp de `/reports` (v21, v50, v51) ya no tiene un cálculo propio: muestra el resumen de `getWhatsAppMetrics`, el mismo de `/whatsapp/metricas`, para el período elegido, con un link «Ver detalle». Cambia la conversión: antes era alquileres finalizados ÷ conversaciones, ahora consultas que terminan en reserva ÷ consultas. Cambia la respuesta: antes era cada espera, corrida las 24 h; ahora es la primera respuesta de cada contacto en horario de atención. El informe mensual usa los mismos números. Detalle en [whatsapp.md](whatsapp.md#v153--métricas-de-whatsapp-unificadas-métricas-y-reportes).
+
+## v286 — Reportes: una sola tarjeta para lo cobrado por cuentas ajenas
+
+Pedido del dueño: «Ingresos — cuenta ajena» y «Egresos vía cuentas corrientes» siempre daban lo mismo ($ 2.316.150 en diciembre): por construcción (`aggregateCashByOwnership`), el egreso vía cuentas corrientes es exactamente lo que un cliente le pagó directo a un proveedor o asociado.
+
+- Queda solo «Ingresos — cuenta ajena», con la aclaración «también en Egresos: salda lo que les debemos». El cálculo no cambia: sigue sumando a Ingresos y a Egresos, y la porción «Egresos vía cuentas corrientes» de la torta por categoría sigue igual.
+- Texto de la ayuda de «Caja del período» ajustado. `expenseViaCurrentAccounts` sigue en el tipo (lo usan los tests y la herramienta de Reportes de la API).
+- tsc y lint en verde; verificado con Playwright a 375px contra la base local. Sin migración.

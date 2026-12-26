@@ -129,7 +129,7 @@ export default async function ReportsPage({
               </span>
               <span>
                 Lo que un cliente le paga directo a un proveedor o asociado («cuenta ajena») cuenta como ingreso y
-                también como egreso («Egresos vía cuentas corrientes», ya incluido en Egresos): salda lo que le debemos.
+                también como egreso por el mismo monto (ya incluido en Egresos): salda lo que le debemos.
                 {cashByOwnership.incomeUnclassified > 0 && " «Sin clasificar» son ingresos cuyo medio de pago ya se borró."}
               </span>
               <span>
@@ -149,13 +149,17 @@ export default async function ReportsPage({
           <Kpi label="Egresos" value={formatArs(kpis.expenseTotal)} />
           <Kpi label="Neto" value={formatArs(kpis.netTotal)} tone={kpis.netTotal < 0 ? "bad" : "good"} />
         </div>
-        <div className={`grid grid-cols-2 gap-3 ${cashByOwnership.incomeUnclassified > 0 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+        {/* Sin tarjeta de «Egresos vía cuentas corrientes»: siempre era igual a la de cuenta ajena (v286). */}
+        <div className={`grid grid-cols-2 gap-3 ${cashByOwnership.incomeUnclassified > 0 ? "sm:grid-cols-3" : ""}`}>
           <Kpi label="Ingresos — cuenta propia" value={formatArs(cashByOwnership.incomeOwn)} />
-          <Kpi label="Ingresos — cuenta ajena" value={formatArs(cashByOwnership.incomeThirdParty)} />
+          <Kpi
+            label="Ingresos — cuenta ajena"
+            value={formatArs(cashByOwnership.incomeThirdParty)}
+            hint="también en Egresos: salda lo que les debemos"
+          />
           {cashByOwnership.incomeUnclassified > 0 && (
             <Kpi label="Ingresos — sin clasificar" value={formatArs(cashByOwnership.incomeUnclassified)} />
           )}
-          <Kpi label="Egresos vía cuentas corrientes" value={formatArs(cashByOwnership.expenseViaCurrentAccounts)} />
         </div>
         {(reconciliation.losses > 0 || reconciliation.gains > 0 || fundYields.gains > 0 || fundYields.losses > 0) && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
