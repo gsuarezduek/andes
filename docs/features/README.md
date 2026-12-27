@@ -326,3 +326,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v288 — Sync: un auto con la devolución vencida ya no deja sin auto a la reserva siguiente (si no hay otra unidad libre) + aviso «El auto todavía no volvió» en el Home y la reserva | [sync-vikrentcar](sync-vikrentcar.md) |
 | v289 — Micro-interacciones (2): WhatsApp y verificación al instante, mantener apretado para quitar evidencia, filas borradas que se cierran suave, chip de subida en la entrega | [plataforma](plataforma.md) |
 | v290 — Caja (totales y pestañas), nafta de la entrega y Reportes «Por vehículo» bien a 375 px | [plataforma](plataforma.md) |
+| v291 — Filas resaltadas al pasar el mouse: todas las tablas (con su columna fija), Caja y Tareas | [plataforma](plataforma.md) |

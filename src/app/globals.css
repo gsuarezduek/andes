@@ -80,6 +80,32 @@ body {
   }
 }
 
+/* Fila de tabla resaltada al pasar el mouse (v291): en tablas anchas (Reportes,
+   Tarifas, Competencia, Métricas) ayuda a no perder la fila al leer los
+   números de la derecha. Solo con mouse (`hover: hover`), nunca en el celular.
+   En `@layer base` para que una celda con color propio (grillas de Tarifas,
+   horarios) lo conserve. Color sólido (`--row-hover`): una columna fija con
+   fondo propio puede usarlo igual sin volverse transparente. Para excluir una
+   tabla: `data-no-row-hover`. */
+:root {
+  --row-hover: color-mix(in srgb, var(--foreground) 4%, var(--background));
+}
+@layer base {
+  @media (hover: hover) {
+    table:not([data-no-row-hover]) > tbody > tr:hover {
+      background-color: var(--row-hover);
+    }
+  }
+}
+/* La columna fija (nombre de la fila) tiene fondo propio para tapar lo que
+   scrollea debajo: toma el mismo color, que es sólido. Fuera de la capa base
+   para ganarle a su `bg-background`. */
+@media (hover: hover) {
+  table:not([data-no-row-hover]) > tbody > tr:hover > .sticky {
+    background-color: var(--row-hover);
+  }
+}
+
 /* Foco visible para navegación por teclado (WCAG 2.4.7) — un solo anillo para toda la app. */
 :root {
   --color-focus-ring: #2563eb;

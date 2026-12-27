@@ -64,7 +64,7 @@ export function MovementRow({
   return (
     <RowTransition>
       <li className="rounded-lg border border-foreground/10 text-sm">
-        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 px-3 py-2 text-left">
+        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-foreground/[0.03]">
           <div className="min-w-0 flex-1">
             <p className="truncate">{movement.description}</p>
             {movement.changeRequest?.status === "pending" && (

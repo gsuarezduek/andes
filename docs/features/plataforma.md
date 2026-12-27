@@ -252,3 +252,10 @@ Un agente probó la v287 en producción a 375 px. Varias fallas de la entrega (s
 - Entrega, nivel de nafta: 9 botones de 44 px fijos daban 428 px y siempre scrolleaba; ahora se reparten el ancho (mínimo 32 px, 44 px de alto).
 - Reportes «Por vehículo»: la columna Vehículo queda fija al scrollear de costado.
 - Verificado: tsc, lint, tests y Playwright a 375 px contra la base local (pestañas con «99+» inyectado, totales de $ 2.227.280,50, nafta sin scroll, columna fija).
+
+## v291 — Filas resaltadas al pasar el mouse
+
+Pedido del dueño. Solo con mouse (`@media (hover: hover)`), nunca en el celular.
+- Toda tabla de la app: regla global en `globals.css` (`--row-hover`, gris sólido, claro y oscuro), en `@layer base` para que las celdas con color propio (grillas de Tarifas, horarios) lo conserven; la columna fija de cada fila toma el mismo color. Excluir una tabla: `data-no-row-hover`.
+- Caja → lista de movimientos y Tareas: la fila entera resalta (antes solo el círculo de completar), mismo gris que la bandeja de WhatsApp.
+- Verificado: tsc, lint, Playwright en escritorio contra la base local (Reportes y Tarifas, con su columna fija, en claro y oscuro). Caja y Tareas sin filas en la base local: misma clase que la bandeja de WhatsApp.

@@ -74,7 +74,7 @@ export function TaskRow({
     <RowTransition>
       <li
         id={anchor ? `task-${task.id}` : undefined}
-        className="flex scroll-mt-4 items-start gap-1 pr-3 [&:target]:bg-blue-500/5 [&:target]:ring-2 [&:target]:ring-inset [&:target]:ring-blue-500/50"
+        className="flex scroll-mt-4 items-start gap-1 pr-3 transition-colors hover:bg-foreground/[0.03] [&:target]:bg-blue-500/5 [&:target]:ring-2 [&:target]:ring-inset [&:target]:ring-blue-500/50"
       >
         <button
           type="button"
