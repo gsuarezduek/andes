@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
 import { getLongRentalTiers } from "@/lib/long-rental-settings";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
+import { currentDayRate } from "@/lib/day-rate";
 import type { RateModel } from "@/lib/web-rates";
 import type { SeasonRateRow } from "@/lib/season-days";
 import type { LongRentalTier } from "@/lib/long-rental-discount";
@@ -40,6 +41,10 @@ export async function getWebRatesData(): Promise<WebRatesData> {
     table.set(r.wpCarId, list);
   }
 
+  const seasonRows = seasons.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) }));
+  const dayRates = { seasonRows, baseByCar: new Map(rates.filter((r) => r.days === 1).map((r) => [r.wpCarId, Number(r.cost)])) };
+  const now = new Date();
+
   const byCar = new Map<number, RateModel>();
   let syncedAt: Date | null = null;
   for (const v of vehicles) {
@@ -48,7 +53,7 @@ export async function getWebRatesData(): Promise<WebRatesData> {
     const existing = byCar.get(wpCarId);
     if (existing) {
       existing.units += 1;
-      if (existing.dailyRate == null && v.dailyRate != null) existing.dailyRate = Number(v.dailyRate);
+      if (existing.dailyRate == null) existing.dailyRate = currentDayRate(v, dayRates, now);
       continue;
     }
     byCar.set(wpCarId, {
@@ -56,7 +61,7 @@ export async function getWebRatesData(): Promise<WebRatesData> {
       name: vehicleBrandModel(v),
       units: 1,
       isTruck: v.isTruck,
-      dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null,
+      dailyRate: currentDayRate(v, dayRates, now),
       webRates: table.get(wpCarId) ?? [],
     });
   }
@@ -69,7 +74,7 @@ export async function getWebRatesData(): Promise<WebRatesData> {
 
   return {
     models,
-    seasonRows: seasons.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) })),
+    seasonRows,
     longRentalTiers,
     paymentDiscounts: adjustments
       .filter((a) => a.unit === "percent" && Number.isFinite(a.value) && a.value < 0)

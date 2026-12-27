@@ -2,6 +2,8 @@ import "server-only";
 
 import type { Prisma, Rental, RentalStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { isRentalVerified } from "@/lib/rental-verification";
 import { computeRentalPayments, paymentAccent, type PaymentAccent } from "@/lib/rental-payments";
@@ -180,7 +182,7 @@ export type CalendarRow = {
   /** Solo el modelo (sin marca) — línea secundaria compacta en mobile. */
   model: string | null;
   label: string;
-  /** Tarifa de referencia (1 día), `Vehicle.dailyRate`: traída de VikRentCar
+  /** Tarifa de referencia (1 día), `currentDayRate` (v292): precio de la web
    *  en un auto propio, cargada a mano en uno de tercero (v272).
    *  `null` si el modelo no tiene tarifa cargada, o la fila es una reserva sin
    *  unidad asignada. */
@@ -212,7 +214,7 @@ export type CalendarRow = {
   /** Temporadas de ESTE auto (filtradas por `Vehicle.wpCarId`, a diferencia
    *  de `CalendarColumn.seasons` que es fleet-wide y solo alimenta el
    *  marcador visual del encabezado) vigentes HOY — permite reconstruir la
-   *  tarifa base a partir de `Vehicle.dailyRate` (que el sync ya trae con la
+   *  tarifa base a partir de `dailyRate` (`currentDayRate`, que ya trae la
    *  temporada de hoy aplicada). `[]` si el auto no tiene `wpCarId` mapeado.
    *  Ver `estimateQuoteTotal`. */
   todaySeasons: CalendarColumnSeason[];
@@ -626,7 +628,7 @@ export async function getCalendarData(opts?: {
   const windowStartKey = formatDateInput(windowStart);
   const windowEndKey = addDaysToKey(windowStartKey, days);
 
-  const [vehicles, notes, rentals, seasonRates, quotes, rooms, specialDates, blocks] = await Promise.all([
+  const [vehicles, notes, rentals, dayRates, quotes, rooms, specialDates, blocks] = await Promise.all([
     prisma.vehicle.findMany({
       where: { archivedAt: null },
       // asc pone NULLS LAST en Postgres → los sin orden quedan al final.
@@ -692,9 +694,7 @@ export async function getCalendarData(opts?: {
       },
       orderBy: { startAt: "asc" },
     }),
-    prisma.seasonRate.findMany({
-      select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true },
-    }),
+    getDayRates(),
     prisma.rentalQuote.findMany({
       where: {
         startAt: { lt: windowEnd },
@@ -770,13 +770,9 @@ export async function getCalendarData(opts?: {
       orderBy: { startAt: "asc" },
     }),
   ]);
-  const seasonRows: SeasonRateRow[] = seasonRates.map((s) => ({
-    fromSeconds: s.fromSeconds,
-    toSeconds: s.toSeconds,
-    year: s.year,
-    diffPercent: Number(s.diffPercent),
-    carIds: s.carIds,
-  }));
+  const { seasonRows } = dayRates;
+  // Un solo "hoy" para la tarifa y la temporada que se le des-aplica al cotizar.
+  const rateNow = new Date();
 
   // Columnas de día.
   const columns: CalendarColumn[] = [];
@@ -883,7 +879,7 @@ export async function getCalendarData(opts?: {
       plate: v.plate,
       name: v.name,
       model: v.model,
-      dailyRate: v.dailyRate == null ? null : Number(v.dailyRate),
+      dailyRate: currentDayRate(v, dayRates, rateNow),
       wpCarId: v.wpCarId,
       ownerName: v.ownership === "third_party" ? v.ownerName : null,
       isTruck: v.isTruck,
@@ -895,7 +891,7 @@ export async function getCalendarData(opts?: {
       activeNotes: notesByVehicle.get(v.id) ?? [],
       quotes: quoteBars,
       quoteLaneCount,
-      todaySeasons: seasonsForDayAndCar(seasonRows, new Date(), v.wpCarId),
+      todaySeasons: seasonsForDayAndCar(seasonRows, rateNow, v.wpCarId),
       seasonsByDay,
     };
     (v.ownership === "third_party" ? thirdPartyRows : rows).push(row);

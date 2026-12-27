@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { getDayRates } from "@/lib/day-rate-server";
 import { getLocationCatalog } from "@/lib/location-catalog";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
 import { getLongRentalTiers } from "@/lib/long-rental-settings";
@@ -19,8 +20,8 @@ export async function getWebExtras(): Promise<WebExtra[]> {
 
 /** Todo lo que necesita el alta de una reserva para precargar el precio (v206). */
 export async function getRentalPriceCatalog(): Promise<RentalPriceCatalog> {
-  const [seasonRates, conditions, longRentalTiers, adjustments, location, extras, cashMethods] = await Promise.all([
-    prisma.seasonRate.findMany({ select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true } }),
+  const [dayRates, conditions, longRentalTiers, adjustments, location, extras, cashMethods] = await Promise.all([
+    getDayRates(),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true } }),
     getLongRentalTiers(),
     getPaymentPriceAdjustments(),
@@ -34,7 +35,7 @@ export async function getRentalPriceCatalog(): Promise<RentalPriceCatalog> {
     }),
   ]);
   return {
-    seasonRows: seasonRates.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) })),
+    seasonRows: dayRates.seasonRows,
     extraHourPercent: conditions?.extraHourPercent ?? null,
     longRentalTiers,
     adjustments,

@@ -22,7 +22,7 @@ export type RateModel = {
   name: string;
   units: number;
   isTruck: boolean;
-  /** `Vehicle.dailyRate`: tarifa de 1 día de hoy (con la temporada de hoy). */
+  /** `currentDayRate`: tarifa de 1 día de hoy (con la temporada de hoy). */
   dailyRate: number | null;
   /** Precio total por cantidad de días, de la web: `[días, total]`, ordenado. */
   webRates: [number, number][];

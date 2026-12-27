@@ -1,6 +1,8 @@
 import "server-only";
 import type { Currency, CompetitorPriceStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { overlappingBlockWhere } from "@/lib/vehicle-blocks/core";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { BLOCKING_RENTAL_STATUSES } from "@/lib/sync/unit-assignment-plan";
@@ -141,7 +143,7 @@ export async function loadComparisonSource(range: {
   /** Hasta dónde se necesitan reservas (último retiro de una vista + duración). */
   rentalsToKey: string;
 }): Promise<ComparisonSource> {
-  const [competitors, categories, fleet, manualCars, stockouts, seasonRates] = await Promise.all([
+  const [competitors, categories, fleet, manualCars, stockouts, dayRates] = await Promise.all([
     prisma.competitor.findMany({
       where: { active: true },
       orderBy: [{ ordering: "asc" }, { name: "asc" }],
@@ -171,8 +173,9 @@ export async function loadComparisonSource(range: {
       },
       orderBy: { quotedAt: "desc" },
     }),
-    prisma.seasonRate.findMany(),
+    getDayRates(),
   ]);
+  const now = new Date();
   const rentals = await prisma.rental.findMany({
     where: {
       vehicleId: { in: fleet.map((v) => v.id) },
@@ -196,17 +199,11 @@ export async function loadComparisonSource(range: {
   return {
     competitors,
     categories,
-    fleet,
+    fleet: fleet.map((v) => ({ ...v, dailyRate: currentDayRate(v, dayRates, now) })),
     rentals: [...rentals, ...blocks],
     manualCars,
     stockouts,
-    seasonRates: seasonRates.map((r) => ({
-      fromSeconds: r.fromSeconds,
-      toSeconds: r.toSeconds,
-      year: r.year,
-      diffPercent: Number(r.diffPercent),
-      carIds: r.carIds,
-    })),
+    seasonRates: dayRates.seasonRows,
   };
 }
 

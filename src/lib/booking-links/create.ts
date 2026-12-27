@@ -11,11 +11,12 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { env } from "@/lib/env";
 import { formatDateInput, formatTime } from "@/lib/datetime";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
 import { buildQuoteRange, quoteDaysBreakdown } from "@/lib/quote-estimate";
-import type { SeasonRateRow } from "@/lib/calendar";
 import { getLocationCatalog } from "@/lib/location-catalog";
 import { defaultPlaceId, placesForCar, quoteDeliveryFee, type LocationPlace } from "@/lib/location-fees";
 import { placeCode } from "@/lib/place-code";
@@ -145,7 +146,7 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
   const query = normalize(req.vehicle);
   if (query.length < 2) return { ok: false, error: "Decime qué auto quiere el cliente." };
 
-  const [available, catalog, config, seasonRates, priceAdjustments, longRentalTiers, conditions, pickupSlot] = await Promise.all([
+  const [available, catalog, config, dayRates, priceAdjustments, longRentalTiers, conditions, pickupSlot] = await Promise.all([
     findAvailableVehicles({
       startDate: req.pickupDate,
       endDate: req.returnDate,
@@ -156,7 +157,7 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
     }),
     getLocationCatalog(),
     prisma.whatsAppBotConfig.findUnique({ where: { id: 1 }, select: { bookingLinkMinutes: true } }),
-    prisma.seasonRate.findMany({ select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true } }),
+    getDayRates(),
     getPaymentPriceAdjustments(),
     getLongRentalTiers(),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true } }),
@@ -200,12 +201,11 @@ export async function createBookingLink(req: BookingLinkRequest, ctx: BookingLin
       ? `La web no cobra horas extra: por las ${andes.extraHours} h de más cobra ${days} días completos. Este precio (el del link) es el que va a pagar; si prefiere, devolviendo a las ${formatTime(startAt)} no paga ese día.`
       : null;
   const deliveryFee = quoteDeliveryFee(catalog, pickup.place.id, ret.place.id, days);
-  const seasonRows: SeasonRateRow[] = seasonRates.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) }));
   const quote = isPriceConfirmedForDate(startAt, now)
     ? estimateBotQuote({
-        dailyRate: vehicle.dailyRate,
+        dailyRate: currentDayRate(vehicle, dayRates, now),
         wpCarId,
-        seasonRows,
+        seasonRows: dayRates.seasonRows,
         startDate: req.pickupDate,
         endDate: req.returnDate,
         now,

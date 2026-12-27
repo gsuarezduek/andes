@@ -2,6 +2,8 @@ import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { getDashboardData } from "@/lib/dashboard";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
 import { transmissionLabel, vehicleTransmission, vehicleTypeLabel } from "@/lib/vehicle-specs";
@@ -42,6 +44,7 @@ const VEHICLE_SELECT = {
   nextServiceKm: true,
   fuelLevels: true,
   dailyRate: true,
+  wpCarId: true,
   transmission: true,
   isSuv: true,
   isTruck: true,
@@ -69,6 +72,7 @@ const listVehicles = defineTool({
       select: VEHICLE_SELECT,
     });
     const now = new Date();
+    const dayRates = await getDayRates();
     const rentals = vehicles.length
       ? await prisma.rental.findMany({
           where: {
@@ -106,7 +110,7 @@ const listVehicles = defineTool({
           km: v.currentKm,
           next_service_km: v.nextServiceKm,
           km_to_service: v.nextServiceKm != null ? v.nextServiceKm - v.currentKm : null,
-          daily_rate: v.dailyRate != null ? Number(v.dailyRate) : null,
+          daily_rate: currentDayRate(v, dayRates, now),
           archived: v.archivedAt != null,
           current_rental: current ? rentalView(current) : null,
           next_booking: next ? rentalView(next) : null,

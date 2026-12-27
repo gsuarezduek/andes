@@ -7,7 +7,7 @@ import { addDaysToKey } from "./manual";
  * alertas). Pura, testeada en `__tests__/fleet.test.ts`.
  *
  * - "Nosotros" de una vista = tarifa de VikRentCar para los días de esa vista,
- *   con temporadas: `Vehicle.dailyRate` es la de HOY (ya trae el % de la
+ *   con temporadas: `dailyRate` (`currentDayRate`) es la de HOY (ya trae el % de la
  *   temporada vigente hoy), así que se "des-aplica" el multiplicador de hoy y
  *   se aplica el de cada día — mismo criterio que el presupuestador del
  *   Calendario y el bot (`estimateQuoteTotal`).

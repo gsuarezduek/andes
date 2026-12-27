@@ -7,6 +7,8 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { vehicleBrandModel } from "@/lib/vehicle-ui";
 import { transmissionLabel, vehicleTransmission, vehicleTypeLabel } from "@/lib/vehicle-specs";
@@ -409,7 +411,7 @@ export async function findAvailableVehicles(
   if (vehicles.length === 0) return [];
 
   const vehicleIds = vehicles.map((v) => v.id);
-  const [rentals, holds, blocks, seasonRates, priceAdjustments, longRentalTiers, conditions] = await Promise.all([
+  const [rentals, holds, blocks, dayRates, priceAdjustments, longRentalTiers, conditions] = await Promise.all([
     prisma.rental.findMany({
       where: { vehicleId: { in: vehicleIds }, status: { in: [...BLOCKING_STATUSES] } },
       select: { vehicleId: true, startAt: true, endAt: true },
@@ -430,17 +432,15 @@ export async function findAvailableVehicles(
       where: { vehicleId: { in: vehicleIds }, ...activeBlockWhere() },
       select: { vehicleId: true, startAt: true, endAt: true },
     }),
-    prisma.seasonRate.findMany({
-      select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true },
-    }),
+    getDayRates(),
     getPaymentPriceAdjustments(),
     getLongRentalTiers(),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true, kmPerDay: true } }),
   ]);
-  const seasonRows: SeasonRateRow[] = seasonRates.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) }));
+  const { seasonRows } = dayRates;
 
   return filterAvailableVehicles(
-    vehicles.map((v) => ({ ...v, dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null })),
+    vehicles.map((v) => ({ ...v, dailyRate: currentDayRate(v, dayRates, input.now) })),
     [...rentals, ...holds, ...blocks],
     input.range,
   )

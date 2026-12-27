@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { formatArs } from "@/lib/contract";
@@ -14,17 +16,24 @@ export default async function CalendarSettingsPage() {
 
   // Solo la flota propia: los de tercero ordenan su sección del Calendario
   // por marca/modelo (sin editor dedicado todavía — fuera de alcance).
-  const vehicles = await prisma.vehicle.findMany({
-    where: { ownership: "own", archivedAt: null },
-    orderBy: [{ sortOrder: "asc" }, { brand: "asc" }, { model: "asc" }, { plate: "asc" }],
-    select: { id: true, plate: true, name: true, brand: true, model: true, dailyRate: true },
-  });
+  const [vehicles, dayRates] = await Promise.all([
+    prisma.vehicle.findMany({
+      where: { ownership: "own", archivedAt: null },
+      orderBy: [{ sortOrder: "asc" }, { brand: "asc" }, { model: "asc" }, { plate: "asc" }],
+      select: { id: true, plate: true, name: true, brand: true, model: true, dailyRate: true, wpCarId: true },
+    }),
+    getDayRates(),
+  ]);
+  const now = new Date();
 
-  const rows: OrderRow[] = vehicles.map((v) => ({
-    id: v.id,
-    label: vehicleLabelWithPlate(v),
-    rateLabel: v.dailyRate != null ? `${formatArs(Number(v.dailyRate))} / día` : "Sin tarifa",
-  }));
+  const rows: OrderRow[] = vehicles.map((v) => {
+    const rate = currentDayRate(v, dayRates, now);
+    return {
+      id: v.id,
+      label: vehicleLabelWithPlate(v),
+      rateLabel: rate != null ? `${formatArs(rate)} / día` : "Sin tarifa",
+    };
+  });
 
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-8">

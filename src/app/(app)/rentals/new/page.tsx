@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { quoteDiscountInput } from "@/lib/agreed-discount";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { requireUser } from "@/lib/auth-helpers";
 import { vehicleLabelWithPlate } from "@/lib/vehicle-ui";
 import { getChatPrefill } from "@/lib/whatsapp/chat-prefill";
@@ -42,7 +44,7 @@ export default async function NewRentalPage({
     : null;
   const chat = quote ? (quote.conversationId ?? undefined) : params.chat;
 
-  const [vehicles, placeOptions, prefill, priceCatalog] = await Promise.all([
+  const [vehicles, placeOptions, prefill, priceCatalog, dayRates] = await Promise.all([
     prisma.vehicle.findMany({
       where: { archivedAt: null },
       orderBy: [{ brand: "asc" }, { model: "asc" }],
@@ -61,6 +63,7 @@ export default async function NewRentalPage({
     getBookingPlaceOptions(),
     getChatPrefill(chat),
     getRentalPriceCatalog(),
+    getDayRates(),
   ]);
   const knownVehicle = (id: string | null | undefined) => (id && vehicles.some((v) => v.id === id) ? id : "");
   const asked = prefill?.inquiry;
@@ -173,7 +176,7 @@ export default async function NewRentalPage({
     label: vehicleLabelWithPlate(v) + (v.ownership === "third_party" ? " (Tercero)" : ""),
     thirdParty: v.ownership === "third_party",
     wpCarId: v.wpCarId,
-    dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null,
+    dailyRate: currentDayRate(v, dayRates, new Date(priceCatalog.now)),
     isTruck: v.isTruck,
   }));
 

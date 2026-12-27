@@ -1,5 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { formatArs, deductibleConditions, deductiblesFor } from "@/lib/contract";
 import { formatDateInput, mendozaWallTimeToUtc } from "@/lib/datetime";
 import { dateToKey } from "@/lib/rooms/dates";
@@ -18,7 +20,7 @@ import { formatLongRentalTiers, parseLongRentalTiers, DEFAULT_LONG_RENTAL_TIERS,
 
 /**
  * Valores de las variables de las plantillas rápidas. Fuente única:
- * - `precio:<modelo>`: tarifa de lista de 1 día (`Vehicle.dailyRate` con las
+ * - `precio:<modelo>`: tarifa de lista de 1 día (`currentDayRate`, v292, con las
  *   temporadas de VikRentCar), el mismo cálculo que el bot (`estimateBotQuote`).
  *   Del día de la consulta del chat si tiene fecha; si no, de hoy. Más allá de
  *   `MAX_PRICE_HORIZON_DAYS` no hay precio confirmado: queda sin valor
@@ -251,14 +253,14 @@ export function buildTemplateVariables(input: TemplateValueInputs): TemplateVari
 }
 
 /** Datos crudos que comparten las plantillas y el bot. */
-export async function loadTemplateInputs() {
-  const [settings, vehicles, seasons, catalog, wpMethods, cashDiscount] = await Promise.all([
+export async function loadTemplateInputs(now = new Date()) {
+  const [settings, vehicles, dayRates, catalog, wpMethods, cashDiscount] = await Promise.all([
     prisma.conditionSettings.findUnique({ where: { id: 1 } }),
     prisma.vehicle.findMany({
       where: { archivedAt: null },
       select: { brand: true, model: true, dailyRate: true, wpCarId: true },
     }),
-    prisma.seasonRate.findMany({ select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true } }),
+    getDayRates(),
     getLocationCatalog(),
     prisma.wpPaymentMethod.findMany({
       select: { name: true, active: true, priceAdjustmentValue: true, priceAdjustmentUnit: true },
@@ -278,8 +280,8 @@ export async function loadTemplateInputs() {
           deductibles: deductibleConditions(settings),
         }
       : null,
-    vehicles: vehicles.map((v) => ({ ...v, dailyRate: n(v.dailyRate) })),
-    seasonRows: seasons.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) })),
+    vehicles: vehicles.map((v) => ({ ...v, dailyRate: currentDayRate(v, dayRates, now) })),
+    seasonRows: dayRates.seasonRows,
     catalog,
     wpMethods: wpMethods.map((m) => ({ ...m, priceAdjustmentValue: n(m.priceAdjustmentValue) })),
     cashDiscount,
@@ -294,7 +296,7 @@ export async function loadTemplateInputs() {
 export async function getTemplateContext(conversationId?: string, now = new Date()): Promise<TemplateContext> {
   const today = formatDateInput(now);
   const [inputs, inquiry] = await Promise.all([
-    loadTemplateInputs(),
+    loadTemplateInputs(now),
     conversationId
       ? prisma.whatsAppInquiry.findFirst({
           where: { conversationId, ...OPEN_INQUIRY, startDate: { not: null } },

@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess, hasFinanceAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { OPERATOR_FILTER } from "@/lib/users";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
@@ -159,7 +161,7 @@ export default async function RentalDetailPage({
         const web =
           v
             ? estimateRent({
-                dailyRate: v.dailyRate != null ? Number(v.dailyRate) : null,
+                dailyRate: currentDayRate(v, await getDayRates(), new Date(catalog.now)),
                 wpCarId: v.wpCarId,
                 seasonRows: catalog.seasonRows,
                 startAt: rental.startAt,

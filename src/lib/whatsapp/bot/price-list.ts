@@ -1,5 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { formatArs } from "@/lib/contract";
 import { formatDateInput } from "@/lib/datetime";
 import { addDaysToKey } from "@/lib/rooms/ical";
@@ -38,26 +40,25 @@ export function buildPriceListBlock(all: PriceListModel[]): string | null {
 }
 
 export async function getBotPriceList(now = new Date()): Promise<string | null> {
-  const [vehicles, seasons, priceAdjustments] = await Promise.all([
+  const [vehicles, dayRates, priceAdjustments] = await Promise.all([
     prisma.vehicle.findMany({
       where: { archivedAt: null },
       select: { brand: true, model: true, name: true, dailyRate: true, wpCarId: true, transmission: true, isSuv: true, isTruck: true },
     }),
-    prisma.seasonRate.findMany({ select: { fromSeconds: true, toSeconds: true, year: true, diffPercent: true, carIds: true } }),
+    getDayRates(),
     getPaymentPriceAdjustments(),
   ]);
-  const seasonRows = seasons.map((s) => ({ ...s, diffPercent: Number(s.diffPercent) }));
   const today = formatDateInput(now);
   const byLabel = new Map<string, PriceListModel & { sort: number }>();
   for (const v of vehicles) {
     const label = vehicleBrandModel(v);
-    const dailyRate = v.dailyRate != null ? Number(v.dailyRate) : null;
+    const dailyRate = currentDayRate(v, dayRates, now);
     const quote =
       dailyRate != null
         ? estimateBotQuote({
             dailyRate,
             wpCarId: v.wpCarId,
-            seasonRows,
+            seasonRows: dayRates.seasonRows,
             startDate: today,
             endDate: addDaysToKey(today, 1),
             now,

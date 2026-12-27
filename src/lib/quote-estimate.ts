@@ -6,8 +6,8 @@
  * bloquea el import completo desde un componente cliente, incluso de una
  * función pura (mismo gotcha ya documentado en v28, docs/features/whatsapp.md).
  *
- * `Vehicle.dailyRate` es la tarifa de HOY (el sync ya le aplica el % de
- * temporada vigente hoy, ver `computeDailyRate` en src/lib/sync/rates.ts) —
+ * `dailyRate` es la tarifa de HOY (`currentDayRate`, src/lib/day-rate.ts: ya
+ * trae el % de temporada vigente hoy) —
  * no un precio fijo. Un presupuesto que cruza una suba de temporada (ej. 2
  * días, el segundo con +10%) no puede cobrar los dos días al precio de hoy:
  * hay que "des-aplicar" el multiplicador de hoy para reconstruir la tarifa

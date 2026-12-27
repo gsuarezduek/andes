@@ -515,9 +515,10 @@ model Vehicle {
   insurancePolicyNumber String? @map("insurance_policy_number") // número de póliza
   insuranceCompany      String? @map("insurance_company") // empresa de seguro
 
-  // Tarifa de referencia por 1 día (traída de VikRentCar: dispcost days=1 ×
-  // ajuste de temporada vigente). La refresca la sincronización; varía según la
-  // fecha/temporada. Ver docs/wordpress-mapping.md y src/lib/sync.
+  // Tarifa por 1 día. En un auto de tercero, la cargada a mano (v272). En uno
+  // propio es solo una copia de respaldo que deja el sync (precio de la web ×
+  // temporada de ese momento): el precio de hoy se calcula con
+  // `currentDayRate` (src/lib/day-rate.ts, v292), no se lee de acá.
   dailyRate          Decimal?  @map("daily_rate") @db.Decimal(12, 2)
   dailyRateUpdatedAt DateTime? @map("daily_rate_updated_at")
 

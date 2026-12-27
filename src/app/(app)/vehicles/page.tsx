@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { Prisma, VehicleStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { currentDayRate, sortByDayRate } from "@/lib/day-rate";
+import { getDayRates } from "@/lib/day-rate-server";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { Badge } from "@/components/ui/badge";
@@ -18,11 +20,11 @@ type Sort = "model" | "price" | "plate" | "km";
 const SORTS: Sort[] = ["model", "price", "plate", "km"];
 const STATUS_FILTERS: VehicleStatus[] = ["available", "rented", "out_of_service"];
 
-/** orderBy de Prisma según el criterio elegido (precio nullable → nulls al final). */
+/** orderBy de Prisma según el criterio elegido. */
 function orderByFor(sort: Sort, dir: "asc" | "desc"): Prisma.VehicleOrderByWithRelationInput[] {
   switch (sort) {
-    case "price":
-      return [{ dailyRate: { sort: dir, nulls: "last" } }, { brand: "asc" }, { model: "asc" }];
+    case "price": // el precio de hoy se calcula: se ordena después (`sortByDayRate`)
+      return [{ brand: "asc" }, { model: "asc" }];
     case "plate":
       return [{ plate: dir }];
     case "km":
@@ -58,7 +60,7 @@ export default async function VehiclesPage({
     ...(statusFilter ? { status: statusFilter } : {}),
   };
 
-  const [vehicles, archivedCount] = await Promise.all([
+  const [found, archivedCount, dayRates] = await Promise.all([
     prisma.vehicle.findMany({
       where,
       orderBy: orderByFor(sort, dir),
@@ -72,7 +74,11 @@ export default async function VehiclesPage({
       },
     }),
     prisma.vehicle.count({ where: { ownership: "own", archivedAt: { not: null } } }),
+    getDayRates(),
   ]);
+  const now = new Date();
+  const rated = found.map((v) => ({ ...v, dayRate: currentDayRate(v, dayRates, now) }));
+  const vehicles = sort === "price" ? sortByDayRate(rated, dir) : rated;
 
   return (
     <div className="flex flex-col gap-5">
@@ -148,7 +154,7 @@ export default async function VehiclesPage({
                   </p>
                   <p className="truncate text-sm text-foreground/60">
                     {v.name ? `${v.brand} ${v.model} · ${v.plate}` : v.plate} · {v.currentKm.toLocaleString("es-AR")} km
-                    {v.dailyRate != null ? ` · ${formatArs(Number(v.dailyRate))}/día` : ""}
+                    {v.dayRate != null ? ` · ${formatArs(v.dayRate)}/día` : ""}
                   </p>
                   {v.teamNotes.length > 0 && (
                     <ul className="mt-1 flex flex-col gap-0.5">
