@@ -53,6 +53,8 @@ export type Dictionary = {
     insuranceUpgrade: string;
     totalAdjustment: string;
     priceEditAfterHandover: string;
+    /** Horas de más por un retiro anticipado (v293). */
+    earlyPickup: string;
     kmIncluded: string;
     unlimitedKm: string;
     extraKm: string;
@@ -199,6 +201,7 @@ const es: Dictionary = {
     insuranceUpgrade: "con mejora de seguro",
     totalAdjustment: "Ajuste del total",
     priceEditAfterHandover: "Cambio de precio después de la entrega",
+    earlyPickup: "Retiro anticipado (incluido en el total)",
     kmIncluded: "Km para uso",
     unlimitedKm: "Libre (sin cargo por excedente)",
     extraKm: "Km extra",
@@ -358,6 +361,7 @@ const en: Dictionary = {
     insuranceUpgrade: "with insurance upgrade",
     totalAdjustment: "Total adjustment",
     priceEditAfterHandover: "Price change after pick-up",
+    earlyPickup: "Early pick-up (included in total)",
     kmIncluded: "Included km",
     unlimitedKm: "Unlimited (no excess charge)",
     extraKm: "Extra km",

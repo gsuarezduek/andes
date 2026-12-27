@@ -22,8 +22,10 @@ import {
   computeBalance,
   deductibleConditions,
   deductiblesFor,
+  formatMoney,
   kmPackPriceFor,
   mergeLinkedPayments,
+  roundMoney,
   sameLinkedPayments,
   type ContractPricing,
 } from "@/lib/contract";
@@ -34,6 +36,7 @@ import { scheduleRentalWebHold } from "@/lib/rental-web-hold/server";
 import { readAgreedDiscount } from "@/lib/agreed-discount";
 import { contractPaidTotal, isUsdPricing, stampUsdValue, toUsd } from "@/lib/rental-currency";
 import { getPricingFx } from "@/lib/usd-pricing/fx-server";
+import { PICKUP_RETURN_MODES, parsePickupTime, pickupChangeNote, pickupPeriod, pickupTimeIssue } from "@/lib/pickup-time";
 
 const optNum = z.number().nonnegative().optional();
 const pricingSchema = z
@@ -111,6 +114,14 @@ const saveSchema = z.object({
   additionalDrivers: z
     .array(z.object({ name: z.string().trim().min(1) }))
     .optional(),
+  // Hora real de salida, si no es la pactada (v293, ver `PickupInput`).
+  pickup: z
+    .object({
+      at: z.string().min(1),
+      returnMode: z.enum(PICKUP_RETURN_MODES),
+      charge: z.number().positive().optional(),
+    })
+    .optional(),
   latitude: z.number().optional(),
   longitude: z.number().optional(),
   pendingEvidence: pendingEvidenceSchema,
@@ -157,6 +168,19 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
   // en estas fechas, no solo confiar en el chequeo que se hizo al elegirlo.
   const clash = await findOverlappingRental(vehicle.id, rental.startAt, rental.endAt, rental.id, { ignoreHolds: true });
   if (clash) return { ok: false, error: overlapErrorMessage(clash) };
+
+  // Hora real de salida (v293). El choque de arriba se mira con lo pactado: el
+  // auto ya está acá, así que las horas de antes no frenan la entrega.
+  let period: { startAt: Date; endAt: Date } | null = null;
+  if (data.pickup) {
+    const at = parsePickupTime(data.pickup.at);
+    if (!at) return { ok: false, error: "La hora en que salió el auto no es válida." };
+    const issue = pickupTimeIssue(at, rental.startAt, rental.endAt, new Date());
+    if (issue) return { ok: false, error: issue };
+    period = pickupPeriod(rental.startAt, rental.endAt, at, data.pickup.returnMode);
+  }
+  const endChanged = period != null && period.endAt.getTime() !== rental.endAt.getTime();
+  const pickupCharge = data.pickup?.returnMode === "charge" && data.pricing?.total != null ? (data.pickup.charge ?? 0) : 0;
 
   // Contrato que firmó el cliente: el que le mostró el wizard (ver
   // `resolveSignedContractVersionId`). Queda fijo en la inspección para que el
@@ -254,9 +278,13 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
         savedDiscount &&
         savedTotal != null &&
         data.pricing.total != null &&
-        Math.abs(data.pricing.total - savedTotal) < 1
+        // El cargo por retiro anticipado (v293) no toca lo acordado.
+        Math.abs(data.pricing.total - pickupCharge - savedTotal) < 1
       ) {
         pricingToSave = { ...data.pricing, discount: savedDiscount };
+      }
+      if (pricingToSave && pickupCharge > 0) {
+        pricingToSave = { ...pricingToSave, earlyPickupCharge: pickupCharge };
       }
       // La moneda la manda la reserva, nunca el wizard (v278).
       if (hasPricing && pricingToSave && isUsdPricing(savedPricing)) {
@@ -287,6 +315,11 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
         data: {
           status: "active",
           vehicleId: vehicle.id,
+          // Solo la devolución marca `datesEditedAt`: con el auto entregado el
+          // sync ya no toca el retiro, y marcarlo por el retiro solo haría que
+          // deje de traer las extensiones cargadas en VikRentCar (v293).
+          ...(period ? { startAt: period.startAt, endAt: period.endAt } : {}),
+          ...(endChanged ? { datesEditedAt: new Date() } : {}),
           language: data.language,
           // Estos 5 campos son de solo lectura en el wizard (se editan en el
           // detalle del alquiler, o el cliente los completa él mismo desde
@@ -329,6 +362,44 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
         },
         tx,
       );
+      if (period) {
+        const currency = isUsdPricing(savedPricing) ? "usd" : "ars";
+        const chargeLabel = pickupCharge > 0 ? formatMoney(pickupCharge, currency) : null;
+        // La hora pactada deja de estar en la reserva: queda escrita en una
+        // nota ya resuelta (historial, sin aviso en los listados).
+        const actor = { id: user.id, name: displayName(user) };
+        await tx.rentalNote.create({
+          data: {
+            rentalId: rental.id,
+            text: pickupChangeNote({
+              agreed: rental.startAt,
+              actual: period.startAt,
+              endAt: rental.endAt,
+              nextEndAt: period.endAt,
+              chargeLabel,
+            }),
+            createdById: actor.id,
+            createdByName: actor.name,
+            resolvedById: actor.id,
+            resolvedByName: actor.name,
+            resolvedAt: new Date(),
+          },
+        });
+        if (pickupCharge > 0) {
+          await tx.rentalPriceEdit.create({
+            data: {
+              rentalId: rental.id,
+              previousTotal: roundMoney(data.pricing!.total! - pickupCharge),
+              newTotal: data.pricing!.total!,
+              previousCurrency: currency,
+              currency,
+              summary: `Retiro anticipado: +${chargeLabel}`,
+              createdById: actor.id,
+              createdByName: actor.name,
+            },
+          });
+        }
+      }
       await autoUnverifyRental(tx, rental.id, "Se registró la entrega (contrato y pagos).");
 
       // Cada pago anotado en "Condiciones" queda también como ingreso en Caja,
@@ -377,7 +448,8 @@ export async function saveHandover(input: InspectionInput): Promise<SaveResult> 
 
   // Se entregó otro auto: si la reserva estaba publicada en la web (v201),
   // la orden pasa a ese auto.
-  if (rental.vehicleId !== vehicle.id) scheduleRentalWebHold(rental.id, displayName(user));
+  // Lo mismo con una hora de retiro o de devolución distinta (v293).
+  if (rental.vehicleId !== vehicle.id || period) scheduleRentalWebHold(rental.id, displayName(user));
 
   // Post-guardado asíncrono: PDF + emails, sin bloquear la confirmación. Si
   // quedó evidencia pendiente de subir ("avanzar sin señal"), el acta se

@@ -52,6 +52,9 @@ export type ContractPricing = {
   // Descuento acordado con el cliente (v248, `src/lib/agreed-discount.ts`):
   // `total` ya lo trae restado; esto es para mostrarlo y volver a editarlo.
   discount?: { amount: number; percent?: number; label?: string };
+  // Horas de más por un retiro anticipado que se cobraron en la entrega
+  // (v293): `total` ya las incluye; esto es para mostrarlas aparte.
+  earlyPickupCharge?: number;
   // Reserva en dólares (v277, `src/lib/rental-currency.ts`): con "usd", todos
   // los importes de acá arriba (total, seña, paga, saldo, precio por día,
   // extras, descuento…) son US$. Sin dar = pesos. `usdRate` = dólar de precios

@@ -84,7 +84,7 @@ Lecciones que costaron un bug. Valen para cualquier tarea; el porqué está en e
 - **Cargar un pago de una reserva de auto** fuera del wizard: `createRentalPayment` (`src/lib/rental-payment-create.ts`), que lo usan «Agregar pago» y Caja → +Ingreso con reserva (v212). Escribe la línea, el ingreso con su `cashMovementId`, la comisión, la factura automática y desverifica.
 - **Pre-reservas de links del bot** (v172): todo control nuevo de "auto ocupado" suma las pre-reservas vigentes con `activeHoldWhere` (`src/lib/booking-links/web.ts`), que ya excluye las de prueba.
 - **Bloqueos de autos** (v198, `VehicleBlock`): todo control nuevo de "auto ocupado" suma también los bloqueos con `overlappingBlockWhere` (`src/lib/vehicle-blocks/core.ts`). Las órdenes de VikRentCar con `andesBlockId` nunca se importan como reservas.
-- **Reservas manuales en la web** (v201, `RentalWebHold`) **y reservas de la web cambiadas en Andes** (v216, `RentalWebEdit`): un lugar nuevo que cambie fechas, auto o estado de una reserva llama a `scheduleRentalWebHold` (`src/lib/rental-web-hold/server.ts`), que también manda el cambio a la orden de VikRentCar; si no, la web recién se entera en el próximo sync. Un auto que elige un empleado marca `vehicleEditedAt` (si no, no se manda) y unas fechas cambiadas, `datesEditedAt`.
+- **Reservas manuales en la web** (v201, `RentalWebHold`) **y reservas de la web cambiadas en Andes** (v216, `RentalWebEdit`): un lugar nuevo que cambie fechas, auto o estado de una reserva llama a `scheduleRentalWebHold` (`src/lib/rental-web-hold/server.ts`), que también manda el cambio a la orden de VikRentCar; si no, la web recién se entera en el próximo sync. Un auto que elige un empleado marca `vehicleEditedAt` (si no, no se manda) y unas fechas cambiadas, `datesEditedAt`; salvo la hora de retiro sola con el auto entregado (v293): marcarla haría que el sync deje de traer las extensiones cargadas en VikRentCar.
 - **Auto de una reserva:** un lugar nuevo que se lo cambie registra el cambio con `logVehicleChange` (`src/lib/rental-vehicle-changes.ts`) y, si lo elige un empleado, marca `vehicleEditedAt` y apaga `vehicleAutoAssigned`. `clientEditedAt` solo congela los datos del cliente, no la unidad (v187).
 - **Sync de VikRentCar:** nunca pisa `Rental.pricing` (contrato del empleado) ni lo que el empleado corrigió (`clientEditedAt`, `placesEditedAt`, `bookingNoteEditedAt`); solo escribe los `booking_*`. Contra WordPress, solo `SELECT`.
 - **Habitaciones:** toda consulta de estadías que pase por `toBookingViews` lleva `include: BOOKING_PAYMENTS_COUNT`; "ocupada" = no `mirrored` y `countsAsOccupancy` (`src/lib/rooms/queries.ts`).
@@ -156,7 +156,7 @@ Leer el archivo del área antes de tocarla. Cada uno está en orden cronológico
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v293.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v294.**
 3. En este archivo, solo si aparece una regla nueva que valga para cualquier tarea (va en "Reglas e invariantes") o cambian los pendientes del dueño.
 
 ## Pendientes que dependen del dueño

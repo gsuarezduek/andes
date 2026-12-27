@@ -2,6 +2,7 @@ import { languageLabels } from "@/lib/labels";
 import { HelpTip } from "@/components/ui/help-tip";
 import { formatMoney } from "@/lib/contract";
 import { Row } from "@/components/ui/row";
+import { draftDatesLabel } from "../pickup";
 import type { StepContext } from "../context";
 
 export function StepResumen({ ctx }: { ctx: StepContext }) {
@@ -10,6 +11,7 @@ export function StepResumen({ ctx }: { ctx: StepContext }) {
     <div className="flex flex-col gap-3">
       <div className="divide-y divide-foreground/10 rounded-xl border border-foreground/10 px-4">
         {isHandover && <Row label="Cliente" value={draft.clientName || "—"} />}
+        {isHandover && <Row label="Alquiler" value={draftDatesLabel(draft, props.pickupContext, props.datesLabel)} />}
         <Row label="Vehículo" value={props.vehicle?.label ?? props.vehicleOptions.find((v) => v.id === draft.vehicleId)?.label ?? "—"} />
         <Row label="Kilometraje" value={`${Number(draft.km || 0).toLocaleString("es-AR")} km`} />
         <Row label="Nafta" value={`${draft.fuelLevel}/${maxFuel}`} />

@@ -28,6 +28,7 @@ import { fetchHandoverVehicle } from "@/app/(app)/rentals/[id]/handover/actions"
 import { newId } from "./wizard/new-id";
 import { reconcileSavedVehicle, vehicleBoundReset } from "./wizard/draft-vehicle";
 import { buildSettlement, draftPaidTotal, evidenceProgress, summaryConditions, stepIssue, validateStep, buildInspectionPayload } from "./wizard/logic";
+import { draftDatesLabel, refreshPickup, withPickup } from "./wizard/pickup";
 import { UploadChip } from "./wizard/upload-chip";
 import { flagAttention, shake, vibrate } from "@/lib/client/attention";
 import type { StepContext } from "./wizard/context";
@@ -125,6 +126,13 @@ export function InspectionWizard(props: InspectionWizardProps) {
     // más tarde, el empleado corrige la hora en el paso Comparación — de ahí
     // sale el cargo por devolución tardía, no de la hora del acta.
     returnedAt: formatDateTimeInput(new Date()),
+    // Hora real de salida (v293): el paso Datos pregunta si difiere de la pactada.
+    pickedUpAt: props.openedAt ?? "",
+    pickupChoice: "",
+    pickupChosenAt: 0,
+    pickupReturn: "keep",
+    pickupCharge: "",
+    pickupChargeApplied: 0,
     settlementFuelCharge: "",
     settlementExtraKmCharge: "",
     settlementLateCharge: "",
@@ -156,10 +164,16 @@ export function InspectionWizard(props: InspectionWizardProps) {
 
   useEffect(() => {
     let draftId = draft.draftId;
+    const nowMs = Date.now();
+    const nowWall = formatDateTimeInput(new Date(nowMs));
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
-        const saved = JSON.parse(raw);
+        // El cargo por retiro anticipado se saca antes de comparar con la
+        // precarga (si no, el total parecería tocado a mano) y se vuelve a
+        // sumar al final sobre el total vigente (v293).
+        const stored = JSON.parse(raw);
+        const saved = stored.pickupChargeApplied ? withPickup(stored, {}, undefined) : stored;
         if (saved.draftId) draftId = saved.draftId;
         // El vehículo del borrador no puede pisar a ciegas el de la reserva
         // (v160): si la unidad cambió por fuera del wizard, la pantalla
@@ -203,7 +217,7 @@ export function InspectionWizard(props: InspectionWizardProps) {
           merged.payments = payments;
           merged.pricing = pricing;
           merged.pricingBaseline = freshBaseline;
-          return merged;
+          return refreshPickup(withPickup(merged, {}, props.pickupContext), nowWall, nowMs, props.pickupContext);
         });
         if (vehicleOutcome.kind === "reassigned") {
           setError(
@@ -443,6 +457,7 @@ export function InspectionWizard(props: InspectionWizardProps) {
       props.checklistItems,
       props.returnContext,
       effectiveVehicle?.currentKm,
+      props.pickupContext,
     );
     if (issue) return blockNext(issue.message, issue.field);
     if (current === "Firma") {
@@ -469,7 +484,16 @@ export function InspectionWizard(props: InspectionWizardProps) {
    */
   function isDraftReadyToSign(): boolean {
     return STEPS.slice(0, firmaIndex).every(
-      (s) => !validateStep(s, draft, isHandover, props.checklistItems, props.returnContext, effectiveVehicle?.currentKm),
+      (s) =>
+        !validateStep(
+          s,
+          draft,
+          isHandover,
+          props.checklistItems,
+          props.returnContext,
+          effectiveVehicle?.currentKm,
+          props.pickupContext,
+        ),
     );
   }
 
@@ -487,7 +511,7 @@ export function InspectionWizard(props: InspectionWizardProps) {
       newDamages: draft.damages.map((d, i) => d.description.trim() || `Daño #${i + 1}`),
       observations: draft.observations.trim() || undefined,
       clientName: (draft.signerName || draft.clientName || "").trim() || undefined,
-      datesLabel: props.datesLabel,
+      datesLabel: draftDatesLabel(draft, props.pickupContext, props.datesLabel),
       ...summaryConditions(draft, isHandover, dict, settlement, props),
       contractVersionId: props.contract.versionId,
     };

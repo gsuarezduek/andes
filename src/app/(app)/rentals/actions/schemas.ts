@@ -68,8 +68,7 @@ export const updateSchema = z.object({
 
 export const scheduleSchema = z.object({
   rentalId: z.string().min(1),
-  // Retiro: solo se valida/aplica si la reserva sigue `reserved` (ver
-  // `canEditPickup`); en una reserva `active` el form ni siquiera lo manda.
+  // Retiro: con el auto entregado es la hora real en que salió (v293).
   startAt: optionalStr,
   pickupPlace: optionalStr,
   endAt: z.string().min(1, "La fecha de devolución es obligatoria"),

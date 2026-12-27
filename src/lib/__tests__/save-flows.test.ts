@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { after } from "next/server";
 import type { InspectionInput } from "@/lib/inspection-input";
+import { formatDateTimeInput } from "@/lib/datetime";
 
 // --- Mocks (hoisted para poder referenciarlos en vi.mock) ---
 const { prismaMock, requireUserMock, actaMock, autoUnverifyMock } = vi.hoisted(() => ({
@@ -51,6 +52,8 @@ let tx: {
   vehicle: { update: ReturnType<typeof vi.fn> };
   rentalDocument: { createMany: ReturnType<typeof vi.fn> };
   cashMovement: { createMany: ReturnType<typeof vi.fn> };
+  rentalNote: { create: ReturnType<typeof vi.fn> };
+  rentalPriceEdit: { create: ReturnType<typeof vi.fn> };
 };
 
 /** `rental.pricing` que ve la transacción (pagos ya guardados en la reserva). */
@@ -67,6 +70,8 @@ function wireTransaction(inspectionId = "insp1") {
       vehicle: { update: vi.fn().mockResolvedValue({}) },
       rentalDocument: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
       cashMovement: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      rentalNote: { create: vi.fn().mockResolvedValue({}) },
+      rentalPriceEdit: { create: vi.fn().mockResolvedValue({}) },
     };
     return cb(tx);
   });
@@ -134,6 +139,62 @@ describe("saveHandover", () => {
     wireTransaction();
     await saveHandover({ ...baseInput, contractVersionId: null });
     expect(tx.inspection.create.mock.calls[0][0].data.contractVersionId).toBeNull();
+  });
+
+  describe("hora real de salida (v293)", () => {
+    const hour = 3_600_000;
+    const agreed = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 2 * hour);
+    const endAt = new Date(agreed.getTime() + 72 * hour);
+    const actual = new Date(agreed.getTime() - 2 * hour);
+    const reserved = { id: "r1", status: "reserved", inspections: [], vehicleId: "v1", startAt: agreed, endAt, bookingTotal: 300_000 };
+    const wall = (d: Date) => formatDateTimeInput(d);
+
+    beforeEach(() => {
+      prismaMock.rental.findUnique.mockResolvedValue(reserved);
+      prismaMock.rental.findFirst.mockResolvedValue(null);
+      prismaMock.vehicle.findUnique.mockResolvedValue({ id: "v1" });
+    });
+
+    it("sin cargo: mueve el retiro, no la devolución, y no frena las extensiones del sync", async () => {
+      const res = await saveHandover({ ...baseInput, pickup: { at: wall(actual), returnMode: "keep" } });
+      expect(res.ok).toBe(true);
+      const data = tx.rental.update.mock.calls[0][0].data;
+      expect(data.startAt).toEqual(actual);
+      expect(data.endAt).toEqual(endAt);
+      expect(data).not.toHaveProperty("datesEditedAt");
+      expect(tx.rentalNote.create.mock.calls[0][0].data).toMatchObject({ resolvedAt: expect.any(Date) });
+      expect(tx.rentalPriceEdit.create).not.toHaveBeenCalled();
+    });
+
+    it("adelantar la devolución la corre y marca la fecha como editada", async () => {
+      await saveHandover({ ...baseInput, pickup: { at: wall(actual), returnMode: "shift" } });
+      const data = tx.rental.update.mock.calls[0][0].data;
+      expect(data.endAt).toEqual(new Date(endAt.getTime() - 2 * hour));
+      expect(data.datesEditedAt).toBeInstanceOf(Date);
+    });
+
+    it("cobrar deja el cargo aparte, el historial de precio y el descuento acordado", async () => {
+      txSavedPricing = { total: 300_000, discount: { amount: 10_000 } };
+      await saveHandover({
+        ...baseInput,
+        pricing: { total: 340_000 },
+        pickup: { at: wall(actual), returnMode: "charge", charge: 40_000 },
+      });
+      expect(tx.rental.update.mock.calls[0][0].data.pricing).toMatchObject({
+        total: 340_000,
+        earlyPickupCharge: 40_000,
+        discount: { amount: 10_000 },
+      });
+      expect(tx.rentalPriceEdit.create.mock.calls[0][0].data).toMatchObject({ previousTotal: 300_000, newTotal: 340_000 });
+    });
+
+    it("rechaza una hora futura; sin el dato no toca las fechas", async () => {
+      const res = await saveHandover({ ...baseInput, pickup: { at: wall(agreed), returnMode: "keep" } });
+      expect(res).toMatchObject({ ok: false, error: expect.stringContaining("futura") });
+      await saveHandover(baseInput);
+      expect(tx.rental.update.mock.calls[0][0].data).not.toHaveProperty("startAt");
+      expect(tx.rentalNote.create).not.toHaveBeenCalled();
+    });
   });
 
   it("rechaza si el alquiler no está reservado (inmutabilidad)", async () => {

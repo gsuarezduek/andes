@@ -9,6 +9,7 @@ import { mendozaWallTimeToUtc } from "@/lib/datetime";
 import { findOverlappingRental, overlapErrorMessage } from "@/lib/rental-overlap";
 import { autoUnverifyRental } from "@/lib/rental-verification-server";
 import { isManualThirdPartyRental } from "@/lib/rental-flags";
+import { pickupCorrectionNote, pickupTimeIssue } from "@/lib/pickup-time";
 import { scheduleSchema, zodFieldErrors, type FormState } from "./schemas";
 import { quoteBillableDays } from "@/lib/quote-estimate";
 import { canEditRentalPrice, preparePriceEdit, savePriceEdit } from "@/lib/rental-price-edit-server";
@@ -20,10 +21,10 @@ import { canEditRentalPrice, preparePriceEdit, savePriceEdit } from "@/lib/renta
  * deja de pisar lo tocado (`datesEditedAt`/`placesEditedAt`, mismo patrón que
  * `clientEditedAt`) para esta reserva — ver `booking-upsert.ts`.
  *
- * El retiro (`startAt`/`pickupPlace`) solo se puede tocar mientras la reserva
- * sigue `reserved` (el auto todavía no se entregó); la devolución
- * (`endAt`/`returnPlace`) también en `active`. Esto es una corrección de
- * dato, sin cargo — para una extensión real con cobro está `extendRental`.
+ * Retiro y devolución se pueden tocar en `reserved` y en `active`. Con el auto
+ * entregado, el retiro es la hora real en que salió (v293): no puede ser
+ * futura, y la anterior queda anotada en las notas de la reserva. Esto es una
+ * corrección de dato, sin cargo — para una extensión con cobro está `extendRental`.
  *
  * En un alquiler manual de un auto de tercero (que no pasa por VikRentCar) el
  * mismo form también corrige el método de pago y el idioma: el form los manda
@@ -62,16 +63,24 @@ export async function updateRentalSchedule(
     return { error: "No se puede modificar un alquiler finalizado o cancelado." };
   }
 
-  const canEditPickup = rental.status === "reserved";
-  const nextStartAt =
-    canEditPickup && parsed.data.startAt ? mendozaWallTimeToUtc(parsed.data.startAt) : rental.startAt;
+  const delivered = rental.status === "active";
+  const nextStartAt = parsed.data.startAt ? mendozaWallTimeToUtc(parsed.data.startAt) : rental.startAt;
   const nextEndAt = mendozaWallTimeToUtc(parsed.data.endAt);
   if (nextEndAt <= nextStartAt) {
     return { error: "La devolución debe ser posterior al retiro." };
   }
 
-  const datesChanged =
-    nextStartAt.getTime() !== rental.startAt.getTime() || nextEndAt.getTime() !== rental.endAt.getTime();
+  const startChanged = nextStartAt.getTime() !== rental.startAt.getTime();
+  const endChanged = nextEndAt.getTime() !== rental.endAt.getTime();
+  const datesChanged = startChanged || endChanged;
+  if (delivered && startChanged) {
+    const issue = pickupTimeIssue(nextStartAt, rental.startAt, nextEndAt, new Date());
+    if (issue) return { error: issue };
+  }
+  // Con el auto entregado, corregir solo el retiro no marca `datesEditedAt`: el
+  // sync ya no lo toca, y marcarlo haría que deje de traer las extensiones
+  // cargadas en VikRentCar (v293).
+  const marksDates = delivered ? endChanged : datesChanged;
 
   if (rental.vehicleId && datesChanged) {
     // Choque de fechas: las fechas son editables en el mismo form, así que la
@@ -90,7 +99,8 @@ export async function updateRentalSchedule(
     }
   }
 
-  const nextPickupPlace = canEditPickup ? parsed.data.pickupPlace ?? null : rental.bookingPickupPlace;
+  // El form siempre manda el lugar (vacío = sin lugar); si no vino, no se toca.
+  const nextPickupPlace = formData.has("pickupPlace") ? (parsed.data.pickupPlace ?? null) : rental.bookingPickupPlace;
   const nextReturnPlace = parsed.data.returnPlace ?? null;
   const placesChanged =
     nextPickupPlace !== (rental.bookingPickupPlace ?? null) || nextReturnPlace !== (rental.bookingReturnPlace ?? null);
@@ -114,14 +124,29 @@ export async function updateRentalSchedule(
     await tx.rental.update({
       where: { id: rental.id },
       data: {
-        ...(canEditPickup ? { startAt: nextStartAt, bookingPickupPlace: nextPickupPlace } : {}),
+        startAt: nextStartAt,
+        bookingPickupPlace: nextPickupPlace,
         endAt: nextEndAt,
         bookingReturnPlace: nextReturnPlace,
         ...bookingInfoData,
-        ...(datesChanged ? { datesEditedAt: new Date() } : {}),
+        ...(marksDates ? { datesEditedAt: new Date() } : {}),
         ...(placesChanged ? { placesEditedAt: new Date() } : {}),
       },
     });
+    if (delivered && startChanged) {
+      const name = displayName(user);
+      await tx.rentalNote.create({
+        data: {
+          rentalId: rental.id,
+          text: pickupCorrectionNote(rental.startAt, nextStartAt),
+          createdById: user.id,
+          createdByName: name,
+          resolvedById: user.id,
+          resolvedByName: name,
+          resolvedAt: new Date(),
+        },
+      });
+    }
     if (datesChanged || placesChanged) {
       await autoUnverifyRental(tx, rental.id, "Se corrigió el horario/lugar de retiro o devolución.");
     }

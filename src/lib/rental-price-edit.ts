@@ -190,6 +190,9 @@ export function planContractPriceEdit(pricing: ContractPricing, input: PriceEdit
   const next: ContractPricing = { ...pricing, total };
   if (input.discount) next.discount = input.discount;
   else delete next.discount;
+  // El cargo por retiro anticipado (v293) viaja dentro de «Traslado y otros»:
+  // si lo bajaron de ese importe, ya no se está cobrando.
+  if (next.earlyPickupCharge != null && input.other < next.earlyPickupCharge) delete next.earlyPickupCharge;
   const balance = computeBalance({ total, sena: pricing.sena, paid: pricing.paid });
   if (balance != null) next.balance = balance;
 

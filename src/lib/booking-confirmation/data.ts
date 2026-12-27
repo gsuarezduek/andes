@@ -158,6 +158,9 @@ export function buildConfirmationData(rental: ConfirmationRentalInput, locale: C
       if (pricing!.accessoriesAmount != null && pricing!.accessoriesAmount > 0) {
         lines.push({ label: pricing!.accessoriesDesc?.trim() || t.extras, amount: pricing!.accessoriesAmount });
       }
+      if (pricing!.earlyPickupCharge != null && pricing!.earlyPickupCharge > 0) {
+        lines.push({ label: t.earlyPickupLine, amount: pricing!.earlyPickupCharge });
+      }
       for (const e of extensions) lines.push({ label: t.extensionLine(e.extraDays), amount: e.amount });
     } else {
       // Packs de km de la reserva (v209): antes iban dentro de los accesorios.

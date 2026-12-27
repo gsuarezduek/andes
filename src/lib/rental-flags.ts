@@ -29,11 +29,11 @@ export function computeRentalFlags(rental: RentalFlagsInput): RentalFlags {
   // disponible mientras el auto siga afuera — sin importar si tardó más o
   // menos de lo estimado.
   const canCloseService = rental.status === "out_of_service";
-  // Editar hora/lugar de retiro: solo antes de que arranque el flujo físico
-  // (el auto todavía no se entregó). Disponible para cualquier origen —
+  // Editar hora/lugar de retiro: antes de la entrega, o con el auto afuera
+  // para dejar la hora real en que salió (v293). Disponible para cualquier origen —
   // `updateRentalSchedule` marca `datesEditedAt`/`placesEditedAt` para que el
   // sync no vuelva a pisar lo editado a mano (mismo patrón que `clientEditedAt`).
-  const canEditPickup = rental.status === "reserved";
+  const canEditPickup = rental.status === "reserved" || rental.status === "active";
   // Editar hora/lugar de devolución: reservado o ya entregado (antes de cerrar
   // la devolución). Igual que el retiro, para cualquier origen.
   const canEditReturn = rental.status === "reserved" || rental.status === "active";

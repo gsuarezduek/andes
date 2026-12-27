@@ -4,6 +4,7 @@ import type { CreateRemoteSignatureResult } from "@/app/(app)/rentals/[id]/remot
 import type { SignatureSummary } from "@/lib/remote-signature";
 import type { ResolvedContract } from "@/lib/contract-text";
 import type { Currency } from "@/lib/currency";
+import type { PickupReturnMode } from "@/lib/pickup-time";
 
 export type Lang = "es" | "en";
 export type Mode = "handover" | "return";
@@ -77,6 +78,16 @@ export type Draft = {
   // tardía se cobra contra esta hora. Arranca en "ahora" (el caso normal, se
   // recibe al llegar) y el empleado la corrige si el auto llegó antes.
   returnedAt: string;
+  // Hora real en que sale el auto (solo entrega, v293), "YYYY-MM-DDTHH:mm" en
+  // hora de Mendoza. Arranca en "ahora"; si difiere de la pactada, el paso
+  // Datos pide confirmar cuál queda. Se cambia siempre con `withPickup`.
+  pickedUpAt: string;
+  pickupChoice: "" | "real" | "agreed";
+  pickupChosenAt: number; // ms; una elección vieja se vuelve a preguntar
+  // Horas de más de un retiro anticipado: sin cargo, cobrarlas o adelantar la devolución.
+  pickupReturn: PickupReturnMode;
+  pickupCharge: string; // vacío = usar el sugerido
+  pickupChargeApplied: number; // lo que ya está sumado en `pricing.total`
   // Liquidación (solo devolución). Guardamos los overrides editables; el total
   // se recalcula en vivo desde la comparación + condiciones de la entrega.
   // Los pagos para saldarla van en `payments` (mismo campo que la entrega).
@@ -93,6 +104,10 @@ export type InspectionWizardProps = {
   rentalId: string;
   client: { name: string; email: string | null; phone: string | null; dni: string | null; address: string | null };
   datesLabel: string;
+  /** Entrega: fechas pactadas, para comparar con la hora real de salida (v293). */
+  pickupContext?: { startAt: Date; endAt: Date };
+  /** Hora del servidor al abrir la página ("YYYY-MM-DDTHH:mm"): precarga la hora de salida. */
+  openedAt?: string;
   vehicle: { id: string; label: string; currentKm: number } | null;
   vehicleOptions: { id: string; label: string }[];
   checklistItems: { id: string; label: string }[];

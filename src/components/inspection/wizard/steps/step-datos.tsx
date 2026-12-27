@@ -7,6 +7,8 @@ import { dropUpload } from "@/lib/client/upload-queue";
 import { languageLabels, documentKindLabels } from "@/lib/labels";
 import { DOC_KINDS, type Lang } from "../types";
 import { newId } from "../new-id";
+import { draftDatesLabel } from "../pickup";
+import { PickupTimeCard } from "../pickup-time-card";
 import { RemoteSignaturePanel } from "../remote-signature-panel";
 import type { StepContext } from "../context";
 
@@ -65,11 +67,12 @@ export function StepDatos({ ctx }: { ctx: StepContext }) {
         <p className="text-foreground/60">{draft.clientPhone || "sin teléfono"}</p>
         {draft.clientDocNumber ? <p className="text-foreground/60">Doc: {draft.clientDocNumber}</p> : null}
         {draft.clientAddress ? <p className="text-foreground/60">Domicilio: {draft.clientAddress}</p> : null}
-        <p className="mt-2 text-foreground/60">{props.datesLabel}</p>
+        <p className="mt-2 text-foreground/60">{draftDatesLabel(draft, props.pickupContext, props.datesLabel)}</p>
         {isHandover && (
           <p className="mt-2 text-xs text-foreground/50">¿Algo mal? Se corrige en el detalle del alquiler.</p>
         )}
       </div>
+      <PickupTimeCard ctx={ctx} />
       <RemoteSignaturePanel ctx={ctx} variant="early" />
       {isHandover && props.bookingNote ? (
         <div className="rounded-xl border border-foreground/10 bg-foreground/[0.03] p-3">

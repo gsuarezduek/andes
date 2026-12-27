@@ -202,6 +202,12 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
             <TextField id="pricing_total" label="Total a pagar" type="text" inputMode="decimal" prefix={prefix} value={priceStr("total")} onChange={(e) => setPay("total", e.target.value)} />
             <TextField id="pricing_sena" label="Seña" type="text" inputMode="decimal" prefix={prefix} value={priceStr("sena")} onChange={(e) => setPay("sena", e.target.value)} />
           </div>
+          {draft.pickupChargeApplied > 0 && (
+            <p className="text-xs text-foreground/60">
+              Incluye <span className="font-medium text-foreground/80">{formatArs(draft.pickupChargeApplied)}</span> por el
+              retiro anticipado (se cambia en Datos).
+            </p>
+          )}
           {totalDiffWarning && (
             <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
               ⚠ El total cargado ({formatArs(totalDiffWarning.currentTotal)}) difiere bastante del total de la

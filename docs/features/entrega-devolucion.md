@@ -135,3 +135,14 @@ Caso real (2026-12-10): en una entrega "sacaron más fotos de las que se ven". N
 - No cambia el contrato guardado ni lo que muestran el acta y la confirmación.
 - **Riesgo conocido:** si en una entrega posterior a una extensión (v243) el empleado sube a mano «Cantidad de días» para incluir el día extendido, ese día cuenta dos veces para los km.
 - **Verificado:** tsc, lint y tests (`settlement` +3; `save-flows` sin cambios). No se miró en el navegador.
+
+## v293 — Hora real de retiro
+
+- **Caso real:** la entrega estaba pactada a las 14 y el auto salió a las 12. La reserva seguía diciendo 14 y, con el auto entregado, el retiro no se podía corregir.
+- **En la entrega** (paso Datos, `PickupTimeCard`): si la hora real difiere más de 30 minutos de la pactada, aparece «Pactado 14:00 · sale 12:00» y hay que elegir cuál queda. Si es la real, el alquiler toma esa hora en el resumen, la firma y el acta. Al reabrir el borrador, una elección de más de 2 h se vuelve a preguntar.
+- **Horas de más** (decisión del dueño: elige el empleado): sin cargo por defecto, cobrarlas o adelantar la devolución. El sugerido (`earlyPickupCharge`, `src/lib/pickup-time.ts`) usa la regla de hora extra y no cobra lo que ya entra en los días contratados. El cargo se suma al total y queda en `pricing.earlyPickupCharge` (línea propia en el acta y la confirmación) y en «Cambios de precio».
+- **Con el auto entregado:** «Cambiar fecha u horario» también edita el retiro («Salió el auto»), sin hora futura y con el aviso de auto ocupado. Es sin cargo; para cobrar, «Precio y extras».
+- **Rastro:** la hora anterior queda en una nota de la reserva ya resuelta, así no genera avisos.
+- **`datesEditedAt` solo si cambia la devolución:** con el auto entregado el sync no toca el retiro, y marcarlo por el retiro haría que deje de traer las extensiones cargadas en VikRentCar. Por eso un retiro corregido solo no se manda a la orden de la web.
+- La entrega no revisa si el auto figura ocupado en las horas previas a lo pactado: el auto ya está ahí.
+- **Verificado:** tsc, lint, build y tests (+24). Con Playwright a 375 px contra la base local: entrega completa cobrando las horas y corrección posterior (datos de prueba borrados). Sin migraciones. No se probó en la pantalla la opción de adelantar la devolución ni una reserva en dólares.

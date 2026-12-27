@@ -178,6 +178,10 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
   if (pricing.guaranteeForm?.trim()) {
     termRows.push({ label: t.guaranteeForm, value: pricing.guaranteeForm.trim() });
   }
+  // Retiro anticipado cobrado en la entrega (v293): ya está en el total.
+  if (typeof pricing.earlyPickupCharge === "number" && pricing.earlyPickupCharge > 0) {
+    termRows.push({ label: t.earlyPickup, value: formatArs(pricing.earlyPickupCharge) });
+  }
   // Extensión del alquiler (ver RentalExtension): días y cargo sumados al
   // total, para que quede claro por qué subió — no solo el número final.
   // Solo las ya cobradas (amount != null): una detectada por el sync y

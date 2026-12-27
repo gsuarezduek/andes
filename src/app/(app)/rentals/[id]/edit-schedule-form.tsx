@@ -105,7 +105,8 @@ export function EditScheduleForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               id="startAt"
-              label="Fecha y hora de retiro"
+              label={isActive ? "Salió el auto" : "Fecha y hora de retiro"}
+              hint={isActive ? "La hora real en que se lo llevó." : undefined}
               type="datetime-local"
               value={start}
               onChange={(e) => setStart(e.target.value)}
@@ -163,7 +164,7 @@ export function EditScheduleForm({
           <p className="text-xs text-foreground/50">
             {price
               ? `Cambiar la fecha no cambia el alquiler: si hay que cobrar, ajustalo en «Precio» o ${extendHint}.`
-              : `Esto solo corrige el dato, sin cargo. Si el cliente extiende el alquiler y hay que cobrar, ${extendHint}.`}
+              : `Esto solo corrige el dato, sin cargo. Si hay que cobrar una extensión, ${extendHint}; si son horas de más por retirar antes, sumalas con el ícono $ → «Precio y extras».`}
           </p>
         )}
 

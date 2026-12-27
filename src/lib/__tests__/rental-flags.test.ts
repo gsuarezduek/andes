@@ -52,10 +52,10 @@ describe("computeRentalFlags — editar hora/lugar de retiro/devolución", () =>
     }
   });
 
-  it("activa: solo se puede editar la devolución (el retiro ya ocurrió), sin importar el origen", () => {
+  it("activa: también el retiro, para dejar la hora real en que salió (v293)", () => {
     for (const origin of ["manual", "vikrentcar"] as const) {
       const flags = computeRentalFlags(rental("active", { origin }));
-      expect(flags.canEditPickup).toBe(false);
+      expect(flags.canEditPickup).toBe(true);
       expect(flags.canEditReturn).toBe(true);
     }
   });

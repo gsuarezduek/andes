@@ -51,6 +51,7 @@ export type ConfirmationDictionary = {
   rentalLine: (days: number, rate: string) => string;
   kmPacksLine: (packs: number, km: number) => string;
   extensionLine: (days: number) => string;
+  earlyPickupLine: string;
   /** Etiqueta de los extras cuando no tienen descripción cargada. */
   extras: string;
   /** Descuento acordado (v248): «Descuento (Transferencia, 5 %)». */
@@ -105,6 +106,7 @@ const es: ConfirmationDictionary = {
   extras: "Extras",
   discountLine: (detail) => (detail ? `Descuento (${detail})` : "Descuento"),
   extensionLine: (days) => `Extensión (+${days} ${days === 1 ? "día" : "días"})`,
+  earlyPickupLine: "Retiro anticipado",
   total: "Total",
   paid: "Pagado",
   balance: "Saldo pendiente",
@@ -153,6 +155,7 @@ const pt: ConfirmationDictionary = {
   extras: "Extras",
   discountLine: (detail) => (detail ? `Desconto (${detail})` : "Desconto"),
   extensionLine: (days) => `Prorrogação (+${days} ${days === 1 ? "dia" : "dias"})`,
+  earlyPickupLine: "Retirada antecipada",
   total: "Total",
   paid: "Pago",
   balance: "Saldo pendente",
@@ -201,6 +204,7 @@ const en: ConfirmationDictionary = {
   extras: "Extras",
   discountLine: (detail) => (detail ? `Discount (${detail})` : "Discount"),
   extensionLine: (days) => `Extension (+${days} ${days === 1 ? "day" : "days"})`,
+  earlyPickupLine: "Early pick-up",
   total: "Total",
   paid: "Paid",
   balance: "Balance due",

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { hasFinanceAccess } from "@/lib/user-permissions";
-import { formatDateTime, formatDateInput } from "@/lib/datetime";
+import { formatDateTime, formatDateInput, formatDateTimeInput } from "@/lib/datetime";
 import { KM_PACK_MAX, deductibleConditions, deductiblesFor, kmPackPriceFor, type ContractPricing, type RentalPayment } from "@/lib/contract";
 import { InspectionWizard } from "@/components/inspection/inspection-wizard";
 import { getCurrentContract } from "@/lib/contract-version";
@@ -210,6 +210,8 @@ export default async function HandoverPage({
           typeof saved.total === "number" ? saved.total : rental.bookingTotal ? Number(rental.bookingTotal) : undefined
         }
         datesLabel={`${formatDateTime(rental.startAt)} → ${formatDateTime(rental.endAt)}`}
+        openedAt={formatDateTimeInput(new Date())}
+        pickupContext={{ startAt: rental.startAt, endAt: rental.endAt }}
         vehicle={
           rental.vehicle
             ? {

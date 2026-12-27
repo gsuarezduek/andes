@@ -15,6 +15,7 @@ export type InspectionDamageInput = {
   photoKey?: string;
 };
 
+import type { PickupInput } from "@/lib/pickup-time";
 import type { Settlement } from "@/lib/settlement";
 import type { ContractPricing } from "@/lib/contract";
 
@@ -89,6 +90,9 @@ export type InspectionInput = {
   // en hora de Mendoza — no la de la recepción, que puede ser horas después.
   // De acá sale el cargo por devolución tardía. Ausente = no se declaró.
   returnedAt?: string;
+  // Hora real de salida (solo en la entrega, v293), si el empleado confirmó una
+  // distinta de la pactada. Ausente = queda la pactada.
+  pickup?: PickupInput;
   latitude?: number;
   longitude?: number;
   // "Avanzar sin señal": fotos/firma/documentos capturados localmente que

@@ -16,6 +16,7 @@ import { contractPaidTotal, lineUsdValue, paymentLineRow } from "@/lib/rental-cu
 import type { Dictionary } from "@/lib/i18n";
 import type { InspectionInput, PendingEvidenceInput } from "@/lib/inspection-input";
 import type { Draft, InspectionWizardProps } from "./types";
+import { pickupIssue, pickupPayload, type PickupContext } from "./pickup";
 
 /**
  * «Paga» de las líneas del wizard en la moneda del contrato (v278). En una
@@ -155,6 +156,10 @@ export function summaryConditions(
     if (draft.guaranteeForm.trim()) {
       conditions.push({ label: dict.acta.guaranteeForm, value: draft.guaranteeForm.trim() });
     }
+    // Retiro anticipado cobrado (v293): explica por qué subió el total.
+    if (draft.pickupChargeApplied > 0) {
+      conditions.push({ label: dict.acta.earlyPickup, value: formatArs(draft.pickupChargeApplied) });
+    }
     for (const pay of draft.payments) conditions.push(paymentLineRow(pay, currency, money.pricingFxRate));
     return { conditions };
   }
@@ -230,10 +235,13 @@ export function stepIssue(
   checklistItems: { id: string; label: string }[],
   returnContext?: { handoverKm: number; handoverFuel: number; pricing?: { days?: number } },
   vehicleCurrentKm?: number | null,
+  pickup?: PickupContext,
 ): StepIssue | undefined {
   if (current === "Datos") {
     if (!draft.vehicleId) return { message: "Asigná un vehículo para continuar.", field: "vehicleId" };
     if (isHandover && !draft.clientName.trim()) return { message: "Ingresá el nombre del cliente." };
+    const issue = isHandover ? pickupIssue(draft, pickup, new Date()) : undefined;
+    if (issue) return issue;
   }
   if (current === "Estado") {
     if (draft.km === "" || Number(draft.km) < 0) return { message: "Ingresá el kilometraje.", field: "km" };
@@ -389,6 +397,7 @@ export function buildInspectionPayload(
           clientAddress: draft.clientAddress.trim() || undefined,
           licenseExpiry: draft.licenseExpiry || undefined,
           pricing: Object.keys(pricing).length ? pricing : undefined,
+          pickup: pickupPayload(draft, props.pickupContext),
           documents: (() => {
             const docs = draft.documents
               .filter((doc) => doc.key)
