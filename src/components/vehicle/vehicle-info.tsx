@@ -31,21 +31,24 @@ export function VehicleInfo({ vehicle }: { vehicle: VehicleDetail }) {
             ) : null}
             <Row label="Año" value={vehicle.year} />
             <Row label="Color" value={vehicle.color} />
-            <Row
-              label="Tarifa 1 día (ref.)"
-              value={
-                vehicle.dailyRate != null ? (
-                  <span>
-                    {formatArs(Number(vehicle.dailyRate))}
-                    {vehicle.dailyRateUpdatedAt && (
-                      <span className="font-normal text-foreground/50"> · act. {formatDate(vehicle.dailyRateUpdatedAt)}</span>
-                    )}
-                  </span>
-                ) : (
-                  "—"
-                )
-              }
-            />
+            {/* La de un auto propio sale de Tarifas y va en «Precios por día» (v292). */}
+            {vehicle.ownership === "third_party" ? (
+              <Row
+                label="Tarifa por día (cargada a mano)"
+                value={
+                  vehicle.dailyRate != null ? (
+                    <span>
+                      {formatArs(Number(vehicle.dailyRate))}
+                      {vehicle.dailyRateUpdatedAt && (
+                        <span className="font-normal text-foreground/50"> · desde el {formatDate(vehicle.dailyRateUpdatedAt)}</span>
+                      )}
+                    </span>
+                  ) : (
+                    "—"
+                  )
+                }
+              />
+            ) : null}
             <Row
               label="Caja"
               value={

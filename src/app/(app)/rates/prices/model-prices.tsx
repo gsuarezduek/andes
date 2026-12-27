@@ -75,7 +75,9 @@ function ModelCard({ row, rate }: { row: ModelPricesRow; rate: number | null }) 
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-xl border border-foreground/10 p-3"
+      // Ancla del link «Cambiar en Tarifas» de la ficha del auto (v292).
+      id={`model-${row.wpCarId}`}
+      className="flex scroll-mt-24 flex-col gap-3 rounded-xl border border-foreground/10 p-3 target:border-foreground/50"
       onSubmit={(e) => {
         e.preventDefault();
         save();

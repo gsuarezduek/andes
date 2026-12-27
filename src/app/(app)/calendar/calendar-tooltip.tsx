@@ -245,7 +245,7 @@ function SeasonTooltipBody({ seasons }: { seasons: CalendarColumnSeason[] }) {
         ))}
       </ul>
       <p className="mt-1.5 border-t border-foreground/10 pt-1.5 text-foreground/40">
-        Tarifa de VikRentCar — aplica a toda la flota.
+        Temporadas de la web: el % puede cambiar según el modelo.
       </p>
     </>
   );

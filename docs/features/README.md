@@ -327,3 +327,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v289 — Micro-interacciones (2): WhatsApp y verificación al instante, mantener apretado para quitar evidencia, filas borradas que se cierran suave, chip de subida en la entrega | [plataforma](plataforma.md) |
 | v290 — Caja (totales y pestañas), nafta de la entrega y Reportes «Por vehículo» bien a 375 px | [plataforma](plataforma.md) |
 | v291 — Filas resaltadas al pasar el mouse: todas las tablas (con su columna fija), Caja y Tareas | [plataforma](plataforma.md) |
+| v292 — Precio de hoy calculado en el momento (cotizaba mal hasta 15 min después de publicar o de un cambio de temporada) y los precios de cada auto en su ficha | [vehiculos](vehiculos.md) |

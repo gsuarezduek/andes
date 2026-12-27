@@ -67,7 +67,7 @@ export function WebRulePanel(props: Props) {
         <h2 className="font-semibold">Regla de alquiler largo en la web</h2>
         <HelpTip>
           <span>La regla se cambia en Configuración → General.</span>
-          <span>En VikRentCar se carga solo el precio de 1 día; los de 2 días o más salen de la regla.</span>
+          <span>El precio de 1 día sale de Precios en USD, al publicarlos; los de 2 días o más, de la regla.</span>
           <span>
             Prendida, cada sincronización (cada 15 min) ajusta la tabla de la web a la regla: si alguien cambia en
             VikRentCar el precio de 2 días o más, se vuelve a la regla en el próximo sync.

@@ -90,7 +90,10 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
           <HelpTip>
             <span>Lo que cobra la web por 1 día de cada modelo, con las temporadas.</span>
             <span>Tocá un precio para ver cuánto sale por más días desde esa fecha.</span>
-            <span>El precio de 1 día y las temporadas se cambian en VikRentCar.</span>
+            <span>
+              El precio de 1 día y las temporadas se cambian en <strong>Precios en USD</strong> y llegan acá al
+              publicarlos. No los cambies en VikRentCar: la próxima publicación lo pisa.
+            </span>
           </HelpTip>
         </div>
         {data.syncedAt && (

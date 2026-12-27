@@ -8,6 +8,8 @@ import { KmChart } from "@/components/vehicle/km-chart";
 import { effectiveKm, latestKmCorrection } from "@/lib/inspection-km";
 import { TeamNotesSection } from "@/components/team-notes-section";
 import { addVehicleNote, resolveVehicleNote } from "./notes-actions";
+import { VehiclePrices } from "@/components/vehicle/vehicle-prices";
+import { getVehiclePrices } from "@/lib/usd-pricing/vehicle-prices-server";
 import { VehicleInfo } from "@/components/vehicle/vehicle-info";
 import { VehicleActionsBar } from "@/components/vehicle/vehicle-actions-bar";
 import { VehicleDetailTabs } from "@/components/vehicle/vehicle-detail-tabs";
@@ -74,6 +76,7 @@ export default async function VehicleDetailPage({
   // Server component: se evalúa una vez por request, leer el reloj acá es correcto.
   // eslint-disable-next-line react-hooks/purity
   const now = new Date(Date.now());
+  const prices = isThirdParty ? null : await getVehiclePrices(vehicle, now);
   const hasCurrentContract = currentOwnerContract(vehicle.ownerContracts, now) != null;
 
   return (
@@ -140,6 +143,7 @@ export default async function VehicleDetailPage({
               <SectionTitle>Evolución del kilometraje</SectionTitle>
               <KmChart data={kmData} canCorrect={isAdmin} />
             </section>
+            {!isThirdParty && <VehiclePrices prices={prices} wpCarId={vehicle.wpCarId} />}
             <VehicleInfo vehicle={vehicle} />
           </div>
         }
