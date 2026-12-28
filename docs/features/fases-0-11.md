@@ -95,7 +95,7 @@ Plan aprobado, cerrado en la Fase 11 (fases 7–11 desplegables). La Fase 12 (i1
 - Casilla remitente de emails y verificación del dominio en Resend.
 - ~~Login con Google (opcional)~~ ✅ `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` seteadas en Railway (verificado 2026-07-24), botón activo en prod.
 - ~~Tamaño de flota~~ ≈ 18 unidades / 14 modelos (de `wp_vikrentcar_cars`). Falta cantidad de empleados.
-- Política de nafta (por ahora solo se registra la diferencia, no se cobra).
+- Política de nafta: resuelta, la nafta faltante se cobra (decisión del dueño, 28/12/2026).
 - ~~Versión VikRentCar / daños en el plugin~~ free, sin daños cargados para migrar (reconfirmar).
 - **Cron diario de `/api/daily-summary` (v12, UX-24):** falta programarlo en Railway (mismo mecanismo que ya existe para `/api/sync`) para que el resumen de alertas vencidas se mande solo todos los días.
 - **PROD-03 (v12):** decidir cómo se arman las plantillas de condiciones económicas por modelo/segmento (ver las 3 opciones arriba) antes de implementarlo.
