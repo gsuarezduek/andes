@@ -2,6 +2,7 @@
 
 import { useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { IntentLink } from "@/components/ui/intent-link";
 import { formatDateInput, formatDateTime, formatTime } from "@/lib/datetime";
 import { Badge } from "@/components/ui/badge";
 import { PinToggle } from "@/components/whatsapp/pin-toggle";
@@ -477,7 +478,7 @@ export function ConversationList({
             const status = statusInfo(c.status);
             return (
             <li key={c.id}>
-              <Link
+              <IntentLink
                 href={
                   messageId
                     ? `/whatsapp/${c.id}?q=${encodeURIComponent(q)}&m=${encodeURIComponent(messageId)}`
@@ -609,7 +610,7 @@ export function ConversationList({
                   ) : null}
                   {c.assignedTo ? <span className="text-xs text-foreground/50">{c.assignedTo.name}</span> : null}
                 </div>
-              </Link>
+              </IntentLink>
               {jobAttachments && c.category === "job" ? (
                 <JobRow
                   conversationId={c.id}

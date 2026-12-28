@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { IntentLink } from "@/components/ui/intent-link";
 import type { CalendarBar, CalendarBlockBar, CalendarColumn, CalendarNote, CalendarQuoteBar, CalendarRow } from "@/lib/calendar";
 import { formatTime } from "@/lib/datetime";
 import { formatArs } from "@/lib/contract";
@@ -264,13 +264,13 @@ export function Row({
             <span className="hidden truncate text-[11px] text-foreground/45 sm:block">Titular: {row.ownerName}</span>
           ) : null}
           {focused && (
-            <Link
+            <IntentLink
               href={`/vehicles/${row.id}`}
               onClick={(e) => e.stopPropagation()}
               className="mt-0.5 truncate text-[10px] font-medium text-blue-600 hover:underline sm:text-[11px] dark:text-blue-400"
             >
               Ver ficha →
-            </Link>
+            </IntentLink>
           )}
         </div>
       ) : (
@@ -331,7 +331,7 @@ export function Row({
           const barWidth = bar.span * colW - 4;
           const tier = barContentTier(barWidth);
           return (
-          <Link
+          <IntentLink
             key={bar.rentalId}
             href={`/rentals/${bar.rentalId}`}
             onMouseEnter={(e) => onEnter(bar, e)}
@@ -425,7 +425,7 @@ export function Row({
                 </span>
               </span>
             )}
-          </Link>
+          </IntentLink>
           );
         })}
 

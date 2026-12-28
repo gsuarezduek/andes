@@ -175,4 +175,4 @@ Migración `add_wp_places_and_quote_delivery_fee`. tsc/lint/1259 tests en verde.
 - **Cambio:** `formatDateInput`, `mendozaWallTimeToUtc` y `secondsIntoYear` reutilizan un formateador fijo; el día se ubica en el año una vez por día y no por temporada (`YearDay`, `src/lib/sync/rates.ts`); y `getCalendarData` calcula las temporadas una vez por modelo de la web, compartidas entre sus autos. Lo aprovechan también tarifas, cotizadores y bot.
 - **Sin cambios de precios ni de pantalla.** Sin migración.
 - **Verificado** en local con dos builds de producción (antes y después), 40 autos y 62 temporadas: de 6.259 a 34 ms, y Tareas abierta a la vez, de 6.022 a 19 ms. Los datos del Calendario son idénticos en las dos versiones, y también las temporadas y tarifas de 1.100 días seguidos, con el 29/02/2028. tsc, lint, build y 2185 tests.
-- **Sin desplegar todavía.** Al desplegar, volver a medir `/calendar` en las métricas de Railway.
+- **Desplegado** en Railway el 28/12/2026 (`77cc4c2`). Medido en producción: 337, 387 y 448 ms.

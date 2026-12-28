@@ -488,4 +488,4 @@ Pedido del dueño: que el bot deje de ofrecer horarios de retiro ya saturados de
 - **Sin cambios:** orden, pestañas, filtros, contadores y buscador (desde 2 letras busca en todos los chats). «Marcar todos como leídos» sigue alcanzando a toda la vista, también a lo que no se cargó (`unreadInView`).
 - **Cambia:** al seleccionar, «Elegir todas» elige lo que se ve («Elegir las 60 que se ven»); para más, primero «Ver más chats». Con una sola letra, el buscador filtra lo cargado.
 - Sin migración. **Verificado** en local con dos builds de producción (antes y después), 2.160 chats y 45.000 mensajes: de 261 a 89 ms y de 122 a 12 KB comprimidos. En seis vistas, mismas primeras filas y mismos contadores. Con Playwright a 375 px: «Ver más», selección conservada, volver de un chat, marcar todos y buscador, sin errores.
-- **Sin desplegar todavía.**
+- **Desplegado** en Railway el 28/12/2026 (`83d6cd9`). Primeras dos cargas en producción: 502 y 578 ms y ~60 KB (antes, cerca de 1 s y 215 KB).

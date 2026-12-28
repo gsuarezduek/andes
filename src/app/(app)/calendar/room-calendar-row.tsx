@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { IntentLink } from "@/components/ui/intent-link";
 import type { CalendarColumn, RoomCalendarBar, RoomCalendarRow } from "@/lib/calendar";
 import { formatArs } from "@/lib/contract";
 import { roomBarClasses } from "./bar-style";
@@ -43,7 +43,7 @@ export function RoomRow({
   return (
     <div className="relative flex border-b border-foreground/20 last:border-0">
       <RowShade active={dimmed} />
-      <Link
+      <IntentLink
         href={`/rooms/${row.id}`}
         className={`sticky left-0 z-10 flex shrink-0 flex-col justify-center border-r border-foreground/10 bg-background px-3 transition-colors hover:bg-foreground/5 ${LABEL_W_CLASS}`}
         style={{ height: totalH }}
@@ -56,7 +56,7 @@ export function RoomRow({
         {row.nightlyRate != null ? (
           <span className="hidden truncate text-[11px] font-medium text-foreground/60 sm:block">{formatArs(row.nightlyRate)}/noche</span>
         ) : null}
-      </Link>
+      </IntentLink>
 
       <div className="relative" style={{ width: trackW, height: totalH }}>
         {columns.map((c, i) => (
@@ -72,7 +72,7 @@ export function RoomRow({
         {row.bars.map((bar) => {
           const isActive = activeKey === `room:${bar.bookingId}`;
           return (
-            <Link
+            <IntentLink
               key={bar.bookingId}
               href={`/rooms/${bar.roomId}/bookings/${bar.bookingId}`}
               onMouseEnter={(e) => onEnter(bar, e)}
@@ -96,7 +96,7 @@ export function RoomRow({
               }}
             >
               <span className="truncate">{bar.guest}</span>
-            </Link>
+            </IntentLink>
           );
         })}
         <ColumnShade index={focusedDay} colW={colW} trackW={trackW} />

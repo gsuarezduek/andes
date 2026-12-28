@@ -266,3 +266,12 @@ Pedido del dueño (sigue v284/v285 y v299): los párrafos de más de una frase q
 - Configuración → Calendario (orden de los autos), General (condiciones, alquiler largo, alertas de service) y Correos (actas al cliente, informe mensual, texto del correo); Horarios (editar semana); ficha de la habitación (nueva reserva manual).
 - Las descripciones de una frase quedan a la vista, según la regla de `ui.md`.
 - Verificado: tsc, lint, build, 2187 tests y Playwright a 375 px contra la base local (las cinco pantallas, cada `?` abierto y entero en pantalla). Sin migración.
+
+## v301 — Menos pedidos de fondo (precargas y agentes)
+
+- **Precargas:** eran unos 138.000 de los 376.000 pedidos del 22 al 28/12/2026. Next precarga cada link a la vista, y cada refresco automático las repite. En el Calendario y la bandeja, las filas usan `IntentLink` (`src/components/ui/intent-link.tsx`), que precarga recién cuando el mouse o el dedo va al link.
+- **Solo en esas dos pantallas, a propósito:** en Vehículos, con red lenta, la respuesta al toque empeoraba de 37 a 268 ms. Donde no hay refresco seguido la precarga pasa una sola vez y conviene dejarla.
+- **Agentes:** un cliente MCP busca un inicio de sesión OAuth en `/.well-known/…` y `/api/mcp/.well-known/…`. Eran ~16.400 pedidos que terminaban en otros tantos a la pantalla de login. Ahora reciben un 404 de 21 bytes (`noOAuthResponse`, `src/lib/api/no-oauth.ts`), fuera del proxy de sesión. Andes sigue sin OAuth: se entra con token.
+- **No lo arregla el código:** además hay ~2.300 rechazos (401) por «Token inválido o revocado»: algún agente usa un token viejo. Ver `docs/pendientes.md`.
+- Sin migración. **Verificado** en local con dos builds de producción (antes y después), a 375 px: Calendario de 46 a 0 precargas de fichas en 36 s, bandeja de 32 a 4 (las 4 son el link a Métricas); abrir una reserva o un chat tarda lo mismo; en escritorio precarga al pasar el mouse. MCP con token válido, inválido y sin token responde igual que antes, y el resto de la app sigue pidiendo login. tsc, lint y 2187 tests en verde.
+- Se despliega el 28/12/2026 con su commit. Falta comparar en Railway los pedidos a `/login`, `/.well-known/*` y `/rentals/*`.
