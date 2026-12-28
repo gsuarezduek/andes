@@ -190,7 +190,7 @@ Pedido del dueño: además de "Total" y "Por mes" (v102), un tercer botón **"Pe
 - Filtra lo mismo que el mes: las tarjetas, la lista de ingresos y el libro "Facturas cargadas". Un ingreso cuenta en el día en que entró (`createdAt`, hora Mendoza); una factura cargada, por su `date`. Los dos extremos son inclusive.
 - Arranca con el mes que se estaba mirando completo o, viniendo de "Total", del 1° del mes actual a hoy. Un extremo vacío no limita de ese lado; con las fechas invertidas se lee al derecho.
 - `InvoicingMonth` pasó a `InvoicingPeriod` (`all`/`month`/`range`) en `src/lib/invoicing-period.ts`, con `isInInvoicingPeriod` e `initialInvoicingRange` (testeadas). Todo client-side, sin migración.
-- tsc, lint, 1350 tests y build en verde; verificado con Playwright a 375px contra la base local, incluido un ingreso de las 23:30 (datos de prueba borrados). **Sin desplegar todavía.**
+- tsc, lint, 1350 tests y build en verde; verificado con Playwright a 375px contra la base local, incluido un ingreso de las 23:30 (datos de prueba borrados). **Desplegado en Railway el 04/12/2026** (commit `bc0a934`, sin migración). No se probó en producción.
 
 ## v163 — Caja: fecha al cargar un ingreso o egreso
 
