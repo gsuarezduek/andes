@@ -19,6 +19,7 @@ import {
 import { paymentLineRow, pricingCurrency } from "@/lib/rental-currency";
 import { computeComparison } from "@/lib/comparison";
 import { formatSignedAmount } from "@/lib/rental-total-change";
+import { pricingWithoutCorrections } from "@/lib/rental-price-edit";
 import { compressPdfImages } from "@/lib/file-compress";
 import type { Settlement } from "@/lib/settlement";
 import { effectiveKm } from "@/lib/inspection-km";
@@ -60,7 +61,7 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
         include: {
           extensions: true,
           totalChanges: { where: { status: "applied" } },
-          priceEdits: { where: { afterHandover: true } },
+          priceEdits: { where: { OR: [{ afterHandover: true }, { afterReturn: true }] } },
         },
       },
       vehicle: true,
@@ -132,7 +133,17 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
   if (r.clientPhone) clientRows.push({ label: "Tel.", value: r.clientPhone });
 
   // Condiciones del alquiler (fechas + importes registrados).
-  const pricing = (r.pricing ?? {}) as ContractPricing;
+  // Un total corregido después de la devolución (v295) no cambia el acta: se
+  // muestra el que firmó el cliente.
+  const pricing = pricingWithoutCorrections(
+    (r.pricing ?? {}) as ContractPricing,
+    (r.priceEdits ?? [])
+      .filter((e) => e.afterReturn)
+      .map((e) => ({
+        previousTotal: e.previousTotal != null ? Number(e.previousTotal) : null,
+        newTotal: Number(e.newTotal),
+      })),
+  );
   // Reserva en dólares (v278): el acta sale con los importes del contrato en US$.
   const currency = pricingCurrency(pricing);
   const formatArs = (n: number) => formatMoney(n, currency);
@@ -202,7 +213,7 @@ export async function renderActaBuffer(inspectionId: string): Promise<Buffer> {
     termRows.push({ label: t.totalAdjustment, value: formatSignedAmount(totalAdjustment, formatArs) });
   }
   // «Editar precio y extras» con el auto entregado (v229): mismo criterio.
-  const priceEditDelta = (r.priceEdits ?? []).reduce(
+  const priceEditDelta = (r.priceEdits ?? []).filter((e) => !e.afterReturn).reduce(
     (a, e) => a + Number(e.newTotal) - Number(e.previousTotal ?? e.newTotal),
     0,
   );

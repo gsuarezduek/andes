@@ -438,6 +438,18 @@ export default async function RentalDetailPage({
                 ? { ...priceEdit, isActive: rental.status === "active", fromWeb: rental.wpBookingId != null }
                 : null
             }
+            correction={
+              // Total mal cargado en una reserva finalizada (v295): solo admin.
+              isAdmin && rental.status === "finished" && contract.total != null
+                ? {
+                    total: contract.total,
+                    paid: (contract.sena ?? 0) + (contract.paid ?? 0),
+                    currency,
+                    hasWriteOff: writeOff != null,
+                    hasDiscount: agreedDiscount != null,
+                  }
+                : null
+            }
             currencyChange={
               currencyChangePreview
                 ? {
@@ -553,7 +565,7 @@ export default async function RentalDetailPage({
             ` Si es el ${cashDiscountOffer.percent}% de descuento por pagar en ${cashDiscountOffer.accountName.toLowerCase()}, aplicalo más abajo.`
           ) : rental.status === "finished" &&
             (isAdmin
-              ? " Cargá el pago con el botón $ de arriba, o aceptá la pérdida más abajo."
+              ? " Con el botón $ de arriba podés cargar el pago o corregir el total si está mal; si no se va a cobrar, aceptá la pérdida más abajo."
               : " Cargá el pago con el botón $ de arriba.")}
         </p>
       )}

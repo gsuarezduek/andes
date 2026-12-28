@@ -832,6 +832,9 @@ model RentalPriceEdit {
   currency         Currency @default(ars)
   summary       String   @db.Text
   afterHandover Boolean  @default(false) @map("after_handover")
+  // Corrección de un admin con la reserva ya finalizada (v295). El acta la
+  // descuenta: sigue mostrando el total que firmó el cliente.
+  afterReturn   Boolean  @default(false) @map("after_return")
 
   // Nombre congelado al momento del hecho (ver Inspection.userName).
   createdById   String? @map("created_by_id")

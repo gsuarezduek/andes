@@ -329,3 +329,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v291 — Filas resaltadas al pasar el mouse: todas las tablas (con su columna fija), Caja y Tareas | [plataforma](plataforma.md) |
 | v292 — Precio de hoy calculado en el momento (cotizaba mal hasta 15 min después de publicar o de un cambio de temporada) y los precios de cada auto en su ficha | [vehiculos](vehiculos.md) |
 | v293 — Hora real de retiro: la entrega avisa si el auto sale antes o después de lo pactado (cobrar las horas de más o no) y el retiro se corrige con el auto entregado | [entrega-devolucion](entrega-devolucion.md) |
+| v295 — Corregir el total de una reserva finalizada, solo admin, con motivo y sin cambiar el acta firmada | [reservas](reservas.md) |

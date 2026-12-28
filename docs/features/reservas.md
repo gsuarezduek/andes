@@ -257,3 +257,13 @@ En producción había 12 reservas "reservadas" con la fecha ya pasada, desde may
 - Lógica pura `rentalGuaranteeViews` / `agreedGuarantee` (`src/lib/rental-payment-groups.ts`, testeada). Lo devuelto y lo cobrado salen del resumen de la toma (`guaranteeReturnedAmount`/`guaranteeChargedAmount`) y, si falta, de los movimientos que generó.
 - **Verificado:** tsc, lint y 2101 tests. Con Playwright a 375 px contra la base local: una garantía de $ 300.000 devuelta en parte ($ 250.000 + $ 50.000 cobrados) y otra anotada en la entrega ($ 500.000, voucher Visa) sin movimiento. Datos de prueba borrados al terminar. Sin migraciones.
 - **Desplegado en Railway el 24/12/2026** (deploy de `fe31827`, sin migraciones). Falta mirarlo en producción con una reserva real que tenga garantía.
+
+## v295 — Corregir el total de una reserva finalizada (solo admin)
+
+- **Pedido del dueño:** una reserva ya devuelta quedó con un total más alto que lo acordado y no había cómo corregirlo: «Precio y extras» (v229) termina con la devolución, y condonar el saldo deja el total inflado en Reportes.
+- **Ícono $ → «Corregir total»** (`CorrectTotalForm`, acción `correctRentalTotal`): solo admin o más, solo con la reserva finalizada y con total de contrato. Pide el total y un motivo; «Usar lo pagado» lo completa con lo cobrado, y muestra el saldo que queda antes de guardar.
+- **Qué cambia:** total, saldo y Reportes; la reserva se desverifica y queda en «Cambios de precio» con autor y motivo. Si había un descuento acordado, se quita (ya no describe el total). **No cambia** Caja, los pagos, la inspección ni la liquidación. Tampoco se le manda a VikRentCar.
+- **El acta no cambia:** `RentalPriceEdit.afterReturn` marca estas correcciones y el acta las descuenta (`pricingWithoutCorrections`), así un PDF regenerado sigue mostrando el total que firmó el cliente.
+- Con un saldo condonado, primero hay que deshacer la condonación. Si el total cambió mientras el admin lo corregía, no se pisa.
+- Migración `20261229120000_rental_price_edit_after_return`.
+- **Verificado:** tsc, lint, build y tests (+14). Con Playwright a 375 px contra la base local: $ 650.000 → $ 400.000 con saldo 0, el acta sigue en $ 650.000, y un empleado no ve la opción. Datos de prueba borrados. **Sin desplegar todavía.**

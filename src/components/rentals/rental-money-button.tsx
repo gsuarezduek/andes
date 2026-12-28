@@ -13,6 +13,7 @@ import type { Currency } from "@/lib/currency";
 import { parseAmount } from "@/lib/competitor-prices/quote-input";
 import { AddPaymentForm, type AddPaymentFormProps } from "./add-payment-button";
 import { EditPriceForm, type EditPriceFormProps } from "@/app/(app)/rentals/[id]/edit-price-form";
+import { CorrectTotalForm, type CorrectTotalFormProps } from "./correct-total-form";
 import { changeRentalCurrency } from "@/app/(app)/rentals/[id]/currency-actions";
 
 /** Vista previa de «Pasar a dólares» / «Volver a pesos» (`planRentalCurrencyChange`). */
@@ -39,30 +40,33 @@ export type RentalMoneySummary = {
   rateToday: number | null;
 };
 
-type Tab = "pagos" | "precio" | "moneda";
-const TAB_LABELS: Record<Tab, string> = { pagos: "Pagos", precio: "Precio y extras", moneda: "Moneda" };
+type Tab = "pagos" | "precio" | "correccion" | "moneda";
+const TAB_LABELS: Record<Tab, string> = { pagos: "Pagos", precio: "Precio y extras", correccion: "Corregir total", moneda: "Moneda" };
 
 /**
  * Ícono $ del encabezado de la reserva (v277): en una sola ventana, «Pagos»
- * (agregar un pago), «Precio y extras» (v229) y «Moneda» (pasar a dólares o
- * volver a pesos). Cada pestaña aparece solo si aplica al estado de la reserva.
+ * (agregar un pago), «Precio y extras» (v229), «Corregir total» (admin, con la
+ * reserva finalizada, v295) y «Moneda» (pasar a dólares o volver a pesos). Cada pestaña aparece solo si aplica al estado de la reserva.
  */
 export function RentalMoneyButton({
   rentalId,
   summary,
   payment,
   price,
+  correction,
   currencyChange,
 }: {
   rentalId: string;
   summary: RentalMoneySummary;
   payment: Omit<AddPaymentFormProps, "rentalId"> | null;
   price: Omit<EditPriceFormProps, "rentalId"> | null;
+  correction: Omit<CorrectTotalFormProps, "rentalId" | "onDone"> | null;
   currencyChange: { from: Currency; usdRate: number | null; preview: CurrencyChangePreview } | null;
 }) {
   const tabs: Tab[] = [
     ...(payment ? (["pagos"] as const) : []),
     ...(price ? (["precio"] as const) : []),
+    ...(correction ? (["correccion"] as const) : []),
     ...(currencyChange ? (["moneda"] as const) : []),
   ];
   const [open, setOpen] = useState(false);
@@ -114,6 +118,9 @@ export function RentalMoneyButton({
           </>
         )}
         {tab === "precio" && price && <EditPriceForm key={session} rentalId={rentalId} {...price} />}
+        {tab === "correccion" && correction && (
+          <CorrectTotalForm key={session} rentalId={rentalId} {...correction} onDone={() => setOpen(false)} />
+        )}
         {tab === "moneda" && currencyChange && (
           <CurrencyPanel
             key={session}

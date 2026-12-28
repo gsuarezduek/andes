@@ -7,6 +7,8 @@ import {
   initialPriceEdit,
   parseSignedAmount,
   planContractPriceEdit,
+  planTotalCorrection,
+  pricingWithoutCorrections,
   priceEditSummary,
   sameChoices,
   storedRentalPrice,
@@ -244,5 +246,42 @@ describe("helpers", () => {
         format: (n) => `$${n}`,
       }),
     ).toBe("Alquiler $100 → $120 · Extras: ninguno → GPS");
+  });
+});
+
+describe("corrección del total de una reserva finalizada (v295)", () => {
+  const pricing = {
+    total: 850000,
+    paid: 500000,
+    sena: 100000,
+    balance: 250000,
+    days: 5,
+    dailyRate: 120000,
+    discount: { amount: 20000 },
+    payments: [{ methodName: "Efectivo", amount: 500000, adjustedAmount: 500000 }],
+  };
+
+  it("cambia total y saldo, saca el descuento y no toca el resto", () => {
+    const expected: Partial<typeof pricing> = { ...pricing, total: 600000, balance: 0 };
+    delete expected.discount;
+    expect(planTotalCorrection(pricing, 600000)).toEqual(expected);
+  });
+
+  it("un total menor a lo pagado deja saldo a favor", () => {
+    expect(planTotalCorrection(pricing, 550000).balance).toBe(-50000);
+  });
+
+  it("el acta vuelve al total firmado, también con varias correcciones", () => {
+    const corrected = planTotalCorrection(planTotalCorrection(pricing, 700000), 600000);
+    expect(
+      pricingWithoutCorrections(corrected, [
+        { previousTotal: 850000, newTotal: 700000 },
+        { previousTotal: 700000, newTotal: 600000 },
+      ]),
+    ).toMatchObject({ total: 850000, balance: 250000 });
+  });
+
+  it("sin correcciones, el contrato queda igual", () => {
+    expect(pricingWithoutCorrections(pricing, [])).toBe(pricing);
   });
 });

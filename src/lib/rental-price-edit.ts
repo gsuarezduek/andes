@@ -229,6 +229,40 @@ function setOrClear(
   else delete p[key];
 }
 
+/**
+ * Corrección del total de una reserva finalizada (v295, solo admin): cambia el
+ * total y el saldo, nada más (pagos, días, extras y liquidación quedan como
+ * están). El descuento acordado se saca: ya no describe el total nuevo (mismo
+ * criterio que la entrega, v248).
+ */
+export function planTotalCorrection(pricing: ContractPricing, newTotal: number): ContractPricing {
+  const total = roundMoney(newTotal);
+  const next: ContractPricing = { ...pricing, total };
+  const balance = computeBalance({ total, sena: pricing.sena, paid: pricing.paid });
+  if (balance != null) next.balance = balance;
+  delete next.discount;
+  return next;
+}
+
+/**
+ * Contrato para el acta: sin las correcciones hechas después de la devolución
+ * (`RentalPriceEdit.afterReturn`). El acta se puede volver a generar en
+ * cualquier momento y no puede cambiar el total que firmó el cliente.
+ */
+export function pricingWithoutCorrections(
+  pricing: ContractPricing,
+  corrections: { previousTotal: number | null; newTotal: number }[],
+): ContractPricing {
+  if (pricing.total == null) return pricing;
+  const delta = corrections.reduce((a, c) => a + c.newTotal - (c.previousTotal ?? c.newTotal), 0);
+  if (Math.abs(delta) < 0.01) return pricing;
+  return {
+    ...pricing,
+    total: roundMoney(pricing.total - delta),
+    ...(pricing.balance != null ? { balance: roundMoney(pricing.balance - delta) } : {}),
+  };
+}
+
 /** Resumen para el historial: «Alquiler $ X → $ Y · Extras: A, B → C». */
 export function priceEditSummary(input: {
   rentBefore: number;

@@ -10,11 +10,12 @@ export type RentalPriceEditRow = {
   currency: Currency;
   summary: string;
   afterHandover: boolean;
+  afterReturn: boolean;
   createdByName: string;
   createdAt: Date;
 };
 
-/** Historial de «Editar precio y extras» (v229). No se muestra si nunca se editó. */
+/** Historial de «Editar precio y extras» (v229) y de las correcciones del total (v295). No se muestra si nunca se editó. */
 export function RentalPriceEditsSection({ edits }: { edits: RentalPriceEditRow[] }) {
   if (edits.length === 0) return null;
   return (
@@ -26,7 +27,7 @@ export function RentalPriceEditsSection({ edits }: { edits: RentalPriceEditRow[]
             <p className="font-medium">
               {e.previousTotal != null ? `${formatMoney(e.previousTotal, e.previousCurrency)} → ` : "Total "}
               {formatMoney(e.newTotal, e.currency)}
-              {e.afterHandover ? " · con el auto entregado" : ""}
+              {e.afterReturn ? " · con la reserva finalizada" : e.afterHandover ? " · con el auto entregado" : ""}
             </p>
             <p className="text-xs text-foreground/70">{e.summary}</p>
             <p className="text-xs text-foreground/50">
