@@ -863,6 +863,21 @@ export async function getCalendarData(opts?: {
   // v78 (mismo contrato, acta y firma) — se construyen igual y recién al
   // final se separan por `ownership` en dos grupos del Calendario (propios
   // arriba, terceros en su propia sección antes de Habitaciones).
+  // Las temporadas dependen del modelo de la web, no de la unidad: se calculan
+  // una vez por modelo y las comparten todos sus autos (v297).
+  const columnDates = columns.map((c) => mendozaWallTimeToUtc(`${c.key}T00:00`));
+  const seasonsByModel = new Map<number | null, Pick<CalendarRow, "todaySeasons" | "seasonsByDay">>();
+  const modelSeasons = (wpCarId: number | null) => {
+    let seasons = seasonsByModel.get(wpCarId);
+    if (!seasons) {
+      seasons = {
+        todaySeasons: seasonsForDayAndCar(seasonRows, rateNow, wpCarId),
+        seasonsByDay: columnDates.map((day) => seasonsForDayAndCar(seasonRows, day, wpCarId)),
+      };
+      seasonsByModel.set(wpCarId, seasons);
+    }
+    return seasons;
+  };
   const rows: CalendarRow[] = [];
   const thirdPartyRows: CalendarRow[] = [];
   for (const v of vehicles) {
@@ -871,9 +886,6 @@ export async function getCalendarData(opts?: {
       blocksByVehicle.get(v.id) ?? [],
     );
     const { bars: quoteBars, laneCount: quoteLaneCount } = assignLanes(quotesByVehicle.get(v.id) ?? []);
-    const seasonsByDay = columns.map((c) =>
-      seasonsForDayAndCar(seasonRows, mendozaWallTimeToUtc(`${c.key}T00:00`), v.wpCarId),
-    );
     const row: CalendarRow = {
       id: v.id,
       plate: v.plate,
@@ -891,8 +903,7 @@ export async function getCalendarData(opts?: {
       activeNotes: notesByVehicle.get(v.id) ?? [],
       quotes: quoteBars,
       quoteLaneCount,
-      todaySeasons: seasonsForDayAndCar(seasonRows, rateNow, v.wpCarId),
-      seasonsByDay,
+      ...modelSeasons(v.wpCarId),
     };
     (v.ownership === "third_party" ? thirdPartyRows : rows).push(row);
   }

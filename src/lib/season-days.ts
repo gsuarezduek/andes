@@ -3,7 +3,7 @@
  * usa también el alta de una reserva en el celular para cotizar al instante.
  * `src/lib/calendar.ts` las reexporta.
  */
-import { seasonDateRange, seasonFromYear } from "@/lib/sync/rates";
+import { seasonDateRange, seasonFromYear, secondsIntoYear } from "@/lib/sync/rates";
 
 export type CalendarColumnSeason = {
   diffPercent: number;
@@ -31,8 +31,9 @@ export type SeasonRateRow = {
  * separada de `getCalendarData`.
  */
 export function seasonsForDay(seasonRates: SeasonRateRow[], day: Date): CalendarColumnSeason[] {
+  const yearDay = secondsIntoYear(day);
   return seasonRates.flatMap((s) => {
-    const fromYear = seasonFromYear({ from: s.fromSeconds, to: s.toSeconds, year: s.year }, day);
+    const fromYear = seasonFromYear({ from: s.fromSeconds, to: s.toSeconds, year: s.year }, yearDay);
     if (fromYear == null) return [];
     const range = seasonDateRange({ from: s.fromSeconds, to: s.toSeconds }, fromYear);
     return [{ diffPercent: Number(s.diffPercent), from: range.start, to: range.end }];
@@ -52,9 +53,10 @@ export function seasonsForDayAndCar(
   wpCarId: number | null,
 ): CalendarColumnSeason[] {
   if (wpCarId == null) return [];
+  const yearDay = secondsIntoYear(day);
   return seasonRates.flatMap((s) => {
     if (!(s.carIds ?? []).includes(wpCarId)) return [];
-    const fromYear = seasonFromYear({ from: s.fromSeconds, to: s.toSeconds, year: s.year }, day);
+    const fromYear = seasonFromYear({ from: s.fromSeconds, to: s.toSeconds, year: s.year }, yearDay);
     if (fromYear == null) return [];
     const range = seasonDateRange({ from: s.fromSeconds, to: s.toSeconds }, fromYear);
     return [{ diffPercent: Number(s.diffPercent), from: range.start, to: range.end }];

@@ -27,17 +27,22 @@ function dayOfYear(y: number, m: number, d: number): number {
   return doy;
 }
 
+const YEAR_DAY_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: APP_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Un día, ya ubicado en el año (`secondsIntoYear`). */
+export type YearDay = { year: number; seconds: number };
+
 /**
  * Año y "segundos dentro del año" de un instante, en hora de Mendoza. Espeja
  * cómo VikRentCar codifica los rangos de temporada: (díaDelAño − 1) × 86400.
  */
-export function secondsIntoYear(now: Date): { year: number; seconds: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: APP_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
+export function secondsIntoYear(now: Date): YearDay {
+  const parts = YEAR_DAY_FMT.formatToParts(now);
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
   const year = get("year");
   const seconds = (dayOfYear(year, get("month"), get("day")) - 1) * 86_400;
@@ -65,15 +70,15 @@ type SeasonWindow = { from: number; to: number; year: number | null };
 type SeasonMatch = { active: boolean; fromYear: number };
 
 /**
- * ¿Está vigente `season` el día `now`? Si `season.to < season.from`, la
+ * ¿Está vigente `season` el día `day`? Recibe el día ya ubicado en el año: quien
+ * recorre muchas temporadas lo calcula una sola vez (v297). Si `season.to < season.from`, la
  * temporada **cruza fin de año** (ej. 1-dic a 31-ene: `from` ≈ día 335,
  * `to` ≈ día 31, un valor menor) — vigente tanto en su "cola" (diciembre,
- * mismo año que `now`) como en su "cabeza" (enero, el año siguiente al de
+ * mismo año que `day`) como en su "cabeza" (enero, el año siguiente al de
  * `from`). `fromYear` siempre identifica el año de `from` (el año "de
- * arranque" de esa ocurrencia), aunque `now` caiga del lado de enero.
+ * arranque" de esa ocurrencia), aunque `day` caiga del lado de enero.
  */
-function matchSeason(season: SeasonWindow, now: Date): SeasonMatch {
-  const { year, seconds } = secondsIntoYear(now);
+function matchSeason(season: SeasonWindow, { year, seconds }: YearDay): SeasonMatch {
   // En un bisiesto, la temporada corrida un día equivale a mirar el día anterior.
   const shifted = seconds - leapShift(season, year);
   if (season.from <= season.to) {
@@ -81,7 +86,7 @@ function matchSeason(season: SeasonWindow, now: Date): SeasonMatch {
       (season.year == null || season.year === year) && shifted >= season.from && shifted <= season.to;
     return { active, fromYear: year };
   }
-  // Cruza fin de año: `now` cae en la cola (diciembre) o en la cabeza (enero).
+  // Cruza fin de año: `day` cae en la cola (diciembre) o en la cabeza (enero).
   // La cabeza (enero) nunca se corre: VikRentCar solo corre si el inicio es del año del retiro.
   if (shifted >= season.from) {
     return { active: season.year == null || season.year === year, fromYear: year };
@@ -104,10 +109,11 @@ export function computeDailyRate(
   now: Date,
 ): number | null {
   if (base == null || !Number.isFinite(base)) return null;
+  const day = secondsIntoYear(now);
   let multiplier = 1;
   for (const s of seasons) {
     if (!s.idcars.includes(idcar)) continue;
-    if (!matchSeason({ from: s.from, to: s.to, year: s.year }, now).active) continue;
+    if (!matchSeason({ from: s.from, to: s.to, year: s.year }, day).active) continue;
     multiplier *= 1 + s.diffPercent / 100;
   }
   return Math.round(base * multiplier);
@@ -115,18 +121,18 @@ export function computeDailyRate(
 
 /** ¿Está vigente `season` el día `now` (cualquier año si `season.year` es null)? */
 export function isSeasonActiveOn(season: SeasonWindow, now: Date): boolean {
-  return matchSeason(season, now).active;
+  return matchSeason(season, secondsIntoYear(now)).active;
 }
 
 /**
- * Año de inicio (`from`) de la vigencia de `season` el día `now`, o `null` si
+ * Año de inicio (`from`) de la vigencia de `season` el día `day` (o ya ubicado en el año, para recorrer muchas), o `null` si
  * no está vigente ese día — el "año ancla" correcto para pasarle a
- * `seasonDateRange`, incluso cuando `now` cae del lado de enero de una
- * temporada que cruza fin de año (ahí el año de `now` es el de `to`, uno más
+ * `seasonDateRange`, incluso cuando `day` cae del lado de enero de una
+ * temporada que cruza fin de año (ahí el año de `day` es el de `to`, uno más
  * que el de `from`).
  */
-export function seasonFromYear(season: SeasonWindow, now: Date): number | null {
-  const match = matchSeason(season, now);
+export function seasonFromYear(season: SeasonWindow, day: Date | YearDay): number | null {
+  const match = matchSeason(season, day instanceof Date ? secondsIntoYear(day) : day);
   return match.active ? match.fromYear : null;
 }
 

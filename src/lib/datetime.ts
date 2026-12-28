@@ -13,6 +13,26 @@ const LOCALE_TAG: Record<"es" | "en", string> = {
   en: "en-US",
 };
 
+// Crear un `Intl.DateTimeFormat` cuesta unas diez veces más que usarlo: los que
+// se llaman en bucles (Calendario, tarifas) se arman una sola vez (v297).
+const DATE_INPUT_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: APP_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const WALL_TIME_FMT = new Intl.DateTimeFormat("en-US", {
+  timeZone: APP_TIME_ZONE,
+  hour12: false,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
 /** Formats an instant as a Mendoza-local date+time string (e.g. "10/07/2026 14:35"). */
 export function formatDateTime(
   date: Date,
@@ -31,12 +51,7 @@ export function formatDateTime(
 
 /** Formats an instant as "YYYY-MM-DD" in Mendoza local time (para inputs date). */
 export function formatDateInput(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: APP_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  return DATE_INPUT_FMT.format(date);
 }
 
 /**
@@ -102,7 +117,7 @@ export function fromUnixSeconds(seconds: number): Date {
  */
 export function vikRentCarUnixToUtc(seconds: number): Date {
   const wallAsUtc = new Date(seconds * 1000);
-  const offsetMs = tzOffsetMs(wallAsUtc, APP_TIME_ZONE);
+  const offsetMs = tzOffsetMs(wallAsUtc);
   return new Date(wallAsUtc.getTime() - offsetMs);
 }
 
@@ -112,24 +127,13 @@ export function vikRentCarUnixToUtc(seconds: number): Date {
  * Verificado contra la web: 15/01/2027 10:00 de Mendoza → 1800007200 (v172).
  */
 export function utcToVikRentCarUnix(date: Date): number {
-  return Math.round((date.getTime() + tzOffsetMs(date, APP_TIME_ZONE)) / 1000);
+  return Math.round((date.getTime() + tzOffsetMs(date)) / 1000);
 }
 
-/** Offset (tz − UTC) en ms para un instante dado, calculado vía Intl. */
-function tzOffsetMs(date: Date, tz: string): number {
-  const dtf = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+/** Offset (Mendoza − UTC) en ms para un instante dado, calculado vía Intl. */
+function tzOffsetMs(date: Date): number {
   const p = Object.fromEntries(
-    dtf
-      .formatToParts(date)
+    WALL_TIME_FMT.formatToParts(date)
       .filter((x) => x.type !== "literal")
       .map((x) => [x.type, Number(x.value)]),
   ) as Record<string, number>;
@@ -144,6 +148,6 @@ function tzOffsetMs(date: Date, tz: string): number {
  */
 export function mendozaWallTimeToUtc(wall: string): Date {
   const naiveUtc = new Date(`${wall}:00Z`);
-  const offsetMs = tzOffsetMs(naiveUtc, APP_TIME_ZONE);
+  const offsetMs = tzOffsetMs(naiveUtc);
   return new Date(naiveUtc.getTime() - offsetMs);
 }

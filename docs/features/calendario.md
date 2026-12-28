@@ -167,3 +167,12 @@ Migración `add_wp_places_and_quote_delivery_fee`. tsc/lint/1259 tests en verde.
 - **Barra de más en la ventana:** con barras fijas, el ancho completo (`w-screen`) pasaba unos píxeles y salía otra barra horizontal. Se recorta en el layout solo en las páginas con `data-full-bleed` (`overflow-x-clip`, que no rompe el sticky).
 - La Leyenda suma una línea con cómo moverse (también Shift + rueda, que ya lo hace el navegador). El texto de la grilla ya no se puede seleccionar.
 - Sin migración. **Verificado** en local con Playwright a 1280 px con barras clásicas (arrastre en celda, encabezado y barra; soltar afuera; click en día y en reserva; presupuesto con un arrastre en el medio). **Sin probar:** en una PC con Windows.
+
+## v297 — El Calendario ya no traba la app
+
+- **Problema:** en producción, armar el Calendario tardaba entre 3 y 7 s (mediana, del 22 al 28/12/2026), y se repite cada 30 s por pestaña visible. Era cálculo puro en el único proceso de Node, así que en ese rato esperaban también las demás pantallas.
+- **Causa:** por cada auto, día y temporada se creaba un `Intl.DateTimeFormat`, que cuesta unas diez veces más que usarlo.
+- **Cambio:** `formatDateInput`, `mendozaWallTimeToUtc` y `secondsIntoYear` reutilizan un formateador fijo; el día se ubica en el año una vez por día y no por temporada (`YearDay`, `src/lib/sync/rates.ts`); y `getCalendarData` calcula las temporadas una vez por modelo de la web, compartidas entre sus autos. Lo aprovechan también tarifas, cotizadores y bot.
+- **Sin cambios de precios ni de pantalla.** Sin migración.
+- **Verificado** en local con dos builds de producción (antes y después), 40 autos y 62 temporadas: de 6.259 a 34 ms, y Tareas abierta a la vez, de 6.022 a 19 ms. Los datos del Calendario son idénticos en las dos versiones, y también las temporadas y tarifas de 1.100 días seguidos, con el 29/02/2028. tsc, lint, build y 2185 tests.
+- **Sin desplegar todavía.** Al desplegar, volver a medir `/calendar` en las métricas de Railway.
