@@ -45,7 +45,7 @@ export default async function CalendarSettingsPage() {
       </div>
 
       <section className="flex flex-col gap-3">
-        <SectionHeading description="Definí en qué orden aparecen los autos en el calendario (de arriba hacia abajo). Se suele ordenar del más caro al más económico; la tarifa se muestra como referencia.">
+        <SectionHeading help="Definí en qué orden aparecen los autos en el calendario (de arriba hacia abajo). Se suele ordenar del más caro al más económico; la tarifa se muestra como referencia.">
           Orden de los autos
         </SectionHeading>
         <OrderManager initial={rows} />

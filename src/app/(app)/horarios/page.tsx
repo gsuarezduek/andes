@@ -93,7 +93,7 @@ export default async function HorariosPage({ searchParams }: { searchParams: Pro
 
       {isAdmin && people.length > 0 ? (
         <section className="flex flex-col gap-3">
-          <SectionHeading description="Elegí el turno de cada persona por día; sin turno = día libre. Se pueden cargar semanas futuras y corregir la actual.">
+          <SectionHeading help="Elegí el turno de cada persona por día; sin turno = día libre. Se pueden cargar semanas futuras y corregir la actual.">
             Editar semana
           </SectionHeading>
           <WeekEditor

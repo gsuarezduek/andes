@@ -259,3 +259,10 @@ Pedido del dueño. Solo con mouse (`@media (hover: hover)`), nunca en el celular
 - Toda tabla de la app: regla global en `globals.css` (`--row-hover`, gris sólido, claro y oscuro), en `@layer base` para que las celdas con color propio (grillas de Tarifas, horarios) lo conserven; la columna fija de cada fila toma el mismo color. Excluir una tabla: `data-no-row-hover`.
 - Caja → lista de movimientos y Tareas: la fila entera resalta (antes solo el círculo de completar), mismo gris que la bandeja de WhatsApp.
 - Verificado: tsc, lint, Playwright en escritorio contra la base local (Reportes y Tarifas, con su columna fija, en claro y oscuro). Caja y Tareas sin filas en la base local: misma clase que la bandeja de WhatsApp.
+
+## v300 — Más textos fijos al `?`
+
+Pedido del dueño (sigue v284/v285 y v299): los párrafos de más de una frase que quedaban debajo de un título pasan al `help` del título.
+- Configuración → Calendario (orden de los autos), General (condiciones, alquiler largo, alertas de service) y Correos (actas al cliente, informe mensual, texto del correo); Horarios (editar semana); ficha de la habitación (nueva reserva manual).
+- Las descripciones de una frase quedan a la vista, según la regla de `ui.md`.
+- Verificado: tsc, lint, build, 2187 tests y Playwright a 375 px contra la base local (las cinco pantallas, cada `?` abierto y entero en pantalla). Sin migración.

@@ -150,7 +150,7 @@ export default async function EmailSettingsPage({
 
         {/* Actas */}
         <section className="flex flex-col gap-4">
-          <SectionHeading description="Administración recibe siempre una copia. Esto solo decide si también le llega al cliente, al email cargado en la reserva.">
+          <SectionHeading help="Administración recibe siempre una copia. Esto solo decide si también le llega al cliente, al email cargado en la reserva.">
             Actas al cliente
           </SectionHeading>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -171,7 +171,7 @@ export default async function EmailSettingsPage({
 
         {/* Informe mensual */}
         <section className="flex flex-col gap-4">
-          <SectionHeading description='Se manda desde Reportes, con el botón "Generar y enviar" de un mes cerrado. Le llega a todos los usuarios activos de los roles elegidos.'>
+          <SectionHeading help='Se manda desde Reportes, con el botón "Generar y enviar" de un mes cerrado. Le llega a todos los usuarios activos de los roles elegidos.'>
             Informe mensual
           </SectionHeading>
           <MonthlyReportField users={users} initialRoles={monthly.roles} initialToOwner={monthly.toOwner} />
@@ -179,7 +179,7 @@ export default async function EmailSettingsPage({
 
         {/* Textos */}
         <section className="flex flex-col gap-4">
-          <SectionHeading description="El correo que recibe el cliente con el acta adjunta. El idioma sale de cada reserva.">
+          <SectionHeading help="El correo que recibe el cliente con el acta adjunta. El idioma sale de cada reserva.">
             Texto del correo de las actas
           </SectionHeading>
           <EmailTextsEditor

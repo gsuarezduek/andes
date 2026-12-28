@@ -145,7 +145,7 @@ export default async function RoomDetailPage({ params }: { params: Promise<{ id:
         </p>
       ) : (
         <section id="nueva-reserva" className="flex scroll-mt-24 flex-col gap-3">
-          <SectionHeading description="Para una reserva directa, o algo que no llega por iCal. Las de Airbnb/Booking entran solas. Si se pisa con otra estadía se guarda igual: las dos quedan a la vista en el Calendario.">
+          <SectionHeading help="Para una reserva directa, o algo que no llega por iCal. Las de Airbnb/Booking entran solas. Si se pisa con otra estadía se guarda igual: las dos quedan a la vista en el Calendario.">
             Nueva reserva manual
           </SectionHeading>
           <div className="rounded-xl border border-foreground/10 p-4">
