@@ -15,14 +15,15 @@ export type WpPaymentMethodRow = {
  * `upsertWpPaymentMethodCatalog` en el sync) con checkboxes para asociarlos a
  * uno o más medios de pago de Andes. Toggle instantáneo por checkbox (mismo
  * criterio que activar/desactivar un medio de pago) — no hay tantos nombres
- * distintos como para justificar un editor por lote.
+ * distintos como para justificar un editor por lote. Una cuenta desactivada
+ * solo aparece si ya estaba asociada, para poder sacarla.
  */
 export function WpPaymentMethodsEditor({
   items,
   paymentMethods,
 }: {
   items: WpPaymentMethodRow[];
-  paymentMethods: { id: string; name: string }[];
+  paymentMethods: { id: string; name: string; active: boolean }[];
 }) {
   const [pending, start] = useTransition();
 
@@ -43,7 +44,7 @@ export function WpPaymentMethodsEditor({
             {wp.linkedIds.length === 0 && <Badge tone="amber">sin asociar</Badge>}
           </div>
           <div className="mt-2 flex flex-wrap gap-3">
-            {paymentMethods.map((m) => (
+            {paymentMethods.filter((m) => m.active || wp.linkedIds.includes(m.id)).map((m) => (
               <label key={m.id} className="flex items-center gap-1.5 text-sm">
                 <input
                   type="checkbox"
@@ -53,6 +54,7 @@ export function WpPaymentMethodsEditor({
                   onChange={(e) => start(() => toggleWpPaymentMethodMapping(wp.id, m.id, e.target.checked))}
                 />
                 {m.name}
+                {!m.active && <span className="text-xs text-foreground/50">(desactivada)</span>}
               </label>
             ))}
           </div>

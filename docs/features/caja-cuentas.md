@@ -351,3 +351,14 @@ Pedido del dueño: Reportes mostraba «Pérdidas por arqueo» y «Sobrantes por 
 - `getReportAdjustments` (`cash-count-queries.ts`): mismo filtro que `getReports` (`ACTIVE_ADJUSTMENT`, `createdAt` en el período, sin las cuentas "Solo Finanzas" ocultas), sin caché. Los arqueos del Home sin cuenta (anteriores a v157) van a la cuenta de efectivo.
 - Aclaración al dueño: pérdidas y sobrantes se suman por separado (un sobrante no tapa una pérdida) y recién se netean en el Neto. Si un arqueo mal cargado se corrigió con otro, hay que «Anular ajuste» en los dos.
 - tsc, lint, 2117 tests en verde; **verificado con Playwright a 375px contra la base local** (4 arqueos de prueba en «Otro», uno anulado que no aparece; borrados después). Sin migración. No agregado a la API para agentes. **Desplegado** el 2026-12-25 (deploy de `a600954`); no se probó en producción.
+
+## v299 — Cuentas desactivadas aparte en Medios de pago
+
+Pedido del dueño: un asociado que ya no trabaja, desactivado, se veía casi igual que los activos en Configuración → Medios de pago.
+
+- **«Cuentas desactivadas (N)»** al final de la lista: un desplegable cerrado con todas las inactivas de cualquier tipo, en gris y sin flechas de orden. Las pestañas y el total cuentan solo las activas. El buscador también las encuentra y abre el desplegable. Se reactivan desde ahí con el lápiz.
+- `movePaymentMethod` saltea las desactivadas (si no, «subir» se cruzaba con una fila que no está a la vista). Una desactivada tampoco se ofrece como «Cuenta principal» ni para asociar a un método de VikRentCar, salvo que ya estuviera elegida.
+- **Subcuentas desactivadas** de una cuenta activa: ya no salen como destino en «+ Pago» ni en «Datos para pagar» (`ThirdPartyBalance.subaccounts[].active`). Siguen sumando al saldo de la principal. Desactivar la principal no desactiva sus subcuentas.
+- Textos fijos de la pantalla al `?` (v284): métodos de VikRentCar, comisiones, saldo inicial y ajuste de saldo.
+- Desactivar y no borrar: borrar deja en null la cuenta de sus movimientos, y Reportes deja de contar como egreso lo que el cliente le pagó directo (sube el Neto de meses pasados).
+- tsc, lint y 2187 tests en verde; verificado con Playwright a 375px contra la base local (datos de prueba borrados). Sin migración. **Sin desplegar todavía.**

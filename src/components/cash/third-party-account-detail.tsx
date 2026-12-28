@@ -91,7 +91,7 @@ export function ThirdPartyAccountDetail({
  * cargados, los de cada una en un desplegable.
  */
 function AccountReferences({ account }: { account: ThirdPartyBalance }) {
-  const others = account.subaccounts.filter((s) => s.reference);
+  const others = account.subaccounts.filter((s) => s.active && s.reference);
   if (!account.reference && others.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">

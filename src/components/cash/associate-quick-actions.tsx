@@ -28,7 +28,7 @@ export function AssociateQuickActions({
   const [formOpen, setFormOpen] = useState<"none" | "payment" | "income" | "expense" | "debt" | "offset">("none");
   const cuentaOptions = [
     { id: associate.id, name: associate.name, requiresNote: associate.requiresNote, reference: associate.reference },
-    ...associate.subaccounts.map((s) => ({ ...s, parentId: associate.id })),
+    ...associate.subaccounts.filter((s) => s.active).map((s) => ({ ...s, parentId: associate.id })),
   ];
 
   if (formOpen === "income") {

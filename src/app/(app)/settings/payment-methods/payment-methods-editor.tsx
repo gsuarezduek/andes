@@ -39,6 +39,7 @@ export type PlainPaymentMethod = Omit<
 };
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import { EditIcon } from "@/components/ui/icons";
 import { TabBar } from "@/components/ui/tabs";
 import { TextField, TextareaField, SelectField, compactControlClass } from "@/components/ui/fields";
@@ -177,6 +178,10 @@ function draftsEqual(a: Draft, b: Draft): boolean {
  * expande para ver/tocar los campos, incluida la "Cuenta principal" (misma
  * entidad con más de una cuenta real — ver comentario en el schema y
  * `src/lib/providers.ts`).
+ *
+ * Las desactivadas no van en las pestañas: están todas juntas, sin importar el
+ * tipo, en "Cuentas desactivadas" al final (plegado; se abre solo al buscar
+ * una por nombre), en gris (v299).
  */
 export function PaymentMethodsEditor({
   items,
@@ -240,11 +245,13 @@ export function PaymentMethodsEditor({
   const filtered = search.trim()
     ? items.filter((it) => it.name.toLowerCase().includes(search.trim().toLowerCase()))
     : items;
+  const active = filtered.filter((it) => it.active);
+  const inactive = filtered.filter((it) => !it.active);
   const groups = [
-    { title: "Propias", items: filtered.filter((it) => it.ownership === "own") },
-    { title: "Asociados", items: filtered.filter((it) => it.ownership === "associate") },
-    { title: "Proveedores", items: filtered.filter((it) => it.ownership === "provider") },
-    { title: "Varios", items: filtered.filter((it) => it.ownership === "misc") },
+    { title: "Propias", items: active.filter((it) => it.ownership === "own") },
+    { title: "Asociados", items: active.filter((it) => it.ownership === "associate") },
+    { title: "Proveedores", items: active.filter((it) => it.ownership === "provider") },
+    { title: "Varios", items: active.filter((it) => it.ownership === "misc") },
   ];
   const emptyLabel = search.trim() ? "Sin coincidencias." : "Sin medios de pago en este grupo.";
 
@@ -271,6 +278,36 @@ export function PaymentMethodsEditor({
         categories={categories}
         isOwner={isOwner}
       />
+
+      {inactive.length > 0 && (
+        <details
+          // Al empezar o borrar una búsqueda vuelve a su estado inicial: abierto
+          // si hay coincidencias acá, plegado si no se está buscando.
+          key={search.trim() ? "search" : "all"}
+          open={search.trim() !== "" || undefined}
+          className="rounded-lg border border-foreground/10 p-3"
+        >
+          <summary className="cursor-pointer text-sm font-medium text-foreground/60">
+            Cuentas desactivadas ({inactive.length})
+          </summary>
+          <div className="mt-2 mb-3 flex items-center gap-2">
+            <p className="text-xs text-foreground/50">No se ofrecen al cargar un movimiento.</p>
+            <HelpTip>
+              Salen de Caja, pero sus movimientos y su historial se conservan. Para volver a usar una, tocá el lápiz y
+              &quot;Activar&quot;: reaparece con su saldo. Si una cuenta tiene subcuentas, se desactivan una por una.
+            </HelpTip>
+          </div>
+          <PaymentMethodGroup
+            items={inactive}
+            allItems={items}
+            drafts={drafts}
+            setField={setField}
+            emptyLabel={emptyLabel}
+            categories={categories}
+            isOwner={isOwner}
+          />
+        </details>
+      )}
 
       {dirtyIds.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-foreground/10 bg-background/95 px-4 py-3 backdrop-blur">
@@ -380,9 +417,11 @@ function PaymentMethodRow({
   const children = allItems.filter((i) => i.parentId === item.id);
   const parentName = draft.parentId ? allItems.find((i) => i.id === draft.parentId)?.name : undefined;
   // Candidatas a "cuenta principal": mismo tipo de cuenta, no es ella misma,
-  // y no es a su vez una subcuenta (jerarquía de un solo nivel).
+  // y no es a su vez una subcuenta (jerarquía de un solo nivel). Una
+  // desactivada no se ofrece, salvo que ya sea la elegida.
   const parentCandidates = allItems.filter(
-    (i) => i.ownership === draft.ownership && i.id !== item.id && !i.parentId,
+    (i) =>
+      i.ownership === draft.ownership && i.id !== item.id && !i.parentId && (i.active || i.id === draft.parentId),
   );
 
   function handleDelete() {
@@ -424,27 +463,31 @@ function PaymentMethodRow({
   return (
     <li className={`flex flex-col gap-2 rounded-xl border p-3 ${isChild ? "ml-6 border-foreground/10 border-l-4 border-l-foreground/25 bg-foreground/[0.02]" : "border-foreground/10"}`}>
       <div className="flex items-center gap-2">
-        <div className="flex flex-col">
-          <form action={movePaymentMethod.bind(null, item.id, "up")}>
-            <button
-              disabled={isFirst}
-              className="px-1 text-xs text-foreground/50 disabled:opacity-30"
-              aria-label="Subir"
-            >
-              ▲
-            </button>
-          </form>
-          <form action={movePaymentMethod.bind(null, item.id, "down")}>
-            <button
-              disabled={isLast}
-              className="px-1 text-xs text-foreground/50 disabled:opacity-30"
-              aria-label="Bajar"
-            >
-              ▼
-            </button>
-          </form>
-        </div>
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium">
+        {item.active && (
+          <div className="flex flex-col">
+            <form action={movePaymentMethod.bind(null, item.id, "up")}>
+              <button
+                disabled={isFirst}
+                className="px-1 text-xs text-foreground/50 disabled:opacity-30"
+                aria-label="Subir"
+              >
+                ▲
+              </button>
+            </form>
+            <form action={movePaymentMethod.bind(null, item.id, "down")}>
+              <button
+                disabled={isLast}
+                className="px-1 text-xs text-foreground/50 disabled:opacity-30"
+                aria-label="Bajar"
+              >
+                ▼
+              </button>
+            </form>
+          </div>
+        )}
+        <span
+          className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium ${item.active ? "" : "text-foreground/50"}`}
+        >
           <span className="min-w-0 truncate">
             {isChild && <span className="mr-1 text-foreground/40">↳</span>}
             {item.name}
@@ -463,7 +506,6 @@ function PaymentMethodRow({
         {draft.financeOnly && <Badge tone="orange">Solo Finanzas</Badge>}
         {lacksBankReference(draft) && item.active && <Badge tone="amber">Sin CBU/alias</Badge>}
         {draft.requiresNote && <Badge tone="orange">Requiere aclaración</Badge>}
-        {!item.active && <Badge tone="neutral">Inactivo</Badge>}
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
@@ -627,7 +669,23 @@ function PaymentMethodRow({
               ))}
             {draft.ownership === "own" && !draft.isBitcoin && (
               <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 p-3">
-                <p className="text-sm font-medium text-foreground/80">Comisiones</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-foreground/80">Comisiones</p>
+                  <HelpTip>
+                    {commissionTab === 0 ? (
+                      <>
+                        Cada ingreso en esta cuenta genera solo un egreso por la comisión, de la misma cuenta. Puede
+                        ser un porcentaje, un monto fijo (en pesos — no se aplica a ingresos en dólares) o ambos. No
+                        aplica a garantías ni a ingresos anteriores.
+                      </>
+                    ) : (
+                      <>
+                        Cada egreso de esta cuenta (ej. una transferencia saliente con costo) genera solo un egreso
+                        extra por la comisión, con su categoría. No aplica a garantías ni es retroactivo.
+                      </>
+                    )}
+                  </HelpTip>
+                </div>
                 <TabBar
                   sections={["Comisión por ingreso", "Comisión por egreso"]}
                   active={commissionTab}
@@ -635,11 +693,6 @@ function PaymentMethodRow({
                 />
                 {commissionTab === 0 ? (
                   <>
-                    <p className="text-xs text-foreground/50">
-                      Cada ingreso en esta cuenta genera solo un egreso por la comisión, de la misma cuenta. Puede ser
-                      un porcentaje, un monto fijo (en pesos — no se aplica a ingresos en dólares) o ambos. No aplica
-                      a garantías ni a ingresos anteriores.
-                    </p>
                     <div className="grid grid-cols-2 gap-2">
                       <TextField
                         id={`commissionPercent-${item.id}`}
@@ -678,10 +731,6 @@ function PaymentMethodRow({
                   </>
                 ) : (
                   <>
-                    <p className="text-xs text-foreground/50">
-                      Mismo mecanismo, pero sobre cada egreso de esta cuenta (ej. una transferencia saliente con
-                      costo) — genera un egreso extra, con su categoría. No aplica a garantías ni es retroactivo.
-                    </p>
                     <SelectField
                       id={`expenseCommissionMode-${item.id}`}
                       label="Modo"
@@ -747,12 +796,14 @@ function PaymentMethodRow({
             )}
             {draft.ownership === "own" && draft.isBitcoin && (
               <div className="flex flex-col gap-2 rounded-lg border border-orange-500/30 p-3">
-                <p className="text-sm font-medium text-foreground/80">Saldo inicial</p>
-                <p className="text-xs text-foreground/50">
-                  Los BTC que ya había en esta cuenta antes de cargar compras o ventas en Andes, y cuánto se puso en
-                  pesos o dólares para tenerlos (es lo que se muestra como &quot;Aportado&quot;, no suma al saldo
-                  disponible). Las compras y ventas siguientes se cargan con &quot;Mover entre cuentas&quot;.
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-foreground/80">Saldo inicial</p>
+                  <HelpTip>
+                    Los BTC que ya había en esta cuenta antes de cargar compras o ventas en Andes, y cuánto se puso en
+                    pesos o dólares para tenerlos (es lo que se muestra como &quot;Aportado&quot;, no suma al saldo
+                    disponible). Las compras y ventas siguientes se cargan con &quot;Mover entre cuentas&quot;.
+                  </HelpTip>
+                </div>
                 <TextField
                   id={`balanceAdjustmentBtc-${item.id}`}
                   label="BTC iniciales"
@@ -789,14 +840,16 @@ function PaymentMethodRow({
               draft.ownership === "associate" ||
               draft.ownership === "provider") && (
               <div className="flex flex-col gap-2 rounded-lg border border-foreground/10 p-3">
-                <p className="text-sm font-medium text-foreground/80">Ajuste de saldo</p>
-                <p className="text-xs text-foreground/50">
-                  Corrección manual, por única vez, para alinear el saldo que muestra Andes con el real (ej. al dar de
-                  alta una cuenta que ya venía operando, o para dejar en $0 una cuenta corriente desfasada de antes de
-                  llevarla por Andes). Se suma directo al saldo — no genera un movimiento ni queda en el historial. Fijate
-                  el saldo actual en Caja antes de cargar el ajuste: para dejarlo en $0, el ajuste es el saldo actual
-                  con el signo invertido.
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-foreground/80">Ajuste de saldo</p>
+                  <HelpTip>
+                    Corrección manual, por única vez, para alinear el saldo que muestra Andes con el real (ej. al dar
+                    de alta una cuenta que ya venía operando, o para dejar en $0 una cuenta corriente desfasada de
+                    antes de llevarla por Andes). Se suma directo al saldo — no genera un movimiento ni queda en el
+                    historial. Fijate el saldo actual en Caja antes de cargar el ajuste: para dejarlo en $0, el ajuste
+                    es el saldo actual con el signo invertido.
+                  </HelpTip>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <TextField
                     id={`balanceAdjustmentArs-${item.id}`}

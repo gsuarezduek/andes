@@ -129,7 +129,7 @@ Lecciones que costaron un bug. Acá van solo las que cruzan áreas; las de un á
 
 Así este archivo no vuelve a crecer:
 1. El detalle va en el **mensaje del commit**.
-2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v299.**
+2. En `docs/features/<área>.md`, una sección `## vN — título` breve (5 a 10 líneas): qué cambió, decisiones del dueño, qué se verificó, migraciones, si quedó desplegado y qué falta. Sumar la fila al índice de `docs/features/README.md`. **Próxima versión: v300.**
 3. Una regla nueva va en el archivo de su área en `.claude/rules/` (si la carpeta es nueva, sumarla a `paths`). Acá, solo si vale para cualquier tarea.
 4. Lo que quede en manos del dueño va en `docs/pendientes.md`; se borra cuando lo confirma.
 

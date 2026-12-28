@@ -117,31 +117,42 @@ export default async function PaymentMethodsSettingsPage() {
       </section>
 
       <section className="flex flex-col gap-4">
-        <SectionHeading>{items.length} medios de pago</SectionHeading>
+        <SectionHeading>{items.filter((it) => it.active).length} medios de pago</SectionHeading>
         <PaymentMethodsEditor items={items} categories={categories} isOwner={user.owner} />
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionHeading description={'Métodos de pago activos en VikRentCar (ej. "Stripe", "Transferencia de Banco") — se van agregando solos con cada sincronización, no hay que cargarlos a mano. Asociá cada uno a uno o más medios de pago de Andes: cuando la asociación es a un único medio, la seña de esa reserva se importa a Caja ya confirmada; si no, queda pendiente de elegir el medio real.'}>
+        <SectionHeading
+          help={
+            <>
+              Métodos de pago activos en VikRentCar (ej. &quot;Stripe&quot;, &quot;Transferencia de Banco&quot;). Se
+              agregan solos con cada sincronización, no hay que cargarlos a mano. Asociá cada uno a uno o más medios de
+              pago de Andes: si es a un único medio, la seña de esa reserva se importa a Caja ya confirmada; si no,
+              queda pendiente de elegir el medio real.
+            </>
+          }
+        >
           Métodos de pago de VikRentCar
         </SectionHeading>
         <WpPaymentMethodsEditor
           items={activeWp.map(toWpRow)}
-          paymentMethods={items.map((m) => ({ id: m.id, name: m.name }))}
+          paymentMethods={items.map((m) => ({ id: m.id, name: m.name, active: m.active }))}
         />
         {inactiveWp.length > 0 && (
           <details className="rounded-lg border border-foreground/10 p-3">
             <summary className="cursor-pointer text-sm text-foreground/60">
               Ya no activos en VikRentCar ({inactiveWp.length})
             </summary>
-            <p className="mt-2 mb-3 text-xs text-foreground/50">
-              Nombres viejos (renombrados o desactivados en VikRentCar). Se conservan porque las
-              reservas anteriores todavía los traen. Si un método se renombró, sus asociaciones
-              pasan solas al nombre nuevo.
-            </p>
+            <div className="mt-2 mb-3 flex items-center gap-2">
+              <p className="text-xs text-foreground/50">Nombres viejos de reservas anteriores.</p>
+              <HelpTip>
+                Se renombraron o desactivaron en VikRentCar. Se conservan porque las reservas anteriores todavía los
+                traen. Si un método se renombró, sus asociaciones pasan solas al nombre nuevo.
+              </HelpTip>
+            </div>
             <WpPaymentMethodsEditor
               items={inactiveWp.map(toWpRow)}
-              paymentMethods={items.map((m) => ({ id: m.id, name: m.name }))}
+              paymentMethods={items.map((m) => ({ id: m.id, name: m.name, active: m.active }))}
             />
           </details>
         )}

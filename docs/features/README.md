@@ -334,3 +334,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v296 — Descuento opcional también por transferencia a un banco argentino (5%), con el % de cada cuenta | [caja](caja.md) |
 | v297 — El Calendario ya no traba la app: las temporadas se calculan una vez por día y por modelo (de unos 6 s a milisegundos) | [calendario](calendario.md) |
 | v298 — La bandeja de WhatsApp carga de a 60 chats con «Ver más», sin leer todos los mensajes en cada refresco | [whatsapp](whatsapp.md) |
+| v299 — Medios de pago: las cuentas desactivadas van aparte, en «Cuentas desactivadas», y los textos fijos de la pantalla pasan al `?` | [caja-cuentas](caja-cuentas.md) |

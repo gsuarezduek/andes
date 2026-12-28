@@ -21,8 +21,10 @@ export type ThirdPartyBalance = {
   balance: CurrencyTotals;
   /** Otras cuentas reales de esta misma entidad (ver `PaymentMethod.parentId`)
    *  — para poder elegir por cuál cargar un movimiento puntual sin perder esa
-   *  info, aunque el saldo ya viene sumado entre todas. */
-  subaccounts: { id: string; name: string; requiresNote: boolean; reference: string | null }[];
+   *  info, aunque el saldo ya viene sumado entre todas. Incluye las
+   *  desactivadas (siguen sumando al saldo): lo que ofrezca elegir una cuenta
+   *  filtra por `active`. */
+  subaccounts: { id: string; name: string; requiresNote: boolean; reference: string | null; active: boolean }[];
   /** Datos para pagarle (`PaymentMethod.reference`: alias, CBU…) de la cuenta
    *  principal — se muestran en su página y en "+ Pago" (cada subcuenta trae el suyo). */
   reference: string | null;
@@ -82,7 +84,7 @@ export async function resolveToPrincipal(
     name: string;
     requiresNote: boolean;
     whatsappPhone: string | null;
-    subaccounts: { id: string; name: string; requiresNote: boolean; reference: string | null }[];
+    subaccounts: { id: string; name: string; requiresNote: boolean; reference: string | null; active: boolean }[];
     // Alias/CBU para pagarle (`PaymentMethod.reference`).
     reference: string | null;
     // Ajuste manual de saldo (solo tiene sentido en `own`, ver comentario en
@@ -140,7 +142,13 @@ export async function resolveToPrincipal(
       whatsappPhone: p.whatsappPhone,
       subaccounts: accounts
         .filter((a) => a.parentId === p.id)
-        .map((a) => ({ id: a.id, name: a.name, requiresNote: a.requiresNote, reference: a.reference })),
+        .map((a) => ({
+          id: a.id,
+          name: a.name,
+          requiresNote: a.requiresNote,
+          reference: a.reference,
+          active: a.active,
+        })),
       reference: p.reference,
       balanceAdjustment: { ars: Number(p.balanceAdjustmentArs), usd: Number(p.balanceAdjustmentUsd) },
       hasInvestmentFunds: p.hasInvestmentFunds,
