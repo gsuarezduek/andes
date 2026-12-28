@@ -1,0 +1,25 @@
+---
+paths:
+  - "src/app/*/caja/**"
+  - "src/app/api/caja/**"
+  - "src/components/cash/**"
+  - "src/lib/cash*"
+  - "src/lib/account-*"
+  - "src/lib/balance-history.ts"
+  - "src/lib/deferred-check*"
+  - "src/lib/fund-yield.ts"
+  - "src/lib/investment-funds*"
+  - "src/lib/guarantee-*"
+  - "src/lib/safe.ts"
+  - "src/lib/commissions*"
+  - "src/lib/associates.ts"
+  - "src/lib/third-party-accounts.ts"
+  - "src/lib/reports*"
+  - "src/app/*/reports/**"
+  - "src/components/reports/**"
+  - "src/lib/api/tools/**"
+---
+
+# Caja y saldos
+
+- **Saldo de una cuenta propia** = movimientos + traspasos + ajuste manual + **ajustes de arqueo vigentes + rendimientos de fondos** (los dos vienen de `getAdjustmentEvents`, `src/lib/cash-count-adjustments.ts`). Un cálculo nuevo de saldo o de su evolución los suma; Reportes los incluye en el Neto, no en Ingresos/Egresos (v157, v159). El saldo deja afuera el ingreso de lo retenido de una garantía (`BALANCE_MOVEMENT_WHERE`, `src/lib/guarantee-balance.ts`): ya está en toma − devolución (v199). Un cheque diferido (v205) mueve el saldo en su `debitDate`, no en `createdAt`: un cálculo nuevo de saldo filtra con `debitedWhere(now)` y fecha cada movimiento con `balanceDate` (`src/lib/deferred-check.ts`); Reportes y Movimientos siguen con `createdAt` (emisión).

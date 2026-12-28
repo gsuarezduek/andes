@@ -1,6 +1,6 @@
 # Historial de funcionalidades
 
-Detalle de cada versión de Andes, separado por área. `CLAUDE.md` tiene solo las reglas y un resumen; esto se lee cuando la tarea toca un área o cuando un comentario del código cita una versión ("ver v34").
+Detalle de cada versión de Andes, separado por área. `CLAUDE.md` tiene solo las reglas generales, `.claude/rules/` las de cada área y `docs/pendientes.md` lo que depende del dueño; esto se lee cuando la tarea toca un área o cuando un comentario del código cita una versión ("ver v34").
 
 ## Áreas
 
