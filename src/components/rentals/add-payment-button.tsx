@@ -13,6 +13,7 @@ import {
   effectiveAdjustmentPercent,
   emptyPaymentAmount,
   isPaymentAmountReady,
+  paymentMethodOptionLabel,
   type PaymentAmountState,
 } from "@/components/cash/payment-amount-fields";
 import { InvoiceRequirementFields, isInvoiceRequirementReady } from "@/components/cash/invoice-requirement-fields";
@@ -113,9 +114,7 @@ export function AddPaymentForm({
           value={methodId}
           onChange={selectMethod}
           placeholder="Buscar medio de pago…"
-          formatOption={(m) =>
-            `${m.name}${m.adjustmentPercent ? ` (${m.adjustmentPercent > 0 ? "+" : ""}${m.adjustmentPercent}%)` : ""}`
-          }
+          formatOption={paymentMethodOptionLabel}
         />
         {!isGuarantee && (
           <div className="mt-3">

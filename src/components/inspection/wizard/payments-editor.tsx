@@ -14,6 +14,7 @@ import {
   effectiveAdjustmentPercent,
   emptyPaymentAmount,
   isPaymentAmountReady,
+  paymentMethodOptionLabel,
   type PaymentAmountState,
 } from "@/components/cash/payment-amount-fields";
 import { InvoiceRequirementFields, isInvoiceRequirementReady } from "@/components/cash/invoice-requirement-fields";
@@ -48,7 +49,10 @@ export function PaymentsEditor({
   pendingBalance = null,
   currency = "ars",
   pricingFxRate = null,
+  agreedDiscount = null,
 }: {
+  /** Descuento acordado de la reserva (v248), para avisar en la casilla del descuento opcional. */
+  agreedDiscount?: string | null;
   /** Moneda del contrato (v278): en dólares, «Paga» suma lo que salda cada línea en US$. */
   currency?: Currency;
   /** Dólar de precios de hoy, para lo que salda en dólares una línea nueva en pesos. */
@@ -220,9 +224,7 @@ export function PaymentsEditor({
           value={payMethodId}
           onChange={selectMethod}
           placeholder="Buscar medio de pago…"
-          formatOption={(m) =>
-            `${m.name}${m.adjustmentPercent ? ` (${m.adjustmentPercent > 0 ? "+" : ""}${m.adjustmentPercent}%)` : ""}`
-          }
+          formatOption={paymentMethodOptionLabel}
         />
         {!payIsGuarantee && (
           <div className="mt-3">
@@ -231,6 +233,7 @@ export function PaymentsEditor({
               percent={selectedMethod?.optionalDiscountPercent}
               checked={payApplyDiscount}
               onChange={toggleDiscount}
+              agreedDiscount={agreedDiscount}
             />
           </div>
         )}

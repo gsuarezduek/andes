@@ -36,6 +36,20 @@ export function effectiveAdjustmentPercent(
   return (method.adjustmentPercent ?? 0) - method.optionalDiscountPercent;
 }
 
+/**
+ * Cómo se lista un medio al cargar un pago de una reserva: con el % que se
+ * aplica siempre y, si ofrece uno, el descuento que se puede elegir.
+ */
+export function paymentMethodOptionLabel(
+  m: Pick<MethodForPayment, "name" | "adjustmentPercent" | "optionalDiscountPercent">,
+): string {
+  const parts = [
+    m.adjustmentPercent ? `${m.adjustmentPercent > 0 ? "+" : ""}${m.adjustmentPercent}%` : null,
+    m.optionalDiscountPercent ? `−${m.optionalDiscountPercent}% opcional` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? `${m.name} (${parts.join(", ")})` : m.name;
+}
+
 /** Estado inicial: pesos, sin importe, con la cotización de referencia ya cargada. */
 export function emptyPaymentAmount(usdRate: number | null): PaymentAmountState {
   return { currency: "ars", amount: "", rate: usdRate != null ? String(usdRate) : "" };

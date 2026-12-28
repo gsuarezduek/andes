@@ -234,6 +234,7 @@ export function StepCondiciones({ ctx }: { ctx: StepContext }) {
             onRemove={removePayment}
             totalLabel="Paga"
             usdRate={props.usdRate}
+            agreedDiscount={props.agreedDiscount}
             // El descuento opcional se precarga en pesos.
             pendingBalance={
               usd

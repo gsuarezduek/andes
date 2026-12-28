@@ -1,3 +1,4 @@
+import { agreedDiscountLabel, readAgreedDiscount } from "@/lib/agreed-discount";
 import { activeOwnerContractWhere } from "@/lib/owner-contract-server";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -167,6 +168,8 @@ export default async function HandoverPage({
     rental.vehicle?.ownership === "third_party" &&
     !vehicles.find((v) => v.id === rental.vehicleId)?.ownerContracts.length;
 
+  const agreedDiscount = readAgreedDiscount(rental.pricing);
+
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <h1 className="text-2xl font-bold tracking-tight">Entrega</h1>
@@ -193,6 +196,7 @@ export default async function HandoverPage({
         deductibleBase={deductibles.deductible || undefined}
         deductibleReduced={deductibles.deductibleReduced || undefined}
         usdRate={(await getCurrentUsdRate())?.rate ?? null}
+        agreedDiscount={agreedDiscount ? agreedDiscountLabel(agreedDiscount) : null}
         currency={isUsd ? "usd" : "ars"}
         pricingFxRate={pricingFxToday}
         paymentMethods={paymentMethods.map((m) => ({

@@ -4,6 +4,7 @@ import {
   discountPrefill,
   effectiveAdjustmentPercent,
   emptyPaymentAmount,
+  paymentMethodOptionLabel,
 } from "@/components/cash/payment-amount-fields";
 import { computeBalance, paidTotal } from "@/lib/contract";
 import { paymentsToCashMovements } from "@/lib/cash";
@@ -68,5 +69,13 @@ describe("discountPrefill", () => {
     expect(discountPrefill(ars(""), null)).toBeNull();
     expect(discountPrefill(ars(""), 0)).toBeNull();
     expect(discountPrefill({ currency: "usd", amount: "", rate: "1200" }, 70_000)).toBeNull();
+  });
+});
+
+describe("paymentMethodOptionLabel", () => {
+  it("muestra el % fijo y el descuento opcional", () => {
+    expect(paymentMethodOptionLabel({ name: "Otro" })).toBe("Otro");
+    expect(paymentMethodOptionLabel({ name: "Stripe", adjustmentPercent: 10 })).toBe("Stripe (+10%)");
+    expect(paymentMethodOptionLabel({ name: "BBVA SAS", optionalDiscountPercent: 5 })).toBe("BBVA SAS (−5% opcional)");
   });
 });

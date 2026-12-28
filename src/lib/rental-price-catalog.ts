@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getDayRates } from "@/lib/day-rate-server";
 import { getLocationCatalog } from "@/lib/location-catalog";
 import { getPaymentPriceAdjustments } from "@/lib/payment-price-adjustments";
+import { getCashDiscount } from "@/lib/payment-discounts-server";
 import { getLongRentalTiers } from "@/lib/long-rental-settings";
 import type { RentalPriceCatalog, WebExtra } from "@/lib/rental-price";
 
@@ -20,19 +21,15 @@ export async function getWebExtras(): Promise<WebExtra[]> {
 
 /** Todo lo que necesita el alta de una reserva para precargar el precio (v206). */
 export async function getRentalPriceCatalog(): Promise<RentalPriceCatalog> {
-  const [dayRates, conditions, longRentalTiers, adjustments, location, extras, cashMethods] = await Promise.all([
+  const [dayRates, conditions, longRentalTiers, adjustments, location, extras, cashDiscount] = await Promise.all([
     getDayRates(),
     prisma.conditionSettings.findUnique({ where: { id: 1 }, select: { extraHourPercent: true } }),
     getLongRentalTiers(),
     getPaymentPriceAdjustments(),
     getLocationCatalog(),
     getWebExtras(),
-    // Solo se muestra el nombre del medio, pero igual sin cuentas "Solo Finanzas" ni Bitcoin.
-    prisma.paymentMethod.findMany({
-      where: { optionalDiscountPercent: { gt: 0 }, active: true, ownership: "own", financeOnly: false, isBitcoin: false },
-      select: { name: true, optionalDiscountPercent: true },
-      orderBy: { name: "asc" },
-    }),
+    // Solo efectivo: el descuento por transferencia ya viene de la web (`adjustments`).
+    getCashDiscount(),
   ]);
   return {
     seasonRows: dayRates.seasonRows,
@@ -41,7 +38,7 @@ export async function getRentalPriceCatalog(): Promise<RentalPriceCatalog> {
     adjustments,
     location,
     extras,
-    cashDiscounts: cashMethods.map((m) => ({ name: m.name, percent: Number(m.optionalDiscountPercent) })),
+    cashDiscounts: cashDiscount ? [cashDiscount] : [],
     now: new Date().toISOString(),
   };
 }

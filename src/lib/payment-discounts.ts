@@ -34,6 +34,19 @@ export function transferDiscount(discounts: WebPaymentDiscount[]): WebPaymentDis
   return discounts.find((d) => d.methods.some((m) => TRANSFER.test(m))) ?? discounts[0] ?? null;
 }
 
+/**
+ * La cuenta del descuento por pagar en efectivo, entre las que tienen un % de
+ * descuento opcional. Es la marcada como billetera (`isCash`) o, si ninguna lo
+ * está, la que se llama "Efectivo". Nunca otra: desde v296 las cuentas de
+ * banco también pueden tener descuento opcional (5% por transferencia) y no
+ * son efectivo.
+ */
+export function pickCashDiscountAccount<T extends { name: string; isCash: boolean }>(accounts: T[]): T | null {
+  const byName = (list: T[]) => list.find((a) => /efectivo/i.test(a.name));
+  const cash = accounts.filter((a) => a.isCash);
+  return byName(cash) ?? cash[0] ?? byName(accounts) ?? null;
+}
+
 export type BotPaymentDiscount = { paymentMethods: string; percent: number; appliesTo: string };
 
 /** Lo que devuelve la herramienta de precios del bot, en el orden en que conviene ofrecerlo. */

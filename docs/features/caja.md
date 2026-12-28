@@ -278,3 +278,13 @@ Pedido del dueño: en la vista de empleado de Caja → Movimientos no se veían 
 - La vista de Caja del empleado pasa a «Ingresos · Egresos · Míos» (`?view=expenses`). Egresos: los del período cargados por un empleado (`EMPLOYEE_AUTHORED_WHERE` en `src/lib/cash.ts`), sin totales, como Ingresos. El buscador de Caja también los encuentra.
 - Una comisión automática queda a nombre de quien cargó el ingreso: si lo cargó un empleado, la ven los demás empleados.
 - Sin migraciones. Probado en local a 375 px con un segundo empleado de prueba: ve su egreso y el del otro empleado, no el del admin (datos borrados después). **Desplegado** (dd3e6fb).
+
+## v296 — Descuento opcional también por transferencia a un banco argentino (5%)
+
+Pedido del dueño: además del 10% en efectivo (v145), poder aplicar en la entrega el 5% cuando el cliente transfiere a una cuenta de banco argentina (BBVA SAS, Mercado Pago SAS, Santander).
+- **Sin marca de «banco argentino»:** se usa el «% de descuento opcional» que ya tiene cada cuenta propia (`optionalDiscountPercent`). La cuenta que lo tiene muestra la casilla «Aplicar X% de descuento» en la entrega, la devolución, «Agregar pago» y Caja; sigue siendo el empleado quien la marca.
+- **Efectivo ya no es «la primera cuenta con descuento»:** `pickCashDiscountAccount` elige la marcada como billetera (`isCash`) o, si no hay, la que se llama Efectivo. Sin esto, con el 5% en los bancos y sin el 10% en Efectivo, el bot y «Descuento en efectivo sin marcar» (v200) tomaban un banco como efectivo. Los atajos y precios del alta de una reserva también usan solo efectivo: el de transferencia ya viene de la web.
+- El selector de medio muestra «(−5% opcional)» en la entrega, la devolución y «Agregar pago», y la entrega y la devolución avisan si la reserva ya trae un descuento acordado (v248), como ya hacía «Agregar pago».
+- El arreglo posterior (v200) sigue siendo solo para efectivo.
+- Sin migración. tsc, lint, 2185 tests y build en verde. Probado con Playwright a 375px en local: total 100.000, pago con banco al 5% → se cobra 95.000 y saldo 0 (sin guardar la entrega; datos de prueba borrados). **Sin desplegar.**
+- Falta (dueño): cargar 5 en BBVA SAS, Mercado Pago SAS y Santander, y 10 en Efectivo, en Configuración → Medios de pago.

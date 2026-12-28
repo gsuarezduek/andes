@@ -1,3 +1,4 @@
+import { agreedDiscountLabel, readAgreedDiscount } from "@/lib/agreed-discount";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
@@ -76,6 +77,8 @@ export default async function ReturnPage({
     }),
   ]);
 
+  const agreedDiscount = readAgreedDiscount(rental.pricing);
+
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <h1 className="text-2xl font-bold tracking-tight">Devolución</h1>
@@ -102,6 +105,7 @@ export default async function ReturnPage({
         maxFuel={rental.vehicle.fuelLevels}
         language={rental.language}
         usdRate={(await getCurrentUsdRate())?.rate ?? null}
+        agreedDiscount={agreedDiscount ? agreedDiscountLabel(agreedDiscount) : null}
         contractBalance={computeRentalPayments(rental).balance}
         currency={isUsd ? "usd" : "ars"}
         pricingFxRate={pricingFxToday}

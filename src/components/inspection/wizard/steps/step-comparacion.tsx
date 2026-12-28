@@ -249,6 +249,7 @@ export function StepComparacion({ ctx }: { ctx: StepContext }) {
             onRemove={(index) => patch({ payments: draft.payments.filter((_, i) => i !== index) })}
             totalLabel="Cobrado"
             usdRate={props.usdRate}
+            agreedDiscount={props.agreedDiscount}
             currency={props.currency}
             pricingFxRate={props.pricingFxRate}
             // Lo que falta cobrar: saldo del contrato de la entrega + cargos

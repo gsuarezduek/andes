@@ -140,6 +140,9 @@ export type InspectionWizardProps = {
    *  de la devolución). Junto con el "Saldo a cobrar" de la Liquidación, es
    *  lo que se precarga al marcar el descuento opcional de un pago. */
   contractBalance?: number | null;
+  /** Descuento acordado que el total ya trae restado (v248), como texto: avisa
+   *  al marcar el descuento opcional de un pago, para no descontar dos veces. */
+  agreedDiscount?: string | null;
   /** Valor de referencia del USD (Caja): precarga la cotización de un pago en dólares. */
   usdRate?: number | null;
   /** Moneda del contrato (v278): en una reserva en dólares, todos los importes

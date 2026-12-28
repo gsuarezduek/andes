@@ -527,7 +527,7 @@ function PaymentMethodRow({
               <TextField
                 id={`optionalDiscountPercent-${item.id}`}
                 label="% de descuento opcional"
-                hint="Al cargar un pago de un alquiler con esta cuenta, el empleado puede marcar “Aplicar descuento”: cancela el saldo completo y Caja registra lo cobrado con el descuento. Ej. 10 por pago en efectivo. Vacío = no se ofrece."
+                hint="El empleado puede marcarlo al cargar un pago de un alquiler con esta cuenta. Ej. 10 en Efectivo, 5 en una cuenta de banco argentina. Vacío = no se ofrece."
                 value={draft.optionalDiscountPercent}
                 onChange={(e) => setField(item.id, "optionalDiscountPercent", e.target.value)}
                 type="text"

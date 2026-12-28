@@ -331,3 +331,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v293 — Hora real de retiro: la entrega avisa si el auto sale antes o después de lo pactado (cobrar las horas de más o no) y el retiro se corrige con el auto entregado | [entrega-devolucion](entrega-devolucion.md) |
 | v294 — Calendario: arrastrar con el mouse y barra de desplazamiento también arriba | [calendario](calendario.md) |
 | v295 — Corregir el total de una reserva finalizada, solo admin, con motivo y sin cambiar el acta firmada | [reservas](reservas.md) |
+| v296 — Descuento opcional también por transferencia a un banco argentino (5%), con el % de cada cuenta | [caja](caja.md) |

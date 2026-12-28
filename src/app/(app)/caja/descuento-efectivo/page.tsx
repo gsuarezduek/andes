@@ -35,7 +35,7 @@ export default async function MissedCashDiscountPage() {
         <div className="flex flex-col gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
           <p className="font-semibold">Falta configurar el descuento</p>
           <p className="text-foreground/70">
-            Ninguna cuenta tiene un «% de descuento opcional». Cargalo en la cuenta Efectivo (por ejemplo, 10) y volvé a esta
+            La cuenta de efectivo no tiene un «% de descuento opcional». Cargalo en Efectivo (por ejemplo, 10) y volvé a esta
             pantalla.
           </p>
           <Link href="/settings/payment-methods" className="self-start font-medium underline">
