@@ -36,7 +36,11 @@ export default async function AppLayout({
   after(() => touchPresence(user.id));
 
   return (
-    <div className="flex min-h-full flex-col">
+    // Una página a todo el ancho (`w-screen`, el Calendario) mide también lo
+    // que ocupa la barra vertical: donde esa barra es fija (Windows) sobraban
+    // unos píxeles y aparecía otra barra horizontal en la ventana (v294).
+    // `clip` y no `hidden`, que rompería los encabezados sticky.
+    <div className="flex min-h-full flex-col has-data-full-bleed:overflow-x-clip">
       {/* z-40, no z-10: al ser `sticky` con z-index propio, el header arma su
           propia capa de apilamiento — todo lo de adentro (el menú de cuenta
           desplegable incluido) queda topeado a ese valor frente al resto de

@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
-    <div className="ml-[calc(50%-50vw)] flex w-screen flex-col gap-4 px-4">
+    <div data-full-bleed className="ml-[calc(50%-50vw)] flex w-screen flex-col gap-4 px-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-2">
           <Skeleton className="h-7 w-40" />

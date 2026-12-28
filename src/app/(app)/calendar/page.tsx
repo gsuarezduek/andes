@@ -75,7 +75,7 @@ export default async function CalendarPage({
     "inline-flex h-9 items-center justify-center rounded-lg border border-foreground/15 px-3 text-sm font-semibold transition-colors hover:bg-foreground/5";
 
   return (
-    <div className="ml-[calc(50%-50vw)] flex w-screen flex-col gap-3 px-4">
+    <div data-full-bleed className="ml-[calc(50%-50vw)] flex w-screen flex-col gap-3 px-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Calendario</h1>

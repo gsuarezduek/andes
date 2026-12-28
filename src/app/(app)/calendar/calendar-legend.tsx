@@ -64,6 +64,9 @@ export function CalendarLegend({ showRooms }: { showRooms: boolean }) {
         <span className="mt-1 block border-t border-foreground/10 pt-2 text-foreground/60">
           Lugar: OFI oficina · AER aeropuerto · HOT hotel · OTR otros
         </span>
+        <span className="hidden text-foreground/60 sm:block">
+          Para moverte: arrastrá la grilla con el mouse, o Shift + rueda
+        </span>
       </span>
     </HelpTip>
   );

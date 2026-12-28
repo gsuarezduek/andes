@@ -158,3 +158,12 @@ Migración `add_wp_places_and_quote_delivery_fee`. tsc/lint/1259 tests en verde.
   - sin desborde ni errores en la consola.
 - **Sin probar:** el envío real por WhatsApp (sin Chakra en local; los formatos en USD tienen tests) y el traslado (la base local no tiene el catálogo de lugares).
 - **Desplegado en Railway el 22/12/2026** (deploy de `ebb3008`; migración `rental_quote_currency` aplicada en el Pre-Deploy). Falta probarlo en producción con un presupuesto real.
+
+## v294 — Calendario: arrastrar con el mouse y barra de desplazamiento arriba
+
+- **Pedido del dueño:** en Windows, sin el gesto horizontal del trackpad de Mac, había que bajar hasta el último auto para encontrar la barra. Se hicieron las dos cosas que propuso.
+- **Arrastrar:** con el botón apretado, la grilla y el encabezado de fechas se mueven hacia los costados (`useDragScroll`, `src/lib/client/use-drag-scroll.ts`). Solo mouse: en el celular scrollea el navegador. Hasta 5 px sigue siendo un click; pasado eso, el click del final se descarta, así que arrastrar desde una reserva o un día no abre ni marca nada, y un presupuesto a medio elegir se conserva.
+- **Barra arriba:** el encabezado, que ya quedaba pegado al bajar, muestra su propia barra; la de abajo sigue. Los dos se sincronizan (`syncScroll` en `calendar-grid.tsx`), ignorando el evento que dispara la propia escritura para no frenar la inercia del trackpad.
+- **Barra de más en la ventana:** con barras fijas, el ancho completo (`w-screen`) pasaba unos píxeles y salía otra barra horizontal. Se recorta en el layout solo en las páginas con `data-full-bleed` (`overflow-x-clip`, que no rompe el sticky).
+- La Leyenda suma una línea con cómo moverse (también Shift + rueda, que ya lo hace el navegador). El texto de la grilla ya no se puede seleccionar.
+- Sin migración. **Verificado** en local con Playwright a 1280 px con barras clásicas (arrastre en celda, encabezado y barra; soltar afuera; click en día y en reserva; presupuesto con un arrastre en el medio). **Sin probar:** en una PC con Windows.

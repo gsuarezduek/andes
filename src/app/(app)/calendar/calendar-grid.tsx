@@ -25,10 +25,15 @@ import type { QuoteUsdPricing } from "@/lib/usd-pricing/quote";
 import { BlockFormModal } from "./block-form-modal";
 import type { ConversationPickerOption } from "@/lib/rental-quotes";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { useDragScroll } from "@/lib/client/use-drag-scroll";
 
 // Altura del header fijo de la app (logo + nav, ver `(app)/layout.tsx`) — el
 // header de fechas del calendario se pega debajo de él, no del todo arriba.
 const APP_HEADER_H = 65;
+
+// Encabezado y cuerpo se arrastran con el mouse (v294): sin selección de
+// texto, y con la mano cerrada en todo lo de adentro mientras dura.
+const DRAG_CLASS = "select-none data-dragging:cursor-grabbing data-dragging:[&_*]:cursor-grabbing!";
 
 export function CalendarGrid({
   columns,
@@ -244,9 +249,22 @@ export function CalendarGrid({
     return () => window.removeEventListener("keydown", onKey);
   }, [pick, focusId, focusDayKey]);
 
-  const syncHeaderScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    if (headerScrollRef.current) headerScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+  // Los dos tienen barra propia (v294: la del encabezado queda siempre a la
+  // vista), así que cada uno mueve al otro. `syncedLeft` guarda lo último que
+  // se escribió: el evento que dispara esa escritura no vuelve para atrás, que
+  // con la inercia del trackpad frenaría el movimiento.
+  const syncedLeft = useRef<{ el: HTMLElement; left: number } | null>(null);
+  const syncScroll = (from: HTMLElement, to: HTMLElement | null) => {
+    const echo = syncedLeft.current;
+    if (echo?.el === from && Math.abs(echo.left - from.scrollLeft) < 1) {
+      syncedLeft.current = null;
+      return;
+    }
+    if (!to || Math.abs(to.scrollLeft - from.scrollLeft) < 1) return;
+    to.scrollLeft = from.scrollLeft;
+    syncedLeft.current = { el: to, left: to.scrollLeft };
   };
+  const dragHandlers = useDragScroll(bodyScrollRef, hide);
 
   return (
     <div
@@ -266,12 +284,15 @@ export function CalendarGrid({
         </div>
       ) : null}
       {/* Encabezado de días: sticky contra la página (debajo del header fijo
-          de la app), con scroll horizontal propio pero sin barra visible —
-          se mueve solo cuando se sincroniza con el scroll del cuerpo. */}
+          de la app), con scroll horizontal propio sincronizado con el del
+          cuerpo. Su barra queda siempre a la vista (v294): en Windows la del
+          cuerpo está abajo de todo, después del último auto. */}
       <div
         ref={headerScrollRef}
-        className="sticky z-30 overflow-x-hidden rounded-t-xl border-b border-foreground/10 bg-background"
+        className={`sticky z-30 overflow-x-auto overflow-y-hidden rounded-t-xl border-b border-foreground/10 bg-background [scrollbar-width:thin] ${DRAG_CLASS}`}
         style={{ top: APP_HEADER_H }}
+        onScroll={(e) => syncScroll(e.currentTarget, bodyScrollRef.current)}
+        {...dragHandlers}
       >
         <div className="flex" style={{ minWidth: LABEL_W_MOBILE + trackW }}>
           <div
@@ -350,7 +371,12 @@ export function CalendarGrid({
 
       {/* Cuerpo: scroll horizontal propio (con barra visible), alto libre —
           crece con la cantidad de autos, sin recortar filas. */}
-      <div ref={bodyScrollRef} className="overflow-x-auto rounded-b-xl" onScroll={syncHeaderScroll}>
+      <div
+        ref={bodyScrollRef}
+        className={`overflow-x-auto rounded-b-xl ${DRAG_CLASS}`}
+        onScroll={(e) => syncScroll(e.currentTarget, headerScrollRef.current)}
+        {...dragHandlers}
+      >
         <div style={{ minWidth: LABEL_W_MOBILE + trackW }}>
           {/* Filas de vehículos */}
           {rows.map((row) => (
