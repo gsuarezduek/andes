@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-helpers";
@@ -13,7 +14,6 @@ import {
   getCashPeriodOffsets,
   getDeletedCashMovements,
   getBitcoinAccountBalances,
-  getCashSearchIndex,
   getEmployeeExpenses,
   getGuarantees,
   getInvoicing,
@@ -97,8 +97,13 @@ export default async function CajaPage({
   const balGranularity = resolveBalanceHistoryGranularity(balPeriod, parseBalanceHistoryGranularity(rawBalGranularity));
   const canSeeFinanceOnly = hasFinanceAccess(user.role, user.owner);
 
-  const [rawPaymentMethods, expenseCategories, rentalOptions, roomBookingOptions, usdRate] = await Promise.all([
-    prisma.paymentMethod.findMany({
+  const isAdmin = hasAdminAccess(user.role);
+
+  // Todas las consultas de la página salen a la vez (v302): en fila sumaban
+  // más que el resto de la carga. Lo que depende de otra consulta se encadena
+  // adentro. Lo que es solo admin ni se consulta para un empleado.
+  const paymentMethodsPromise = prisma.paymentMethod
+    .findMany({
       // Una cuenta Bitcoin no recibe ingresos ni egresos (solo traspasos en BTC).
       where: { active: true, isBitcoin: false, ...(canSeeFinanceOnly ? {} : { financeOnly: false }) },
       orderBy: { ordering: "asc" },
@@ -111,29 +116,52 @@ export default async function CajaPage({
         adjustmentPercent: true,
         optionalDiscountPercent: true,
       },
-    }),
+    })
+    // El % de la cuenta y el descuento opcional: Caja → +Ingreso con una
+    // reserva vinculada lo carga como pago de la reserva (v212).
+    .then((rows) => rows.map(toCashFormMethod));
+
+  const [
+    paymentMethods,
+    expenseCategories,
+    rentalOptions,
+    roomBookingOptions,
+    usdRate,
+    frequentAccountIds,
+    periodDetail,
+    changeRequests,
+    providers,
+    unconfirmed,
+    unpaidFinished,
+    guarantees,
+    invoicing,
+    invoices,
+    adminData,
+    employeeData,
+  ] = await Promise.all([
+    paymentMethodsPromise,
     getExpenseCategoryOptions(prisma),
     getRentalPickerOptions(),
     getRoomBookingPickerOptions(),
     getCurrentUsdRate(),
+    paymentMethodsPromise.then((methods) => getFrequentAccountIds(methods.map((m) => m.id))),
+    getCashPeriodDetail(period, canSeeFinanceOnly),
+    getCashChangeRequests(isAdmin ? "pending" : { requestedById: user.id }, canSeeFinanceOnly),
+    getProviderBalances(),
+    getUnconfirmedCashMovements(canSeeFinanceOnly),
+    getUnpaidFinishedRentals(),
+    getGuarantees(canSeeFinanceOnly),
+    getInvoicing(canSeeFinanceOnly),
+    getInvoices(),
+    isAdmin ? getAdminData({ period, balPeriod, balGranularity, canSeeFinanceOnly }) : null,
+    isAdmin ? null : getEmployeeData({ period, userId: user.id, canSeeFinanceOnly }),
   ]);
-  // El % de la cuenta y el descuento opcional: Caja → +Ingreso con una
-  // reserva vinculada lo carga como pago de la reserva (v212).
-  const paymentMethods = rawPaymentMethods.map(toCashFormMethod);
-
-  const isAdmin = hasAdminAccess(user.role);
-  const periodDetail = await getCashPeriodDetail(period, canSeeFinanceOnly);
-
-  const changeRequests = await getCashChangeRequests(
-    isAdmin ? "pending" : { requestedById: user.id },
-    canSeeFinanceOnly,
-  );
 
   // pb-20 en el celular: que el «+» flotante (v215) no tape lo último de la lista.
   const movimientos = (
     <div className="flex flex-col gap-5 pb-20 md:pb-0">
       <CashMovementSearch
-        index={await getCashSearchIndex(isAdmin, canSeeFinanceOnly)}
+        refreshKey={randomUUID()}
         paymentMethods={paymentMethods}
         expenseCategories={expenseCategories}
       />
@@ -144,14 +172,14 @@ export default async function CajaPage({
         rentalOptions={rentalOptions}
         roomBookingOptions={roomBookingOptions}
         expenseCategories={expenseCategories}
-        frequentAccountIds={await getFrequentAccountIds(paymentMethods.map((m) => m.id))}
+        frequentAccountIds={frequentAccountIds}
       />
 
-      {isAdmin ? (
+      {adminData ? (
         <CashPeriodDetail
           data={periodDetail}
-          offsets={await getCashPeriodOffsets(period)}
-          deleted={await getDeletedCashMovements(period)}
+          offsets={adminData.offsets}
+          deleted={adminData.deleted}
           paymentMethods={paymentMethods}
           expenseCategories={expenseCategories}
           period={period}
@@ -163,8 +191,8 @@ export default async function CajaPage({
         // admin. Editar o eliminar queda como pedido a aprobar.
         <EmployeeMovementsBoard
           incomes={periodDetail.incomes}
-          expenses={await getEmployeeExpenses(period, canSeeFinanceOnly)}
-          own={await getOwnCashMovements(user.id, currentMonth())}
+          expenses={employeeData?.expenses ?? []}
+          own={employeeData?.own ?? []}
           period={period}
           paymentMethods={paymentMethods}
           expenseCategories={expenseCategories}
@@ -179,13 +207,13 @@ export default async function CajaPage({
   // y cualquiera puede necesitarlo. El historial vive en su propia página
   // (`/caja/proveedores/[id]`) — acá solo hace falta el saldo, sin el N+1 de
   // traer el ledger completo de cada uno.
-  const proveedores = <ProvidersSection providers={await getProviderBalances()} paymentMethods={paymentMethods} />;
+  const proveedores = <ProvidersSection providers={providers} paymentMethods={paymentMethods} />;
 
   // Asociados, a diferencia de Proveedores, es admin-only (pedido del dueño):
   // no se le muestra a un empleado — ni la pestaña ni `/caja/asociados/[id]`
   // (ver `requireAdmin` ahí).
-  const asociados = isAdmin ? (
-    <AssociatesSection associates={await getAssociateBalances()} paymentMethods={paymentMethods} />
+  const asociados = adminData ? (
+    <AssociatesSection associates={adminData.associates} paymentMethods={paymentMethods} />
   ) : undefined;
 
   // Saldo por cuenta propia — igual que la Caja fuerte (que ahora se muestra
@@ -193,44 +221,30 @@ export default async function CajaPage({
   // posición de plata real de la empresa, así que solo se calcula/pasa para
   // admin (ver comentario en `CajaTabs`). El historial de cada una vive en
   // `/caja/saldos/[id]` (o `/caja/saldos/caja-fuerte`).
-  const safeMonthActivity = isAdmin ? await getSafeMonthActivity() : null;
-  const accounts = isAdmin ? await getOwnAccountBalances(canSeeFinanceOnly) : [];
-  // Cuentas en bitcoins: van aparte en Saldos (no son plata disponible). El
-  // precio solo se consulta si hay alguna que mostrar.
-  const bitcoinAccounts = isAdmin ? await getBitcoinAccountBalances(canSeeFinanceOnly) : [];
-  const btcPrice = bitcoinAccounts.length > 0 ? await getBtcPrice() : null;
-  const safeBalance = isAdmin ? await getSafeBalance() : emptyCurrencyTotals();
-  const totalBalanceHistory = isAdmin
-    ? await getTotalOwnBalanceHistory(balPeriod, balGranularity, new Date(), canSeeFinanceOnly)
-    : [];
-  // Cuentas de Finanzas que quien mira no ve: sus traspasos con cuentas
-  // visibles aparecen como "Cuenta reservada" (ver `getAccountTransfers`).
-  const financeOnlyIds = await financeOnlyAccountIds(canSeeFinanceOnly);
-
   // "Mover entre cuentas" vive en el header (al lado del valor del USD), no
   // dentro de la pestaña Saldos — las cuentas elegibles como origen/destino
   // (principales + subcuentas + Caja fuerte) y el saldo de cada principal
   // (para avisar si un traspaso dejaría el origen en negativo) se calculan
   // acá en vez de en `AccountsSection`.
   const { options: transferOptions, balances: transferBalances } = buildTransferOptions(
-    accounts,
-    safeBalance,
-    bitcoinAccounts,
+    adminData?.accounts ?? [],
+    adminData?.safeBalance ?? emptyCurrencyTotals(),
+    adminData?.bitcoinAccounts ?? [],
   );
 
-  const saldos = isAdmin ? (
+  const saldos = adminData ? (
     <AccountsSection
-      safeBalance={safeBalance}
-      safeMonthIncome={safeMonthActivity!.income}
-      safeMonthExpense={safeMonthActivity!.expense}
-      accounts={accounts}
-      bitcoinAccounts={bitcoinAccounts}
-      btcPrice={btcPrice}
-      transfers={await getAccountTransfers({ limit: 10, maskAccountIds: financeOnlyIds })}
-      totalBalanceHistory={totalBalanceHistory}
+      safeBalance={adminData.safeBalance}
+      safeMonthIncome={adminData.safeMonthActivity.income}
+      safeMonthExpense={adminData.safeMonthActivity.expense}
+      accounts={adminData.accounts}
+      bitcoinAccounts={adminData.bitcoinAccounts}
+      btcPrice={adminData.btcPrice}
+      transfers={adminData.transfers}
+      totalBalanceHistory={adminData.totalBalanceHistory}
       balPeriod={balPeriod}
       balGranularity={balGranularity}
-      lastChecks={await getLastCheckLines()}
+      lastChecks={adminData.lastChecks}
     />
   ) : undefined;
 
@@ -238,13 +252,7 @@ export default async function CajaPage({
   // su número a la vista (antes eran avisos sueltos arriba de Caja y de
   // Movimientos). Un empleado ve sus pedidos de cambio; cuentan solo los que
   // siguen pendientes.
-  const [unconfirmed, unpaidFinished, missedDiscounts, guarantees, invoicing] = await Promise.all([
-    getUnconfirmedCashMovements(canSeeFinanceOnly),
-    getUnpaidFinishedRentals(),
-    isAdmin ? countMissedCashDiscounts() : Promise.resolve(0),
-    getGuarantees(canSeeFinanceOnly),
-    getInvoicing(canSeeFinanceOnly),
-  ]);
+  const missedDiscounts = adminData?.missedDiscounts ?? 0;
   const openChangeRequests = isAdmin
     ? changeRequests.length
     : changeRequests.filter((c) => c.status === "pending").length;
@@ -288,7 +296,7 @@ export default async function CajaPage({
 
   // Facturación (ver `needsInvoice`/modelo `Invoice`) — visible para
   // cualquier rol, mismo criterio que Garantías.
-  const facturacion = <InvoicingSection invoicing={invoicing} invoices={await getInvoices()} />;
+  const facturacion = <InvoicingSection invoicing={invoicing} invoices={invoices} />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -303,7 +311,7 @@ export default async function CajaPage({
               accounts={transferOptions}
               balances={transferBalances}
               usdRate={usdRate?.rate ?? null}
-              btcUsdPrice={btcPrice?.usd ?? null}
+              btcUsdPrice={adminData?.btcPrice?.usd ?? null}
             />
           )}
         </div>
@@ -327,6 +335,76 @@ export default async function CajaPage({
       />
     </div>
   );
+}
+
+type AdminDataInput = {
+  period: ReturnType<typeof parseCashPeriod>;
+  balPeriod: ReturnType<typeof parseBalanceHistoryPeriod>;
+  balGranularity: ReturnType<typeof resolveBalanceHistoryGranularity>;
+  canSeeFinanceOnly: boolean;
+};
+
+/** Lo de Caja que es solo admin: saldos, asociados, traspasos, eliminados y descuentos sin marcar. */
+async function getAdminData({ period, balPeriod, balGranularity, canSeeFinanceOnly }: AdminDataInput) {
+  const bitcoinPromise = getBitcoinAccountBalances(canSeeFinanceOnly);
+  const [
+    offsets,
+    deleted,
+    associates,
+    safeMonthActivity,
+    accounts,
+    bitcoinAccounts,
+    btcPrice,
+    safeBalance,
+    totalBalanceHistory,
+    transfers,
+    lastChecks,
+    missedDiscounts,
+  ] = await Promise.all([
+    getCashPeriodOffsets(period),
+    getDeletedCashMovements(period),
+    getAssociateBalances(),
+    getSafeMonthActivity(),
+    getOwnAccountBalances(canSeeFinanceOnly),
+    // Cuentas en bitcoins: van aparte en Saldos (no son plata disponible). El
+    // precio solo se consulta si hay alguna que mostrar.
+    bitcoinPromise,
+    bitcoinPromise.then((list) => (list.length > 0 ? getBtcPrice() : null)),
+    getSafeBalance(),
+    getTotalOwnBalanceHistory(balPeriod, balGranularity, new Date(), canSeeFinanceOnly),
+    // Cuentas de Finanzas que quien mira no ve: sus traspasos con cuentas
+    // visibles aparecen como "Cuenta reservada" (ver `getAccountTransfers`).
+    financeOnlyAccountIds(canSeeFinanceOnly).then((maskAccountIds) => getAccountTransfers({ limit: 10, maskAccountIds })),
+    getLastCheckLines(),
+    countMissedCashDiscounts(),
+  ]);
+  return {
+    offsets,
+    deleted,
+    associates,
+    safeMonthActivity,
+    accounts,
+    bitcoinAccounts,
+    btcPrice,
+    safeBalance,
+    totalBalanceHistory,
+    transfers,
+    lastChecks,
+    missedDiscounts,
+  };
+}
+
+/** Lo que ve un empleado además de los ingresos (v217, v225): egresos de empleados y lo que cargó él. */
+async function getEmployeeData({
+  period,
+  userId,
+  canSeeFinanceOnly,
+}: Pick<AdminDataInput, "period" | "canSeeFinanceOnly"> & { userId: string }) {
+  const [expenses, own] = await Promise.all([
+    getEmployeeExpenses(period, canSeeFinanceOnly),
+    getOwnCashMovements(userId, currentMonth()),
+  ]);
+  return { expenses, own };
 }
 
 /** Último arqueo/conciliación de cada cuenta, formateado para su tarjeta en Saldos (v157). */

@@ -288,3 +288,12 @@ Pedido del dueño: además del 10% en efectivo (v145), poder aplicar en la entre
 - El arreglo posterior (v200) sigue siendo solo para efectivo.
 - Sin migración. tsc, lint, 2185 tests y build en verde. Probado con Playwright a 375px en local: total 100.000, pago con banco al 5% → se cobra 95.000 y saldo 0 (sin guardar la entrega; datos de prueba borrados). **Desplegado en Railway el 28/12/2026** (commit `424a925`). No se probó en producción.
 - Falta (dueño): cargar 5 en BBVA SAS, Mercado Pago SAS y Santander, y 10 en Efectivo, en Configuración → Medios de pago.
+
+## v302 — Caja abre en la mitad del tiempo
+
+- **Problema:** en producción Caja tardaba cerca de 1,1 s (mediana del 28/12/2026; unos 0,6 s desde v297). Hacía unas 25 consultas en fila, y en cada carga bajaba los últimos 500 movimientos completos solo para el buscador: más de la mitad del peso.
+- **Buscador:** la lista se pide al tocar el cuadro, a `/api/caja/search-index` (mismo acceso que la pantalla: `getCashSearchIndex`). Busca igual que antes. Muestra «Buscando…» y, sin red, «No se pudo buscar» con Reintentar. Se vuelve a pedir cuando la página se rearma (`refreshKey`), por ejemplo al editar un resultado. Las fechas vuelven a ser `Date` con `parseJsonWithDates` (`src/lib/client/json-dates.ts`).
+- **Consultas:** todas a la vez en `caja/page.tsx`; lo que es solo admin va en `getAdminData` y lo del empleado en `getEmployeeData`. Una consulta nueva se suma ahí, nunca con un `await` suelto en el JSX.
+- **Las pestañas siguen viniendo todas con la página, a propósito:** así cambiar de una a otra es instantáneo, también con mala señal.
+- Sin migración. **Verificado** en local con dos builds de producción y datos del tamaño real (2.130 movimientos, 560 reservas): de 112 a 57 ms (empleado, de 96 a 46) y de 54 a 37 KB comprimidos. Iguales las 30 pantallas comparadas (10 vistas con admin, Finanzas y empleado, a 375 px) y las 12 búsquedas; editar desde el buscador, cortar la red y cuentas «Solo Finanzas» ocultas al empleado. tsc, lint y 2189 tests (+2) en verde.
+- Se despliega el 28/12/2026 con su commit. Falta medir `/caja` en Railway.

@@ -337,3 +337,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v299 — Medios de pago: las cuentas desactivadas van aparte, en «Cuentas desactivadas», y los textos fijos de la pantalla pasan al `?` | [caja-cuentas](caja-cuentas.md) |
 | v300 — Más textos fijos al `?`: Configuración (Calendario, General, Correos), Horarios y la ficha de la habitación | [plataforma](plataforma.md) |
 | v301 — Menos pedidos de fondo: el Calendario y la bandeja ya no precargan cada ficha en cada refresco, y los agentes que buscan OAuth reciben un 404 corto en vez del login | [plataforma](plataforma.md) |
+| v302 — Caja abre en la mitad del tiempo: consultas a la vez y la lista del buscador se pide recién al usarlo | [caja](caja.md) |
