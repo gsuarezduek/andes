@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     whatsAppConversation: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    whatsAppMessage: { findMany: vi.fn().mockResolvedValue([]) },
     whatsAppBotConfig: { findUnique: vi.fn() },
     whatsAppInquiry: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
     $queryRaw: vi.fn().mockResolvedValue([]),
@@ -15,6 +16,8 @@ import {
   needsReply,
   autoLinkRentalIfUnambiguous,
   listConversations,
+  withListDetails,
+  type InboxRow,
   setConversationRental,
   applyAutoStatus,
   setTransferred,
@@ -110,6 +113,36 @@ describe("listConversations", () => {
     const result = await listConversations();
 
     expect(result.map((c) => c.id)).toEqual(["pinned-read", "unread", "neither"]);
+  });
+});
+
+describe("withListDetails", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("pide el detalle solo de las filas que recibe, en su orden, y deja null lo que falta", async () => {
+    prismaMock.whatsAppConversation.findMany.mockResolvedValue([
+      { id: "a", customer: { name: "Ana" }, assignedTo: null },
+      { id: "b", customer: null, assignedTo: { id: "u1", name: "Leo" } },
+    ]);
+    prismaMock.$queryRaw.mockResolvedValueOnce([{ id: "m1" }]);
+    prismaMock.whatsAppMessage.findMany.mockResolvedValue([
+      { conversationId: "a", body: "hola", viaTemplate: false, templateName: null, media: null },
+    ]);
+
+    const result = await withListDetails([{ id: "b" }, { id: "a" }] as InboxRow[]);
+
+    expect(prismaMock.whatsAppConversation.findMany.mock.calls[0][0].where).toEqual({ id: { in: ["b", "a"] } });
+    expect(result.map((c) => [c.id, c.customer?.name ?? null, c.assignedTo?.name ?? null, c.lastMessage?.body ?? null])).toEqual([
+      ["b", null, "Leo", null],
+      ["a", "Ana", null, "hola"],
+    ]);
+  });
+
+  it("sin filas, no consulta la base", async () => {
+    expect(await withListDetails([])).toEqual([]);
+    expect(prismaMock.whatsAppConversation.findMany).not.toHaveBeenCalled();
   });
 });
 

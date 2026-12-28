@@ -8,7 +8,13 @@ import { KmPackWebAlert } from "@/components/settings/km-pack-web-alert";
 import { hasAdminAccess } from "@/lib/user-permissions";
 import { prisma } from "@/lib/prisma";
 import type { WhatsAppCategory, WhatsAppChatStatus, WhatsAppSource } from "@prisma/client";
-import { countInactiveConversations, listConversations, listJobAttachments } from "@/lib/whatsapp/conversations";
+import {
+  countInactiveConversations,
+  listInbox,
+  listJobAttachments,
+  withListDetails,
+  type InboxRow,
+} from "@/lib/whatsapp/conversations";
 import { OWES_REPLY_HELP } from "@/lib/whatsapp/triage";
 import {
   ALERTS,
@@ -90,9 +96,15 @@ function listHref(filter: FilterValue, labels: LabelFilters): string {
   return query ? `/whatsapp?${query}` : "/whatsapp";
 }
 
-type Row = Awaited<ReturnType<typeof listConversations>>[number];
+/** Chats que se muestran de entrada y que suma cada «Ver más» (v298). */
+const PAGE_SIZE = 60;
 
-function matches(c: Row, f: LabelFilters, skip?: keyof LabelFilters): boolean {
+function parseShown(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > PAGE_SIZE ? n : PAGE_SIZE;
+}
+
+function matches(c: InboxRow, f: LabelFilters, skip?: keyof LabelFilters): boolean {
   // Un chat interno (v231) no tiene estado comercial: no entra en ningún filtro de estado.
   if (skip !== "status" && f.status && (c.status !== f.status || isInternalChat(c))) return false;
   if (skip !== "alert" && f.alert && !hasAlert(c.alerts, f.alert)) return false;
@@ -144,7 +156,7 @@ function FilterTabs({
   counts: Record<FilterValue, number>;
   active: FilterValue;
   labels: LabelFilters;
-  inView: Row[];
+  inView: InboxRow[];
 }) {
   const chip = "shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-medium transition-colors";
   const facet = <K extends keyof LabelFilters>(key: K) => ({
@@ -197,10 +209,10 @@ const EMPTY_STATE_LABEL: Record<FilterValue, string> = {
 export default async function WhatsAppPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; cat?: string; status?: string; alert?: string; src?: string }>;
+  searchParams: Promise<{ filter?: string; cat?: string; status?: string; alert?: string; src?: string; n?: string }>;
 }) {
   const user = await requireUser();
-  const { filter, cat, status, alert, src } = await searchParams;
+  const { filter, cat, status, alert, src, n } = await searchParams;
   const active: FilterValue = FILTER_TABS.find((t) => t.value === filter)?.value ?? "all";
   const legacy = (filter && LEGACY_FILTERS[filter]) || {};
   const labels: LabelFilters =
@@ -218,7 +230,7 @@ export default async function WhatsAppPage({
   // — es entrenamiento en equipo, no una función administrativa.
   const botConfig = await prisma.whatsAppBotConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
   const [allConversations, botDocuments, botEscalations, inactiveCount, templateContext] = await Promise.all([
-    listConversations(botConfig, sort),
+    listInbox(botConfig, sort),
     prisma.whatsAppBotDocument.findMany({
       orderBy: { createdAt: "desc" },
       select: { id: true, fileName: true, sizeBytes: true, truncated: true, summarized: true, createdAt: true },
@@ -251,9 +263,18 @@ export default async function WhatsAppPage({
     number
   >;
   const inView = inFilter(active);
-  const conversations = inView.filter((c) => matches(c, labels));
+  const matching = inView.filter((c) => matches(c, labels));
+  const shown = parseShown(n);
+  const visible = matching.slice(0, shown);
+  // «Marcar todos como leídos» alcanza a toda la vista, no solo a lo que se ve.
+  // Los que tienen una alerta no se tocan: se resuelven contestando o de a uno.
+  const unreadInView = matching.filter((c) => c.unread && !c.alertAt && !c.alerts.urgent);
   const anyFilter = Object.values(labels).some(Boolean);
-  const jobAttachments = active === "jobs" ? await listJobAttachments(jobs.map((c) => c.id)) : [];
+  const [conversations, jobAttachments] = await Promise.all([
+    withListDetails(visible),
+    active === "jobs" ? listJobAttachments(visible.map((c) => c.id)) : [],
+  ]);
+  const viewHref = listHref(active, labels);
   const filters = <FilterTabs counts={counts} active={active} labels={labels} inView={inView} />;
 
   return (
@@ -357,10 +378,18 @@ export default async function WhatsAppPage({
         </>
       ) : (
         <ConversationList
-          key={listHref(active, labels)}
+          key={viewHref}
           archivedView={active === "archived"}
           openView={active === "open"}
           conversations={conversations}
+          total={matching.length}
+          moreHref={
+            matching.length > shown ? `${viewHref}${viewHref.includes("?") ? "&" : "?"}n=${shown + PAGE_SIZE}` : undefined
+          }
+          unreadInView={{
+            ids: unreadInView.map((c) => c.id),
+            seenUntil: new Date(Math.max(0, ...unreadInView.map((c) => c.lastInboundAt?.getTime() ?? 0))).toISOString(),
+          }}
           filters={filters}
           sortControl={<ChatSortSelect sort={sort} />}
           jobAttachments={active === "jobs" ? jobAttachments : undefined}

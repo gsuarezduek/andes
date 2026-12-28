@@ -83,6 +83,9 @@ type Remote = { q: string; results: InboxSearchResult[]; hasMore: boolean };
  */
 export function ConversationList({
   conversations,
+  total,
+  moreHref,
+  unreadInView,
   filters,
   sortControl,
   globalBotEnabled,
@@ -91,7 +94,12 @@ export function ConversationList({
   openView = false,
   jobAttachments,
 }: {
+  /** Los primeros de la vista (v298); `total` son todos y `moreHref`, el link que muestra más. */
   conversations: Conversation[];
+  total: number;
+  moreHref?: string;
+  /** Los no leídos de toda la vista que alcanza «Marcar todos como leídos», y su último entrante. */
+  unreadInView: { ids: string[]; seenUntil: string };
   filters?: React.ReactNode;
   /** Selector "Ordenar por", a la derecha del buscador. */
   sortControl?: React.ReactNode;
@@ -203,7 +211,12 @@ export function ConversationList({
 
   // "Marcar todos" no toca los chats con una palabra sensible: un reclamo se
   // resuelve contestando o de a uno, nunca barriendo la lista.
-  const unread = filtered.filter((c) => isUnread(c) && !c.alertAt && !c.alerts.urgent);
+  const unreadShown = filtered.filter((c) => isUnread(c) && !c.alertAt && !c.alerts.urgent);
+  // Sin búsqueda son los de toda la vista, también los que todavía no se
+  // cargaron; con búsqueda, los que se ven.
+  const unread = q
+    ? { ids: unreadShown.map((c) => c.id), seenUntil: seenUntil(unreadShown) }
+    : { ids: unreadInView.ids.filter((id) => readOverrides[id] !== false), seenUntil: unreadInView.seenUntil };
   // Solo cuenta lo que sigue en pantalla: el listado se refresca solo y una
   // conversación elegida pudo salir del filtro.
   const chosen = filtered.filter((c) => selected.has(c.id));
@@ -215,9 +228,9 @@ export function ConversationList({
   }
 
   /** El patch optimista de leído para una operación (`null` si no es de leído). */
-  function readPatch(list: Conversation[], op: BulkOp): Record<string, boolean> | null {
+  function readPatch(ids: string[], op: BulkOp): Record<string, boolean> | null {
     if (op !== "read" && op !== "unread") return null;
-    return Object.fromEntries(list.map((c) => [c.id, op === "unread"]));
+    return Object.fromEntries(ids.map((id) => [id, op === "unread"]));
   }
 
   /** Atajo de una fila: optimista y sin trabar las demás. */
@@ -225,19 +238,19 @@ export function ConversationList({
     const op: BulkOp = isUnread(c) ? "read" : "unread";
     setBulkError(undefined);
     startRead(async () => {
-      overrideRead(readPatch([c], op) ?? {});
+      overrideRead(readPatch([c.id], op) ?? {});
       const result = await bulkConversations([c.id], op, seenUntil([c]));
       if (result.error) setBulkError(result.error);
       else refreshRemote();
     });
   }
 
-  function runBulk(list: Conversation[], op: BulkOp) {
+  function runBulk(ids: string[], op: BulkOp, until: string) {
     setBulkError(undefined);
     startBulk(async () => {
-      const patch = readPatch(list, op);
+      const patch = readPatch(ids, op);
       if (patch) overrideRead(patch);
-      const result = await bulkConversations(list.map((c) => c.id), op, seenUntil(list));
+      const result = await bulkConversations(ids, op, until);
       if (result.error) {
         setBulkError(result.error);
         return;
@@ -247,6 +260,8 @@ export function ConversationList({
       refreshRemote();
     });
   }
+
+  const runBulkChosen = (op: BulkOp) => runBulk(chosen.map((c) => c.id), op, seenUntil(chosen));
 
   function runTag(value: string) {
     setBulkError(undefined);
@@ -338,19 +353,19 @@ export function ConversationList({
                 checked={chosen.length > 0 && chosen.length === filtered.length}
                 onChange={(e) => setSelected(e.target.checked ? new Set(filtered.map((c) => c.id)) : new Set())}
               />
-              {chosen.length === 0 ? "Elegir todas" : `${chosen.length} elegida${chosen.length === 1 ? "" : "s"}`}
+              {chosen.length === 0 ? (!q && moreHref ? `Elegir las ${filtered.length} que se ven` : "Elegir todas") : `${chosen.length} elegida${chosen.length === 1 ? "" : "s"}`}
             </label>
-            <button type="button" className={bulkButton} disabled={pending || chosen.length === 0} onClick={() => runBulk(chosen, "read")}>
+            <button type="button" className={bulkButton} disabled={pending || chosen.length === 0} onClick={() => runBulkChosen("read")}>
               Marcar leídas
             </button>
-            <button type="button" className={bulkButton} disabled={pending || chosen.length === 0} onClick={() => runBulk(chosen, "unread")}>
+            <button type="button" className={bulkButton} disabled={pending || chosen.length === 0} onClick={() => runBulkChosen("unread")}>
               Marcar no leídas
             </button>
             <button
               type="button"
               className={bulkButton}
               disabled={pending || chosen.length === 0}
-              onClick={() => runBulk(chosen, archivedView ? "unarchive" : "archive")}
+              onClick={() => runBulkChosen(archivedView ? "unarchive" : "archive")}
             >
               {archivedView ? "Reabrir" : "Cerrar"}
             </button>
@@ -403,9 +418,9 @@ export function ConversationList({
             <button type="button" className={bulkButton} disabled={filtered.length === 0} onClick={() => setSelecting(true)}>
               Seleccionar
             </button>
-            {unread.length > 0 ? (
+            {unread.ids.length > 0 ? (
               <button type="button" className={bulkButton} disabled={pending} onClick={() => setConfirmAll(true)}>
-                Marcar todos como leídos ({unread.length})
+                Marcar todos como leídos ({unread.ids.length})
               </button>
             ) : null}
           </>
@@ -425,7 +440,7 @@ export function ConversationList({
 
       <Modal open={confirmAll} onClose={() => setConfirmAll(false)} title="Marcar todos como leídos">
         <p className="text-sm text-foreground/70">
-          Se marca{unread.length === 1 ? " 1 conversación" : `n ${unread.length} conversaciones`}{" "}
+          Se marca{unread.ids.length === 1 ? " 1 conversación" : `n ${unread.ids.length} conversaciones`}{" "}
           {remoteActive ? "de los resultados de la búsqueda (en todos los chats)" : q ? "de la vista actual (con la búsqueda aplicada)" : "de la vista actual"}{" "}
           y dejan de contar como sin responder, para todo el equipo.
           Si el cliente vuelve a escribir, aparecen de nuevo. Los que tienen una alerta (⚠) no se tocan.
@@ -435,7 +450,7 @@ export function ConversationList({
           <Button type="button" variant="secondary" className="flex-1" onClick={() => setConfirmAll(false)} disabled={pending}>
             Cancelar
           </Button>
-          <Button type="button" className="flex-1" onClick={() => runBulk(unread, "read")} disabled={pending || unread.length === 0}>
+          <Button type="button" className="flex-1" onClick={() => runBulk(unread.ids, "read", unread.seenUntil)} disabled={pending || unread.ids.length === 0}>
             {pending ? "Marcando…" : "Marcar leídas"}
           </Button>
         </div>
@@ -607,6 +622,17 @@ export function ConversationList({
           })}
         </ul>
       )}
+      {!q && moreHref ? (
+        <div className="flex flex-col items-center gap-1.5">
+          {/* Mismo scroll y misma lista: el refresco automático y volver de un chat conservan lo cargado (va en la URL). */}
+          <Link href={moreHref} scroll={false} replace prefetch={false} className={`${bulkButton} inline-flex items-center`}>
+            Ver más chats
+          </Link>
+          <p className="text-xs text-foreground/50">
+            {filtered.length} de {total}
+          </p>
+        </div>
+      ) : null}
       {remoteActive && remote.hasMore ? (
         <button type="button" className={`${bulkButton} self-center`} disabled={loadingMore} onClick={loadMore}>
           {loadingMore ? "Buscando…" : "Ver más resultados"}

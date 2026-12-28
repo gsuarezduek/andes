@@ -399,7 +399,12 @@ export async function autoCloseInactiveConversations(now = new Date()): Promise<
 /** Valores por defecto del schema, para llamadores sin la config a mano. */
 const DEFAULT_CONFIG = { slaMinutes: 120, businessOpenHour: 9, businessCloseHour: 20, urgentHours: 12 };
 
-export async function listConversations(
+/**
+ * Todos los chats de la bandeja, ordenados y con lo que hace falta para
+ * filtrarlos y contarlos, sin el nombre ni el último mensaje: eso lo agrega
+ * `withListDetails` solo a los que se muestran (v298).
+ */
+export async function listInbox(
   config: SlaConfig & { urgentHours: number } = DEFAULT_CONFIG,
   sort: ChatSort = "recent",
   /** v250: solo estos chats (resultados del buscador de la bandeja). */
@@ -411,18 +416,6 @@ export async function listConversations(
       where: filter.ids ? { id: { in: filter.ids } } : undefined,
       orderBy: { lastMessageAt: "desc" },
       include: {
-        customer: true,
-        assignedTo: { select: { id: true, name: true } },
-        messages: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: {
-            body: true,
-            viaTemplate: true,
-            templateName: true,
-            media: { select: { kind: true, mimeType: true, fileName: true } },
-          },
-        },
         inquiries: { where: OPEN_INQUIRY, take: 1 },
         rental: { select: { status: true, endAt: true } },
       },
@@ -431,7 +424,7 @@ export async function listConversations(
     todayEventFinder(now),
     upcomingPickupFinder(now, config.urgentHours),
   ]);
-  const rows = conversations.map(({ messages, inquiries, ...c }) => {
+  const rows = conversations.map(({ inquiries, ...c }) => {
     const awaitingSince = stats.get(c.id)?.awaitingSince ?? null;
     const openInquiry = inquiries?.[0] ?? null;
     const todayEvent = todayEventOf(c);
@@ -445,7 +438,6 @@ export async function listConversations(
     });
     return {
       ...c,
-      lastMessage: messages[0] ?? null,
       openInquiry,
       todayEvent,
       unreadCount: stats.get(c.id)?.unread ?? 0,
@@ -460,6 +452,58 @@ export async function listConversations(
     };
   });
   return sortConversations(rows, sort);
+}
+
+export type InboxRow = Awaited<ReturnType<typeof listInbox>>[number];
+
+/** Último mensaje de cada chat. Con SQL: un `take: 1` anidado de Prisma lee todos los mensajes y descarta el resto. */
+async function lastMessages(ids: string[]) {
+  const found = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT m.id
+    FROM unnest(${ids}::text[]) AS c(id)
+    CROSS JOIN LATERAL (
+      SELECT id FROM whatsapp_messages
+      WHERE conversation_id = c.id
+      ORDER BY created_at DESC
+      LIMIT 1
+    ) m`;
+  if (found.length === 0) return new Map<string, never>();
+  const messages = await prisma.whatsAppMessage.findMany({
+    where: { id: { in: found.map((m) => m.id) } },
+    select: {
+      conversationId: true,
+      body: true,
+      viaTemplate: true,
+      templateName: true,
+      media: { select: { kind: true, mimeType: true, fileName: true } },
+    },
+  });
+  return new Map(messages.map(({ conversationId, ...m }) => [conversationId, m]));
+}
+
+/** Suma a las filas lo que solo hace falta para mostrarlas: cliente, asignado y último mensaje. */
+export async function withListDetails(rows: InboxRow[]) {
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const [people, last] = await Promise.all([
+    prisma.whatsAppConversation.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, customer: { select: { name: true } }, assignedTo: { select: { id: true, name: true } } },
+    }),
+    lastMessages(ids),
+  ]);
+  const byId = new Map(people.map((p) => [p.id, p]));
+  return rows.map((r) => ({
+    ...r,
+    customer: byId.get(r.id)?.customer ?? null,
+    assignedTo: byId.get(r.id)?.assignedTo ?? null,
+    lastMessage: last.get(r.id) ?? null,
+  }));
+}
+
+/** Los chats elegidos, listos para mostrar (resultados del buscador). */
+export async function listConversations(...args: Parameters<typeof listInbox>) {
+  return withListDetails(await listInbox(...args));
 }
 
 /** Estado elegido por una persona (las reglas automáticas no lo mueven). `null` = vuelve a automático. */
