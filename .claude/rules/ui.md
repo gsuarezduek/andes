@@ -15,6 +15,7 @@ paths:
 - **Pantallas con `AutoRefresh`:** después de un deploy, el refresco recarga la página entera y borra lo que no esté guardado. Un cuadro donde se escribe algo largo marca `data-hold-refresh` (`HOLD_REFRESH_ATTR`) mientras tiene texto y guarda el borrador con `src/lib/client/local-draft.ts`; la página le pasa `buildId={getBuildId()}` al `AutoRefresh` (v218, v219).
 - **Listas de fichas en una pantalla con `AutoRefresh` seguido** (15 a 30 s): las filas usan `IntentLink` (`src/components/ui/intent-link.tsx`, v301), no `<Link>`, que se vuelve a precargar entero en cada refresco. Sin refresco, `<Link>` común: responde al instante con mala señal.
 - **Un dato lento de afuera** (recorrer R2, una API externa) no frena la pantalla: va en un componente async propio dentro de `<Suspense>`, con un texto de espera (v303, ver `CloudStatus` en `settings/page.tsx`).
+- **Una foto en un cuadradito** usa `thumbUrl`, y el link para abrirla, `mediaUrl` (`src/lib/media-url.ts`, v305): nunca la foto entera como miniatura.
 - Modo oscuro con `[data-theme="dark"]` / variante `dark:`, nunca `@media (prefers-color-scheme)`.
 - `<form action>` resetea los campos no controlados al terminar: formularios cuyo valor tiene que sobrevivir, controlados; filas editables inline con `key` compuesta por los campos editables.
 - Nada de `setState` dentro de `useEffect` (lint `react-hooks/set-state-in-effect`): resolverlo en el evento que lo dispara.

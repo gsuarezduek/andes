@@ -1,4 +1,5 @@
 import { documentKindLabels } from "@/lib/labels";
+import { mediaUrl, thumbUrl } from "@/lib/media-url";
 import type { RentalDetail } from "@/lib/rental-detail-queries";
 
 export function DocumentsSection({ documents }: { documents: RentalDetail["documents"] }) {
@@ -10,14 +11,14 @@ export function DocumentsSection({ documents }: { documents: RentalDetail["docum
         {documents.map((doc) => (
           <a
             key={doc.id}
-            href={`/api/media?key=${encodeURIComponent(doc.url)}`}
+            href={mediaUrl(doc.url)}
             target="_blank"
             rel="noopener noreferrer"
             className="flex flex-col gap-1"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`/api/media?key=${encodeURIComponent(doc.url)}`}
+              src={thumbUrl(doc.url)}
               alt={documentKindLabels[doc.kind]}
               className="aspect-square w-full rounded-lg border border-foreground/10 object-cover"
             />

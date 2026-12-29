@@ -50,8 +50,3 @@ export async function uploadMedia(opts: {
   const { key } = (await res.json()) as { key: string };
   return key;
 }
-
-/** URL para previsualizar un archivo ya almacenado (vía la ruta autenticada). */
-export function mediaUrl(key: string): string {
-  return `/api/media?key=${encodeURIComponent(key)}`;
-}

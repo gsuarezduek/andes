@@ -17,7 +17,8 @@ import {
   isPaymentAmountReady,
   type PaymentAmountState,
 } from "@/components/cash/payment-amount-fields";
-import { compressImage, mediaUrl, uploadMedia } from "@/lib/client/media";
+import { compressImage, uploadMedia } from "@/lib/client/media";
+import { thumbUrl } from "@/lib/media-url";
 import { dropUpload, enqueueUpload, onQueueEvent, pendingForDraft, processQueue, clearDraftUploads } from "@/lib/client/upload-queue";
 import { formatMoney } from "@/lib/contract";
 import type { Currency } from "@/lib/currency";
@@ -120,7 +121,7 @@ export function CheckInWizard(props: CheckInWizardProps) {
           ...saved,
           accepted: false,
           signatureKey: undefined,
-          documents: (saved.documents ?? []).filter((x) => x.key).map((x) => ({ ...x, preview: mediaUrl(x.key!) })),
+          documents: (saved.documents ?? []).filter((x) => x.key).map((x) => ({ ...x, preview: thumbUrl(x.key!) })),
           // El inventario de la habitación manda; de lo guardado solo se conserva lo ya tildado.
           inventory: d.inventory.map((i) => ({
             label: i.label,
@@ -164,7 +165,7 @@ export function CheckInWizard(props: CheckInWizardProps) {
           return {
             ...d,
             documents: d.documents.map((x) =>
-              x.id === e.id ? { ...x, status, ...(e.status === "done" ? { key: e.key, preview: mediaUrl(e.key) } : {}) } : x,
+              x.id === e.id ? { ...x, status, ...(e.status === "done" ? { key: e.key, preview: thumbUrl(e.key) } : {}) } : x,
             ),
           };
         });

@@ -3,11 +3,13 @@ import { getSessionUser } from "@/lib/auth-helpers";
 import { storage } from "@/lib/storage";
 import { prisma } from "@/lib/prisma";
 import { mediaContentDisposition } from "@/lib/media-disposition";
+import { makeThumb } from "@/lib/media-thumb";
+import { mediaMaxAge } from "@/lib/media-url";
 import { sniffBinaryType } from "@/lib/whatsapp/attachment-kind";
 
 export const runtime = "nodejs";
 
-/** Sirve un archivo almacenado (foto/firma/acta) a usuarios autenticados. */
+/** Sirve un archivo almacenado (foto/firma/acta) a usuarios autenticados. Con `thumb=1`, una foto en miniatura (v305). */
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "no autorizado" }, { status: 401 });
@@ -24,6 +26,17 @@ export async function GET(req: NextRequest) {
     const contentType = storedType.startsWith("application/octet-stream")
       ? (sniffBinaryType(body) ?? storedType)
       : storedType;
+    const cacheControl = `private, max-age=${mediaMaxAge(key)}`;
+
+    if (req.nextUrl.searchParams.get("thumb") === "1") {
+      const thumb = await makeThumb(body, contentType);
+      if (thumb) {
+        return new NextResponse(new Uint8Array(thumb), {
+          headers: { "Content-Type": "image/webp", "Cache-Control": cacheControl, "X-Content-Type-Options": "nosniff" },
+        });
+      }
+    }
+
     const disposition = mediaContentDisposition(
       contentType,
       req.nextUrl.searchParams.get("download") === "1",
@@ -32,7 +45,7 @@ export async function GET(req: NextRequest) {
     const baseHeaders = {
       "Content-Type": contentType,
       ...(disposition ? { "Content-Disposition": disposition } : {}),
-      "Cache-Control": "private, max-age=3600",
+      "Cache-Control": cacheControl,
       // Defensa en profundidad: aunque el Content-Type ya se calcula
       // server-side (nunca del cliente), esto evita que el navegador
       // "adivine" un tipo distinto a partir del contenido.

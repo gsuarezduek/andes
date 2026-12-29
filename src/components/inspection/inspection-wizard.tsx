@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { FormError } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import type { SignaturePadHandle } from "@/components/inspection/signature-canvas";
-import { compressImage, mediaUrl } from "@/lib/client/media";
+import { compressImage } from "@/lib/client/media";
+import { thumbUrl } from "@/lib/media-url";
 import {
   enqueueUpload,
   onQueueEvent,
@@ -182,7 +183,12 @@ export function InspectionWizard(props: InspectionWizardProps) {
         if (vehicleOutcome.kind === "swapped" && !isHandover) vehicleOutcome = { kind: "reassigned" };
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setDraft((d) => {
-          const merged = { ...d, ...saved };
+          const merged: Draft = { ...d, ...saved };
+          // El borrador se guarda sin las vistas previas: las ya subidas vuelven por su clave (v305).
+          const withPreview = <T extends PhotoItem>(p: T): T => (p.key ? { ...p, preview: thumbUrl(p.key) } : p);
+          merged.photos = merged.photos.map(withPreview);
+          merged.documents = merged.documents.map(withPreview);
+          merged.damages = merged.damages.map((dm) => (dm.photo ? { ...dm, photo: withPreview(dm.photo) } : dm));
           if (vehicleOutcome.kind === "reassigned") Object.assign(merged, vehicleBoundReset(d));
           // No pisar la precarga fresca (dailyRate/days/total/seña, etc.) con
           // un borrador viejo si la reserva cambió en VikRentCar (ej. de 1 a 2
@@ -290,7 +296,8 @@ export function InspectionWizard(props: InspectionWizardProps) {
         }
         const up: Partial<PhotoItem> =
           e.status === "done"
-            ? { status: "done", key: e.key, preview: mediaUrl(e.key) }
+            ? // La miniatura, no la foto entera: con mala señal volvía a bajar lo recién subido (v305).
+              { status: "done", key: e.key, preview: thumbUrl(e.key) }
             : e.status === "uploading"
               ? { status: "uploading" }
               : e.status === "error"

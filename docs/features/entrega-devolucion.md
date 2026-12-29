@@ -146,3 +146,12 @@ Caso real (2026-12-10): en una entrega "sacaron más fotos de las que se ven". N
 - **`datesEditedAt` solo si cambia la devolución:** con el auto entregado el sync no toca el retiro, y marcarlo por el retiro haría que deje de traer las extensiones cargadas en VikRentCar. Por eso un retiro corregido solo no se manda a la orden de la web.
 - La entrega no revisa si el auto figura ocupado en las horas previas a lo pactado: el auto ya está ahí.
 - **Verificado:** tsc, lint, build y tests (+24). Con Playwright a 375 px contra la base local: entrega completa cobrando las horas y corrección posterior (datos de prueba borrados). Sin migraciones. No se probó en la pantalla la opción de adelantar la devolución ni una reserva en dólares.
+
+## v305 — Fotos en miniatura y sin volver a bajar lo recién subido
+
+- **Problema:** del 22 al 29/12/2026 `/api/media` sirvió 2.713 archivos y 695 MB (unos 256 KB cada uno). Las fotos se mostraban en cuadraditos bajando la imagen entera. En la entrega, el celular volvía a bajar entera cada foto apenas la subía.
+- **Miniaturas:** `/api/media?…&thumb=1` devuelve un WebP de hasta 480 px (`makeThumb`, `src/lib/media-thumb.ts`), armado en el momento y sin guardarlo en R2. Lo usan Inspecciones, Documentos, daños del vehículo, la entrega/devolución y el check-in de habitaciones, con `thumbUrl` (`src/lib/media-url.ts`). Al tocar se abre el original. Si no se puede achicar, se sirve el original.
+- **Guardado en el navegador** (`mediaMaxAge`): 7 días para fotos y videos de autos y adjuntos de WhatsApp, que nunca se reescriben con otro contenido. Sigue en 1 hora para actas y firmas (se regeneran con la misma clave) y para licencias y DNI, que no conviene dejar días en el celular.
+- **Arreglo de paso:** al recargar la página en medio de una entrega, las fotos ya subidas quedaban en blanco (no se perdían). Ahora se ven.
+- **Sin cambios a propósito:** las fotos dentro de un chat de WhatsApp siguen enteras, porque ahí se leen comprobantes y no hay dónde tocarlas para agrandarlas.
+- Sin migración. **Verificado** con dos builds de producción a 375 px y 3G simulado: 12 fotos de una inspección, de 12,2 a 0,6 s; tras subir 6 fotos volvía a bajar 1.173 KB y ahora 25 KB; al recargar, de 0 a 6 fotos visibles; sin sesión sigue pidiendo login. Las imágenes de prueba tienen poco detalle: una foto real en miniatura puede pesar más (una con textura en toda la imagen, 13 KB). El check-in de habitaciones no se probó en pantalla. tsc, lint y 2199 tests (+10) en verde.

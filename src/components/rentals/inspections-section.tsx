@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { formatDateTime } from "@/lib/datetime";
 import { isLateReturn, lateReturnDetail } from "@/lib/late-return";
 import { hasLateReturnLine, settlementLate, type Settlement } from "@/lib/settlement";
+import { mediaUrl, thumbUrl } from "@/lib/media-url";
 import { Badge } from "@/components/ui/badge";
 import { resendActaEmail } from "@/app/(app)/rentals/[id]/acta-actions";
 import type { RentalDetail } from "@/lib/rental-detail-queries";
@@ -61,10 +62,6 @@ function ReturnedAtLine({ inspection }: { inspection: Inspection }) {
   );
 }
 
-function mediaSrc(key: string) {
-  return `/api/media?key=${encodeURIComponent(key)}`;
-}
-
 /** Miniatura de una foto del acta. Si el archivo ya no está en la nube (lo
  *  borró la limpieza de almacenamiento, que solo toca inspecciones con el acta
  *  guardada), muestra un aviso en vez de una imagen rota. */
@@ -78,10 +75,10 @@ function PhotoThumb({ url }: { url: string }) {
     );
   }
   return (
-    <a href={mediaSrc(url)} target="_blank" rel="noopener noreferrer">
+    <a href={mediaUrl(url)} target="_blank" rel="noopener noreferrer">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={mediaSrc(url)}
+        src={thumbUrl(url)}
         alt=""
         loading="lazy"
         onError={() => setMissing(true)}
@@ -119,7 +116,7 @@ function InspectionGallery({ inspection }: { inspection: Inspection }) {
       {videos.length > 0 && (
         <div className="flex flex-wrap gap-3">
           {videos.map((m, i) => (
-            <a key={m.id} href={mediaSrc(m.url)} target="_blank" rel="noopener noreferrer" className="text-xs font-medium underline">
+            <a key={m.id} href={mediaUrl(m.url)} target="_blank" rel="noopener noreferrer" className="text-xs font-medium underline">
               Ver video{videos.length > 1 ? ` ${i + 1}` : ""}
             </a>
           ))}
