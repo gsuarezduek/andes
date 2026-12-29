@@ -45,6 +45,8 @@ import { TabBar } from "@/components/ui/tabs";
 import { TextField, TextareaField, SelectField, compactControlClass } from "@/components/ui/fields";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import { groupSubaccounts } from "@/lib/subaccount-order";
+import { splitAccountPercent } from "@/lib/account-percent";
+import { parseDecimal } from "@/lib/number-input";
 import {
   togglePaymentMethod,
   deletePaymentMethod,
@@ -164,6 +166,19 @@ function draftsEqual(a: Draft, b: Draft): boolean {
   );
 }
 
+/** Un "-10" tipeado en el % de una cuenta propia pasa a la casilla del descuento opcional (v304). */
+function withOptionalDiscount(d: Draft): Draft {
+  const adjustment = parseDecimal(d.adjustmentPercent);
+  if (d.ownership !== "own" || d.isBitcoin || adjustment === undefined || adjustment >= 0) return d;
+  const split = splitAccountPercent({
+    ownership: d.ownership,
+    isBitcoin: d.isBitcoin,
+    adjustmentPercent: adjustment,
+    optionalDiscountPercent: parseDecimal(d.optionalDiscountPercent) ?? null,
+  });
+  return { ...d, adjustmentPercent: "", optionalDiscountPercent: split.optionalDiscountPercent?.toString() ?? "" };
+}
+
 /**
  * Edición de medios de pago con un único botón "Guardar cambios" para todas
  * las filas modificadas (en vez de un botón por medio de pago). Cada fila
@@ -231,7 +246,9 @@ export function PaymentMethodsEditor({
 
   function handleSaveAll() {
     setError(null);
-    const updates: PaymentMethodUpdateInput[] = dirtyIds.map((id) => ({ id, ...drafts[id] }));
+    const saved = Object.fromEntries(dirtyIds.map((id) => [id, withOptionalDiscount(drafts[id])]));
+    setDrafts((prev) => ({ ...prev, ...saved }));
+    const updates: PaymentMethodUpdateInput[] = dirtyIds.map((id) => ({ id, ...saved[id] }));
     startTransition(async () => {
       try {
         await updatePaymentMethods(updates);
@@ -493,6 +510,9 @@ function PaymentMethodRow({
             {item.name}
           </span>
           <AdjustmentTag value={draft.adjustmentPercent} />
+          {draft.ownership === "own" && !draft.isBitcoin && (
+            <OptionalDiscountTag value={draft.optionalDiscountPercent} />
+          )}
         </span>
         {isDirty && <Badge tone="amber">Sin guardar</Badge>}
         {draft.ownership === "provider" && <Badge tone="blue">Proveedor</Badge>}
@@ -557,19 +577,19 @@ function PaymentMethodRow({
               />
               <TextField
                 id={`adjustmentPercent-${item.id}`}
-                label="% recargo/descuento"
+                label={draft.ownership === "own" ? "% de recargo" : "% recargo/descuento"}
                 value={draft.adjustmentPercent}
                 onChange={(e) => setField(item.id, "adjustmentPercent", e.target.value)}
                 type="text"
                 inputMode="decimal"
-                placeholder="Ej. 10 o -5"
+                placeholder={draft.ownership === "own" ? "Se aplica siempre" : "Ej. 10 o -5"}
               />
             </div>
             {draft.ownership === "own" && !draft.isBitcoin && (
               <TextField
                 id={`optionalDiscountPercent-${item.id}`}
                 label="% de descuento opcional"
-                hint="El empleado puede marcarlo al cargar un pago de un alquiler con esta cuenta. Ej. 10 en Efectivo, 5 en una cuenta de banco argentina. Vacío = no se ofrece."
+                hint="Nunca se aplica solo: al cargar un pago de un alquiler con esta cuenta aparece una casilla para marcarlo. Vacío = no se ofrece."
                 value={draft.optionalDiscountPercent}
                 onChange={(e) => setField(item.id, "optionalDiscountPercent", e.target.value)}
                 type="text"
@@ -977,6 +997,17 @@ function PaymentMethodRow({
         </>
       )}
     </li>
+  );
+}
+
+/** Descuento que se marca pago por pago: «−10% opcional». */
+function OptionalDiscountTag({ value }: { value: string }) {
+  const n = parseDecimal(value);
+  if (!n || n < 0) return null;
+  return (
+    <span className="shrink-0 rounded bg-foreground/5 px-1.5 py-0.5 text-xs font-medium tabular-nums text-foreground/60">
+      −{n.toLocaleString("es-AR", { maximumFractionDigits: 2 })}% opcional
+    </span>
   );
 }
 

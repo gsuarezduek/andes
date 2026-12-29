@@ -1755,6 +1755,8 @@ model TaskRecurrence {
 model PaymentMethod {
   id                      String                 @id @default(cuid())
   name                    String
+  // Se aplica siempre. En una cuenta propia es solo recargo: un descuento va
+  // en `optionalDiscountPercent` (v304, `splitAccountPercent`).
   adjustmentPercent       Decimal?               @map("adjustment_percent") @db.Decimal(6, 2)
   // Descuento que el empleado puede ELEGIR aplicar al cargar un pago de un
   // alquiler con esta cuenta (casilla "Aplicar X% de descuento"), a

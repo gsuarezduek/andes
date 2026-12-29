@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { linkAccountContacts } from "@/lib/whatsapp/account-contacts";
 import { parseDecimal } from "@/lib/number-input";
+import { splitAccountPercent } from "@/lib/account-percent";
 
 /** Modo de comisión por egreso: `none` por default si llega algo raro. */
 function expenseCommissionModeOrDefault(v: string): CommissionMode {
@@ -23,6 +24,18 @@ function strOrNull(v: FormDataEntryValue | null): string | null {
 function percentOrNull(v: FormDataEntryValue | null): number | null {
   const n = parseDecimal(String(v ?? ""));
   return n !== undefined ? n : null;
+}
+
+/** Los dos % de una cuenta: en una propia, un descuento siempre es opcional (v304). */
+function accountPercents(
+  u: Pick<PaymentMethodUpdateInput, "ownership" | "isBitcoin" | "adjustmentPercent" | "optionalDiscountPercent">,
+) {
+  return splitAccountPercent({
+    ownership: u.ownership,
+    isBitcoin: u.isBitcoin,
+    adjustmentPercent: percentOrNull(u.adjustmentPercent),
+    optionalDiscountPercent: percentOrNull(u.optionalDiscountPercent),
+  });
 }
 
 /** Monto con signo (ajuste de saldo), o 0 si viene vacío/inválido. */
@@ -53,7 +66,13 @@ export async function createPaymentMethod(formData: FormData) {
   await prisma.paymentMethod.create({
     data: {
       name,
-      adjustmentPercent: percentOrNull(formData.get("adjustmentPercent")),
+      // Un descuento en una cuenta propia queda como opcional (v304).
+      ...splitAccountPercent({
+        ownership,
+        isBitcoin,
+        adjustmentPercent: percentOrNull(formData.get("adjustmentPercent")),
+        optionalDiscountPercent: null,
+      }),
       reference: strOrNull(formData.get("reference")),
       requiresNote: formData.get("requiresNote") === "on",
       isCash: !isBitcoin && formData.get("isCash") === "on",
@@ -199,7 +218,7 @@ export async function updatePaymentMethods(updates: PaymentMethodUpdateInput[]) 
     { mode: CommissionMode; percent: number | null; fixed: number | null; categoryId: string | null }
   >();
   for (const u of valid) {
-    const discount = percentOrNull(u.optionalDiscountPercent);
+    const discount = accountPercents(u).optionalDiscountPercent;
     if (discount != null && (discount < 0 || discount >= 100)) {
       throw new Error(`Descuento opcional inválido en "${u.name.trim()}": va de 0 a menos de 100.`);
     }
@@ -255,8 +274,7 @@ export async function updatePaymentMethods(updates: PaymentMethodUpdateInput[]) 
         where: { id: u.id },
         data: {
           name: u.name.trim(),
-          adjustmentPercent: percentOrNull(u.adjustmentPercent),
-          optionalDiscountPercent: u.ownership === "own" && !isBitcoin ? percentOrNull(u.optionalDiscountPercent) || null : null,
+          ...accountPercents(u),
           reference: strOrNull(u.reference),
           requiresNote: u.requiresNote,
           isCash: isBitcoin ? false : u.isCash,

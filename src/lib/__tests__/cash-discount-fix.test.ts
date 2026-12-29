@@ -86,6 +86,8 @@ describe("isCashDiscountCandidate", () => {
     expect(isCashDiscountCandidate(cash(1000, { methodId: "card", methodName: "Tarjeta" }), CASH)).toBe(false);
     expect(isCashDiscountCandidate(cash(1000, { unconfirmed: true }), CASH)).toBe(false);
     expect(isCashDiscountCandidate(cash(1000, { discountPercent: 10, adjustmentPercent: -10 }), CASH)).toBe(false);
+    // Pago de cuando la cuenta descontaba siempre (antes de v304).
+    expect(isCashDiscountCandidate(cash(1000, { adjustmentPercent: -10 }), CASH)).toBe(false);
   });
 
   it("sin methodId (líneas viejas) compara por nombre", () => {

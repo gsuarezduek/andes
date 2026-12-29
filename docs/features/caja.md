@@ -297,3 +297,14 @@ Pedido del dueño: además del 10% en efectivo (v145), poder aplicar en la entre
 - **Las pestañas siguen viniendo todas con la página, a propósito:** así cambiar de una a otra es instantáneo, también con mala señal.
 - Sin migración. **Verificado** en local con dos builds de producción y datos del tamaño real (2.130 movimientos, 560 reservas): de 112 a 57 ms (empleado, de 96 a 46) y de 54 a 37 KB comprimidos. Iguales las 30 pantallas comparadas (10 vistas con admin, Finanzas y empleado, a 375 px) y las 12 búsquedas; editar desde el buscador, cortar la red y cuentas «Solo Finanzas» ocultas al empleado. tsc, lint y 2189 tests (+2) en verde.
 - **Desplegado** el 28/12/2026 (`c571328`). En producción, 14 cargas reales: mediana de 0,42 s y 53 KB (antes 0,6 s y 97 KB).
+
+## v304 — El descuento de una cuenta propia es siempre opcional
+
+- **Pedido del dueño:** el −10% en efectivo y el −5% por transferencia se aplicaban sí o sí; tienen que ser una casilla que se marca, porque no siempre se hace.
+- **Causa probable:** la casilla ya existía (v145, v296), pero los descuentos estarían cargados en el otro campo, «% recargo/descuento» (sugería «Ej. 10 o -5»), que se aplica siempre. Desde local no se puede leer la configuración de producción para confirmarlo.
+- **Regla única** (`splitAccountPercent`, `src/lib/account-percent.ts`): en una cuenta propia, un % negativo se guarda como descuento opcional; si ya había uno opcional, manda ese. El recargo sigue siendo automático. Las cuentas ajenas no cambian (no tienen descuento opcional).
+- **Migración `own_account_discounts_optional`:** pasa a opcional los descuentos automáticos ya cargados. Los pagos anteriores no se tocan: cada línea guarda su %.
+- **Pantalla:** en una cuenta propia el campo se llama «% de recargo» («Se aplica siempre») y al lado del nombre se ve «−10% opcional».
+- «Descuento en efectivo sin marcar» (v200) no ofrece otro 10% sobre un pago que ya lo tenía de cuando era automático.
+- **Efectos:** Habitaciones no tiene la casilla (decisión de v145), así que ahí ya no se descuenta. Si Efectivo no tenía el % opcional, el bot de WhatsApp pasa a informarlo (v156).
+- **Verificado:** tsc, lint, build y 2193 tests (+4). La migración, sobre una copia de la base local y en la cadena completa desde cero. Con Playwright a 375 px en «Agregar pago»: sin marcar, $30.000 → $30.000; marcada, saldo de $70.000 → $63.000 y una sola vez. La entrega, la devolución y Caja usan la misma casilla, sin probar de nuevo.

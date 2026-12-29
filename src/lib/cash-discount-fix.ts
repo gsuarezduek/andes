@@ -27,6 +27,8 @@ export function cashDiscountTolerance(base: number): number {
 /** Línea en efectivo, en pesos, sin descuento aplicado y que no es garantía. */
 export function isCashDiscountCandidate(p: RentalPayment, account: CashDiscountAccount): boolean {
   if (p.isGuarantee || p.discountPercent || p.unconfirmed || p.usdAmount != null) return false;
+  // Pagos de cuando la cuenta descontaba siempre (antes de v304): ya lo tienen.
+  if ((p.adjustmentPercent ?? 0) < 0) return false;
   if (!(p.adjustedAmount > 0)) return false;
   return p.methodId ? p.methodId === account.id : p.methodName === account.name;
 }

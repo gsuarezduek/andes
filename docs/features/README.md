@@ -339,3 +339,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v301 — Menos pedidos de fondo: el Calendario y la bandeja ya no precargan cada ficha en cada refresco, y los agentes que buscan OAuth reciben un 404 corto en vez del login | [plataforma](plataforma.md) |
 | v302 — Caja abre en la mitad del tiempo: consultas a la vez y la lista del buscador se pide recién al usarlo | [caja](caja.md) |
 | v303 — Configuración y Nube abren sin esperar el recorrido de R2, y el aviso de sonido de WhatsApp ya no cuenta todos los mensajes | [plataforma](plataforma.md), [whatsapp](whatsapp.md) |
+| v304 — El descuento de una cuenta propia (−10% efectivo, −5% transferencia) es siempre opcional: se marca con la casilla al cargar el pago | [caja](caja.md) |
