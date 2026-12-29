@@ -489,3 +489,10 @@ Pedido del dueño: que el bot deje de ofrecer horarios de retiro ya saturados de
 - **Cambia:** al seleccionar, «Elegir todas» elige lo que se ve («Elegir las 60 que se ven»); para más, primero «Ver más chats». Con una sola letra, el buscador filtra lo cargado.
 - Sin migración. **Verificado** en local con dos builds de producción (antes y después), 2.160 chats y 45.000 mensajes: de 261 a 89 ms y de 122 a 12 KB comprimidos. En seis vistas, mismas primeras filas y mismos contadores. Con Playwright a 375 px: «Ver más», selección conservada, volver de un chat, marcar todos y buscador, sin errores.
 - **Desplegado** en Railway el 28/12/2026 (`83d6cd9`). Primeras dos cargas en producción: 502 y 578 ms y ~60 KB (antes, cerca de 1 s y 215 KB).
+
+## v303 — El aviso de sonido ya no cuenta todos los mensajes
+
+- **Problema:** cada pestaña visible pregunta cada 10 s si entró algo, y la ruta contaba todos los mensajes entrantes de la historia: cada mes, un poco más lento.
+- **Cambio:** `/api/whatsapp/inbound-count` devuelve la suma de `lastInboundAt` de los chats, que sube con cada entrante. Es suma y no máximo para que también suene un mensaje demorado, con hora anterior al último de otro chat. Si un mensaje llega con hora anterior al último **del mismo chat**, no suena (el otro ya sonó).
+- El campo se sigue llamando `count` por las pestañas abiertas antes del deploy: suenan una vez de más y después siguen bien.
+- Sin migración. **Verificado** en local con 45.000 mensajes y 2.160 chats: la ruta pasa de 12 a 4 ms. Con Playwright: no suena al cargar ni sin mensajes, suena con uno nuevo y con uno demorado en otro chat, también en una pestaña vieja. Los mensajes se simularon cambiando `lastInboundAt` en la base, no por el webhook.

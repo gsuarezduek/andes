@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildSettingsOverview, type SettingsFacts } from "@/lib/settings-overview";
+import { buildCloudStatus, buildSettingsOverview, type SettingsFacts } from "@/lib/settings-overview";
 
 const GB = 1024 ** 3;
 
@@ -19,9 +19,6 @@ function facts(over: Partial<SettingsFacts> = {}): SettingsFacts {
     activeUsers: 6,
     activeApiTokens: 0,
     aiCostThisMonth: 4.2,
-    fileBytes: 3 * GB,
-    fileLimitBytes: 10 * GB,
-    databaseBytes: null,
     ...over,
   };
 }
@@ -37,7 +34,6 @@ describe("buildSettingsOverview", () => {
     expect(status["settings-whatsapp"]).toEqual({ text: "Conectada", tone: "ok" });
     expect(status["settings-emails"]).toEqual({ text: "Listos", tone: "ok" });
     expect(status["settings-ai-usage"].text).toContain("este mes");
-    expect(status["settings-cloud"].tone).toBe("muted");
     // 0 tokens: no se muestra nada
     expect(status["settings-api-tokens"]).toBeUndefined();
   });
@@ -80,9 +76,11 @@ describe("buildSettingsOverview", () => {
   });
 
   it("nube: casi llena en ámbar; sin R2 muestra la base", () => {
-    expect(buildSettingsOverview(facts({ fileBytes: 9.5 * GB })).status["settings-cloud"].tone).toBe("warn");
-    const noR2 = buildSettingsOverview(facts({ fileBytes: null, databaseBytes: 50 * 1024 ** 2 }));
-    expect(noR2.status["settings-cloud"].text).toMatch(/^Base: /);
+    const cloud = { fileBytes: 3 * GB, fileLimitBytes: 10 * GB, databaseBytes: null };
+    expect(buildCloudStatus(cloud)?.tone).toBe("muted");
+    expect(buildCloudStatus({ ...cloud, fileBytes: 9.5 * GB })?.tone).toBe("warn");
+    expect(buildCloudStatus({ ...cloud, fileBytes: null, databaseBytes: 50 * 1024 ** 2 })?.text).toMatch(/^Base: /);
+    expect(buildCloudStatus({ ...cloud, fileBytes: null })).toBeNull();
   });
 });
 

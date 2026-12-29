@@ -40,9 +40,9 @@ async function fetchInboundCount(): Promise<number | null> {
 }
 
 /**
- * Sonido corto cada vez que llega un mensaje nuevo de WhatsApp — cuenta TODOS
- * los mensajes entrantes recibidos alguna vez (no "no leídos": ese es un
- * estado derivado que puede no reflejar la llegada si la conversación ya
+ * Sonido corto cada vez que llega un mensaje nuevo de WhatsApp — compara un
+ * número que sube con cada entrante de cualquier chat (no "no leídos": ese es
+ * un estado derivado que puede no reflejar la llegada si la conversación ya
  * estaba abierta). Funciona en cualquier pantalla de la app (montado en el
  * layout), no solo con `/whatsapp` abierto. La primera lectura solo fija la
  * base, para no sonar apenas se carga la página.

@@ -7,7 +7,13 @@ import { usingR2 } from "@/lib/storage";
 import { monthRangeUtc } from "@/lib/cash-period";
 import { currentMonth } from "@/lib/llm-usage/months";
 import { DEFAULT_BOT_MODEL } from "@/lib/whatsapp/bot/models";
-import { buildSettingsOverview, type SettingsFacts, type SettingsOverview } from "@/lib/settings-overview";
+import {
+  buildCloudStatus,
+  buildSettingsOverview,
+  type SettingsFacts,
+  type SettingsOverview,
+  type SettingsStatus,
+} from "@/lib/settings-overview";
 
 /** Un dato que no se pudo consultar no rompe la página: esa fila queda sin estado. */
 async function safe<T>(label: string, fn: () => Promise<T>): Promise<T | null> {
@@ -31,10 +37,28 @@ const cachedFileBytes = unstable_cache(
 
 const hasEnv = (name: string) => Boolean(process.env[name]?.trim());
 
-/** Estados y avisos de la página de Configuración (v235). */
+/**
+ * Estado de la fila «Nube». Aparte del resto (v303): recorrer R2 tarda varios
+ * segundos y el dato guardado se pierde en cada deploy, así que la página lo
+ * muestra cuando llega, sin esperarlo.
+ */
+export async function getCloudStatus(): Promise<SettingsStatus | null> {
+  const r2 = usingR2();
+  const [fileBytes, databaseBytes] = await Promise.all([
+    r2 ? safe("r2", () => cachedFileBytes()) : null,
+    r2
+      ? null
+      : safe("database", async () => {
+          const rows = await prisma.$queryRaw<{ bytes: bigint }[]>`SELECT pg_database_size(current_database()) AS bytes`;
+          return Number(rows[0]?.bytes ?? 0);
+        }),
+  ]);
+  return buildCloudStatus({ fileBytes, fileLimitBytes: R2_FREE_TIER_BYTES, databaseBytes });
+}
+
+/** Estados y avisos de la página de Configuración (v235), salvo la nube (`getCloudStatus`). */
 export async function getSettingsOverview(): Promise<SettingsOverview> {
   const { start, end } = monthRangeUtc(currentMonth());
-  const r2 = usingR2();
 
   const [
     checklistItems,
@@ -50,8 +74,7 @@ export async function getSettingsOverview(): Promise<SettingsOverview> {
     activeUsers,
     activeApiTokens,
     aiCost,
-    fileBytes,
-    databaseBytes,
+    hasLlm,
   ] = await Promise.all([
     safe("checklist", () => prisma.checklistItem.count({ where: { active: true } })),
     safe("payment methods", () => prisma.paymentMethod.count({ where: { active: true, parentId: null } })),
@@ -86,13 +109,7 @@ export async function getSettingsOverview(): Promise<SettingsOverview> {
     safe("users", () => prisma.user.count({ where: { active: true } })),
     safe("api tokens", () => prisma.apiToken.count({ where: { revokedAt: null } })),
     safe("ai usage", () => prisma.llmUsage.aggregate({ where: { createdAt: { gte: start, lt: end } }, _sum: { costUsd: true } })),
-    r2 ? safe("r2", () => cachedFileBytes()) : Promise.resolve(null),
-    r2
-      ? Promise.resolve(null)
-      : safe("database", async () => {
-          const rows = await prisma.$queryRaw<{ bytes: bigint }[]>`SELECT pg_database_size(current_database()) AS bytes`;
-          return Number(rows[0]?.bytes ?? 0);
-        }),
+    hasLlmKey(),
   ]);
 
   const facts: SettingsFacts = {
@@ -118,13 +135,10 @@ export async function getSettingsOverview(): Promise<SettingsOverview> {
       model: bot.row?.model ?? DEFAULT_BOT_MODEL,
       depositPercent: bot.row?.depositPercent ?? null,
     },
-    hasLlm: await hasLlmKey(),
+    hasLlm,
     activeUsers,
     activeApiTokens,
     aiCostThisMonth: aiCost ? (aiCost._sum.costUsd ?? 0) : null,
-    fileBytes,
-    fileLimitBytes: R2_FREE_TIER_BYTES,
-    databaseBytes,
   };
   return buildSettingsOverview(facts);
 }

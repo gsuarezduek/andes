@@ -275,3 +275,12 @@ Pedido del dueño (sigue v284/v285 y v299): los párrafos de más de una frase q
 - **No lo arregla el código:** además hay ~2.300 rechazos (401) por «Token inválido o revocado»: algún agente usa un token viejo. Ver `docs/pendientes.md`.
 - Sin migración. **Verificado** en local con dos builds de producción (antes y después), a 375 px: Calendario de 46 a 0 precargas de fichas en 36 s, bandeja de 32 a 4 (las 4 son el link a Métricas); abrir una reserva o un chat tarda lo mismo; en escritorio precarga al pasar el mouse. MCP con token válido, inválido y sin token responde igual que antes, y el resto de la app sigue pidiendo login. tsc, lint y 2187 tests en verde.
 - Se despliega el 28/12/2026 con su commit. Falta comparar en Railway los pedidos a `/login`, `/.well-known/*` y `/rentals/*`.
+
+## v303 — Configuración y Nube abren sin esperar a R2
+
+- **Problema:** para mostrar cuánto ocupan los archivos se recorre todo el bucket de R2. El dato se guarda 1 h, pero se pierde en cada deploy: la primera entrada a `/settings` tardó entre 5,6 y 58 s en producción (28/12/2026). Nube lo recorre siempre.
+- **Cambio:** ese dato va aparte, en un `<Suspense>`. En Configuración la fila «Nube» dice «Calculando…» (`getCloudStatus`, texto en `buildCloudStatus`); en Nube, la sección Archivos muestra «Recorriendo los archivos…». El resto de la pantalla aparece enseguida.
+- El recorrido tarda lo mismo que antes: solo dejó de frenar la pantalla. En los registros de Railway el pedido puede seguir figurando largo, porque se cierra cuando llega el dato.
+- Si R2 falla, igual que antes: la fila queda sin estado y Nube avisa que no se pudo consultar.
+- Sin migración. **Verificado** en local con dos builds de producción y un R2 simulado de 5 s, a 375 px: Configuración se ve a los 73 ms (antes 5,4 s) y Nube a los 175 ms (antes 5,5 s); mismo contenido final, también con R2 caído y con el dato ya guardado. tsc, lint y 2189 tests en verde. **Sin probar** contra el R2 real.
+- La misma versión aligera el aviso de sonido: ver [whatsapp](whatsapp.md).

@@ -296,4 +296,4 @@ Pedido del dueño: además del 10% en efectivo (v145), poder aplicar en la entre
 - **Consultas:** todas a la vez en `caja/page.tsx`; lo que es solo admin va en `getAdminData` y lo del empleado en `getEmployeeData`. Una consulta nueva se suma ahí, nunca con un `await` suelto en el JSX.
 - **Las pestañas siguen viniendo todas con la página, a propósito:** así cambiar de una a otra es instantáneo, también con mala señal.
 - Sin migración. **Verificado** en local con dos builds de producción y datos del tamaño real (2.130 movimientos, 560 reservas): de 112 a 57 ms (empleado, de 96 a 46) y de 54 a 37 KB comprimidos. Iguales las 30 pantallas comparadas (10 vistas con admin, Finanzas y empleado, a 375 px) y las 12 búsquedas; editar desde el buscador, cortar la red y cuentas «Solo Finanzas» ocultas al empleado. tsc, lint y 2189 tests (+2) en verde.
-- Se despliega el 28/12/2026 con su commit. Falta medir `/caja` en Railway.
+- **Desplegado** el 28/12/2026 (`c571328`). En producción, 14 cargas reales: mediana de 0,42 s y 53 KB (antes 0,6 s y 97 KB).

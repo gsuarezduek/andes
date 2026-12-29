@@ -25,6 +25,10 @@ export type SettingsFacts = {
   activeUsers: number | null;
   activeApiTokens: number | null;
   aiCostThisMonth: number | null;
+};
+
+/** Lo que ocupa la nube: va aparte porque recorrer R2 tarda segundos (v303). */
+export type CloudFacts = {
   /** Archivos en R2 (null si no hay R2 o no se pudo consultar). */
   fileBytes: number | null;
   fileLimitBytes: number;
@@ -150,15 +154,19 @@ export function buildSettingsOverview(f: SettingsFacts): SettingsOverview {
   // Uso y costos
   if (!f.hasLlm) set("settings-ai-usage", { text: "Sin clave", tone: "warn" });
   else if (f.aiCostThisMonth != null) set("settings-ai-usage", { text: `${formatUsd(f.aiCostThisMonth)} este mes`, tone: "muted" });
-  if (f.fileBytes != null) {
-    const ratio = f.fileBytes / f.fileLimitBytes;
-    set("settings-cloud", {
-      text: `${formatBytes(f.fileBytes)} de ${formatBytes(f.fileLimitBytes)}`,
-      tone: ratio >= 0.9 ? "warn" : "muted",
-    });
-  } else if (f.databaseBytes != null) {
-    set("settings-cloud", { text: `Base: ${formatBytes(f.databaseBytes)}`, tone: "muted" });
-  }
 
   return { status, pendings };
+}
+
+/** Estado de la fila «Nube». */
+export function buildCloudStatus(f: CloudFacts): SettingsStatus | null {
+  if (f.fileBytes != null) {
+    const ratio = f.fileBytes / f.fileLimitBytes;
+    return {
+      text: `${formatBytes(f.fileBytes)} de ${formatBytes(f.fileLimitBytes)}`,
+      tone: ratio >= 0.9 ? "warn" : "muted",
+    };
+  }
+  if (f.databaseBytes != null) return { text: `Base: ${formatBytes(f.databaseBytes)}`, tone: "muted" };
+  return null;
 }

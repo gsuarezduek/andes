@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { HelpTip } from "@/components/ui/help-tip";
 import { requireAdmin } from "@/lib/auth-helpers";
@@ -9,6 +10,7 @@ import {
   getDatabaseUsage,
   getFileUsage,
 } from "@/lib/cloud-usage";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsBackLink } from "@/components/settings/settings-back-link";
 
 export const metadata: Metadata = { title: "Nube — Andes" };
@@ -30,13 +32,50 @@ function UsageBar({ ratio }: { ratio: number }) {
   );
 }
 
+/** Aparte de la página (v303): recorrer todo el bucket tarda segundos y no tiene que frenar el resto. */
+async function FilesUsage() {
+  const files = await getFileUsage().catch(() => null);
+  return files === null ? (
+    <p className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm">
+      No se pudo consultar R2. Revisá las credenciales en Railway.
+    </p>
+  ) : !files.available ? (
+    <p className="rounded-xl border border-foreground/10 p-4 text-sm text-foreground/60">
+      Este entorno no tiene R2 configurado (los archivos se guardan en disco local).
+    </p>
+  ) : (
+    <div className="flex flex-col gap-4 rounded-xl border border-foreground/10 p-4">
+      <div>
+        <p className="text-2xl font-bold">{formatBytes(files.totalBytes)}</p>
+        <p className="text-sm text-foreground/60">
+          de {formatBytes(R2_FREE_TIER_BYTES)} del plan gratuito ·{" "}
+          {files.totalObjects.toLocaleString("es-AR")} archivos
+        </p>
+      </div>
+      <UsageBar ratio={files.totalBytes / R2_FREE_TIER_BYTES} />
+      <ul className="flex flex-col divide-y divide-foreground/10 text-sm">
+        {files.categories.map((c) => (
+          <li key={c.name} className="flex items-center justify-between gap-3 py-2">
+            <span>{c.name}</span>
+            <span className="text-foreground/60">
+              {c.objects.toLocaleString("es-AR")} · {formatBytes(c.bytes)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-foreground/50">
+        Plan gratuito de R2: 10 GB de almacenamiento, 1 millón de operaciones de escritura
+        y 10 millones de lectura por mes; la descarga de datos no tiene costo. Pasado el
+        límite no se corta: se cobra por lo excedente (unos USD 0,015 por GB al mes).
+      </p>
+    </div>
+  );
+}
+
 export default async function CloudSettingsPage() {
   await requireAdmin();
 
-  const [db, files] = await Promise.all([
-    getDatabaseUsage(),
-    getFileUsage().catch(() => null),
-  ]);
+  const db = await getDatabaseUsage();
 
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-8">
@@ -58,41 +97,17 @@ export default async function CloudSettingsPage() {
           Archivos (Cloudflare R2)
         </SectionHeading>
 
-        {files === null ? (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm">
-            No se pudo consultar R2. Revisá las credenciales en Railway.
-          </p>
-        ) : !files.available ? (
-          <p className="rounded-xl border border-foreground/10 p-4 text-sm text-foreground/60">
-            Este entorno no tiene R2 configurado (los archivos se guardan en disco local).
-          </p>
-        ) : (
-          <div className="flex flex-col gap-4 rounded-xl border border-foreground/10 p-4">
-            <div>
-              <p className="text-2xl font-bold">{formatBytes(files.totalBytes)}</p>
-              <p className="text-sm text-foreground/60">
-                de {formatBytes(R2_FREE_TIER_BYTES)} del plan gratuito ·{" "}
-                {files.totalObjects.toLocaleString("es-AR")} archivos
-              </p>
+        <Suspense
+          fallback={
+            <div role="status" className="flex flex-col gap-4 rounded-xl border border-foreground/10 p-4">
+              <Skeleton className="h-8 w-32" />
+              <Skeleton className="h-2 w-full" />
+              <p className="text-sm text-foreground/60">Recorriendo los archivos, puede tardar unos segundos…</p>
             </div>
-            <UsageBar ratio={files.totalBytes / R2_FREE_TIER_BYTES} />
-            <ul className="flex flex-col divide-y divide-foreground/10 text-sm">
-              {files.categories.map((c) => (
-                <li key={c.name} className="flex items-center justify-between gap-3 py-2">
-                  <span>{c.name}</span>
-                  <span className="text-foreground/60">
-                    {c.objects.toLocaleString("es-AR")} · {formatBytes(c.bytes)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-foreground/50">
-              Plan gratuito de R2: 10 GB de almacenamiento, 1 millón de operaciones de escritura
-              y 10 millones de lectura por mes; la descarga de datos no tiene costo. Pasado el
-              límite no se corta: se cobra por lo excedente (unos USD 0,015 por GB al mes).
-            </p>
-          </div>
-        )}
+          }
+        >
+          <FilesUsage />
+        </Suspense>
       </section>
 
       {/* Base de datos */}

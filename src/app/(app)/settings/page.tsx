@@ -1,8 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { SETTINGS_SECTIONS } from "@/lib/settings-catalog";
-import { getSettingsOverview } from "@/lib/settings-overview-server";
+import { getCloudStatus, getSettingsOverview } from "@/lib/settings-overview-server";
 import type { SettingsStatus } from "@/lib/settings-overview";
 import { SettingsIcon } from "@/components/settings/settings-icon";
 import { SectionTitle } from "@/components/ui/section-title";
@@ -15,6 +16,21 @@ const TONE: Record<SettingsStatus["tone"], string> = {
   warn: "text-amber-700 dark:text-amber-400",
   muted: "text-foreground/50",
 };
+
+function StatusText({ status }: { status: SettingsStatus }) {
+  return (
+    <span className={`text-xs font-medium ${TONE[status.tone]}`}>
+      {status.tone === "warn" && <span aria-hidden="true">⚠ </span>}
+      {status.text}
+    </span>
+  );
+}
+
+/** Llega después que la página: recorrer los archivos de R2 tarda segundos (v303). */
+async function CloudStatus() {
+  const status = await getCloudStatus();
+  return status && <StatusText status={status} />;
+}
 
 export default async function SettingsPage() {
   await requireAdmin();
@@ -63,11 +79,12 @@ export default async function SettingsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                         <span className="font-medium">{item.title}</span>
-                        {s && (
-                          <span className={`text-xs font-medium ${TONE[s.tone]}`}>
-                            {s.tone === "warn" && <span aria-hidden="true">⚠ </span>}
-                            {s.text}
-                          </span>
+                        {item.id === "settings-cloud" ? (
+                          <Suspense fallback={<span className="text-xs text-foreground/40">Calculando…</span>}>
+                            <CloudStatus />
+                          </Suspense>
+                        ) : (
+                          s && <StatusText status={s} />
                         )}
                       </span>
                       <span className="block text-sm text-foreground/60">{item.description}</span>
