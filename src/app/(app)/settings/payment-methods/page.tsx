@@ -65,8 +65,8 @@ export default async function PaymentMethodsSettingsPage() {
             <h1 className="text-2xl font-bold tracking-tight">Medios de pago</h1>
             <HelpTip>
               Se ofrecen al agregar un pago en la entrega. El % es un recargo que se aplica siempre
-              sobre el importe de esa línea. Un descuento (ej. -10) en una cuenta propia queda como
-              opcional: se marca en cada pago con una casilla. La referencia (alias/CVU) es solo interna: se le
+              sobre el importe de esa línea. Un descuento (ej. -10) en una cuenta propia o de un
+              asociado queda como opcional: se marca en cada pago con una casilla. La referencia (alias/CVU) es solo interna: se le
               muestra al empleado al elegir el medio, nunca sale en el acta.
             </HelpTip>
           </div>

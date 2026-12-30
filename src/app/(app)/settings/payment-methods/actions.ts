@@ -26,7 +26,7 @@ function percentOrNull(v: FormDataEntryValue | null): number | null {
   return n !== undefined ? n : null;
 }
 
-/** Los dos % de una cuenta: en una propia, un descuento siempre es opcional (v304). */
+/** Los dos % de una cuenta: en una propia o de un asociado, un descuento siempre es opcional (v304, v306). */
 function accountPercents(
   u: Pick<PaymentMethodUpdateInput, "ownership" | "isBitcoin" | "adjustmentPercent" | "optionalDiscountPercent">,
 ) {
@@ -66,7 +66,7 @@ export async function createPaymentMethod(formData: FormData) {
   await prisma.paymentMethod.create({
     data: {
       name,
-      // Un descuento en una cuenta propia queda como opcional (v304).
+      // Un descuento en una cuenta propia o de un asociado queda como opcional (v304, v306).
       ...splitAccountPercent({
         ownership,
         isBitcoin,
@@ -88,7 +88,7 @@ export type PaymentMethodUpdateInput = {
   id: string;
   name: string;
   adjustmentPercent: string;
-  // Ver `PaymentMethod.optionalDiscountPercent` en el schema. Solo cuentas propias.
+  // Ver `PaymentMethod.optionalDiscountPercent` en el schema. Solo cuentas propias y de asociados.
   optionalDiscountPercent: string;
   reference: string;
   requiresNote: boolean;

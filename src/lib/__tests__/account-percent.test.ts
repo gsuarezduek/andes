@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitAccountPercent } from "@/lib/account-percent";
+import { allowsOptionalDiscount, splitAccountPercent } from "@/lib/account-percent";
 
 const own = { ownership: "own", isBitcoin: false };
 
@@ -29,9 +29,31 @@ describe("splitAccountPercent", () => {
     });
   });
 
-  it("una cuenta ajena conserva el signo y no tiene descuento opcional", () => {
+  it("en una cuenta de un asociado el descuento también es opcional (v306)", () => {
+    const associate = { ownership: "associate", isBitcoin: false };
+    expect(splitAccountPercent({ ...associate, adjustmentPercent: -10, optionalDiscountPercent: null })).toEqual({
+      adjustmentPercent: null,
+      optionalDiscountPercent: 10,
+    });
+    expect(splitAccountPercent({ ...associate, adjustmentPercent: null, optionalDiscountPercent: 5 })).toEqual({
+      adjustmentPercent: null,
+      optionalDiscountPercent: 5,
+    });
+  });
+
+  it.each(["provider", "misc"])("una cuenta %s conserva el signo y no tiene descuento opcional", (ownership) => {
     expect(
-      splitAccountPercent({ ownership: "associate", isBitcoin: false, adjustmentPercent: -5, optionalDiscountPercent: 5 }),
+      splitAccountPercent({ ownership, isBitcoin: false, adjustmentPercent: -5, optionalDiscountPercent: 5 }),
     ).toEqual({ adjustmentPercent: -5, optionalDiscountPercent: null });
+  });
+});
+
+describe("allowsOptionalDiscount", () => {
+  it("propias y asociados sí; Bitcoin, proveedores y varios no", () => {
+    expect(allowsOptionalDiscount(own)).toBe(true);
+    expect(allowsOptionalDiscount({ ownership: "associate", isBitcoin: false })).toBe(true);
+    expect(allowsOptionalDiscount({ ownership: "own", isBitcoin: true })).toBe(false);
+    expect(allowsOptionalDiscount({ ownership: "provider", isBitcoin: false })).toBe(false);
+    expect(allowsOptionalDiscount({ ownership: "misc", isBitcoin: false })).toBe(false);
   });
 });

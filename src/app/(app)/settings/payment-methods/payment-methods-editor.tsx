@@ -45,7 +45,7 @@ import { TabBar } from "@/components/ui/tabs";
 import { TextField, TextareaField, SelectField, compactControlClass } from "@/components/ui/fields";
 import { PaymentMethodPicker } from "@/components/cash/payment-method-picker";
 import { groupSubaccounts } from "@/lib/subaccount-order";
-import { splitAccountPercent } from "@/lib/account-percent";
+import { allowsOptionalDiscount, splitAccountPercent } from "@/lib/account-percent";
 import { parseDecimal } from "@/lib/number-input";
 import {
   togglePaymentMethod,
@@ -166,10 +166,10 @@ function draftsEqual(a: Draft, b: Draft): boolean {
   );
 }
 
-/** Un "-10" tipeado en el % de una cuenta propia pasa a la casilla del descuento opcional (v304). */
+/** Un "-10" tipeado en el % de una cuenta propia o de un asociado pasa al descuento opcional (v304, v306). */
 function withOptionalDiscount(d: Draft): Draft {
   const adjustment = parseDecimal(d.adjustmentPercent);
-  if (d.ownership !== "own" || d.isBitcoin || adjustment === undefined || adjustment >= 0) return d;
+  if (!allowsOptionalDiscount(d) || adjustment === undefined || adjustment >= 0) return d;
   const split = splitAccountPercent({
     ownership: d.ownership,
     isBitcoin: d.isBitcoin,
@@ -430,6 +430,8 @@ function PaymentMethodRow({
   const [expanded, setExpanded] = useState(false);
   const [commissionTab, setCommissionTab] = useState(0);
   const isDirty = !draftsEqual(draft, draftFrom(item));
+  // En estas cuentas un descuento va aparte, como opcional (v304, v306).
+  const surchargeOnly = draft.ownership === "own" || draft.ownership === "associate";
 
   const children = allItems.filter((i) => i.parentId === item.id);
   const parentName = draft.parentId ? allItems.find((i) => i.id === draft.parentId)?.name : undefined;
@@ -510,7 +512,7 @@ function PaymentMethodRow({
             {item.name}
           </span>
           <AdjustmentTag value={draft.adjustmentPercent} />
-          {draft.ownership === "own" && !draft.isBitcoin && (
+          {allowsOptionalDiscount(draft) && (
             <OptionalDiscountTag value={draft.optionalDiscountPercent} />
           )}
         </span>
@@ -577,15 +579,15 @@ function PaymentMethodRow({
               />
               <TextField
                 id={`adjustmentPercent-${item.id}`}
-                label={draft.ownership === "own" ? "% de recargo" : "% recargo/descuento"}
+                label={surchargeOnly ? "% de recargo" : "% recargo/descuento"}
                 value={draft.adjustmentPercent}
                 onChange={(e) => setField(item.id, "adjustmentPercent", e.target.value)}
                 type="text"
                 inputMode="decimal"
-                placeholder={draft.ownership === "own" ? "Se aplica siempre" : "Ej. 10 o -5"}
+                placeholder={surchargeOnly ? "Se aplica siempre" : "Ej. 10 o -5"}
               />
             </div>
-            {draft.ownership === "own" && !draft.isBitcoin && (
+            {allowsOptionalDiscount(draft) && (
               <TextField
                 id={`optionalDiscountPercent-${item.id}`}
                 label="% de descuento opcional"

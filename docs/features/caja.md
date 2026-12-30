@@ -308,3 +308,12 @@ Pedido del dueño: además del 10% en efectivo (v145), poder aplicar en la entre
 - «Descuento en efectivo sin marcar» (v200) no ofrece otro 10% sobre un pago que ya lo tenía de cuando era automático.
 - **Efectos:** Habitaciones no tiene la casilla (decisión de v145), así que ahí ya no se descuenta. Si Efectivo no tenía el % opcional, el bot de WhatsApp pasa a informarlo (v156).
 - **Verificado:** tsc, lint, build y 2193 tests (+4). La migración, sobre una copia de la base local y en la cadena completa desde cero. Con Playwright a 375 px en «Agregar pago»: sin marcar, $30.000 → $30.000; marcada, saldo de $70.000 → $63.000 y una sola vez. La entrega, la devolución y Caja usan la misma casilla, sin probar de nuevo.
+
+## v306 — El descuento de una cuenta de asociado también es opcional
+
+- **Pedido del dueño:** en las cuentas propias el descuento ya se elige (v304), pero en las de asociados se seguía aplicando siempre. Tienen que funcionar igual.
+- `splitAccountPercent` incluye ahora las cuentas de asociados: un % negativo se guarda como descuento opcional y el recargo sigue siendo automático. Qué cuentas lo admiten sale de `allowsOptionalDiscount` (`src/lib/account-percent.ts`), que usan el editor y las acciones. **Proveedores y Varios no cambian:** ahí un % negativo se sigue aplicando siempre.
+- **Migración `associate_account_discounts_optional`:** pasa a opcional los descuentos automáticos ya cargados en asociados (si había uno opcional, manda ese). Los pagos anteriores no se tocan.
+- El 10% en efectivo del bot, de los presupuestos y de «Descuento en efectivo sin marcar» sigue saliendo solo de cuentas propias (`getCashDiscountAccount`). Igual que en v304, Habitaciones no tiene la casilla, así que ahí un asociado ya no descuenta.
+- **Verificado** en local: tsc, lint, build y 2202 tests. La cadena completa de migraciones desde cero, con cuentas cargadas antes de la nueva. Con Playwright a 375 px y una cuenta de asociado al 10%: «Agregar pago» sin marcar, $30.000 → $30.000; marcada, saldo de $70.000 → $63.000 y saldo 0; Caja → +Ingreso con reserva, $100.000 → $90.000; en Configuración, un «-8» se guarda como 8% opcional. En la entrega, la casilla aparece sin marcar y al marcarla se cobra el 90% (sin guardar la entrega). La devolución usa el mismo componente, sin probar.
+- **Sin desplegar todavía.**

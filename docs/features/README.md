@@ -341,3 +341,4 @@ En orden cronológico. Los números repetidos son secciones distintas.
 | v303 — Configuración y Nube abren sin esperar el recorrido de R2, y el aviso de sonido de WhatsApp ya no cuenta todos los mensajes | [plataforma](plataforma.md), [whatsapp](whatsapp.md) |
 | v304 — El descuento de una cuenta propia (−10% efectivo, −5% transferencia) es siempre opcional: se marca con la casilla al cargar el pago | [caja](caja.md) |
 | v305 — Fotos en miniatura (la entera, al tocar), guardadas 7 días en el navegador, y la entrega ya no vuelve a bajar lo recién subido | [entrega-devolucion](entrega-devolucion.md) |
+| v306 — El descuento de una cuenta de asociado también es opcional: se marca con la casilla al cargar el pago, como en las propias | [caja](caja.md) |
