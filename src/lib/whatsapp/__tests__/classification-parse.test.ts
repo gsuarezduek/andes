@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   buildTranscript,
+  courtesyKind,
   isClosingCourtesy,
+  isPlainCourtesy,
   mergeInquiry,
   parseClassification,
   type InquiryData,
@@ -87,6 +89,60 @@ describe("isClosingCourtesy", () => {
     expect(isClosingCourtesy({ courtesyOnly: true, lastOutboundBody: null, hasOpenState: false })).toBe(false);
     expect(isClosingCourtesy({ courtesyOnly: true, lastOutboundBody: "Listo", hasOpenState: true })).toBe(false);
     expect(isClosingCourtesy({ courtesyOnly: false, lastOutboundBody: "Listo", hasOpenState: false })).toBe(false);
+  });
+});
+
+describe("courtesyKind (v307)", () => {
+  it.each(["gracias", "Muchas gracias!", "¡Mil gracias! 🙏🏽", "Muchísimas gracias", "thank you", "❤️"])("%s → gracias", (t) => {
+    expect(courtesyKind(t)).toBe("thanks");
+  });
+  it.each(["ok", "Ok, gracias", "Dale!", "👍🏻", "Bárbaro, muchas gracias", "listo ✅"])("%s → ok", (t) => {
+    expect(courtesyKind(t)).toBe("ack");
+  });
+  it.each(["", "...", null, "no gracias", "gracias, y el seguro?", "ok?", "sí", "hola", "ok mañana", "ok 10", "😡", "gracias 😡"])(
+    "%s → lo lee la IA",
+    (t) => {
+      expect(courtesyKind(t)).toBeNull();
+    },
+  );
+});
+
+describe("isPlainCourtesy (v307)", () => {
+  const at = (min: number) => new Date(Date.UTC(2026, 11, 4, 15, min));
+  const m = (direction: "in" | "out", body: string | null, min: number, media: { kind: string; mimeType: string } | null = null) => ({
+    direction, body, createdAt: at(min), media,
+  });
+  const done = { classifiedAt: at(0), negotiating: false };
+  const ask = m("in", "¿a qué hora abren?", 0);
+
+  it("«gracias» u «ok» después de una respuesta nuestra", () => {
+    expect(isPlainCourtesy([ask, m("out", "A las 9", 1), m("in", "gracias", 2)], done)).toBe(true);
+    expect(isPlainCourtesy([ask, m("out", "A las 9", 1), m("in", "ok", 2), m("in", "gracias", 3)], done)).toBe(true);
+  });
+
+  it("también si el bot ya le contestó mientras esperábamos", () => {
+    expect(isPlainCourtesy([ask, m("out", "A las 9", 1), m("in", "gracias", 2), m("out", "¿Algo más?", 3)], done)).toBe(true);
+  });
+
+  it("no si puede estar aceptando algo", () => {
+    expect(isPlainCourtesy([ask, m("out", "¿Te lo reservo?", 1), m("in", "gracias", 2)], done)).toBe(false);
+    expect(isPlainCourtesy([ask, m("out", "¿Te lo reservo?", 1), m("out", "Avisame", 2), m("in", "ok", 3)], done)).toBe(false);
+    expect(isPlainCourtesy([ask, m("out", "Extenderlo sale $50.000", 1), m("in", "dale", 2)], done)).toBe(false);
+    expect(isPlainCourtesy([ask, m("out", "A las 9", 1), m("in", "dale", 2)], { ...done, negotiating: true })).toBe(false);
+    expect(isPlainCourtesy([ask, m("out", "A las 9", 1), m("in", "gracias", 2), m("out", "¿Te lo reservo?", 3), m("in", "ok", 4)], done)).toBe(false);
+    expect(isPlainCourtesy([ask, m("out", null, 1), m("in", "ok", 2)], done)).toBe(false);
+  });
+
+  it("«gracias» sí vale durante una negociación o con un precio", () => {
+    expect(isPlainCourtesy([ask, m("out", "Sale $50.000", 1), m("in", "gracias", 2)], { ...done, negotiating: true })).toBe(true);
+  });
+
+  it("no si queda algo sin leer o sin contestar, o el chat nunca se analizó", () => {
+    expect(isPlainCourtesy([ask, m("in", "gracias", 2)], done)).toBe(false);
+    expect(isPlainCourtesy([ask, m("out", "A las 9", 1), m("in", "llego tarde", 2), m("in", "gracias", 3)], done)).toBe(false);
+    expect(isPlainCourtesy([ask, m("out", "A las 9", 1), m("in", "gracias", 2, { kind: "image", mimeType: "image/png" })], done)).toBe(false);
+    expect(isPlainCourtesy([ask, m("out", "A las 9", 1), m("in", "gracias", 2)], { ...done, classifiedAt: null })).toBe(false);
+    expect(isPlainCourtesy([m("in", "gracias", 2)], done)).toBe(false);
   });
 });
 

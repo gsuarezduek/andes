@@ -4,6 +4,7 @@ import { mediaLabel } from "@/lib/whatsapp/message-preview";
 import { formatDateTime } from "@/lib/datetime";
 import { isDateKey } from "@/lib/rooms/dates";
 import { storedAnalysis } from "@/lib/whatsapp/attachments/analysis";
+import { mentionsPrice } from "@/lib/whatsapp/labels";
 
 /**
  * Parte pura de la clasificación con IA: armar el texto que ve el modelo y
@@ -152,4 +153,67 @@ export function isClosingCourtesy(input: {
 }): boolean {
   if (!input.courtesyOnly || input.hasOpenState) return false;
   return Boolean(input.lastOutboundBody) && !/[?¿]/.test(input.lastOutboundBody!);
+}
+
+// --- Cortesía sin IA (v307) -------------------------------------------------
+
+/** "Gracias" y lo que la acompaña: nunca acepta nada. */
+const THANKS_WORDS = new Set(["gracias", "muchas", "muchisimas", "mil", "thanks", "thank", "you", "thx", "saludos"]);
+/** "Ok" y parecidos: pueden ser cortesía o la aceptación de una propuesta. */
+const ACK_WORDS = new Set([
+  "ok", "oka", "okey", "okay", "oki", "dale", "listo", "perfecto", "genial", "barbaro", "buenisimo", "excelente",
+  "joya", "entendido", "perfect", "great",
+]);
+const THANKS_EMOJI = /[🙏🙌😊🙂😀😃😄😁🤗❤💙💚🧡💛💜🫶]/gu;
+const ACK_EMOJI = /[👍👌✅]/gu;
+
+/** "thanks" / "ack" si el mensaje entero es una cortesía conocida; null ante cualquier otra palabra o emoji. */
+export function courtesyKind(body: string | null | undefined): "thanks" | "ack" | null {
+  if (!body) return null;
+  // Fuera tildes, tonos de piel y el selector de variante de los emojis.
+  const clean = body.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\ufe0f]|[\u{1f3fb}-\u{1f3ff}]/gu, "");
+  const ackEmoji = clean.search(ACK_EMOJI) >= 0;
+  const thanksEmoji = clean.search(THANKS_EMOJI) >= 0;
+  const words = clean
+    .replace(ACK_EMOJI, " ")
+    .replace(THANKS_EMOJI, " ")
+    .replace(/[.,!¡]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.every((w) => THANKS_WORDS.has(w) || ACK_WORDS.has(w))) return null;
+  if (ackEmoji || words.some((w) => ACK_WORDS.has(w))) return "ack";
+  return thanksEmoji || words.length > 0 ? "thanks" : null;
+}
+
+/**
+ * ¿Lo nuevo del cliente es una cortesía que no hace falta mandarle a la IA?
+ * Ante la duda, no: tomar por cortesía un "dale" que acepta una reserva deja al
+ * cliente sin respuesta, y analizarlo cuesta centésimos de centavo.
+ * - El chat ya se analizó antes, y lo nuevo contesta a un mensaje nuestro (no
+ *   queda ninguna pregunta suya sin responder en el medio).
+ * - Lo que le habíamos escrito se puede leer y no pregunta nada.
+ * - Un "ok" además no vale con un precio de por medio ni en una reserva nueva
+ *   (`negotiating`): ahí puede estar aceptando.
+ */
+export function isPlainCourtesy(
+  messages: TranscriptMessage[],
+  input: { classifiedAt: Date | null; negotiating: boolean },
+): boolean {
+  const { classifiedAt } = input;
+  if (!classifiedAt) return false;
+  const isNew = (m: TranscriptMessage) => m.direction === "in" && m.createdAt > classifiedAt;
+  const first = messages.findIndex(isNew);
+  if (first <= 0 || messages[first - 1].direction !== "out") return false;
+
+  const inbound = messages.slice(first).filter((m) => m.direction === "in");
+  const kinds = inbound.map((m) => (m.media ? null : courtesyKind(m.body)));
+  if (kinds.includes(null)) return false;
+
+  // Todo lo nuestro que el cliente pudo estar contestando.
+  let from = first;
+  while (from > 0 && messages[from - 1].direction === "out") from--;
+  const answered = messages.slice(from, messages.indexOf(inbound.at(-1)!)).filter((m) => m.direction === "out");
+  if (answered.some((m) => !m.body || /[?¿]/.test(m.body))) return false;
+  if (!kinds.includes("ack")) return true;
+  return !input.negotiating && !answered.some((m) => mentionsPrice(m.body));
 }

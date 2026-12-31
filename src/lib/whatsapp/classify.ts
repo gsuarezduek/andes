@@ -9,7 +9,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { hasLlmKey } from "@/lib/llm-key";
-import { client, MODEL } from "@/lib/competitor-prices/llm";
+import { client } from "@/lib/competitor-prices/llm";
 import { recordMessageUsage } from "@/lib/llm-usage/record";
 import { formatDateInput } from "@/lib/datetime";
 import { AI_CATEGORIES, isInternalChat, SOURCES } from "@/lib/whatsapp/categories";
@@ -21,13 +21,20 @@ import { followUpActive, transferActive } from "@/lib/whatsapp/labels";
 import {
   buildTranscript,
   isClosingCourtesy,
+  isPlainCourtesy,
   parseClassification,
   type Classification,
+  type TranscriptMessage,
 } from "@/lib/whatsapp/classification-parse";
 
+/**
+ * Propio de las etiquetas (v307): el resto de los usos cortos sigue con `MODEL`.
+ * Con la herramienta forzada responde sin pensar antes, así que no lleva `effort`.
+ */
+const CLASSIFY_MODEL = "claude-haiku-5-5";
 const TRANSCRIPT_LIMIT = 20;
 /** Espera antes de clasificar: la gente manda varios mensajes seguidos y alcanza con analizar el último. */
-const SETTLE_MS = 5_000;
+const SETTLE_MS = 30_000;
 /** Chats por corrida del cron, y hasta qué antigüedad vale la pena etiquetar. */
 const PENDING_BATCH = 60;
 const PENDING_MAX_AGE_DAYS = 30;
@@ -87,7 +94,7 @@ const TOOL = {
 
 async function askModel(transcript: string, context: string, todayKey: string): Promise<Classification> {
   const msg = await (await client()).messages.create({
-    model: MODEL,
+    model: CLASSIFY_MODEL,
     max_tokens: 1024,
     system: SYSTEM,
     tools: [TOOL],
@@ -96,7 +103,25 @@ async function askModel(transcript: string, context: string, todayKey: string): 
   });
   await recordMessageUsage("whatsapp_classify", msg);
   const use = msg.content.find((c) => c.type === "tool_use");
+  // Haiku 5.5 puede negarse a contestar (`refusal`): el chat queda con el tema que tenía.
+  if (!use) console.warn("[classify] la IA no devolvió la etiqueta", msg.stop_reason);
   return parseClassification(use?.type === "tool_use" ? use.input : null, todayKey);
+}
+
+/** Le pregunta a la IA, con el dato de si el teléfono ya tiene una reserva. */
+async function analyzeChat(phoneE164: string, messages: TranscriptMessage[]): Promise<Classification> {
+  const currentRental = await prisma.rental.findFirst({
+    where: { id: { in: await rentalIdsByPhone(phoneE164) }, status: { in: ["active", "reserved"] } },
+    select: { status: true },
+    orderBy: { startAt: "asc" },
+  });
+  return askModel(
+    buildTranscript(messages),
+    currentRental
+      ? `Este teléfono ya tiene ${currentRental.status === "active" ? "un alquiler en curso" : "una reserva"}.`
+      : "Este teléfono no tiene reservas vigentes.",
+    formatDateInput(new Date()),
+  );
 }
 
 /** Config del inbox, con los valores por defecto si todavía no existe la fila. */
@@ -167,18 +192,14 @@ export async function classifyConversation(conversationId: string): Promise<void
   }
   const messages = [...conversation.messages].reverse();
 
-  const currentRental = await prisma.rental.findFirst({
-    where: { id: { in: await rentalIdsByPhone(conversation.phoneE164) }, status: { in: ["active", "reserved"] } },
-    select: { status: true },
-    orderBy: { startAt: "asc" },
-  });
-  const result = await askModel(
-    buildTranscript(messages),
-    currentRental
-      ? `Este teléfono ya tiene ${currentRental.status === "active" ? "un alquiler en curso" : "una reserva"}.`
-      : "Este teléfono no tiene reservas vigentes.",
-    formatDateInput(new Date()),
-  );
+  // Un "gracias" o un "ok" suelto no necesita a la IA (v307): conserva el tema y la consulta que ya tenía.
+  const result = isPlainCourtesy(messages, {
+    classifiedAt: conversation.classifiedAt,
+    negotiating:
+      conversation.category === "new_booking" || conversation.status === "quoted" || conversation.status === "to_confirm",
+  })
+    ? { ...parseClassification(null, formatDateInput(new Date())), courtesyOnly: true }
+    : await analyzeChat(conversation.phoneE164, messages);
 
   const category = conversation.categoryManual ? conversation.category : result.category;
 

@@ -14,7 +14,7 @@ const { prismaMock, create } = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/llm-key", () => ({ hasLlmKey: async () => true }));
 vi.mock("@/lib/llm-usage/record", () => ({ recordMessageUsage: vi.fn() }));
-vi.mock("@/lib/competitor-prices/llm", () => ({ MODEL: "test", client: () => ({ messages: { create } }) }));
+vi.mock("@/lib/competitor-prices/llm", () => ({ client: () => ({ messages: { create } }) }));
 
 import { classifyConversation } from "@/lib/whatsapp/classify";
 
@@ -98,6 +98,34 @@ describe("classifyConversation", () => {
       await classifyConversation("c1");
       expect("handledAt" in written()).toBe(read);
     }
+  });
+
+  it("un «gracias» en un chat ya analizado no llama a la IA y conserva el tema (v307)", async () => {
+    const before = new Date(inboundAt.getTime() - 60_000);
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(
+      chat([msg("in", "Muchas gracias!! 🙏🏻", inboundAt), msg("out", "Te esperamos en la oficina", before)], {
+        category: "booking_change", status: "confirmed", classifiedAt: new Date(before.getTime() - 60_000), lastOutboundAt: before,
+      }),
+    );
+    await classifyConversation("c1");
+    expect(create).not.toHaveBeenCalled();
+    expect(written()).toMatchObject({ classifiedAt: inboundAt, courtesyOnly: true, handledAt: inboundAt });
+    expect(written()).not.toHaveProperty("category");
+    expect(prismaMock.whatsAppInquiry.create).not.toHaveBeenCalled();
+  });
+
+  it("un «dale» mientras se negocia una reserva lo lee la IA, con Haiku 5.5 (v307)", async () => {
+    const before = new Date(inboundAt.getTime() - 60_000);
+    prismaMock.whatsAppConversation.findUnique.mockResolvedValue(
+      chat([msg("in", "dale", inboundAt), msg("out", "Te lo puedo guardar hasta mañana", before)], {
+        category: "new_booking", status: "quoted", classifiedAt: new Date(before.getTime() - 60_000), lastOutboundAt: before,
+      }),
+    );
+    answer({ category: "new_booking", courtesyOnly: false });
+    await classifyConversation("c1");
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0].model).toBe("claude-haiku-5-5");
+    expect(written()).toMatchObject({ courtesyOnly: false });
   });
 
   it("marca la alerta de un chat viejo que solo contestó el bot, no la que ya atendió una persona", async () => {

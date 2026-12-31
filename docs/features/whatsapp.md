@@ -497,3 +497,13 @@ Pedido del dueño: que el bot deje de ofrecer horarios de retiro ya saturados de
 - El campo se sigue llamando `count` por las pestañas abiertas antes del deploy: suenan una vez de más y después siguen bien.
 - Sin migración. **Verificado** en local con 45.000 mensajes y 2.160 chats: la ruta pasa de 12 a 4 ms. Con Playwright: no suena al cargar ni sin mensajes, suena con uno nuevo y con uno demorado en otro chat, también en una pestaña vieja. Los mensajes se simularon cambiando `lastInboundAt` en la base, no por el webhook.
 - **Desplegado** el 29/12/2026 (`339a448`). En producción casi no cambia el tiempo (mediana de 47 a 44 ms: el resto es sesión y red); lo que se gana es que no crece con los mensajes.
+
+## v307 — Etiquetas con Haiku 5.5, 30 s de espera y sin IA para «gracias» u «ok»
+
+- **Problema:** las etiquetas gastaron US$ 10,62 en 3.194 análisis (~2.630 tokens de entrada cada uno, sin caché: Haiku 4.5 recién la permite desde 4.096).
+- **Decisiones del dueño** (cambian la de v261): solo las etiquetas pasan a **Haiku 5.5** (`CLASSIFY_MODEL` en `classify.ts`), que cuesta 10 veces menos por token. El bot, los comprobantes, los documentos, los informes y el analizador de precios siguen igual.
+- **Espera de 30 s** (antes 5) desde el último mensaje del cliente, para analizar una ráfaga una sola vez. La alerta por palabra sensible y el bot no esperan. Si un deploy corta la espera, lo toma el cron de `/api/sync`.
+- **Cortesía sin IA** (`isPlainCourtesy`, `classification-parse.ts`): «gracias» u «ok» en respuesta a algo nuestro que no pregunta nada queda como cortesía, con el tema y la consulta que ya tenía. Lo que puede ser una aceptación lo sigue leyendo la IA: después de una pregunta nuestra y, para «ok»/«dale», también con un precio de por medio, en Reserva nueva, Cotizado o A confirmar.
+- Si la IA no devuelve la etiqueta, queda `[classify]` en los logs y el chat conserva su tema.
+- Sin migración. **Verificado:** tsc, lint, build y 2239 tests (nuevos: qué cuenta como cortesía, qué puede ser una aceptación, el modelo del pedido). **Sin probar contra la API real** (no hay clave en local).
+- **Sin desplegar todavía.** Falta: mirar unos días la calidad de las etiquetas y el gasto en Consumo de IA.
